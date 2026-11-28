@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
-import { graphPanelStyle, ticketModalExpanded, vEdgeResize } from '@/modalWidth'
+import { graphPanelStyle, ticketModalExpanded, ticketModalSectionsOpen, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import ModelField from '@/components/ModelField.vue'
@@ -38,6 +38,7 @@ import {
   UNASSIGNED_LANE_NAME,
   type Ticket,
   type TicketModalField,
+  type TicketModalSection,
   type TicketPatch
 } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
@@ -91,6 +92,19 @@ const modalFieldsMenuOpen = ref(false)
 const hidesModalField = (field: TicketModalField) => preferences.value.hiddenModalFields.includes(field)
 const toggleModalFieldVisibility = (field: TicketModalField) =>
   savePreferences(toggleModalField(preferences.value, field))
+const showsTicketSection = (section: TicketModalSection) =>
+  TICKET_MODAL_FIELDS.some((field) => field.section === section && !hidesModalField(field.id))
+const showsLinksSection = computed(
+  () => showsTicketSection('links') || Boolean(props.ticket.externalUrl) || Boolean(imageError.value)
+)
+const rememberTicketSectionOpen = (section: TicketModalSection, event: Event) => {
+  const details = event.target as HTMLDetailsElement
+  ticketModalSectionsOpen[section] = details.open
+}
+const revealImageError = (error: string | null) => {
+  if (error) ticketModalSectionsOpen.links = true
+}
+watch(imageError, revealImageError, { immediate: true })
 
 const modalFieldsMenuRef = ref<HTMLElement | null>(null)
 const closeModalFieldsMenuOnOutsideClick = (event: PointerEvent) => {
@@ -429,338 +443,373 @@ defineExpose({
         @change="editTicket(ticket, { title: ($event.target as HTMLInputElement).value })"
       />
 
-      <label v-if="!hidesModalField('status')">
-        Status
-        <select
-          :value="ticket.laneId"
-          @change="editTicket(ticket, { laneId: ($event.target as HTMLSelectElement).value })"
-        >
-          <option :value="UNASSIGNED_LANE_ID">{{ UNASSIGNED_LANE_NAME }}</option>
-          <option v-for="lane in board.lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
-        </select>
-      </label>
-
-      <label v-if="!hidesModalField('assignee')">
-        Assignee
-        <select
-          :value="ticket.assigneeId ?? ''"
-          @change="
-            editTicket(ticket, {
-              assigneeId: ($event.target as HTMLSelectElement).value || undefined
-            })
-          "
-        >
-          <option value="">Unassigned</option>
-          <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }}</option>
-        </select>
-      </label>
-
-      <label v-if="!hidesModalField('description')">
-        Description
-        <textarea
-          :value="ticket.description"
-          placeholder="Details, acceptance criteria, links..."
-          @change="editTicket(ticket, { description: ($event.target as HTMLTextAreaElement).value })"
-        />
-      </label>
-
-      <label v-if="!hidesModalField('labels')">
-        Labels
-        <input
-          :value="formatLabels(ticket.labels)"
-          placeholder="bug, ui, needs-design"
-          @change="editTicketLabels(ticket, ($event.target as HTMLInputElement).value)"
-        />
-        <span class="field-hint">Comma separated. Searchable from the filter box.</span>
-      </label>
-
-      <label v-if="!hidesModalField('branch')">
-        Branch
-        <input
-          class="agent-file-path"
-          :value="ticket.branchName ?? ''"
-          placeholder="feat/board-ticket-fields"
-          @change="editTicket(ticket, { branchName: trimmedInputValue($event) })"
-        />
-      </label>
-
-      <label v-if="!hidesModalField('worktree')">
-        Worktree
-        <input
-          class="agent-file-path"
-          :value="ticket.worktreePath ?? ''"
-          placeholder="/Users/me/Code/my-app-board-ticket-fields"
-          @change="
-            editTicket(ticket, { worktreePath: trimmedInputValue($event) })
-          "
-        />
-      </label>
-
-      <label v-if="!hidesModalField('version')">
-        Version
-        <input
-          class="agent-file-path"
-          :value="ticket.version ?? ''"
-          placeholder="1.4.0"
-          @change="editTicketVersion(ticket, $event.target as HTMLInputElement)"
-        />
-        <span v-if="versionInvalid" class="field-hint field-error">Use MAJOR.MINOR.PATCH, like 1.4.0</span>
-      </label>
-
-      <section v-if="!hidesModalField('pullRequest')" class="ticket-pull-request">
-        <p class="eyebrow">Merge Request</p>
-        <p class="pull-request-status">
-          <span class="pull-request-pill" :data-state="ticket.pullRequestState ?? 'none'">
-            {{ pullRequestStatusLabel(ticket.pullRequestState) }}
-          </span>
-          <span v-if="ticket.pullRequestState === 'merged' && ticket.pullRequestMergedAt" class="field-hint">
-            Merged {{ formatDateTime(ticket.pullRequestMergedAt) }}
-          </span>
-          <a v-if="isWebUrl(ticket.pullRequestUrl)" :href="ticket.pullRequestUrl" target="_blank">
-            {{ pullRequestLabel(ticket.pullRequestUrl) }} ↗
-          </a>
-          <button
-            class="icon-button"
-            title="Refresh from GitHub"
-            :disabled="pullRequestRefreshing || !githubUrl"
-            @click="refreshOpenTicketPullRequest"
-          >
-            ↻
-          </button>
-        </p>
-        <span v-if="pullRequestError" class="field-hint field-error">{{ pullRequestError }}</span>
-        <label>
-          PR URL override
-          <input
-            type="url"
-            class="agent-file-path"
-            :value="ticket.pullRequestUrl ?? ''"
-            placeholder="Found from the branch; paste https://github.com/owner/repo/pull/123 to override"
-            @change="overridePullRequestUrl(ticket, ($event.target as HTMLInputElement).value)"
-          />
-        </label>
-      </section>
-
-      <section v-if="!hidesModalField('externalLinks')" class="ticket-checklist ticket-links">
-        <p class="eyebrow">External Links</p>
-        <a v-if="ticket.externalUrl" class="ticket-external" :href="ticket.externalUrl" target="_blank" rel="noreferrer">
-          View on GitHub ({{ ticket.externalId?.replace('github:', '#') }})
-        </a>
-        <ul v-if="ticket.externalLinks?.length">
-          <li v-for="(link, index) in ticket.externalLinks" :key="index">
-            <a v-if="isWebUrl(link)" :href="link" :title="link" target="_blank" rel="noreferrer">{{ link }}</a>
-            <span v-else :title="link">{{ link }}</span>
-            <button class="icon-button" title="Remove link" @click="dropExternalLink(ticket, link)">×</button>
-          </li>
-        </ul>
-        <div class="ticket-links-add">
-          <input
-            ref="linkInput"
-            v-model="linkDraft"
-            type="url"
-            placeholder="https://…"
-            @input="linkDraftInvalid = false"
-            @keyup.enter="addLinkDraft(ticket)"
-          />
-          <button type="button" @click="addLinkDraft(ticket)">Add</button>
-        </div>
-        <span v-if="linkDraftInvalid" class="field-hint field-error">Use an http(s) URL</span>
-      </section>
-
-      <section
-        v-if="!hidesModalField('images') || imageError"
-        class="ticket-images"
-        @dragover.prevent
-        @drop.prevent="dropTicketImages(ticket, $event)"
+      <details
+        v-if="showsTicketSection('details')"
+        class="modal-section"
+        :open="ticketModalSectionsOpen.details"
+        @toggle="rememberTicketSectionOpen('details', $event)"
       >
-        <p class="eyebrow">Images</p>
-        <button type="button" class="image-dropzone" @click="pickTicketImages(ticket)">
-          <span>Drag or paste images here</span>
-          <span class="image-dropzone-plus" aria-hidden="true">+</span>
-        </button>
-        <ul v-if="ticket.images?.length">
-          <li v-for="imagePath in ticket.images" :key="imagePath">
-            <button type="button" class="ticket-image-thumb" :title="imagePath" @click="openTicketImage(imagePath)">
-              <img :src="ticketImageUrl(imagePath)" alt="Attached image" loading="lazy" decoding="async" />
-            </button>
-            <button class="icon-button" title="Remove image" @click="removeTicketImage(ticket, imagePath)">×</button>
-          </li>
-        </ul>
-        <span v-if="imageError" class="field-hint field-error">{{ imageError }}</span>
-      </section>
+        <summary class="eyebrow">Details</summary>
+        <div class="modal-section-body">
+          <label v-if="!hidesModalField('status')">
+            Status
+            <select
+              :value="ticket.laneId"
+              @change="editTicket(ticket, { laneId: ($event.target as HTMLSelectElement).value })"
+            >
+              <option :value="UNASSIGNED_LANE_ID">{{ UNASSIGNED_LANE_NAME }}</option>
+              <option v-for="lane in board.lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
+            </select>
+          </label>
 
-      <section v-if="!hidesModalField('checklist')" class="ticket-checklist">
-        <p class="eyebrow">
+          <label v-if="!hidesModalField('assignee')">
+            Assignee
+            <select
+              :value="ticket.assigneeId ?? ''"
+              @change="
+                editTicket(ticket, {
+                  assigneeId: ($event.target as HTMLSelectElement).value || undefined
+                })
+              "
+            >
+              <option value="">Unassigned</option>
+              <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }}</option>
+            </select>
+          </label>
+
+          <label v-if="!hidesModalField('description')">
+            Description
+            <textarea
+              :value="ticket.description"
+              placeholder="Details, acceptance criteria, links..."
+              @change="editTicket(ticket, { description: ($event.target as HTMLTextAreaElement).value })"
+            />
+          </label>
+
+          <label v-if="!hidesModalField('labels')">
+            Labels
+            <input
+              :value="formatLabels(ticket.labels)"
+              placeholder="bug, ui, needs-design"
+              @change="editTicketLabels(ticket, ($event.target as HTMLInputElement).value)"
+            />
+            <span class="field-hint">Comma separated. Searchable from the filter box.</span>
+          </label>
+
+          <label v-if="!hidesModalField('version')">
+            Version
+            <input
+              class="agent-file-path"
+              :value="ticket.version ?? ''"
+              placeholder="1.4.0"
+              @change="editTicketVersion(ticket, $event.target as HTMLInputElement)"
+            />
+            <span v-if="versionInvalid" class="field-hint field-error">Use MAJOR.MINOR.PATCH, like 1.4.0</span>
+          </label>
+        </div>
+      </details>
+
+      <details
+        v-if="showsTicketSection('git')"
+        class="modal-section"
+        :open="ticketModalSectionsOpen.git"
+        @toggle="rememberTicketSectionOpen('git', $event)"
+      >
+        <summary class="eyebrow">Git</summary>
+        <div class="modal-section-body">
+          <label v-if="!hidesModalField('branch')">
+            Branch
+            <input
+              class="agent-file-path"
+              :value="ticket.branchName ?? ''"
+              placeholder="feat/board-ticket-fields"
+              @change="editTicket(ticket, { branchName: trimmedInputValue($event) })"
+            />
+          </label>
+
+          <label v-if="!hidesModalField('worktree')">
+            Worktree
+            <input
+              class="agent-file-path"
+              :value="ticket.worktreePath ?? ''"
+              placeholder="/Users/me/Code/my-app-board-ticket-fields"
+              @change="
+                editTicket(ticket, { worktreePath: trimmedInputValue($event) })
+              "
+            />
+          </label>
+
+          <section v-if="!hidesModalField('pullRequest')" class="ticket-pull-request">
+            <p class="eyebrow">Merge Request</p>
+            <p class="pull-request-status">
+              <span class="pull-request-pill" :data-state="ticket.pullRequestState ?? 'none'">
+                {{ pullRequestStatusLabel(ticket.pullRequestState) }}
+              </span>
+              <span v-if="ticket.pullRequestState === 'merged' && ticket.pullRequestMergedAt" class="field-hint">
+                Merged {{ formatDateTime(ticket.pullRequestMergedAt) }}
+              </span>
+              <a v-if="isWebUrl(ticket.pullRequestUrl)" :href="ticket.pullRequestUrl" target="_blank">
+                {{ pullRequestLabel(ticket.pullRequestUrl) }} ↗
+              </a>
+              <button
+                class="icon-button"
+                title="Refresh from GitHub"
+                :disabled="pullRequestRefreshing || !githubUrl"
+                @click="refreshOpenTicketPullRequest"
+              >
+                ↻
+              </button>
+            </p>
+            <span v-if="pullRequestError" class="field-hint field-error">{{ pullRequestError }}</span>
+            <label>
+              PR URL override
+              <input
+                type="url"
+                class="agent-file-path"
+                :value="ticket.pullRequestUrl ?? ''"
+                placeholder="Found from the branch; paste https://github.com/owner/repo/pull/123 to override"
+                @change="overridePullRequestUrl(ticket, ($event.target as HTMLInputElement).value)"
+              />
+            </label>
+          </section>
+        </div>
+      </details>
+
+      <details
+        v-if="showsLinksSection"
+        class="modal-section"
+        :open="ticketModalSectionsOpen.links"
+        @toggle="rememberTicketSectionOpen('links', $event)"
+      >
+        <summary class="eyebrow">Links &amp; Images</summary>
+        <div class="modal-section-body">
+          <a v-if="ticket.externalUrl" class="ticket-external" :href="ticket.externalUrl" target="_blank" rel="noreferrer">
+            View on GitHub ({{ ticket.externalId?.replace('github:', '#') }})
+          </a>
+
+          <section v-if="!hidesModalField('externalLinks')" class="ticket-checklist ticket-links">
+            <p class="eyebrow">External Links</p>
+            <ul v-if="ticket.externalLinks?.length">
+              <li v-for="(link, index) in ticket.externalLinks" :key="index">
+                <a v-if="isWebUrl(link)" :href="link" :title="link" target="_blank" rel="noreferrer">{{ link }}</a>
+                <span v-else :title="link">{{ link }}</span>
+                <button class="icon-button" title="Remove link" @click="dropExternalLink(ticket, link)">×</button>
+              </li>
+            </ul>
+            <div class="ticket-links-add">
+              <input
+                ref="linkInput"
+                v-model="linkDraft"
+                type="url"
+                placeholder="https://…"
+                @input="linkDraftInvalid = false"
+                @keyup.enter="addLinkDraft(ticket)"
+              />
+              <button type="button" @click="addLinkDraft(ticket)">Add</button>
+            </div>
+            <span v-if="linkDraftInvalid" class="field-hint field-error">Use an http(s) URL</span>
+          </section>
+
+          <section
+            v-if="!hidesModalField('images') || imageError"
+            class="ticket-images"
+            @dragover.prevent
+            @drop.prevent="dropTicketImages(ticket, $event)"
+          >
+            <p class="eyebrow">Images</p>
+            <button type="button" class="image-dropzone" @click="pickTicketImages(ticket)">
+              <span>Drag or paste images here</span>
+              <span class="image-dropzone-plus" aria-hidden="true">+</span>
+            </button>
+            <ul v-if="ticket.images?.length">
+              <li v-for="imagePath in ticket.images" :key="imagePath">
+                <button type="button" class="ticket-image-thumb" :title="imagePath" @click="openTicketImage(imagePath)">
+                  <img :src="ticketImageUrl(imagePath)" alt="Attached image" loading="lazy" decoding="async" />
+                </button>
+                <button class="icon-button" title="Remove image" @click="removeTicketImage(ticket, imagePath)">×</button>
+              </li>
+            </ul>
+            <span v-if="imageError" class="field-hint field-error">{{ imageError }}</span>
+          </section>
+        </div>
+      </details>
+
+      <details
+        v-if="!hidesModalField('checklist')"
+        class="modal-section"
+        :open="ticketModalSectionsOpen.checklist"
+        @toggle="rememberTicketSectionOpen('checklist', $event)"
+      >
+        <summary class="eyebrow">
           Checklist
           <span v-if="ticket.checklist?.length">
             {{ checklistProgress(ticket.checklist).done }}/{{ checklistProgress(ticket.checklist).total }}
           </span>
-        </p>
-        <ul v-if="ticket.checklist?.length">
-          <li v-for="(item, index) in ticket.checklist" :key="index">
+        </summary>
+        <div class="modal-section-body">
+          <section class="ticket-checklist">
+            <ul v-if="ticket.checklist?.length">
+              <li v-for="(item, index) in ticket.checklist" :key="index">
+                <input
+                  type="checkbox"
+                  :checked="item.done"
+                  @change="toggleChecklistItem(ticket, index, ($event.target as HTMLInputElement).checked)"
+                />
+                <span :class="{ 'checklist-done': item.done }">{{ item.text }}</span>
+                <button class="icon-button" title="Remove item" @click="dropChecklistItem(ticket, index)">×</button>
+              </li>
+            </ul>
             <input
-              type="checkbox"
-              :checked="item.done"
-              @change="toggleChecklistItem(ticket, index, ($event.target as HTMLInputElement).checked)"
+              v-model="checklistDraft"
+              placeholder="Add an item, then press Enter"
+              @keyup.enter="addChecklistDraft(ticket)"
             />
-            <span :class="{ 'checklist-done': item.done }">{{ item.text }}</span>
-            <button class="icon-button" title="Remove item" @click="dropChecklistItem(ticket, index)">×</button>
-          </li>
-        </ul>
-        <input
-          v-model="checklistDraft"
-          placeholder="Add an item, then press Enter"
-          @keyup.enter="addChecklistDraft(ticket)"
-        />
-      </section>
+          </section>
+        </div>
+      </details>
 
-      <a
-        v-if="ticket.externalUrl && hidesModalField('externalLinks')"
-        class="ticket-external"
-        :href="ticket.externalUrl"
-        target="_blank"
-        rel="noreferrer"
+      <details
+        class="modal-section"
+        :open="ticketModalSectionsOpen.agent"
+        @toggle="rememberTicketSectionOpen('agent', $event)"
       >
-        View on GitHub ({{ ticket.externalId?.replace('github:', '#') }})
-      </a>
-
-      <section class="ticket-agent">
-        <p class="eyebrow">Agent completion</p>
-
-        <p v-if="showsWhoRunsIt" class="field-group-caption">Who runs it</p>
-        <div v-if="showsWhoRunsIt" class="field-row">
-          <label v-if="!hidesModalField('agent')">
-            Agent
-            <select
-              :value="agentForTicket(ticket, agents).id"
-              @change="editTicket(ticket, { agentId: ($event.target as HTMLSelectElement).value, model: undefined })"
-            >
-              <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
-            </select>
-          </label>
-          <label v-if="!hidesModalField('model')">
-            Model
-            <ModelField
-              :model-value="ticket.model ?? ''"
-              :agent="findAgent(agents, ticket.agentId)"
-              placeholder="CLI default"
-              @update:model-value="editTicket(ticket, { model: $event || undefined })"
-            />
-          </label>
-          <label v-if="!hidesModalField('fullAuto')" class="checkbox-label">
-            <input
-              type="checkbox"
-              :checked="Boolean(ticket.fullAuto)"
-              aria-labelledby="ticket-full-auto-label"
-              @change="editTicket(ticket, { fullAuto: ($event.target as HTMLInputElement).checked })"
-            />
-            <span id="ticket-full-auto-label">Full auto</span>
-            <InfoTip
-              text="Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
-            />
-          </label>
-        </div>
-
-        <p v-if="showsWhenItsDone" class="field-group-caption">When it's done</p>
-        <div v-if="!hidesModalField('nextLane')" class="field-row">
-          <label for="ticket-next-lane-select">
-            <span>
-              <span id="ticket-next-lane-label">Next Lane</span> <InfoTip
-                text="Where this ticket goes when its checklist is done or ▶ Run succeeds. Defaults to the lane's Next Lane."
+        <summary class="eyebrow">Agent completion</summary>
+        <div class="modal-section-body ticket-agent">
+          <p v-if="showsWhoRunsIt" class="field-group-caption">Who runs it</p>
+          <div v-if="showsWhoRunsIt" class="field-row">
+            <label v-if="!hidesModalField('agent')">
+              Agent
+              <select
+                :value="agentForTicket(ticket, agents).id"
+                @change="editTicket(ticket, { agentId: ($event.target as HTMLSelectElement).value, model: undefined })"
+              >
+                <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
+              </select>
+            </label>
+            <label v-if="!hidesModalField('model')">
+              Model
+              <ModelField
+                :model-value="ticket.model ?? ''"
+                :agent="findAgent(agents, ticket.agentId)"
+                placeholder="CLI default"
+                @update:model-value="editTicket(ticket, { model: $event || undefined })"
               />
-            </span>
-            <select
-              id="ticket-next-lane-select"
-              aria-labelledby="ticket-next-lane-label"
-              :value="openTicketOverrideId"
-              @change="setMoveToLane(ticket, ($event.target as HTMLSelectElement).value)"
-            >
-              <option value="">{{ openTicketLaneDefaultLabel }}</option>
-              <option v-for="lane in nextLaneOptionsFor(ticket.laneId)" :key="lane.id" :value="lane.id">
-                {{ lane.name }}
-              </option>
-            </select>
+            </label>
+            <label v-if="!hidesModalField('fullAuto')" class="checkbox-label">
+              <input
+                type="checkbox"
+                :checked="Boolean(ticket.fullAuto)"
+                aria-labelledby="ticket-full-auto-label"
+                @change="editTicket(ticket, { fullAuto: ($event.target as HTMLInputElement).checked })"
+              />
+              <span id="ticket-full-auto-label">Full auto</span>
+              <InfoTip
+                text="Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
+              />
+            </label>
+          </div>
+
+          <p v-if="showsWhenItsDone" class="field-group-caption">When it's done</p>
+          <div v-if="!hidesModalField('nextLane')" class="field-row">
+            <label for="ticket-next-lane-select">
+              <span>
+                <span id="ticket-next-lane-label">Next Lane</span> <InfoTip
+                  text="Where this ticket goes when its checklist is done or ▶ Run succeeds. Defaults to the lane's Next Lane."
+                />
+              </span>
+              <select
+                id="ticket-next-lane-select"
+                aria-labelledby="ticket-next-lane-label"
+                :value="openTicketOverrideId"
+                @change="setMoveToLane(ticket, ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="">{{ openTicketLaneDefaultLabel }}</option>
+                <option v-for="lane in nextLaneOptionsFor(ticket.laneId)" :key="lane.id" :value="lane.id">
+                  {{ lane.name }}
+                </option>
+              </select>
+            </label>
+            <label v-if="openTicketNextLaneId" class="checkbox-label">
+              <input
+                type="checkbox"
+                :checked="Boolean(ticket.moveOnComplete)"
+                @change="editTicket(ticket, { moveOnComplete: ($event.target as HTMLInputElement).checked })"
+              />
+              Move to Next Lane: {{ laneName(openTicketNextLaneId) }}
+            </label>
+          </div>
+          <label v-if="showsMoveRules">
+            Move rules
+            <textarea
+              :value="ticket.moveRules ?? ''"
+              placeholder="One rule per line, e.g. PR merged; no open questions"
+              @change="editTicket(ticket, { moveRules: ($event.target as HTMLTextAreaElement).value })"
+            />
           </label>
-          <label v-if="openTicketNextLaneId" class="checkbox-label">
+          <label v-if="moveRulesList(ticket).length" class="checkbox-label">
             <input
               type="checkbox"
-              :checked="Boolean(ticket.moveOnComplete)"
-              @change="editTicket(ticket, { moveOnComplete: ($event.target as HTMLInputElement).checked })"
+              :checked="ticket.moveRulesPassedLaneId === ticket.laneId"
+              @change="
+                editTicket(ticket, {
+                  moveRulesPassedLaneId: ($event.target as HTMLInputElement).checked ? ticket.laneId : undefined
+                })
+              "
             />
-            Move to Next Lane: {{ laneName(openTicketNextLaneId) }}
+            Move rules pass
           </label>
-        </div>
-        <label v-if="showsMoveRules">
-          Move rules
-          <textarea
-            :value="ticket.moveRules ?? ''"
-            placeholder="One rule per line, e.g. PR merged; no open questions"
-            @change="editTicket(ticket, { moveRules: ($event.target as HTMLTextAreaElement).value })"
-          />
-        </label>
-        <label v-if="moveRulesList(ticket).length" class="checkbox-label">
-          <input
-            type="checkbox"
-            :checked="ticket.moveRulesPassedLaneId === ticket.laneId"
-            @change="
-              editTicket(ticket, {
-                moveRulesPassedLaneId: ($event.target as HTMLInputElement).checked ? ticket.laneId : undefined
-              })
-            "
-          />
-          Move rules pass
-        </label>
 
-        <p class="field-group-caption">
-          Run
-          <InfoTip
-            text="The agent gets this ticket, its lane's prompt, markdown file and output location. Run works in the background and saves its output below — it can write files but not run shell commands. Run in a terminal to watch and approve each step; editors get the command on the clipboard to paste."
-          />
-        </p>
-        <pre class="agent-command">{{ ticketCommand(ticket) }}</pre>
-        <div class="agent-actions">
-          <button
-            :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket)"
-            :title="
-              !store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
-                ? 'An agent is already running on this ticket in this lane'
-                : `Run ${agentForTicket(ticket, agents).name} in the background`
-            "
-            @click="runTicketAgent(ticket)"
-          >
-            {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
-          </button>
-          <button
-            v-if="ticketCanResume(ticket)"
-            class="secondary"
-            :disabled="store.agentRunning[ticket.id]"
-            title="Resume the interrupted session in a terminal tab, in the directory it started in"
-            @click="resumeTicketAgent(ticket)"
-          >
-            ⏯ Resume
-          </button>
-          <button
-            class="secondary"
-            :title="`Run in ${openInStore.selectedTarget.label} — terminals run it, editors get it on the clipboard`"
-            @click="openTicketInShell(ticket)"
-          >
-            ⌁ Run in {{ openInStore.selectedTarget.label }}
-          </button>
-        </div>
-        <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
-          <p class="eyebrow">
-            Last agent run · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
-            <template v-if="ticket.agentRun.status === 'blocked'"> · <span class="agent-status-blocked">Blocked</span></template>
+          <p class="field-group-caption">
+            Run
+            <InfoTip
+              text="The agent gets this ticket, its lane's prompt, markdown file and output location. Run works in the background and saves its output below — it can write files but not run shell commands. Run in a terminal to watch and approve each step; editors get the command on the clipboard to paste."
+            />
           </p>
-          <pre v-if="ticket.agentRun.output.trim()">{{ ticket.agentRun.output }}</pre>
-          <p
-            v-else-if="ticket.agentRun.status !== 'running' && ticket.agentRun.mode !== 'terminal'"
-            class="field-hint"
-          >
-            No output
-          </p>
+          <pre class="agent-command">{{ ticketCommand(ticket) }}</pre>
+          <div class="agent-actions">
+            <button
+              :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket)"
+              :title="
+                !store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
+                  ? 'An agent is already running on this ticket in this lane'
+                  : `Run ${agentForTicket(ticket, agents).name} in the background`
+              "
+              @click="runTicketAgent(ticket)"
+            >
+              {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
+            </button>
+            <button
+              v-if="ticketCanResume(ticket)"
+              class="secondary"
+              :disabled="store.agentRunning[ticket.id]"
+              title="Resume the interrupted session in a terminal tab, in the directory it started in"
+              @click="resumeTicketAgent(ticket)"
+            >
+              ⏯ Resume
+            </button>
+            <button
+              class="secondary"
+              :title="`Run in ${openInStore.selectedTarget.label} — terminals run it, editors get it on the clipboard`"
+              @click="openTicketInShell(ticket)"
+            >
+              ⌁ Run in {{ openInStore.selectedTarget.label }}
+            </button>
+          </div>
+          <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
+            <p class="eyebrow">
+              Last agent run · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
+              <template v-if="ticket.agentRun.status === 'blocked'"> · <span class="agent-status-blocked">Blocked</span></template>
+            </p>
+            <pre v-if="ticket.agentRun.output.trim()">{{ ticket.agentRun.output }}</pre>
+            <p
+              v-else-if="ticket.agentRun.status !== 'running' && ticket.agentRun.mode !== 'terminal'"
+              class="field-hint"
+            >
+              No output
+            </p>
+          </div>
         </div>
-      </section>
+      </details>
 
       <div class="modal-actions">
         <button

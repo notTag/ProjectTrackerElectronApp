@@ -282,12 +282,12 @@ defineExpose({
 
       <details
         v-if="showsLaneSection('agent', lane.id)"
-        class="lane-settings-section"
+        class="modal-section"
         :open="laneModalSectionsOpen.agent"
         @toggle="rememberLaneSectionOpen('agent', $event)"
       >
         <summary class="eyebrow">Agent</summary>
-        <div class="lane-settings-section-body">
+        <div class="modal-section-body">
           <label v-if="showsLaneField('agentPrompt', lane.id)" for="lane-agent-prompt">
             <span class="label-with-tip">
               <span id="lane-agent-prompt-label">Agent prompt</span>
@@ -337,7 +337,7 @@ defineExpose({
 
       <details
         v-if="showsLaneSection('orchestrator', lane.id)"
-        class="lane-settings-section"
+        class="modal-section"
         :open="laneModalSectionsOpen.orchestrator"
         @toggle="rememberLaneSectionOpen('orchestrator', $event)"
       >
@@ -350,7 +350,7 @@ defineExpose({
             · prompt missing {{ openLaneMissingOrchestratorTokens.join(', ') }}
           </span>
         </summary>
-        <div class="lane-settings-section-body">
+        <div class="modal-section-body">
           <label v-if="showsLaneField('orchestratorPrompt', lane.id)" for="lane-orchestrator-prompt">
             <span class="label-with-tip">
               <span id="lane-orchestrator-prompt-label">Orchestrator prompt</span>
@@ -492,12 +492,12 @@ defineExpose({
 
       <details
         v-if="showsLaneSection('autoRun', lane.id)"
-        class="lane-settings-section"
+        class="modal-section"
         :open="laneModalSectionsOpen.autoRun"
         @toggle="rememberLaneSectionOpen('autoRun', $event)"
       >
         <summary class="eyebrow">Auto Run</summary>
-        <div class="lane-settings-section-body ticket-agent">
+        <div class="modal-section-body ticket-agent">
           <div class="field-row">
             <label v-if="showsLaneField('autoRunAgent', lane.id)">
               Agent

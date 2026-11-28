@@ -2221,25 +2221,26 @@ export type BoardFilterControl = (typeof BOARD_FILTER_CONTROLS)[number]['id']
 
 // Display-only: hiding a field here never changes what the agent prompt sends.
 export const TICKET_MODAL_FIELDS = [
-  { id: 'status', label: 'Status' },
-  { id: 'assignee', label: 'Assignee' },
-  { id: 'description', label: 'Description' },
-  { id: 'labels', label: 'Labels' },
-  { id: 'branch', label: 'Branch' },
-  { id: 'worktree', label: 'Worktree' },
-  { id: 'version', label: 'Version' },
-  { id: 'pullRequest', label: 'Merge Request' },
-  { id: 'externalLinks', label: 'External Links' },
-  { id: 'images', label: 'Images' },
-  { id: 'checklist', label: 'Checklist' },
-  { id: 'agent', label: 'Agent' },
-  { id: 'model', label: 'Model' },
-  { id: 'fullAuto', label: 'Full auto' },
-  { id: 'nextLane', label: 'Next Lane' },
-  { id: 'lastAgentRun', label: 'Last agent run' }
+  { id: 'status', label: 'Status', section: 'details' },
+  { id: 'assignee', label: 'Assignee', section: 'details' },
+  { id: 'description', label: 'Description', section: 'details' },
+  { id: 'labels', label: 'Labels', section: 'details' },
+  { id: 'version', label: 'Version', section: 'details' },
+  { id: 'branch', label: 'Branch', section: 'git' },
+  { id: 'worktree', label: 'Worktree', section: 'git' },
+  { id: 'pullRequest', label: 'Merge Request', section: 'git' },
+  { id: 'externalLinks', label: 'External Links', section: 'links' },
+  { id: 'images', label: 'Images', section: 'links' },
+  { id: 'checklist', label: 'Checklist', section: 'checklist' },
+  { id: 'agent', label: 'Agent', section: 'agent' },
+  { id: 'model', label: 'Model', section: 'agent' },
+  { id: 'fullAuto', label: 'Full auto', section: 'agent' },
+  { id: 'nextLane', label: 'Next Lane', section: 'agent' },
+  { id: 'lastAgentRun', label: 'Last agent run', section: 'agent' }
 ] as const
 
 export type TicketModalField = (typeof TICKET_MODAL_FIELDS)[number]['id']
+export type TicketModalSection = (typeof TICKET_MODAL_FIELDS)[number]['section']
 
 // Display-only, like TICKET_MODAL_FIELDS: a hidden lane setting keeps its value
 // and the agent still gets it. The lane name always shows.

@@ -108,6 +108,7 @@ import {
   MIN_LANE_WIDTH,
   TICKET_CARD_FIELDS,
   LANE_MODAL_FIELDS,
+  TICKET_MODAL_FIELDS,
   isWebUrl,
   pullRequestLabel,
   isPullRequestSettled,
@@ -1120,6 +1121,19 @@ describe('ticketShellCommand', () => {
     ])
     const sectionedFieldCount = ['agent', 'orchestrator', 'autoRun'].flatMap(fieldIdsIn).length
     expect(sectionedFieldCount).toBe(LANE_MODAL_FIELDS.length)
+  })
+
+  it('puts every ticket modal field in the Details, Git, Links & Images, Checklist or Agent completion section', () => {
+    const fieldIdsIn = (section: string) =>
+      TICKET_MODAL_FIELDS.filter((field) => field.section === section).map((field) => field.id)
+
+    expect(fieldIdsIn('details')).toEqual(['status', 'assignee', 'description', 'labels', 'version'])
+    expect(fieldIdsIn('git')).toEqual(['branch', 'worktree', 'pullRequest'])
+    expect(fieldIdsIn('links')).toEqual(['externalLinks', 'images'])
+    expect(fieldIdsIn('checklist')).toEqual(['checklist'])
+    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'fullAuto', 'nextLane', 'lastAgentRun'])
+    const sectionedFieldCount = ['details', 'git', 'links', 'checklist', 'agent'].flatMap(fieldIdsIn).length
+    expect(sectionedFieldCount).toBe(TICKET_MODAL_FIELDS.length)
   })
 
   it('lists external links only when the ticket has some', () => {

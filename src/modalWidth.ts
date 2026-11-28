@@ -1,5 +1,5 @@
 import { computed, reactive, ref, type Directive } from 'vue'
-import type { LaneModalSection } from './shared/projectTypes'
+import type { LaneModalSection, TicketModalSection } from './shared/projectTypes'
 
 // Module scope, not component setup: App.vue remounts BoardView on Board <-> Dashboard
 // switches, and each modal's chosen width should survive that.
@@ -12,6 +12,13 @@ export const laneModalSectionsOpen = reactive<Record<LaneModalSection, boolean>>
   agent: true,
   orchestrator: true,
   autoRun: true
+})
+export const ticketModalSectionsOpen = reactive<Record<TicketModalSection, boolean>>({
+  details: true,
+  git: true,
+  links: true,
+  checklist: true,
+  agent: true
 })
 
 export const graphPanelWidth = ref<number | null>(null)
