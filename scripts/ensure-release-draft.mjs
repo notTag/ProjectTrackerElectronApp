@@ -5,10 +5,9 @@ import { GITHUB_TOKEN_NAMES } from './check-release-env.mjs'
 
 export const releaseDraftAction = (releases, version) => {
   const tagNames = [`v${version}`, version]
-  const releasesForVersion = releases.filter((release) => tagNames.includes(release.tag_name))
-  if (releasesForVersion.some((release) => release.draft)) return 'reuse-draft'
-  if (releasesForVersion.length > 0) return 'already-published'
-  return 'create-draft'
+  const firstMatchingRelease = releases.find((release) => tagNames.includes(release.tag_name))
+  if (!firstMatchingRelease) return 'create-draft'
+  return firstMatchingRelease.draft ? 'reuse-draft' : 'already-published'
 }
 
 const requestGitHub = async (url, token, options = {}) => {
@@ -27,7 +26,7 @@ const ensureReleaseDraft = async ({ version, owner, repo, token }) => {
   const action = releaseDraftAction(releases, version)
 
   if (action === 'already-published') {
-    console.warn(`Release ${tag} is already published, so no draft was created`)
+    console.warn(`Release ${tag} is already published: no draft created, electron-builder will upload nothing`)
     return
   }
   if (action === 'create-draft') {

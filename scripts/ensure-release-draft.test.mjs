@@ -9,7 +9,7 @@ describe('releaseDraftAction', () => {
   it.each([
     ['a draft tagged v<version>', [draft('v1.2.3')], 'reuse-draft'],
     ['a draft tagged with the bare version', [draft('1.2.3')], 'reuse-draft'],
-    ['a draft listed after a published release', [published('1.2.3'), draft('v1.2.3')], 'reuse-draft'],
+    ['a published release listed before a draft', [published('1.2.3'), draft('v1.2.3')], 'already-published'],
     ['a published release for the tag', [published('v1.2.3')], 'already-published'],
     ['releases for other tags only', [draft('v1.2.2'), published('v1.2.30')], 'create-draft'],
     ['no releases', [], 'create-draft']

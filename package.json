@@ -57,7 +57,7 @@
       "category": "public.app-category.developer-tools",
       "icon": "assets/app-icon.png",
       "artifactName": "Project-Tracker-${version}-${arch}-mac.${ext}",
-      "entitlements":"build/entitlements.mac.plist",
+      "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
         "NSAppleEventsUsageDescription": "Project Tracker uses your terminal app to open a project and run the command for each ticket you hand off."

@@ -32,9 +32,9 @@ Checked in installed source (app-builder-lib 26.15.2, electron-publish 26.15.1):
   - version = `package.json` `version`, tag = `v<version>`, owner/repo = `build.publish[0]`.
   - token = first set of `GITHUB_RELEASE_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`. Export and reuse `GITHUB_TOKEN_NAMES` from `check-release-env.mjs`; don't redefine it.
   - `GET /repos/<owner>/<repo>/releases`, then find a release whose `tag_name` is the tag or the bare version.
-    - A draft is found: log and exit 0, so reruns work.
-    - A published release is found: exit 0 and log a warning. Leave it to electron-builder's existing handling, and create nothing.
-    - None found: `POST /repos/<owner>/<repo>/releases` `{ tag_name, name: tag, draft: true, body: "" }`.
+    - The first matching release is a draft: log and exit 0, so reruns work.
+    - The first matching release is published: exit 0 and log a warning. Leave it to electron-builder's existing handling, and create nothing.
+    - None found: `POST /repos/<owner>/<repo>/releases` `{ tag_name, name: version, draft: true }`.
   - On a non-2xx response, exit 1 with the status and body. Better to abort than to fall back into the race.
 - Use global `fetch` (Node 22), not `gh`. No new dependency, and it doesn't rely on `gh` being installed or on how `gh release view` handles drafts.
 - Put the decision ("which existing release matches / create or not") in a pure exported function, and the network I/O in an `isRunDirectly` block, the same pattern as `check-release-env.mjs`.
