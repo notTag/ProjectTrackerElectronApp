@@ -39,7 +39,8 @@ type StoredModalWidths = Partial<Record<ModalWidthKind, unknown>>
 function readStoredWidths(): StoredModalWidths {
   try {
     const parsed = JSON.parse(localStorage.getItem(WIDTHS_STORAGE_KEY) ?? '{}')
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    const isWidthsObject = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    return isWidthsObject ? parsed : {}
   } catch {
     return {}
   }
@@ -120,6 +121,7 @@ export const vEdgeResize: Directive<HTMLElement, ModalWidthKind> = {
         const startX = event.clientX
         const startWidth = modal.getBoundingClientRect().width
         const outwardDirection = edge === 'right' ? 1 : -1
+        let hasDragged = false
 
         const resizeToPointer = (moveEvent: PointerEvent) => {
           const isButtonReleased = moveEvent.buttons === 0
@@ -127,11 +129,13 @@ export const vEdgeResize: Directive<HTMLElement, ModalWidthKind> = {
           const outwardDelta = (moveEvent.clientX - startX) * outwardDirection
           // The backdrop centres the modal, so it grows on both sides: 2x keeps the dragged edge under the pointer.
           const nextWidth = startWidth + outwardDelta * 2
+          hasDragged = true
           modal.style.width = `${nextWidth}px`
         }
         const stopResizing = () => {
           backdrop.removeEventListener('pointermove', resizeToPointer)
           backdrop.removeEventListener('lostpointercapture', stopResizing)
+          if (!hasDragged) return
           const renderedWidth = Math.round(modal.getBoundingClientRect().width)
           saveModalWidth(kind, renderedWidth)
         }
