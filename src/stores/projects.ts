@@ -64,7 +64,8 @@ import {
   type ScanProgress,
   type SwimLane,
   type Ticket,
-  UNASSIGNED_LANE_ID
+  UNASSIGNED_LANE_ID,
+  getUnassignedLane
 } from '@/shared/projectTypes'
 
 interface ProjectsStoreState {
@@ -805,7 +806,9 @@ export const useProjectsStore = defineStore('projects', {
 
     promptContextFor(ticket: Ticket, projectPath: string) {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
-      return { assigneeName: assignee?.name, projectPath }
+      const board = storedBoard(this.state, projectPath)
+      const lanes = [...board.lanes, getUnassignedLane(board)]
+      return { assigneeName: assignee?.name, projectPath, lanes }
     },
 
     // ponytail: one IPC call per entity, no transaction across them. A failed

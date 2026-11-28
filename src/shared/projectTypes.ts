@@ -579,6 +579,7 @@ export interface TicketPromptContext {
   // This launch's session and tab, so the agent can name itself to the orchestrator (#124).
   sessionId?: string
   tabTitle?: string
+  lanes?: SwimLane[]
 }
 
 const sessionIdentityInstruction = (context: TicketPromptContext): string => {
@@ -681,11 +682,56 @@ const moveRulesInstruction = (ticket: Ticket, context: TicketPromptContext): str
   ].join('\n')
 }
 
+const NEXT_LANE_TOKENS = {
+  nextLane: '{{next_lane}}',
+  nextLaneId: '{{next_lane_id}}'
+} as const
+
+type NextLaneTokenValues = Record<keyof typeof NEXT_LANE_TOKENS, string>
+
+const NO_NEXT_LANE = 'none'
+
+export const nextLaneTokenValues = (nextLaneId: string | undefined, lanes: SwimLane[] | undefined): NextLaneTokenValues => {
+  if (!nextLaneId) return { nextLane: NO_NEXT_LANE, nextLaneId: NO_NEXT_LANE }
+  const nextLane = lanes?.find((boardLane) => boardLane.id === nextLaneId)
+  return { nextLane: nextLane?.name ?? nextLaneId, nextLaneId }
+}
+
+const AGENT_TOKEN_MEANINGS: NextLaneTokenValues = {
+  nextLane: "the ticket's Next Lane name (none if unset)",
+  nextLaneId: "the ticket's Next Lane id (none if unset)"
+}
+
+export const agentPromptTokenHelp = (): string => {
+  const tokenKeys = Object.keys(NEXT_LANE_TOKENS) as (keyof typeof NEXT_LANE_TOKENS)[]
+  const tokenLines = tokenKeys.map((key) => `${NEXT_LANE_TOKENS[key]}: ${AGENT_TOKEN_MEANINGS[key]}`)
+  return ['Variables:', ...tokenLines, 'Ticket details are added automatically.'].join('\n')
+}
+
+// One pass, so a value that happens to contain a token is never expanded a
+// second time. Unknown {{…}} is left as typed.
+const fillTokens = <Key extends string>(
+  template: string,
+  tokens: Record<Key, string>,
+  values: Record<Key, string>
+): string => {
+  const tokenKeys = Object.keys(tokens) as Key[]
+  const tokenValuePairs = tokenKeys.map((key) => [tokens[key].toLowerCase(), values[key]])
+  const valueByLowercaseToken: Record<string, string> = Object.fromEntries(tokenValuePairs)
+  return template.replace(/\{\{\w+\}\}/g, (token) => valueByLowercaseToken[token.toLowerCase()] ?? token)
+}
+
+const filledLanePrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext): string => {
+  const nextLaneId = effectiveNextLaneId(ticket, lane)
+  const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
+  return fillTokens(lane.agentPrompt.trim(), NEXT_LANE_TOKENS, nextLaneValues)
+}
+
 // The lane prompt comes first because it is the standing instruction for every
 // ticket in that column; the ticket is the specific work it applies to, and the
 // output location closes it out as the last thing the agent reads.
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
-  const lanePrompt = lane.agentPrompt.trim()
+  const lanePrompt = filledLanePrompt(ticket, lane, context)
   const laneFilePath = lane.agentFilePath.trim()
   // The file autosaves a copy of the prompt, so it is only pointed at when there
   // is no typed prompt (a hand-written guide); otherwise the agent reads it twice.
@@ -1187,7 +1233,8 @@ export const ORCHESTRATOR_PROMPT_TOKENS = {
   terminal: '{{terminal}}',
   laneName: '{{lane_name}}',
   laneId: '{{lane_id}}',
-  pollStep: '{{poll_step}}'
+  pollStep: '{{poll_step}}',
+  ...NEXT_LANE_TOKENS
 } as const
 
 type OrchestratorPromptParts = Record<keyof typeof ORCHESTRATOR_PROMPT_TOKENS, string>
@@ -1206,7 +1253,9 @@ const ORCHESTRATOR_TOKEN_MEANINGS: Record<keyof typeof ORCHESTRATOR_PROMPT_TOKEN
   terminal: "the lane's Auto Run terminal tab section (list/close recipes)",
   laneName: "this lane's name",
   laneId: "this lane's id",
-  pollStep: "Loop step 1, from the lane's Orchestrator poll setting"
+  pollStep: "Loop step 1, from the lane's Orchestrator poll setting",
+  nextLane: "this lane's Next Lane name (none if unset)",
+  nextLaneId: "this lane's Next Lane id (none if unset)"
 }
 
 const ORCHESTRATOR_TOKEN_KEYS = Object.keys(ORCHESTRATOR_PROMPT_TOKENS) as (keyof typeof ORCHESTRATOR_PROMPT_TOKENS)[]
@@ -1320,16 +1369,9 @@ const orchestratorPromptParts = (
     terminal: tabSection(context, ticketNumbers),
     laneName: lane.name,
     laneId: lane.id,
-    pollStep: orchestratorPollStep(lane)
+    pollStep: orchestratorPollStep(lane),
+    ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
   }
-}
-
-// One pass, so a ticket title that happens to contain a token is never
-// expanded a second time. Unknown {{…}} is left as typed.
-const fillOrchestratorTokens = (template: string, parts: OrchestratorPromptParts): string => {
-  const tokenValuePairs = ORCHESTRATOR_TOKEN_KEYS.map((key) => [ORCHESTRATOR_PROMPT_TOKENS[key], parts[key]])
-  const valueByToken: Record<string, string> = Object.fromEntries(tokenValuePairs)
-  return template.replace(/\{\{\w+\}\}/g, (token) => valueByToken[token] ?? token)
 }
 
 export const orchestratorPromptTemplate = (lane: SwimLane, context: OrchestratorPromptContext): string =>
@@ -1364,7 +1406,7 @@ export const orchestratorPrompt = (
   const currentPrompt = nonBlankPrompt(lane.currentAgentOrchestratorPrompt)
   const savedDefaultPrompt = nonBlankPrompt(lane.defaultAgentOrchestratorPrompt)
   const savedPrompt = currentPrompt || savedDefaultPrompt
-  const prompt = savedPrompt ? fillOrchestratorTokens(savedPrompt, parts) : renderOrchestratorPrompt(lane, parts, context)
+  const prompt = savedPrompt ? fillTokens(savedPrompt, ORCHESTRATOR_PROMPT_TOKENS, parts) : renderOrchestratorPrompt(lane, parts, context)
   return withAdditionalContext(prompt, context.additionalContext)
 }
 

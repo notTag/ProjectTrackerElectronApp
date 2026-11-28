@@ -77,9 +77,12 @@ export const useBoardContext = () => {
   // different instruction once it moves column.
   const laneOfTicket = (ticket: Ticket) => currentLaneOf(board.value, ticket)
 
+  const boardLanesWithUnassigned = () => [...board.value.lanes, getUnassignedLane(board.value)]
+
   const promptContext = (ticket: Ticket) => ({
     assigneeName: ticket.assigneeId ? assigneeName(ticket.assigneeId) : undefined,
-    projectPath: projectPath.value
+    projectPath: projectPath.value,
+    lanes: boardLanesWithUnassigned()
   })
 
   // An unconfigured lane follows the Open In picker when that is a terminal, so
@@ -88,7 +91,7 @@ export const useBoardContext = () => {
 
   const orchestratorContextFor = (terminal: OpenInTarget): OrchestratorPromptContext => ({
     projectPath: projectPath.value,
-    lanes: [...board.value.lanes, getUnassignedLane(board.value)],
+    lanes: boardLanesWithUnassigned(),
     terminalId: terminal.id,
     terminalLabel: terminal.label
   })
