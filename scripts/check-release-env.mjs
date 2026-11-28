@@ -6,7 +6,7 @@ import macTargetHelperModule from 'app-builder-lib/out/mac/MacTargetHelper.js'
 const { MacTargetHelper } = macTargetHelperModule
 
 // Same precedence electron-builder's GitHubPublisher uses.
-const GITHUB_TOKEN_NAMES = ['GITHUB_RELEASE_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN']
+export const GITHUB_TOKEN_NAMES =['GITHUB_RELEASE_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN']
 
 // Delegates to electron-builder's own resolver so precedence and messages can't
 // drift. With no credentials it returns undefined and the build only warns and
