@@ -9,6 +9,7 @@ import {
   boardLaneColumns,
   currentLaneOf,
   getUnassignedLane,
+  boardLanesWithUnassigned,
   orchestratorPromptContext,
   toggleHiddenLane,
   type BoardFilterControl,
@@ -80,7 +81,7 @@ export const useBoardContext = () => {
   const promptContext = (ticket: Ticket) => ({
     assigneeName: ticket.assigneeId ? assigneeName(ticket.assigneeId) : undefined,
     projectPath: projectPath.value,
-    lanes: [...board.value.lanes, getUnassignedLane(board.value)]
+    lanes: boardLanesWithUnassigned(board.value)
   })
 
   // An unconfigured lane follows the Open In picker when that is a terminal, so

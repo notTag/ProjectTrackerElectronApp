@@ -784,8 +784,6 @@ export const agentPromptTokenHelp = (): string => {
   return ['Variables:', ...tokenLines, 'Ticket details are added automatically.'].join('\n')
 }
 
-// One pass, so a value that happens to contain a token is never expanded a
-// second time. Unknown {{…}} is left as typed.
 const fillTokens = <Key extends string>(
   template: string,
   tokens: Record<Key, string>,
@@ -1269,13 +1267,15 @@ export interface LaneMarkdownContext {
   content: string
 }
 
+export const boardLanesWithUnassigned = (board: ProjectBoard): SwimLane[] => [...board.lanes, getUnassignedLane(board)]
+
 export const orchestratorPromptContext = (
   board: ProjectBoard,
   projectPath: string,
   terminal: { id: string; label: string }
 ): OrchestratorPromptContext => ({
   projectPath,
-  lanes: [...board.lanes, getUnassignedLane(board)],
+  lanes: boardLanesWithUnassigned(board),
   terminalId: terminal.id,
   terminalLabel: terminal.label
 })

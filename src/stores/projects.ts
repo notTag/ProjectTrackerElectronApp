@@ -78,7 +78,7 @@ import {
   type SwimLane,
   type Ticket,
   UNASSIGNED_LANE_ID,
-  getUnassignedLane
+  boardLanesWithUnassigned
 } from '@/shared/projectTypes'
 
 interface ProjectsStoreState {
@@ -889,7 +889,7 @@ export const useProjectsStore = defineStore('projects', {
     promptContextFor(ticket: Ticket, projectPath: string) {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
       const board = storedBoard(this.state, projectPath)
-      const lanes = [...board.lanes, getUnassignedLane(board)]
+      const lanes = boardLanesWithUnassigned(board)
       return { assigneeName: assignee?.name, projectPath, lanes }
     },
 
