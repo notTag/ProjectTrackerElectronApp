@@ -1242,6 +1242,7 @@ button.workflow-label:focus-visible {
 }
 
 .ticket-external {
+  align-self: flex-start;
   color: var(--color-link);
   font-size: 0.85rem;
 }

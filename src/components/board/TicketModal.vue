@@ -101,6 +101,10 @@ const rememberTicketSectionOpen = (section: TicketModalSection, event: Event) =>
   const details = event.target as HTMLDetailsElement
   ticketModalSectionsOpen[section] = details.open
 }
+const revealImageError = (error: string | null) => {
+  if (error) ticketModalSectionsOpen.links = true
+}
+watch(imageError, revealImageError, { immediate: true })
 
 const modalFieldsMenuRef = ref<HTMLElement | null>(null)
 const closeModalFieldsMenuOnOutsideClick = (event: PointerEvent) => {
