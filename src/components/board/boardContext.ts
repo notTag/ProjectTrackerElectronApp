@@ -9,11 +9,11 @@ import {
   boardLaneColumns,
   currentLaneOf,
   getUnassignedLane,
+  orchestratorPromptContext,
   toggleHiddenLane,
   type BoardFilterControl,
   UNASSIGNED_LANE_ID,
   type Agent,
-  type OrchestratorPromptContext,
   type SwimLane,
   type Ticket,
   type User
@@ -77,24 +77,18 @@ export const useBoardContext = () => {
   // different instruction once it moves column.
   const laneOfTicket = (ticket: Ticket) => currentLaneOf(board.value, ticket)
 
-  const boardLanesWithUnassigned = () => [...board.value.lanes, getUnassignedLane(board.value)]
-
   const promptContext = (ticket: Ticket) => ({
     assigneeName: ticket.assigneeId ? assigneeName(ticket.assigneeId) : undefined,
     projectPath: projectPath.value,
-    lanes: boardLanesWithUnassigned()
+    lanes: [...board.value.lanes, getUnassignedLane(board.value)]
   })
 
   // An unconfigured lane follows the Open In picker when that is a terminal, so
   // the first click uses a terminal the user is known to have.
   const autoRunTerminal = (lane: SwimLane) => resolveAutoRunTerminal(lane.autoRunTerminalId, openInStore.selectedId)
 
-  const orchestratorContextFor = (terminal: OpenInTarget): OrchestratorPromptContext => ({
-    projectPath: projectPath.value,
-    lanes: boardLanesWithUnassigned(),
-    terminalId: terminal.id,
-    terminalLabel: terminal.label
-  })
+  const orchestratorContextFor = (terminal: OpenInTarget) =>
+    orchestratorPromptContext(board.value, projectPath.value, terminal)
 
   return {
     store,
