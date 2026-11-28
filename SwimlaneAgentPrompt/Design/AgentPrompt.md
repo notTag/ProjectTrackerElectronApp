@@ -1,0 +1,1 @@
+Connect to the Google Stitch MCP for this project with "<PATH TO PROJECT OR PROJECT ID>". Design the tickets feature. Jev will determine if this ticket needs a Design pass. 

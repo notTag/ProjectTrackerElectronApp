@@ -23,6 +23,7 @@ import {
   splitRunnable,
   skippedRunsNotice,
   joinNotices,
+  laneHasAgentWork,
   ticketTabTitle,
   type AgentRetryEvent,
   type AutoRunLaunchEntry,
@@ -32,12 +33,21 @@ import {
   availableAgents,
   boardWrites,
   changedFields,
+  clearStaleLanePositions,
+  compareLaneOrder,
+  placeTicketsInLane,
+  type LaneDropAnchor,
   buildAutoRunLaunch,
+  buildOrchestratorLaunch,
+  orchestratorAgentChoice,
+  orchestratorPromptContext,
   completionMoves,
   findAgent,
+  finishedRunStatus,
   fullAutoHandoffs,
   addScanDirectory,
   addTicketToBoard,
+  cloneTicketOnBoard,
   createSeedState,
   getBoard,
   getBoardPreferences,
@@ -46,16 +56,19 @@ import {
   isPullRequestSettled,
   keepParkedLaneIds,
   mergeScannedProjects,
-  moveLaneInBoard,
+  lanePlacementIn,
+  placeLaneInBoard,
   removeLaneFromBoard,
   removeScanDirectory,
   ticketBranchName,
   updateLaneInBoard,
   type BoardWrite,
+  type LaneMarkdownKind,
   type TerminalTab,
   type CompletionMove,
   type FullAutoHandoff,
   type BoardPreferences,
+  type LanePlacement,
   type ProjectBoard,
   type ProjectPriority,
   type ProjectRecord,
@@ -239,6 +252,20 @@ const boardUpdate =
     return { ...currentState, boards: { ...currentState.boards, [projectPath]: nextBoard } }
   }
 
+const laneOrderIds = (tickets: Ticket[], laneId: string) => {
+  const laneTickets = tickets.filter((ticket) => ticket.laneId === laneId)
+  const laneOrder = laneTickets.sort(compareLaneOrder)
+  return laneOrder.map((ticket) => ticket.id).join(',')
+}
+
+const withoutStaleLanePositions =(state: ProjectTrackerState, projectPath: string): ProjectTrackerState => {
+  const board = state.boards?.[projectPath]
+  if (!board) return state
+  const clearedBoard = clearStaleLanePositions(board)
+  if (clearedBoard === board) return state
+  return { ...state, boards: { ...state.boards, [projectPath]: clearedBoard } }
+}
+
 // The board as stored, not getBoard's normalized default: a board that was
 // never saved diffs as empty, so its default lanes are written on first edit.
 const storedBoard = (state: ProjectTrackerState, projectPath: string): ProjectBoard =>
@@ -400,46 +427,63 @@ export const useProjectsStore = defineStore('projects', {
       return this.updateBoard(projectPath, (board) => updateLaneInBoard(board, laneId, patch))
     },
 
-    // File first, DB second: a failed write throws before the lane is touched.
-    // Only a new path is stored; the prompt text is stored on blur.
-    async saveLaneMarkdown(projectPath: string, lane: SwimLane, prompt: string, previousPrompt: string, filePath: string) {
-      const saved = await projectTrackerApi.saveLaneMarkdown(projectPath, lane.name, filePath, prompt, previousPrompt)
-      const pathIsStored = lane.agentFilePath === saved.filePath
-      const laneUpdated = pathIsStored || (await this.updateLane(projectPath, lane.id, { agentFilePath: saved.filePath }))
-      return { filePath: saved.filePath, laneUpdated }
-    },
-
-    async readLaneOrchestratorContext(projectPath: string, lane: SwimLane) {
+    async readLaneMarkdownContext(projectPath: string, lane: SwimLane, kind: LaneMarkdownKind) {
       try {
-        const filePath = lane.orchestratorFilePath ?? ''
-        const additionalContext = await projectTrackerApi.readLaneOrchestratorContext(projectPath, lane.name, filePath)
-        return additionalContext ?? undefined
+        const filePath = kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
+        const markdownContext = await projectTrackerApi.readLaneMarkdownContext(kind, projectPath, lane.name, filePath)
+        return markdownContext ?? undefined
       } catch {
         return undefined
       }
     },
 
+    async lanesWithAgentFileText(projectPath: string, lanes: SwimLane[]) {
+      const contexts = await Promise.all(lanes.map((lane) => this.readLaneMarkdownContext(projectPath, lane, 'agent')))
+      return lanes.filter((_lane, index) => contexts[index] !== undefined).map((lane) => lane.id)
+    },
+
+    async ensureLaneMarkdownFiles(projectPath: string, laneId: string) {
+      const boardIsStored = this.state.boards?.[projectPath] !== undefined
+      if (!boardIsStored) await this.updateBoard(projectPath, (board) => board)
+      const laneBefore = boardLaneById(storedBoard(this.state, projectPath), laneId)
+      const hasBothPaths = Boolean(laneBefore?.agentFilePath.trim() && laneBefore.orchestratorFilePath?.trim())
+      if (!laneBefore || hasBothPaths) return
+      try {
+        const writtenLane = await projectTrackerApi.ensureLaneMarkdownFiles(projectPath, laneId)
+        const currentBoard = storedBoard(this.state, projectPath)
+        const currentLane = boardLaneById(currentBoard, laneId)
+        if (!writtenLane || !currentLane) return
+        const { agentFilePath, orchestratorFilePath } = writtenLane
+        const board = withWrittenLane(currentBoard, { ...currentLane, agentFilePath, orchestratorFilePath })
+        this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : String(error)
+      }
+    },
+
     // Optimistic: the lane lands in its new slot on drop rather than after the
     // IPC round trip. A failed write moves it back to where it was.
-    async moveLane(projectPath: string, laneId: string, beforeLaneId: string | null) {
+    async placeLane(projectPath: string, laneId: string, placement: LanePlacement) {
       const boardBeforeMove = getBoard(this.state, projectPath)
-      const movedBoard = moveLaneInBoard(boardBeforeMove, laneId, beforeLaneId)
+      const movedBoard = placeLaneInBoard(boardBeforeMove, laneId, placement)
       if (movedBoard === boardBeforeMove) return
 
-      const originalPosition = boardBeforeMove.lanes.findIndex((lane) => lane.id === laneId)
-      const originalNextLane = boardBeforeMove.lanes[originalPosition + 1]
-      const originalNextLaneId = originalNextLane?.id ?? null
-      const moveBeforeLane = (anchorLaneId: string | null) =>
-        boardUpdate(projectPath, (board) => moveLaneInBoard(board, laneId, anchorLaneId))
+      const originalPlacement = lanePlacementIn(boardBeforeMove.lanes, laneId)
+      const placeAt = (target: LanePlacement) =>
+        boardUpdate(projectPath, (board) => placeLaneInBoard(board, laneId, target))
 
-      this.state = moveBeforeLane(beforeLaneId)(this.state)
+      const boardNeverSaved = !this.state.boards?.[projectPath]
+      if (boardNeverSaved) {
+        await this.persist(() => this.writeBoard(projectPath, placeAt(placement)))
+        return
+      }
+
+      this.state = placeAt(placement)(this.state)
       // The move is re-applied to whatever state the queue hands over, so a
       // save that finished in between can't drop it. The undo is anchored on
       // the old neighbour rather than restoring the old lane array, so any
       // other lane edit that landed meanwhile survives.
-      await this.persist(() =>
-        this.writeBoard(projectPath, moveBeforeLane(beforeLaneId), moveBeforeLane(originalNextLaneId))
-      )
+      await this.persist(() => this.writeBoard(projectPath, placeAt(placement), placeAt(originalPlacement)))
     },
 
     async removeLane(projectPath: string, laneId: string) {
@@ -532,9 +576,21 @@ export const useProjectsStore = defineStore('projects', {
       return saved ? ticketId : null
     },
 
+    async cloneTicket(projectPath: string, sourceId: string): Promise<string | null> {
+      const cloneId = crypto.randomUUID()
+      let cloned = false
+      const saved = await this.updateBoard(projectPath, (board) => {
+        const storedSource = storedBoard(this.state, projectPath).tickets.find((ticket) => ticket.id === sourceId)
+        const clonedBoard = cloneTicketOnBoard(board, sourceId, cloneId, storedSource?.laneId)
+        cloned = clonedBoard !== board
+        return clonedBoard
+      })
+      return saved && cloned ? cloneId : null
+    },
+
     // Every single-ticket edit funnels through here — modal fields and checklist
     // toggles alike — so this is the only place that has to stamp updatedAt for
-    // them. Lane drags go through moveTickets.
+    // them. Lane drags go through dropTickets.
     async updateTicket(
       projectPath: string,
       ticketId: string,
@@ -555,19 +611,19 @@ export const useProjectsStore = defineStore('projects', {
       )
     },
 
-    // Drag-and-drop between lanes, for one card or every checked one: a single
-    // board edit, so all moved tickets share one updatedAt. The lane check runs
-    // on the board the save queue hands over, not the one the view saw, so a
-    // ticket that got to the lane in the meantime keeps its updatedAt.
-    async moveTickets(projectPath: string, ticketIds: string[], laneId: string) {
-      if (ticketIds.length === 0) return
-      const movingIds = new Set(ticketIds)
+    async dropTickets(projectPath: string, ticketIds: string[], laneId: string, anchor: LaneDropAnchor) {
+      const ticketsBeforeDrop = getBoard(this.state, projectPath).tickets
+      const placedTickets = placeTicketsInLane(ticketsBeforeDrop, ticketIds, laneId, anchor)
+      const orderBeforeDrop = laneOrderIds(ticketsBeforeDrop, laneId)
+      const orderAfterDrop = laneOrderIds(placedTickets, laneId)
+      if (orderAfterDrop === orderBeforeDrop) return
       const updatedAt = new Date().toISOString()
-      const needsMove = (ticket: Ticket) => movingIds.has(ticket.id) && ticket.laneId !== laneId
-      await this.updateBoard(projectPath, (board) => ({
-        ...board,
-        tickets: board.tickets.map((ticket) => (needsMove(ticket) ? { ...ticket, laneId, updatedAt } : ticket))
-      }))
+      await this.updateBoard(projectPath, (board) => {
+        const placed = placeTicketsInLane(board.tickets, ticketIds, laneId, anchor)
+        const stampLaneChange = (ticket: Ticket, index: number) =>
+          ticket.laneId === board.tickets[index].laneId ? ticket : { ...ticket, updatedAt }
+        return { ...board, tickets: placed.map(stampLaneChange) }
+      })
     },
 
     // Matched against the run saved at write time, not the one the caller saw:
@@ -768,18 +824,19 @@ export const useProjectsStore = defineStore('projects', {
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error)
       }
-      this.startFullAutoHandoffs(handoffs)
+      void this.startFullAutoHandoffs(handoffs)
     },
 
     // Launched after the queue settles rather than inside it, so a slow
     // worktree fetch never holds up saves.
-    startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]) {
+    async startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]) {
       if (projectHandoffs.length === 0) return
       const agents = availableAgents(this.state)
       const pickerTargetId = useOpenInStore().selectedId
       for (const { projectPath, handoffs } of projectHandoffs) {
         for (const groupedHandoffs of groupByLaunch(handoffs)) {
           const toLane = groupedHandoffs[0].toLane
+          const agentFileContext = await this.readLaneMarkdownContext(projectPath, toLane, 'agent')
           const groupTickets = groupedHandoffs.map(({ ticket }) => ticket)
           const { skipped } = splitRunnable(groupTickets, toLane.id)
           const skippedIds = new Set(skipped.map((ticket) => ticket.id))
@@ -790,6 +847,7 @@ export const useProjectsStore = defineStore('projects', {
             this.notice = skippedNotice
             continue
           }
+          if (!laneHasAgentWork(toLane, agentFileContext !== undefined)) continue
           const ticketNumbers = laneHandoffs.map(({ ticket }) => `#${ticket.number}`).join(', ')
           if (this.autoRunning[autoRunKey(projectPath, toLane.id)]) {
             deferHandoffs(projectPath, laneHandoffs)
@@ -800,10 +858,34 @@ export const useProjectsStore = defineStore('projects', {
           const agent = findAgent(agents, toLane.autoRunAgentId)
           const terminal = resolveAutoRunTerminal(toLane.autoRunTerminalId, pickerTargetId)
           const useWorktrees = autoRunUsesWorktrees(toLane, laneHandoffs[0].ticket)
-          const launches = laneHandoffs.map(({ ticket }) =>
-            buildAutoRunLaunch(ticket, toLane, agent, this.promptContextFor(ticket, projectPath), useWorktrees, toLane.autoRunModel)
+          const launches = laneHandoffs.map(({ ticket }) => {
+            const promptContext = { ...this.promptContextFor(ticket, projectPath), agentFileContext }
+            return buildAutoRunLaunch(ticket, toLane, agent, promptContext, useWorktrees, toLane.autoRunModel)
+          })
+          const generatedContext = orchestratorPromptContext(this.board(projectPath), projectPath, terminal)
+          const orchestratorChoice = orchestratorAgentChoice(toLane, { agent, model: toLane.autoRunModel }, agents)
+          const orchestratorFileReads = Promise.all([
+            this.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),
+            this.lanesWithAgentFileText(projectPath, generatedContext.lanes)
+          ])
+          const orchestrator = orchestratorFileReads.then(([additionalContext, lanesWithAgentFileText]) =>
+            buildOrchestratorLaunch(
+              toLane,
+              launches,
+              orchestratorChoice.agent,
+              { ...generatedContext, additionalContext, lanesWithAgentFileText },
+              orchestratorChoice.model
+            )
           )
-          const launch = this.autoRunLane(projectPath, toLane.id, terminal.id, terminal.label, launches, useWorktrees)
+          const launch = this.autoRunLane(
+            projectPath,
+            toLane.id,
+            terminal.id,
+            terminal.label,
+            launches,
+            useWorktrees,
+            orchestrator
+          )
           void launch.then((launched) => {
             if (launched) this.notice = joinNotices(`Full auto: ${ticketNumbers} → ${toLane.name}`, skippedNotice)
           })
@@ -865,10 +947,11 @@ export const useProjectsStore = defineStore('projects', {
           const persistedState = undo ? undo(rawState) : rawState
           const candidate = update(rawState)
           const ownMoves = withCompletionMoves(rawState, candidate, alsoCompletedIds)
-          const writes = boardWrites(storedBoard(persistedState, projectPath), storedBoard(ownMoves.state, projectPath))
-          const handoffsBeforePatch = handoffsBetween(candidate, ownMoves.state)
-          const appliedInPlace = !undo && applyTicketWritesInPlace(this.state, ownMoves.state, projectPath, writes)
-          if (!appliedInPlace) this.state = ownMoves.state
+          const nextState = withoutStaleLanePositions(ownMoves.state, projectPath)
+          const writes = boardWrites(storedBoard(persistedState, projectPath), storedBoard(nextState, projectPath))
+          const handoffsBeforePatch = handoffsBetween(candidate, nextState)
+          const appliedInPlace = !undo && applyTicketWritesInPlace(this.state, nextState, projectPath, writes)
+          if (!appliedInPlace) this.state = nextState
           try {
             await this.dispatchBoardWrites(projectPath, writes)
           } catch (error) {
@@ -961,7 +1044,7 @@ export const useProjectsStore = defineStore('projects', {
         return false
       } finally {
         this.saving = false
-        this.startFullAutoHandoffs(handoffs)
+        void this.startFullAutoHandoffs(handoffs)
       }
     },
 
@@ -1131,7 +1214,7 @@ export const useProjectsStore = defineStore('projects', {
       terminalLabel: string,
       launches: AutoRunLaunchEntry[],
       useWorktrees: boolean,
-      orchestrator?: TerminalTab
+      orchestrator?: TerminalTab | Promise<TerminalTab>
     ): Promise<boolean> {
       const runKey = autoRunKey(path, laneId)
       if (this.autoRunning[runKey]) return false
@@ -1161,16 +1244,17 @@ export const useProjectsStore = defineStore('projects', {
       try {
         if (runByTicketId.size > 0) await this.updateBoard(path, agentRunsUpdate(runByTicketId))
         const ticketLaunches = launches.map((entry) => entry.launch)
+        const orchestratorLaunch = await orchestrator
         const { worktreePaths } = await projectTrackerApi.autoRunLane(
           path,
           targetId,
           ticketLaunches,
           useWorktrees,
-          orchestrator
+          orchestratorLaunch
         )
         const tabWord = launches.length === 1 ? 'tab' : 'tabs'
         const worktreeNote = useWorktrees ? ', one worktree each' : ''
-        const orchestratorNote = orchestrator ? ' plus an orchestrator tab' : ''
+        const orchestratorNote = orchestratorLaunch ? ' plus an orchestrator tab' : ''
         this.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${worktreeNote}.`
         if (worktreePaths.length === 0) return true
         const updatedAt = new Date().toISOString()
@@ -1289,7 +1373,7 @@ export const useProjectsStore = defineStore('projects', {
         return isStillInLane ? [{ ...handoff, ticket: currentTicket }] : []
       })
       if (stillWaiting.length === 0) return
-      this.startFullAutoHandoffs([{ projectPath: deferred.projectPath, handoffs: stillWaiting }])
+      void this.startFullAutoHandoffs([{ projectPath: deferred.projectPath, handoffs: stillWaiting }])
     },
 
     // The lane is captured at start, not read back at the end: the ticket may be
@@ -1303,6 +1387,14 @@ export const useProjectsStore = defineStore('projects', {
       { model = ticket.model, cwd }: { model?: string; cwd?: string } = {}
     ) {
       if (this.agentRunning[ticket.id]) return
+      const board = this.board(projectPath)
+      const currentTicket = board.tickets.find((entry) => entry.id === ticket.id) ?? ticket
+      const { skipped } = splitRunnable([currentTicket], currentTicket.laneId)
+      if (skipped.length > 0) {
+        const laneName = board.lanes.find((lane) => lane.id === currentTicket.laneId)?.name ?? currentTicket.laneId
+        this.notice = skippedRunsNotice(skipped, laneName)
+        return
+      }
       this.agentRunning[ticket.id] = true
       this.error = null
       this.notice = `Agent running on #${ticket.number}…`
@@ -1311,7 +1403,7 @@ export const useProjectsStore = defineStore('projects', {
       const runningRecord: TicketAgentRun = {
         at: startedAt,
         startedAt,
-        laneId: ticket.laneId,
+        laneId: currentTicket.laneId,
         output: '',
         status: 'running',
         mode: 'headless',
@@ -1329,6 +1421,7 @@ export const useProjectsStore = defineStore('projects', {
           .catch((error: unknown) => ({
             output: error instanceof Error ? error.message : String(error),
             succeeded: false,
+            blocked: false,
             attempts: 1,
             neverStarted: true
           }))
@@ -1340,12 +1433,16 @@ export const useProjectsStore = defineStore('projects', {
           at: new Date().toISOString(),
           output: result.output,
           succeeded: result.succeeded,
-          status: result.succeeded ? 'succeeded' : 'failed',
+          status: finishedRunStatus(result),
           attempts: result.attempts ?? 1
         }
         const storedTicket = () => this.board(projectPath).tickets.find((entry) => entry.id === ticket.id)
         const laneBeforeSave = storedTicket()?.laneId
         await this.updateTicket(projectPath, ticket.id, { agentRun }, result.succeeded)
+        if (result.blocked) {
+          this.error = `Agent on #${ticket.number} is blocked — see the ticket's last run.`
+          return
+        }
         if (!result.succeeded) {
           this.error = `Agent run on #${ticket.number} failed — see the ticket's last run.`
           return

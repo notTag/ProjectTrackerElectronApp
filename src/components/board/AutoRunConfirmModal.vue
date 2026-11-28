@@ -96,6 +96,14 @@ const confirm = () =>
         </select>
         {{ isHeadless ? 'in the background.' : 'tab.' }}
       </p>
+      <p class="auto-run-question">
+        <label>
+          Machine
+          <select>
+            <option value="local">Local</option>
+          </select>
+        </label>
+      </p>
       <p class="field-hint">
         {{
           autoRunUsesWorktrees(lane)

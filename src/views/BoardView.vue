@@ -13,11 +13,11 @@ import BoardTitlebar from '@/components/board/BoardTitlebar.vue'
 import WorkflowsModal from '@/components/WorkflowsModal.vue'
 import ConfirmDeleteModal from '@/components/board/ConfirmDeleteModal.vue'
 import DisplaySettings from '@/components/board/DisplaySettings.vue'
-import LaneSettingsModal, { createLaneMarkdownSaveState } from '@/components/board/LaneSettingsModal.vue'
+import LaneSettingsModal from '@/components/board/LaneSettingsModal.vue'
 import NewTicketModal, { type TicketDraft, type TicketDraftSave } from '@/components/board/NewTicketModal.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import { useBoardContext } from '@/components/board/boardContext'
-import { saveImageFiles } from '@/components/board/ticketImages'
+import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
 import { uiDemoPanelOpen } from '@/uiDemo'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import {
@@ -100,9 +100,6 @@ const laneDraftGraphPosition = ref<GraphPosition>()
 watch(laneDraftName, (name) => {
   if (name === null) laneDraftGraphPosition.value = undefined
 })
-
-// Survives the lane settings modal closing, so an in-flight save keeps its order.
-const laneMarkdownSaveState = createLaneMarkdownSaveState()
 
 const openTicket = computed(() => board.value.tickets.find((ticket) => ticket.id === openTicketId.value) ?? null)
 const openLane = computed(() => laneColumns.value.find((lane) => lane.id === openLaneId.value) ?? null)
@@ -320,6 +317,25 @@ const saveTicketDraft = async (draft: TicketDraftSave) => {
   openTicketId.value = ticketId
 }
 
+let cloneInFlight = false
+
+const cloneTicket = async (source: Ticket) => {
+  if (cloneInFlight) return
+  cloneInFlight = true
+  try {
+    const cloneId = await store.cloneTicket(projectPath.value, source.id)
+    if (!cloneId) return
+    if (source.images?.length) {
+      const imageError = await copyImagesToTicket(projectPath.value, { id: cloneId }, source.images)
+      if (imageError) newTicketImageError.value = { ticketId: cloneId, message: imageError }
+    }
+    const sourceStillOpen = openTicketId.value === source.id
+    if (sourceStillOpen) openTicketId.value = cloneId
+  } finally {
+    cloneInFlight = false
+  }
+}
+
 const startLaneDraftAt = (graphPosition: GraphPosition) => {
   laneDraftGraphPosition.value = graphPosition
   laneDraftName.value = ''
@@ -394,9 +410,20 @@ const confirmAutoRunLane = async (picks: AutoRunPicks) => {
   })
 }
 
-const launchHeadlessAutoRun = (lane: SwimLane, agent: Agent, model: string, runnable: Ticket[], useWorktrees: boolean) => {
-  const entries = runnable.map((ticket) => buildHeadlessAutoRunEntry(ticket, lane, promptContext(ticket), useWorktrees))
-  return store.autoRunLaneHeadless(projectPath.value, lane.id, agent.id, model, entries, useWorktrees)
+const launchHeadlessAutoRun = async (
+  lane: SwimLane,
+  agent: Agent,
+  model: string,
+  runnable: Ticket[],
+  useWorktrees: boolean
+) => {
+  const boardPath = projectPath.value
+  const agentFileContext = await store.readLaneMarkdownContext(boardPath, lane, 'agent')
+  const entries = runnable.map((ticket) => {
+    const ticketPromptContext = { ...promptContext(ticket), agentFileContext }
+    return buildHeadlessAutoRunEntry(ticket, lane, ticketPromptContext, useWorktrees)
+  })
+  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, model, entries, useWorktrees)
 }
 
 const launchTerminalAutoRun = async (
@@ -409,13 +436,18 @@ const launchTerminalAutoRun = async (
   const model = picks.model
   const chosenTerminal = TERMINAL_TARGETS.find((target) => target.id === picks.terminalId)
   const terminal = chosenTerminal ?? autoRunTerminal(lane)
-  const launches = runnable.map((ticket) =>
-    buildAutoRunLaunch(ticket, lane, agent, promptContext(ticket), useWorktrees, model)
-  )
   const boardPath = projectPath.value
   const generatedContext = orchestratorContextFor(terminal)
-  const additionalContext = await store.readLaneOrchestratorContext(boardPath, lane)
-  const orchestratorContext = { ...generatedContext, additionalContext }
+  const [agentFileContext, additionalContext, lanesWithAgentFileText] = await Promise.all([
+    store.readLaneMarkdownContext(boardPath, lane, 'agent'),
+    store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
+    store.lanesWithAgentFileText(boardPath, generatedContext.lanes)
+  ])
+  const launches = runnable.map((ticket) => {
+    const ticketPromptContext = { ...promptContext(ticket), agentFileContext }
+    return buildAutoRunLaunch(ticket, lane, agent, ticketPromptContext, useWorktrees, model)
+  })
+  const orchestratorContext = { ...generatedContext, additionalContext, lanesWithAgentFileText }
   const orchestratorSettings = {
     orchestratorAgentId: picks.orchestratorAgentId || undefined,
     orchestratorModel: picks.orchestratorModel
@@ -528,6 +560,7 @@ const launchTerminalAutoRun = async (
     :initial-image-error="openTicketImageError"
     @close="closeModals"
     @delete="ticketPendingDeletion = $event"
+    @clone="cloneTicket"
   />
 
   <ConfirmDeleteModal
@@ -554,7 +587,6 @@ const launchTerminalAutoRun = async (
     v-if="openLane"
     ref="laneSettingsComponent"
     :lane="openLane"
-    :save-state="laneMarkdownSaveState"
     @close="openLaneId = null"
     @delete="lanePendingDeletionId = $event.id"
   />
