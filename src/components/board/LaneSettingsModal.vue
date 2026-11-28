@@ -16,6 +16,7 @@ import {
   orchestratorPromptMissingTokens,
   defaultOrchestratorPrompt,
   APP_ORCHESTRATOR_PROMPT_PATCH,
+  agentPromptTokenHelp,
   orchestratorPromptTokenHelp,
   plural,
   steppedOrchestratorPoll,
@@ -43,7 +44,7 @@ const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
 // Bound as :text strings so they can carry \n line breaks for the bubble's pre-line (#112).
 const agentPromptTip =
   'Instructions given to the agent each time it starts on a ticket in this lane. Saved with the lane. The Agent markdown file below is additional context added after this text at launch; it can hold the instructions on its own.' +
-  "\n\nNo {{variables}}: tokens aren't filled in here; ticket details are added automatically."
+  `\n\n${agentPromptTokenHelp()}`
 const orchestratorPromptTip =
   "Instructions for this lane's orchestrator session, which dispatches and monitors ticket agents. Edits apply to this lane; Save as default keeps the text as the lane's default, Reset to default goes back to it, and Restore app default drops it for the app-generated prompt. With no default saved, the app generates the prompt." +
   '\n\nThe Agent Orchestrator markdown file below (default SwimlaneAgentPrompt/<lane>/AgentOrchestratorPrompt.md) is additional prompt context added after this text at launch. It does not replace it.' +
@@ -237,7 +238,7 @@ defineExpose({
 
 <template>
   <div class="modal-backdrop" @pointerdown="notePressTarget" @click.self="closeIfPressStartedOnBackdrop(() => emit('close'))">
-    <section v-edge-resize class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
+    <section v-edge-resize="'lane'" class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
       <div class="ticket-modal-header">
         <p class="eyebrow">Swim lane</p>
         <div ref="laneFieldsMenuRef" class="filter-menu">
@@ -281,12 +282,12 @@ defineExpose({
 
       <details
         v-if="showsLaneSection('agent', lane.id)"
-        class="lane-settings-section"
+        class="modal-section"
         :open="laneModalSectionsOpen.agent"
         @toggle="rememberLaneSectionOpen('agent', $event)"
       >
         <summary class="eyebrow">Agent</summary>
-        <div class="lane-settings-section-body">
+        <div class="modal-section-body">
           <label v-if="showsLaneField('agentPrompt', lane.id)" for="lane-agent-prompt">
             <span class="label-with-tip">
               <span id="lane-agent-prompt-label">Agent prompt</span>
@@ -336,7 +337,7 @@ defineExpose({
 
       <details
         v-if="showsLaneSection('orchestrator', lane.id)"
-        class="lane-settings-section"
+        class="modal-section"
         :open="laneModalSectionsOpen.orchestrator"
         @toggle="rememberLaneSectionOpen('orchestrator', $event)"
       >
@@ -349,7 +350,7 @@ defineExpose({
             · prompt missing {{ openLaneMissingOrchestratorTokens.join(', ') }}
           </span>
         </summary>
-        <div class="lane-settings-section-body">
+        <div class="modal-section-body">
           <label v-if="showsLaneField('orchestratorPrompt', lane.id)" for="lane-orchestrator-prompt">
             <span class="label-with-tip">
               <span id="lane-orchestrator-prompt-label">Orchestrator prompt</span>
@@ -491,12 +492,12 @@ defineExpose({
 
       <details
         v-if="showsLaneSection('autoRun', lane.id)"
-        class="lane-settings-section"
+        class="modal-section"
         :open="laneModalSectionsOpen.autoRun"
         @toggle="rememberLaneSectionOpen('autoRun', $event)"
       >
         <summary class="eyebrow">Auto Run</summary>
-        <div class="lane-settings-section-body ticket-agent">
+        <div class="modal-section-body ticket-agent">
           <div class="field-row">
             <label v-if="showsLaneField('autoRunAgent', lane.id)">
               Agent
