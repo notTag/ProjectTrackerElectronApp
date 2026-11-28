@@ -121,7 +121,6 @@ export const vEdgeResize: Directive<HTMLElement, ModalWidthKind> = {
         const startX = event.clientX
         const startWidth = modal.getBoundingClientRect().width
         const outwardDirection = edge === 'right' ? 1 : -1
-        let hasDragged = false
 
         const resizeToPointer = (moveEvent: PointerEvent) => {
           const isButtonReleased = moveEvent.buttons === 0
@@ -129,15 +128,14 @@ export const vEdgeResize: Directive<HTMLElement, ModalWidthKind> = {
           const outwardDelta = (moveEvent.clientX - startX) * outwardDirection
           // The backdrop centres the modal, so it grows on both sides: 2x keeps the dragged edge under the pointer.
           const nextWidth = startWidth + outwardDelta * 2
-          hasDragged = true
           modal.style.width = `${nextWidth}px`
         }
         const stopResizing = () => {
           backdrop.removeEventListener('pointermove', resizeToPointer)
           backdrop.removeEventListener('lostpointercapture', stopResizing)
-          if (!hasDragged) return
           const renderedWidth = Math.round(modal.getBoundingClientRect().width)
-          saveModalWidth(kind, renderedWidth)
+          const hasWidthChanged = renderedWidth !== Math.round(startWidth)
+          if (hasWidthChanged) saveModalWidth(kind, renderedWidth)
         }
 
         backdrop.setPointerCapture(event.pointerId)
