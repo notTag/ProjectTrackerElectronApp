@@ -1308,22 +1308,24 @@ describe('autoRunLaneHeadless', () => {
     expect(storedTicket().agentRun).toMatchObject({ status: 'succeeded', output: 'done' })
   })
 
-  it('refuses a second Auto Run of the lane until every headless run settles', async () => {
+  it('frees the lane once runs start and skips a ticket whose agent is still running', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('dev')
 
     await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry()], false)
     await flushLaunches()
-    const secondWhileRunning = await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry()], false)
+    expect(Object.values(store.autoRunning)).toStrictEqual([false])
+
+    const secondWhileRunning = await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry()], true)
+    expect(secondWhileRunning).toBe(false)
+    expect(store.notice).toBe('Skipped #7: agent already running in In Development')
+    expect(api.prepareTicketWorktrees).not.toHaveBeenCalled()
+    expect(api.runTicketAgent).toHaveBeenCalledTimes(1)
+
     finishRun({ succeeded: false, output: 'broke' })
     await flushLaunches()
-
-    expect(secondWhileRunning).toBe(false)
-    expect(api.prepareTicketWorktrees).not.toHaveBeenCalled()
     expect(api.runTicketAgent.mock.calls[0][5]).toBeUndefined()
     expect(storedTicket().agentRun).toMatchObject({ status: 'failed', cwd: PROJECT_PATH })
-    const againAfterSettling = await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry()], false)
-    expect(againAfterSettling).toBe(true)
   })
 
   it('starts no run when worktree prep fails', async () => {

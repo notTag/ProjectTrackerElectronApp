@@ -256,10 +256,11 @@ const isTicketWorktreeRequest = (value: unknown): value is TicketWorktreeRequest
   )
 }
 
-const agentRunDirectory = async (projectPath: string, cwd: string | undefined) => {
+const agentRunDirectory = async (repository: StateRepository, projectPath: string, cwd: string | undefined) => {
   if (cwd === undefined) return projectPath
-  const requestedDirectory = normalizePath(cwd)
-  if (requestedDirectory === projectPath) return projectPath
+  if (normalizePath(cwd) === projectPath) return projectPath
+  assertScannedProjectPath(repository, cwd)
+  const requestedDirectory = realpathSync(cwd)
   const isProjectWorktree = await isWorktreeOf(projectPath, requestedDirectory)
   if (!isProjectWorktree) throw new Error('Agent directory is not a worktree of this project.')
   return requestedDirectory
@@ -782,7 +783,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const agent = availableAgents(repository.getState()).find((entry) => entry.id === agentId)
       if (!agent) throw new Error(`Unknown agent: ${agentId}`)
       const normalized = assertScannedProjectPath(repository, projectPath)
-      const runDirectory = await agentRunDirectory(normalized, cwd)
+      const runDirectory = await agentRunDirectory(repository, normalized, cwd)
       const onRetry = (notice: { attempt: number; of: number; delayMs: number }) => onAgentRetry({ sessionId, ...notice })
       const options = { model, sessionId, onRetry }
       return toPlainJson(await runAgentHeadlessWithRetry(agent, prompt, runDirectory, dependencies.homeDirectory, options))

@@ -1322,25 +1322,32 @@ export const useProjectsStore = defineStore('projects', {
       const runKey = autoRunKey(path, laneId)
       if (this.autoRunning[runKey]) return false
       this.autoRunning[runKey] = true
-      const releaseLane = () => {
-        this.autoRunning[runKey] = false
-        this.startDeferredHandoffs(runKey)
-      }
+      const alreadyRunning = entries.filter(({ ticket }) => this.agentRunning[ticket.id]).map(({ ticket }) => ticket)
+      const startable = entries.filter(({ ticket }) => !this.agentRunning[ticket.id])
+      const laneName = this.board(path).lanes.find((lane) => lane.id === laneId)?.name ?? laneId
+      const skippedNotice = skippedRunsNotice(alreadyRunning, laneName)
       try {
-        const worktreePaths = useWorktrees ? await this.placeInTicketWorktrees(path, entries) : []
-        const runs = entries.map(({ ticket, prompt }, index) =>
-          this.runTicketAgent(path, ticket, agentId, prompt, { model, cwd: worktreePaths[index] })
-        )
-        const runWord = entries.length === 1 ? 'run' : 'runs'
+        if (startable.length === 0) {
+          this.notice = skippedNotice
+          return false
+        }
+        const worktreePaths = useWorktrees ? await this.placeInTicketWorktrees(path, startable) : []
+        for (const [index, { ticket, prompt }] of startable.entries()) {
+          const cwd = worktreePaths[index]
+          void this.runTicketAgent(path, ticket, agentId, prompt, { model, cwd })
+        }
+        const runWord = startable.length === 1 ? 'run' : 'runs'
         const worktreeNote = useWorktrees ? ', one worktree each' : ''
-        this.notice = `Auto Run started ${entries.length} headless ${runWord}${worktreeNote}.`
-        void Promise.allSettled(runs).then(releaseLane)
+        const startedNotice = `Auto Run started ${startable.length} headless ${runWord}${worktreeNote}.`
+        this.notice = joinNotices(startedNotice, skippedNotice)
         return true
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error)
         this.notice = null
-        releaseLane()
         return false
+      } finally {
+        this.autoRunning[runKey] = false
+        this.startDeferredHandoffs(runKey)
       }
     },
 
@@ -1348,9 +1355,11 @@ export const useProjectsStore = defineStore('projects', {
       const requests = entries.map(({ ticket, branchName }) => ({ number: ticket.number, branchName }))
       const { worktreePaths } = await projectTrackerApi.prepareTicketWorktrees(path, requests)
       const updatedAt = new Date().toISOString()
-      const placementByTicketId = new Map(
-        entries.map(({ ticket, branchName }, index) => [ticket.id, { branchName, worktreePath: worktreePaths[index] }])
-      )
+      const placementEntries = entries.map(({ ticket, branchName }, index) => {
+        const placement = { branchName, worktreePath: worktreePaths[index] }
+        return [ticket.id, placement] as const
+      })
+      const placementByTicketId = new Map(placementEntries)
       await this.updateBoard(path, (board) => ({
         ...board,
         tickets: board.tickets.map((ticket) => {
