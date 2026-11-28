@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   GITHUB_UNREACHABLE_MESSAGE,
+  laneHasAgentWork,
+  isContextFilePath,
   githubErrorMessage,
   isGithubUnreachableError,
   normalizeSemanticVersion,
@@ -40,15 +42,19 @@ import {
   laneFolderName,
   promptRules,
   rulesToPrompt,
+  moveRule,
   addScanDirectory,
   addTicketToBoard,
+  cloneTicketOnBoard,
   mergeScannedProjects,
   removeScanDirectory,
   type ProjectRecord,
   createDefaultBoard,
   createSeedState,
   getBoard,
-  moveLaneInBoard,
+  laneColumns,
+  lanePlacementIn,
+  placeLaneInBoard,
   removeLaneFromBoard,
   workflowNameProblem,
   getUnassignedLane,
@@ -58,7 +64,10 @@ import {
   updateLaneInBoard,
   UNASSIGNED_LANE_ID,
   addChecklistItem,
-  ticketIdsToMove,
+  compareLaneOrder,
+  groupTicketsByLane,
+  placeTicketsInLane,
+  clearStaleLanePositions,
   carriedTicketIds,
   ticketsToRun,
   splitRunnable,
@@ -74,6 +83,7 @@ import {
   laneTitleToken,
   currentLaneOf,
   ticketShellCommand,
+  type LanePlacement,
   type SwimLane,
   type Ticket,
   checklistProgress,
@@ -146,7 +156,133 @@ describe('removeLaneFromBoard', () => {
   })
 })
 
-describe('moveLaneInBoard', () => {
+describe('stacked lanes', () => {
+  const lane = (id: string, stacksBelowPrevious?: boolean): SwimLane => ({
+    id,
+    name: id,
+    agentPrompt: '',
+    agentFilePath: '',
+    stacksBelowPrevious
+  })
+  const isStackedId = (id: string) => id.endsWith('^')
+  const boardOf = (...laneIds: string[]): ProjectBoard => ({
+    lanes: laneIds.map((id) => lane(id.replace('^', ''), isStackedId(id) || undefined)),
+    tickets: []
+  })
+  const layout = (board: ProjectBoard) =>
+    laneColumns(board.lanes).map((column) => column.map((entry) => entry.id).join('/'))
+  const stackFlags = (board: ProjectBoard) => board.lanes.map((entry) => Boolean(entry.stacksBelowPrevious))
+
+  describe('laneColumns', () => {
+    it('gives every lane its own column when nothing is stacked', () => {
+      expect(layout(boardOf('a', 'b', 'c'))).toEqual(['a', 'b', 'c'])
+    })
+
+    it('groups a stacked lane with the lane before it', () => {
+      expect(layout(boardOf('a', 'b^', 'c', 'd^', 'e^'))).toEqual(['a/b', 'c/d/e'])
+    })
+
+    it('ignores the flag on the first lane', () => {
+      expect(layout(boardOf('a^', 'b'))).toEqual(['a', 'b'])
+    })
+
+    it('keeps the rest of a stack together when one of its lanes is hidden', () => {
+      const board = boardOf('a', 'gh^', 'b^', 'c')
+      const visibleColumns = laneColumns(board.lanes)
+        .map((column) => column.filter((entry) => entry.id !== 'gh'))
+        .filter((column) => column.length > 0)
+      expect(visibleColumns.map((column) => column.map((entry) => entry.id))).toEqual([['a', 'b'], ['c']])
+    })
+  })
+
+  describe('placeLaneInBoard', () => {
+    it('stacks a lane below another', () => {
+      const placed = placeLaneInBoard(boardOf('a', 'b', 'c'), 'c', { kind: 'stack', anchorLaneId: 'a', side: 'below' })
+      expect(layout(placed)).toEqual(['a/c', 'b'])
+    })
+
+    it('stacks a lane below the anchor, not below its whole stack', () => {
+      const placed = placeLaneInBoard(boardOf('a', 'b^', 'c'), 'c', { kind: 'stack', anchorLaneId: 'a', side: 'below' })
+      expect(layout(placed)).toEqual(['a/c/b'])
+    })
+
+    it('stacks a lane above another, taking over its column start', () => {
+      const placed = placeLaneInBoard(boardOf('a', 'b', 'c'), 'c', { kind: 'stack', anchorLaneId: 'b', side: 'above' })
+      expect(layout(placed)).toEqual(['a', 'c/b'])
+      expect(stackFlags(placed)).toEqual([false, false, true])
+    })
+
+    it('stacks above the first lane and keeps the first lane flag clear', () => {
+      const placed = placeLaneInBoard(boardOf('a', 'b'), 'b', { kind: 'stack', anchorLaneId: 'a', side: 'above' })
+      expect(layout(placed)).toEqual(['b/a'])
+      expect(stackFlags(placed)).toEqual([false, true])
+    })
+
+    it('un-stacks a lane into its own column', () => {
+      const placed = placeLaneInBoard(boardOf('a', 'b^', 'c'), 'b', { kind: 'column', beforeLaneId: 'c' })
+      expect(layout(placed)).toEqual(['a', 'b', 'c'])
+      expect(stackFlags(placed)).toEqual([false, false, false])
+    })
+
+    it('makes the next lane the column start when the top of a stack leaves', () => {
+      const placed = placeLaneInBoard(boardOf('a', 'b', 'c^', 'd^'), 'b', { kind: 'column', beforeLaneId: 'a' })
+      expect(layout(placed)).toEqual(['b', 'a', 'c/d'])
+    })
+
+    it('clears the flag when the first lane leaves its stack', () => {
+      const placed = placeLaneInBoard(boardOf('a', 'b^', 'c'), 'a', { kind: 'column', beforeLaneId: null })
+      expect(layout(placed)).toEqual(['b', 'c', 'a'])
+      expect(stackFlags(placed)).toEqual([false, false, false])
+    })
+
+    it('lands before the top of a stack when the column anchor is stacked', () => {
+      const placed = placeLaneInBoard(boardOf('a', 'b', 'c^'), 'a', { kind: 'column', beforeLaneId: 'c' })
+      expect(layout(placed)).toEqual(['a', 'b/c'])
+    })
+
+    it('never stacks with No status', () => {
+      const board = boardOf('a', 'b')
+      expect(placeLaneInBoard(board, 'b', { kind: 'stack', anchorLaneId: UNASSIGNED_LANE_ID, side: 'below' })).toBe(board)
+    })
+
+    it('returns the same board when the lane already sits there', () => {
+      const board = boardOf('a', 'b^', 'c')
+      expect(placeLaneInBoard(board, 'b', { kind: 'stack', anchorLaneId: 'a', side: 'below' })).toBe(board)
+      expect(placeLaneInBoard(board, 'a', { kind: 'stack', anchorLaneId: 'b', side: 'above' })).toBe(board)
+      expect(placeLaneInBoard(board, 'b', { kind: 'stack', anchorLaneId: 'b', side: 'above' })).toBe(board)
+      expect(placeLaneInBoard(board, 'c', { kind: 'column', beforeLaneId: null })).toBe(board)
+    })
+
+    it('treats a stale flag on the first lane as a column start', () => {
+      const board = boardOf('b^', 'c')
+      expect(placeLaneInBoard(board, 'c', { kind: 'column', beforeLaneId: null })).toBe(board)
+      const placed = placeLaneInBoard(board, 'c', { kind: 'column', beforeLaneId: 'b' })
+      expect(layout(placed)).toEqual(['c', 'b'])
+    })
+
+    it('keeps the rest of a stack in its column when its top lane is removed', () => {
+      expect(layout(removeLaneFromBoard(boardOf('x', 'a', 'b^'), 'a'))).toEqual(['x', 'b'])
+      expect(stackFlags(removeLaneFromBoard(boardOf('a', 'b^', 'c'), 'a'))).toEqual([false, false])
+    })
+
+    it('restores the original layout from the placement read before the move', () => {
+      const cases: Array<[string[], string, LanePlacement]> = [
+        [['a', 'b^', 'c'], 'b', { kind: 'column', beforeLaneId: null }],
+        [['a', 'b^', 'c^', 'd'], 'a', { kind: 'column', beforeLaneId: 'd' }],
+        [['a', 'b', 'c'], 'b', { kind: 'stack', anchorLaneId: 'c', side: 'below' }]
+      ]
+      for (const [laneIds, laneId, placement] of cases) {
+        const board = boardOf(...laneIds)
+        const originalPlacement = lanePlacementIn(board.lanes, laneId)
+        const restored = placeLaneInBoard(placeLaneInBoard(board, laneId, placement), laneId, originalPlacement)
+        expect(layout(restored)).toEqual(layout(board))
+        expect(stackFlags(restored)).toEqual(stackFlags(board))
+      }
+    })
+  })
+})
+
+describe('placeLaneInBoard as a column move', () => {
   const lane = (id: string): SwimLane => ({ id, name: id, agentPrompt: '', agentFilePath: '' })
   const boardOf = (...laneIds: string[]): ProjectBoard => ({
     lanes: laneIds.map(lane),
@@ -157,39 +293,39 @@ describe('moveLaneInBoard', () => {
   const laneOrder = (board: ProjectBoard) => board.lanes.map((entry) => entry.id)
 
   it('moves a lane left, before an earlier lane', () => {
-    expect(laneOrder(moveLaneInBoard(boardOf('a', 'b', 'c'), 'c', 'a'))).toEqual(['c', 'a', 'b'])
+    expect(laneOrder(placeLaneInBoard(boardOf('a', 'b', 'c'), 'c', { kind: 'column', beforeLaneId: 'a' }))).toEqual(['c', 'a', 'b'])
   })
 
   it('moves a lane right, before a later lane', () => {
-    expect(laneOrder(moveLaneInBoard(boardOf('a', 'b', 'c', 'd'), 'a', 'c'))).toEqual(['b', 'a', 'c', 'd'])
+    expect(laneOrder(placeLaneInBoard(boardOf('a', 'b', 'c', 'd'), 'a', { kind: 'column', beforeLaneId: 'c' }))).toEqual(['b', 'a', 'c', 'd'])
   })
 
   it('moves a lane to the end when there is no anchor', () => {
-    expect(laneOrder(moveLaneInBoard(boardOf('a', 'b', 'c'), 'a', null))).toEqual(['b', 'c', 'a'])
+    expect(laneOrder(placeLaneInBoard(boardOf('a', 'b', 'c'), 'a', { kind: 'column', beforeLaneId: null }))).toEqual(['b', 'c', 'a'])
   })
 
   it('keeps a hidden lane in its slot when the view only sees the others', () => {
     // The view sees [a, b, c]; gh is hidden. Dropping c before a must not
     // displace gh, which an index-based move would.
-    expect(laneOrder(moveLaneInBoard(boardOf('gh', 'a', 'b', 'c'), 'c', 'a'))).toEqual(['gh', 'c', 'a', 'b'])
+    expect(laneOrder(placeLaneInBoard(boardOf('gh', 'a', 'b', 'c'), 'c', { kind: 'column', beforeLaneId: 'a' }))).toEqual(['gh', 'c', 'a', 'b'])
   })
 
   it('puts the lane first when dropped before No status', () => {
-    expect(laneOrder(moveLaneInBoard(boardOf('a', 'b', 'c'), 'c', UNASSIGNED_LANE_ID))).toEqual(['c', 'a', 'b'])
+    expect(laneOrder(placeLaneInBoard(boardOf('a', 'b', 'c'), 'c', { kind: 'column', beforeLaneId: UNASSIGNED_LANE_ID }))).toEqual(['c', 'a', 'b'])
   })
 
   it('returns the same board when nothing would move', () => {
     const board = boardOf('a', 'b', 'c')
-    expect(moveLaneInBoard(board, 'b', 'b')).toBe(board)
-    expect(moveLaneInBoard(board, 'b', 'c')).toBe(board)
-    expect(moveLaneInBoard(board, 'c', null)).toBe(board)
-    expect(moveLaneInBoard(board, 'nope', 'a')).toBe(board)
-    expect(moveLaneInBoard(board, UNASSIGNED_LANE_ID, 'a')).toBe(board)
+    expect(placeLaneInBoard(board, 'b', { kind: 'column', beforeLaneId: 'b' })).toBe(board)
+    expect(placeLaneInBoard(board, 'b', { kind: 'column', beforeLaneId: 'c' })).toBe(board)
+    expect(placeLaneInBoard(board, 'c', { kind: 'column', beforeLaneId: null })).toBe(board)
+    expect(placeLaneInBoard(board, 'nope', { kind: 'column', beforeLaneId: 'a' })).toBe(board)
+    expect(placeLaneInBoard(board, UNASSIGNED_LANE_ID, { kind: 'column', beforeLaneId: 'a' })).toBe(board)
   })
 
   it('leaves tickets where they are', () => {
     const board = boardOf('a', 'b', 'c')
-    expect(moveLaneInBoard(board, 'c', 'a').tickets).toBe(board.tickets)
+    expect(placeLaneInBoard(board, 'c', { kind: 'column', beforeLaneId: 'a' }).tickets).toBe(board.tickets)
   })
 })
 
@@ -415,6 +551,107 @@ describe('pulling issues onto a board with every lane deleted', () => {
     expect(board.lanes.map((lane) => lane.id)).toEqual([GITHUB_IMPORT_LANE_ID])
     expect(board.tickets.at(-1)?.laneId).toBe(GITHUB_IMPORT_LANE_ID)
     expect(getBoard({ ...createSeedState(), boards: { '/p': board } }, '/p').tickets).toHaveLength(3)
+  })
+})
+
+describe('cloning a ticket', () => {
+  const original: Ticket = {
+    id: 'b',
+    number: 2,
+    laneId: 'prd',
+    title: ' Build it ',
+    description: 'Spec',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-02T00:00:00.000Z',
+    labels: ['feature'],
+    assigneeId: 'u1',
+    checklist: [{ text: 'Step', done: true }],
+    agentId: 'claude',
+    model: 'opus',
+    fullAuto: true,
+    externalLinks: ['https://example.com/doc'],
+    externalId: 'github:9',
+    externalUrl: 'https://github.com/o/r/issues/9',
+    moveToLaneId: 'idea',
+    moveOnComplete: true,
+    moveRules: 'tests pass',
+    moveRulesPassedLaneId: 'prd',
+    readyLaneId: 'prd',
+    version: '1.2.0',
+    branchName: 't2-build',
+    worktreePath: '/wt/t2',
+    pullRequestUrl: 'https://github.com/o/r/pull/3',
+    pullRequestState: 'open',
+    pullRequestMergedAt: '2026-01-03T00:00:00.000Z',
+    agentRun: { at: '2026-01-02T00:00:00.000Z', laneId: 'prd', output: 'done' },
+    images: ['/attachments/b/x.png']
+  }
+  const boardWithOriginal = (): ProjectBoard => ({ ...boardWithTickets(), tickets: [boardWithTickets().tickets[0], original] })
+  const cloneOf = (board: ProjectBoard) => board.tickets.find((ticket) => ticket.id === 'clone')
+
+  it('adds the clone with the next number, same lane and a CLONE OF title', () => {
+    const clone = cloneOf(cloneTicketOnBoard(boardWithOriginal(), 'b', 'clone'))
+    expect(clone).toMatchObject({ number: 3, laneId: 'prd', title: 'CLONE OF T#2 Build it' })
+    expect(clone?.createdAt).not.toBe(original.createdAt)
+  })
+
+  it('copies metadata but not branch, worktree, PR, run, import key, images or arming', () => {
+    const clone = cloneOf(cloneTicketOnBoard(boardWithOriginal(), 'b', 'clone'))
+    expect(clone).toMatchObject({
+      description: 'Spec',
+      labels: ['feature'],
+      assigneeId: 'u1',
+      checklist: [{ text: 'Step', done: true }],
+      agentId: 'claude',
+      model: 'opus',
+      fullAuto: true,
+      externalLinks: ['https://example.com/doc'],
+      externalUrl: original.externalUrl,
+      moveToLaneId: 'idea',
+      moveRules: 'tests pass',
+      version: '1.2.0',
+      moveOnComplete: false
+    })
+    const resetFields = [
+      'updatedAt',
+      'branchName',
+      'worktreePath',
+      'pullRequestUrl',
+      'pullRequestState',
+      'pullRequestMergedAt',
+      'agentRun',
+      'externalId',
+      'images',
+      'moveRulesPassedLaneId',
+      'readyLaneId'
+    ] as const
+    for (const field of resetFields) expect(clone?.[field]).toBeUndefined()
+  })
+
+  it('deep copies the checklist so ticking one ticket leaves the other alone', () => {
+    const clone = cloneOf(cloneTicketOnBoard(boardWithOriginal(), 'b', 'clone'))
+    expect(clone?.checklist?.[0]).not.toBe(original.checklist?.[0])
+    expect(clone?.labels).not.toBe(original.labels)
+  })
+
+  it('leaves the original untouched and ignores an unknown source', () => {
+    const board = boardWithOriginal()
+    expect(cloneTicketOnBoard(board, 'b', 'clone').tickets[1]).toBe(original)
+    expect(cloneTicketOnBoard(board, 'missing', 'clone')).toBe(board)
+  })
+
+  it('keeps a parked source lane instead of the No status fallback', () => {
+    const parkedOriginal = { ...original, laneId: UNASSIGNED_LANE_ID }
+    const board = { ...boardWithTickets(), tickets: [parkedOriginal] }
+    const clone = cloneOf(cloneTicketOnBoard(board, 'b', 'clone', 'other-workflow-lane'))
+    expect(clone?.laneId).toBe('other-workflow-lane')
+  })
+
+  it('leaves absent list fields absent', () => {
+    const bare = { id: 'c', number: 9, laneId: 'prd', title: 'Bare', description: '', createdAt: original.createdAt }
+    const clone = cloneOf(cloneTicketOnBoard({ ...boardWithTickets(), tickets: [bare] }, 'c', 'clone'))
+    expect(Object.keys(clone ?? {})).not.toContain('labels')
+    expect(Object.keys(clone ?? {})).not.toContain('checklist')
   })
 })
 
@@ -879,15 +1116,36 @@ describe('ticketShellCommand', () => {
     expect(withSavedOpencode.filter((agent) => agent.id === 'opencode')).toEqual([savedOpencode])
   })
 
-  it('names the lane markdown file when the lane has one', () => {
+  it('never names the lane file path on its own: the file is read, not referenced', () => {
     const command = ticketShellCommand(ticket({ description: '' }), lane({ agentFilePath: 'docs/dev.md' }))
-    expect(command).toContain('Follow the guidance in docs/dev.md.')
+    expect(command).not.toContain('docs/dev.md')
   })
 
-  it('sends a typed prompt once, without also pointing at its autosaved file', () => {
-    const command = ticketShellCommand(ticket(), lane({ agentPrompt: 'Write a PRD.', agentFilePath: 'docs/dev.md' }))
-    expect(command).toContain('Write a PRD.')
-    expect(command).not.toContain('docs/dev.md')
+  it('adds the lane file text after the box text, never in place of it', () => {
+    const agentFileContext = { filePath: '/code/app/docs/dev.md', content: 'Run the linter.\n' }
+    const prompt = ticketAgentPrompt(ticket(), lane({ agentPrompt: 'Write a PRD.' }), { agentFileContext })
+    expect(prompt.startsWith('Write a PRD.\n\nAdditional context (from /code/app/docs/dev.md):\nRun the linter.\n\nTicket #7')).toBe(true)
+  })
+
+  it('gives only the file text as context when the box is empty', () => {
+    const agentFileContext = { filePath: 'docs/dev.txt', content: 'Run the linter.' }
+    const prompt = ticketAgentPrompt(ticket(), lane(), { agentFileContext })
+    expect(prompt.startsWith('Additional context (from docs/dev.txt):\nRun the linter.\n\nTicket #7')).toBe(true)
+  })
+
+  it('skips a blank file and an old app-written copy of the box text', () => {
+    const withoutFile = ticketAgentPrompt(ticket(), lane({ agentPrompt: 'Write a PRD.' }))
+    for (const content of ['  \n', 'Write a PRD.\n']) {
+      const agentFileContext = { filePath: 'docs/dev.md', content }
+      const prompt = ticketAgentPrompt(ticket(), lane({ agentPrompt: 'Write a PRD.' }), { agentFileContext })
+      expect(prompt).toBe(withoutFile)
+    }
+  })
+
+  it('counts lane agent work from the prompt or the file text, not the path alone', () => {
+    expect(laneHasAgentWork(lane({ agentFilePath: 'docs/dev.md' }))).toBe(false)
+    expect(laneHasAgentWork(lane({ agentFilePath: 'docs/dev.md' }), true)).toBe(true)
+    expect(laneHasAgentWork(lane({ agentPrompt: 'Write a PRD.' }))).toBe(true)
   })
 
   it("escapes a description's own single quotes so the shell string stays closed", () => {
@@ -1114,34 +1372,77 @@ describe('splitRunnable', () => {
   })
 })
 
-describe('ticketIdsToMove', () => {
-  const tickets = [
-    { id: 'a', laneId: 'idea' },
-    { id: 'b', laneId: 'prd' },
-    { id: 'c', laneId: 'idea' },
-    { id: 'd', laneId: 'dev' }
-  ] as Ticket[]
+describe('lane order', () => {
+  const ticket = (id: string, number: number, laneId: string, placement: Partial<Ticket> = {}) =>
+    ({ id, number, laneId, ...placement }) as Ticket
+  const idsOf = (tickets: Ticket[]) => tickets.map((entry) => entry.id)
+  const laneIds = (tickets: Ticket[], laneId: string) =>
+    idsOf(tickets.filter((entry) => entry.laneId === laneId).sort(compareLaneOrder))
+  const placed = (lanePosition: number, lanePositionLaneId: string) => ({ lanePosition, lanePositionLaneId })
 
-  it('moves only the dragged card when it is unchecked', () => {
-    expect(ticketIdsToMove('a', new Set(['b', 'c']), tickets, 'dev')).toEqual(['a'])
+  it('sorts placed tickets by slot ahead of unplaced ones by number', () => {
+    const tickets = [ticket('a', 1, 'dev'), ticket('b', 2, 'dev', placed(2, 'dev')), ticket('c', 3, 'dev', placed(1, 'dev'))]
+    expect(idsOf([...tickets].sort(compareLaneOrder))).toEqual(['c', 'b', 'a'])
   })
 
-  it('moves every checked visible ticket when the dragged card is checked', () => {
-    expect(ticketIdsToMove('a', new Set(['a', 'b', 'c']), tickets, 'dev')).toEqual(['a', 'b', 'c'])
+  it('treats a slot from another lane as unplaced', () => {
+    const tickets = [ticket('a', 2, 'dev', placed(1, 'idea')), ticket('b', 1, 'dev')]
+    expect(idsOf([...tickets].sort(compareLaneOrder))).toEqual(['b', 'a'])
   })
 
-  it('skips a checked ticket that is not visible', () => {
-    const visibleTickets = tickets.filter((ticket) => ticket.id !== 'b')
-    expect(ticketIdsToMove('a', new Set(['a', 'b']), visibleTickets, 'dev')).toEqual(['a'])
+  it('groups each lane in lane order', () => {
+    const tickets = [ticket('a', 1, 'dev'), ticket('b', 2, 'dev', placed(1, 'dev'))]
+    expect(idsOf(groupTicketsByLane(tickets, () => true).get('dev') ?? [])).toEqual(['b', 'a'])
   })
 
-  it('skips checked tickets already in the target lane', () => {
-    expect(ticketIdsToMove('a', new Set(['a', 'b', 'd']), tickets, 'dev')).toEqual(['a', 'b'])
+  const board = () => [ticket('a', 1, 'dev'), ticket('b', 2, 'dev'), ticket('c', 3, 'dev'), ticket('d', 4, 'idea'), ticket('e', 5, 'prd')]
+
+  it('inserts a ticket at an index within its own lane, numbering the lane 1..n', () => {
+    const tickets = placeTicketsInLane(board(), ['c'], 'dev', { beforeTicketId: 'a', afterTicketId: null })
+    expect(laneIds(tickets, 'dev')).toEqual(['c', 'a', 'b'])
+    const positions = tickets.filter((entry) => entry.laneId === 'dev').map((entry) => [entry.id, entry.lanePosition])
+    expect(Object.fromEntries(positions)).toEqual({ a: 2, b: 3, c: 1 })
   })
 
-  it('moves nothing when every carried ticket is already there', () => {
-    expect(ticketIdsToMove('a', new Set(['a', 'c']), tickets, 'idea')).toEqual([])
-    expect(ticketIdsToMove('d', new Set(), tickets, 'dev')).toEqual([])
+  it('lands a ticket from another lane at the anchor', () => {
+    const tickets = placeTicketsInLane(board(), ['d'], 'dev', { beforeTicketId: null, afterTicketId: 'a' })
+    expect(laneIds(tickets, 'dev')).toEqual(['a', 'd', 'b', 'c'])
+    expect(tickets.find((entry) => entry.id === 'd')).toMatchObject({ laneId: 'dev', lanePositionLaneId: 'dev' })
+  })
+
+  it('keeps a block from two lanes together in its carried order', () => {
+    const tickets = placeTicketsInLane(board(), ['d', 'e', 'a'], 'dev', { beforeTicketId: 'c', afterTicketId: null })
+    expect(laneIds(tickets, 'dev')).toEqual(['b', 'd', 'e', 'a', 'c'])
+  })
+
+  it('places relative to the visible neighbour, keeping hidden tickets in order', () => {
+    const beforeVisible = placeTicketsInLane(board(), ['d'], 'dev', { beforeTicketId: 'c', afterTicketId: null })
+    expect(laneIds(beforeVisible, 'dev')).toEqual(['a', 'b', 'd', 'c'])
+    const afterVisible = placeTicketsInLane(board(), ['d'], 'dev', { beforeTicketId: null, afterTicketId: 'a' })
+    expect(laneIds(afterVisible, 'dev')).toEqual(['a', 'd', 'b', 'c'])
+  })
+
+  it('goes to the bottom of a visibly empty lane, or when the anchor is gone', () => {
+    const emptyLane = placeTicketsInLane(board(), ['a'], 'done', { beforeTicketId: null, afterTicketId: null })
+    expect(emptyLane.find((entry) => entry.id === 'a')).toMatchObject({ laneId: 'done', lanePosition: 1 })
+    const goneAnchor = placeTicketsInLane(board(), ['d'], 'dev', { beforeTicketId: 'missing', afterTicketId: null })
+    expect(laneIds(goneAnchor, 'dev')).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('returns the same ticket objects for a drop that changes nothing', () => {
+    const once = placeTicketsInLane(board(), ['a'], 'dev', { beforeTicketId: 'b', afterTicketId: null })
+    const twice = placeTicketsInLane(once, ['a'], 'dev', { beforeTicketId: 'b', afterTicketId: null })
+    expect(twice.every((entry, index) => entry === once[index])).toBe(true)
+  })
+
+  it('clears only slots left behind in another lane', () => {
+    const stale = ticket('a', 1, 'dev', placed(3, 'idea'))
+    const current = ticket('b', 2, 'dev', placed(1, 'dev'))
+    const cleared = clearStaleLanePositions({ lanes: [], tickets: [stale, current] })
+    expect(cleared.tickets[0]).toEqual({ id: 'a', number: 1, laneId: 'dev' })
+    expect(cleared.tickets[1]).toBe(current)
+    const untouched = { lanes: [], tickets: [current] }
+    expect(clearStaleLanePositions(untouched)).toBe(untouched)
   })
 })
 
@@ -2383,6 +2684,31 @@ describe('promptRules / rulesToPrompt', () => {
   })
 })
 
+describe('moveRule', () => {
+  const rules = ['a', 'b', 'c', 'd']
+
+  it('moves the first rule to last', () => {
+    expect(moveRule(rules, 0, 3)).toEqual(['b', 'c', 'd', 'a'])
+  })
+
+  it('moves the last rule to first', () => {
+    expect(moveRule(rules, 3, 0)).toEqual(['d', 'a', 'b', 'c'])
+  })
+
+  it('moves a middle rule', () => {
+    expect(moveRule(rules, 1, 2)).toEqual(['a', 'c', 'b', 'd'])
+  })
+
+  it('returns an unchanged copy for the same or an out-of-range index', () => {
+    expect(moveRule(rules, 2, 2)).toEqual(rules)
+    expect(moveRule(rules, 0, -1)).toEqual(rules)
+    expect(moveRule(rules, 4, 0)).toEqual(rules)
+    expect(moveRule(rules, 2, 2)).not.toBe(rules)
+    expect(moveRule(rules, 4, 0)).not.toBe(rules)
+    expect(rules).toEqual(['a', 'b', 'c', 'd'])
+  })
+})
+
 describe('githubErrorMessage', () => {
   it('shows only the offline label for a wrapped unreachable error', () => {
     const wrapped = new Error(
@@ -2420,5 +2746,15 @@ describe('graph positions', () => {
   it('places a new node one column right of the rightmost node', () => {
     expect(graphPositionRightOf([{ x: 50, y: 70 }, { x: 900, y: 400 }, { x: 270, y: 70 }])).toEqual({ x: 1120, y: 70 })
     expect(graphPositionRightOf([])).toEqual({ x: 50, y: 70 })
+  })
+})
+
+describe('isContextFilePath', () => {
+  it('accepts .md and .txt files and an empty field, nothing else', () => {
+    expect(isContextFilePath('')).toBe(true)
+    expect(isContextFilePath('docs/Guide.MD')).toBe(true)
+    expect(isContextFilePath('notes.txt')).toBe(true)
+    expect(isContextFilePath('docs/.md')).toBe(false)
+    expect(isContextFilePath('~/.zshrc')).toBe(false)
   })
 })
