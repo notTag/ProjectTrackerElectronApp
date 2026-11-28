@@ -16,6 +16,7 @@ import {
   orchestratorPromptMissingTokens,
   defaultOrchestratorPrompt,
   APP_ORCHESTRATOR_PROMPT_PATCH,
+  agentPromptTokenHelp,
   orchestratorPromptTokenHelp,
   plural,
   steppedOrchestratorPoll,
@@ -43,7 +44,7 @@ const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
 // Bound as :text strings so they can carry \n line breaks for the bubble's pre-line (#112).
 const agentPromptTip =
   'Instructions given to the agent each time it starts on a ticket in this lane. Saved with the lane. The Agent markdown file below is additional context added after this text at launch; it can hold the instructions on its own.' +
-  "\n\nNo {{variables}}: tokens aren't filled in here; ticket details are added automatically."
+  `\n\n${agentPromptTokenHelp()}`
 const orchestratorPromptTip =
   "Instructions for this lane's orchestrator session, which dispatches and monitors ticket agents. Edits apply to this lane; Save as default keeps the text as the lane's default, Reset to default goes back to it, and Restore app default drops it for the app-generated prompt. With no default saved, the app generates the prompt." +
   '\n\nThe Agent Orchestrator markdown file below (default SwimlaneAgentPrompt/<lane>/AgentOrchestratorPrompt.md) is additional prompt context added after this text at launch. It does not replace it.' +
