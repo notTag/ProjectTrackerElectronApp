@@ -23,6 +23,7 @@ import {
   orchestratorPromptTemplate,
   defaultOrchestratorPrompt,
   APP_ORCHESTRATOR_PROMPT_PATCH,
+  agentPromptTokenHelp,
   orchestratorPromptTokenHelp,
   ORCHESTRATOR_PROMPT_TOKENS,
   orchestratorTabTitle,
@@ -966,6 +967,70 @@ describe('ticketShellCommand', () => {
     )
     const flagLikeLane = lane({ agentPrompt: '--dry-run first.' })
     expect(ticketAgentPrompt(ticket(), flagLikeLane)).toMatch(/^Instructions:\n--dry-run first\./)
+  })
+
+  describe('next lane tokens', () => {
+    const tokenPrompt = 'move to {{next_lane}} ({{next_lane_id}})'
+    const ideaLane = lane({ id: 'idea', name: 'Idea', agentPrompt: tokenPrompt, nextLaneId: 'prd' })
+    const boardLanes = [
+      ideaLane,
+      lane({ id: 'prd', name: 'PRD' }),
+      lane({ id: 'in-pr', name: 'Merge Request' }),
+      getUnassignedLane(createDefaultBoard())
+    ]
+    const ideaTicket = (overrides: Partial<Ticket> = {}) => ticket({ laneId: 'idea', ...overrides })
+    const promptFor = (promptTicket: Ticket, promptLane = ideaLane) =>
+      ticketAgentPrompt(promptTicket, promptLane, { lanes: boardLanes })
+
+    it("fills the lane's Next Lane name and id", () => {
+      expect(promptFor(ideaTicket())).toMatch(/^move to PRD \(prd\)\n\n/)
+    })
+
+    it("uses the ticket's Next Lane override", () => {
+      expect(promptFor(ideaTicket({ moveToLaneId: 'in-pr' }))).toMatch(/^move to Merge Request \(in-pr\)/)
+    })
+
+    it("falls back to the lane's Next Lane when the override is the ticket's own lane", () => {
+      expect(promptFor(ideaTicket({ moveToLaneId: 'idea' }))).toMatch(/^move to PRD \(prd\)/)
+    })
+
+    it('renders none without a Next Lane', () => {
+      const deadEndLane = { ...ideaLane, nextLaneId: undefined }
+      expect(promptFor(ideaTicket(), deadEndLane)).toMatch(/^move to none \(none\)/)
+    })
+
+    it('names the unassigned lane No status', () => {
+      expect(promptFor(ideaTicket({ moveToLaneId: UNASSIGNED_LANE_ID }))).toMatch(/^move to No status \(unassigned\)/)
+    })
+
+    it('falls back to the id for a lane missing from the board', () => {
+      const deletedNextLane = { ...ideaLane, nextLaneId: 'gone' }
+      expect(promptFor(ideaTicket(), deletedNextLane)).toMatch(/^move to gone \(gone\)/)
+    })
+
+    it('fills tokens in the Agent markdown file context', () => {
+      const agentFileContext = { filePath: '/p/AgentPrompt.md', content: 'then {{next_lane}}' }
+      const prompt = ticketAgentPrompt(ideaTicket(), ideaLane, { lanes: boardLanes, agentFileContext })
+      expect(prompt).toContain('Additional context (from /p/AgentPrompt.md):\nthen PRD')
+    })
+
+    it('matches tokens case-insensitively and leaves unknown ones', () => {
+      const mixedCaseLane = { ...ideaLane, agentPrompt: '{{Next_Lane}} {{NEXT_LANE_ID}} {{foo}}' }
+      expect(promptFor(ideaTicket(), mixedCaseLane)).toMatch(/^PRD prd \{\{foo\}\}/)
+    })
+
+    it('never fills tokens in the ticket title or description', () => {
+      const prompt = promptFor(ideaTicket({ title: 'About {{next_lane}}', description: 'Go {{next_lane_id}}' }))
+      expect(prompt).toContain('Ticket #7: About {{next_lane}}')
+      expect(prompt).toContain('Go {{next_lane_id}}')
+    })
+
+    it('lists both tokens in the agent prompt tip', () => {
+      const help = agentPromptTokenHelp()
+      expect(help).toContain('{{next_lane}}:')
+      expect(help).toContain('{{next_lane_id}}:')
+      expect(help).not.toContain('No {{variables}}')
+    })
   })
 
   it('leaves a prompt that does not start with "-" unchanged', () => {
@@ -2079,7 +2144,9 @@ describe('Auto Run orchestrator', () => {
       expect(template).toContain('Loop:\n{{poll_step}}\n2.')
       expect(template).not.toContain('In Development')
       expect(template).not.toContain('sleep')
-      for (const token of allTokens) expect(template).toContain(token)
+      const nextLaneTokens: string[] = [ORCHESTRATOR_PROMPT_TOKENS.nextLane, ORCHESTRATOR_PROMPT_TOKENS.nextLaneId]
+      const templateTokens = allTokens.filter((token) => !nextLaneTokens.includes(token))
+      for (const token of templateTokens) expect(template).toContain(token)
       expect(template).not.toContain('osascript')
     })
 
@@ -2097,6 +2164,7 @@ describe('Auto Run orchestrator', () => {
     it('reports only the missing ticket tokens', () => {
       expect(orchestratorPromptMissingTokens('{{tickets}} {{ticket_numbers}}')).toEqual([])
       expect(orchestratorPromptMissingTokens('{{tickets}} {{lanes}}')).toEqual(['{{ticket_numbers}}'])
+      expect(orchestratorPromptMissingTokens('{{TICKETS}} {{Ticket_Numbers}}')).toEqual([])
       expect(orchestratorPromptMissingTokens('nothing')).toEqual(['{{tickets}}', '{{ticket_numbers}}'])
     })
   })
@@ -2123,6 +2191,19 @@ describe('Auto Run orchestrator', () => {
       expect(filled).toContain('{{foo}}')
       for (const token of Object.values(ORCHESTRATOR_PROMPT_TOKENS)) expect(filled).not.toContain(token)
       expect(filled).not.toContain('You report only')
+    })
+
+    it("fills this lane's Next Lane, case-insensitively", () => {
+      const routedLane = { ...inDev, nextLaneId: 'in-pr', currentAgentOrchestratorPrompt: '{{tickets}} {{next_lane}} {{Next_Lane_Id}}' }
+      expect(orchestratorPrompt(routedLane, entries, ghostty)).toMatch(/ Merge Request in-pr$/)
+      const deadEndLane = { ...inDev, currentAgentOrchestratorPrompt: '{{next_lane}} {{next_lane_id}}' }
+      expect(orchestratorPrompt(deadEndLane, entries, ghostty)).toBe('none none')
+    })
+
+    it('does not expand a next lane token inside a ticket title', () => {
+      const tricky = [ticket(16, 'About {{next_lane}}')].map((entry) => buildAutoRunLaunch(entry, inDev, DEFAULT_AGENT, {}, true))
+      const routedLane = { ...inDev, nextLaneId: 'in-pr', currentAgentOrchestratorPrompt: '{{tickets}}' }
+      expect(orchestratorPrompt(routedLane, tricky, ghostty)).toContain('#16 About {{next_lane}}')
     })
 
     it('follows the launch terminal in an edited prompt', () => {
