@@ -370,7 +370,7 @@ defineExpose({
   <div class="modal-backdrop" :class="{ 'graph-ticket-panel': boardView === 'graph' }" @pointerdown="notePressTarget" @click.self="closeIfPressStartedOnBackdrop(() => emit('close'))">
     <!-- Refresh before editing so fields include writes from other processes. -->
     <section
-      v-edge-resize
+      v-edge-resize="'ticket'"
       class="modal ticket-modal"
       :class="{ expanded: ticketModalExpanded && boardView !== 'graph', resizable: boardView !== 'graph' }"
       @focusin="store.refresh()"

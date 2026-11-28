@@ -329,7 +329,7 @@ defineExpose({
 
 <template>
   <div class="modal-backdrop" @pointerdown="notePressTarget" @click.self="closeIfPressStartedOnBackdrop(() => emit('close'))">
-    <section v-edge-resize class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
+    <section v-edge-resize="'lane'" class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
       <div class="ticket-modal-header">
         <p class="eyebrow">Swim lane</p>
         <div ref="laneFieldsMenuRef" class="filter-menu">
