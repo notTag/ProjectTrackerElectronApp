@@ -795,20 +795,24 @@ const fillTokens = <Key extends string>(
   return template.replace(/\{\{\w+\}\}/g, (token) => valueByLowercaseToken[token.toLowerCase()] ?? token)
 }
 
-const filledLanePrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext): string => {
-  const nextLaneId = effectiveNextLaneId(ticket, lane)
-  const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
-  return fillTokens(lane.agentPrompt.trim(), NEXT_LANE_TOKENS, nextLaneValues)
-}
+const filledMarkdownContext = <Key extends string>(
+  markdownContext: LaneMarkdownContext | undefined,
+  tokens: Record<Key, string>,
+  values: Record<Key, string>
+): LaneMarkdownContext | undefined =>
+  markdownContext && { ...markdownContext, content: fillTokens(markdownContext.content, tokens, values) }
 
 // The lane prompt comes first because it is the standing instruction for every
 // ticket in that column; the ticket is the specific work it applies to, and the
 // output location closes it out as the last thing the agent reads.
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
-  const lanePrompt = filledLanePrompt(ticket, lane, context)
+  const nextLaneId = effectiveNextLaneId(ticket, lane)
+  const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
+  const lanePrompt = fillTokens(lane.agentPrompt.trim(), NEXT_LANE_TOKENS, nextLaneValues)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
-  const laneFileContext = isOldAgentCopy ? '' : additionalContextBlock(agentFileContext)
+  const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues)
+  const laneFileContext = isOldAgentCopy ? '' : additionalContextBlock(filledAgentFileContext)
   const ticketMetadata = ticketMetadataLines(ticket, lane, context)
   const ticketDescription = ticket.description.trim()
   const outputTarget = lane.outputTarget?.trim() ?? ''
@@ -1519,7 +1523,7 @@ const withAdditionalContext = (prompt: string, additionalContext: LaneMarkdownCo
 }
 
 export const orchestratorPromptMissingTokens = (text: string): string[] =>
-  REQUIRED_ORCHESTRATOR_TOKENS.filter((token) => !text.includes(token))
+  REQUIRED_ORCHESTRATOR_TOKENS.filter((token) => !text.toLowerCase().includes(token))
 
 export const orchestratorPrompt = (
   lane: SwimLane,
@@ -1531,7 +1535,8 @@ export const orchestratorPrompt = (
   const savedDefaultPrompt = nonBlankPrompt(lane.defaultAgentOrchestratorPrompt)
   const savedPrompt = currentPrompt || savedDefaultPrompt
   const prompt = savedPrompt ? fillTokens(savedPrompt, ORCHESTRATOR_PROMPT_TOKENS, parts) : renderOrchestratorPrompt(lane, parts, context)
-  return withAdditionalContext(prompt, context.additionalContext)
+  const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
+  return withAdditionalContext(prompt, filledOrchestratorFileContext)
 }
 
 export const buildOrchestratorLaunch = (

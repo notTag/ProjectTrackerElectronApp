@@ -1003,7 +1003,14 @@ describe('ticketShellCommand', () => {
     })
 
     it('falls back to the id for a lane missing from the board', () => {
-      expect(ticketAgentPrompt(ideaTicket(), ideaLane)).toMatch(/^move to prd \(prd\)/)
+      const deletedNextLane = { ...ideaLane, nextLaneId: 'gone' }
+      expect(promptFor(ideaTicket(), deletedNextLane)).toMatch(/^move to gone \(gone\)/)
+    })
+
+    it('fills tokens in the Agent markdown file context', () => {
+      const agentFileContext = { filePath: '/p/AgentPrompt.md', content: 'then {{next_lane}}' }
+      const prompt = ticketAgentPrompt(ideaTicket(), ideaLane, { lanes: boardLanes, agentFileContext })
+      expect(prompt).toContain('Additional context (from /p/AgentPrompt.md):\nthen PRD')
     })
 
     it('matches tokens case-insensitively and leaves unknown ones', () => {
@@ -2143,6 +2150,7 @@ describe('Auto Run orchestrator', () => {
     it('reports only the missing ticket tokens', () => {
       expect(orchestratorPromptMissingTokens('{{tickets}} {{ticket_numbers}}')).toEqual([])
       expect(orchestratorPromptMissingTokens('{{tickets}} {{lanes}}')).toEqual(['{{ticket_numbers}}'])
+      expect(orchestratorPromptMissingTokens('{{TICKETS}} {{Ticket_Numbers}}')).toEqual([])
       expect(orchestratorPromptMissingTokens('nothing')).toEqual(['{{tickets}}', '{{ticket_numbers}}'])
     })
   })

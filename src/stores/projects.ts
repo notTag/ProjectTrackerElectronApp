@@ -888,8 +888,7 @@ export const useProjectsStore = defineStore('projects', {
 
     promptContextFor(ticket: Ticket, projectPath: string) {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
-      const board = storedBoard(this.state, projectPath)
-      const lanes = boardLanesWithUnassigned(board)
+      const lanes = boardLanesWithUnassigned(this.board(projectPath))
       return { assigneeName: assignee?.name, projectPath, lanes }
     },
 
