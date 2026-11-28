@@ -262,6 +262,7 @@ export interface SwimLane {
   nextLaneId?: string
   // Where the lane's node sits in the graph view. Absent means its default row slot.
   graphPosition?: { x: number; y: number }
+  stacksBelowPrevious?: boolean
 }
 
 export interface ChecklistItem {
@@ -269,7 +270,7 @@ export interface ChecklistItem {
   done: boolean
 }
 
-export type AgentRunStatus = 'running' | 'succeeded' | 'failed' | 'interrupted'
+export type AgentRunStatus = 'running' | 'succeeded' | 'failed' | 'blocked' | 'interrupted'
 
 // Captures what a swim lane's agent produced for a ticket. Only the most recent
 // run is kept: the board is a working surface, not an audit log.
@@ -302,7 +303,12 @@ export interface TicketAgentRun {
   tabTitle?: string
 }
 
-export type AgentRunBadge = 'running' | 'succeeded' | 'failed' | 'interrupted'
+export const finishedRunStatus = ({ succeeded, blocked }: { succeeded: boolean; blocked?: boolean }): AgentRunStatus => {
+  if (blocked) return 'blocked'
+  return succeeded ? 'succeeded' : 'failed'
+}
+
+export type AgentRunBadge = 'running' | 'succeeded' | 'failed' | 'blocked' | 'interrupted'
 
 // Lane-scoped: each lane has its own prompt, so a run finished in an earlier
 // lane says nothing about the work in this one. A running record shows even
@@ -314,6 +320,7 @@ export const agentRunBadge = (ticket: Ticket, running: boolean): AgentRunBadge |
   if (lastRun.status === 'running') return 'running'
   if (lastRun.seenAt !== undefined) return null
   if (lastRun.status === 'interrupted') return 'interrupted'
+  if (lastRun.status === 'blocked') return 'blocked'
   if (lastRun.succeeded === undefined) return null
   return lastRun.succeeded ? 'succeeded' : 'failed'
 }
@@ -375,6 +382,10 @@ export interface Ticket {
   readyLaneId?: string
   // The release this ticket ships in, MAJOR.MINOR.PATCH. Absent means unset.
   version?: string
+  // Slot set by a drag, 1-based. It counts only while lanePositionLaneId is the
+  // ticket's laneId; anywhere else the ticket is unplaced and sorts by number.
+  lanePosition?: number
+  lanePositionLaneId?: string
 }
 
 export type TicketPatch = Partial<Omit<Ticket, 'id' | 'createdAt' | 'updatedAt'>>
@@ -438,6 +449,21 @@ export const ticketSearchText = (ticket: Ticket) => {
   return `#${ticket.number} ${ticket.title} ${ticket.description} ${labels} ${branchName}`.toLowerCase()
 }
 
+const placedPosition = (ticket: Ticket): number | undefined => {
+  const placedInItsLane = ticket.lanePositionLaneId === ticket.laneId
+  return placedInItsLane ? ticket.lanePosition : undefined
+}
+
+export const compareLaneOrder = (left: Ticket, right: Ticket) => {
+  const leftPosition = placedPosition(left)
+  const rightPosition = placedPosition(right)
+  const byNumber = left.number - right.number
+  if (leftPosition === undefined && rightPosition === undefined) return byNumber
+  if (leftPosition === undefined) return 1
+  if (rightPosition === undefined) return -1
+  return leftPosition - rightPosition || byNumber
+}
+
 export const groupTicketsByLane = (tickets: Ticket[], keepTicket: (ticket: Ticket) => boolean) => {
   const ticketsByLane = new Map<string, Ticket[]>()
   for (const ticket of tickets) {
@@ -446,7 +472,56 @@ export const groupTicketsByLane = (tickets: Ticket[], keepTicket: (ticket: Ticke
     if (laneTickets) laneTickets.push(ticket)
     else ticketsByLane.set(ticket.laneId, [ticket])
   }
+  for (const laneTickets of ticketsByLane.values()) laneTickets.sort(compareLaneOrder)
   return ticketsByLane
+}
+
+export interface LaneDropAnchor {
+  beforeTicketId: string | null
+  afterTicketId: string | null
+}
+
+const insertIndexFor = (laneOrder: Ticket[], anchor: LaneDropAnchor) => {
+  const beforeIndex = laneOrder.findIndex((ticket) => ticket.id === anchor.beforeTicketId)
+  if (beforeIndex >= 0) return beforeIndex
+  const afterIndex = laneOrder.findIndex((ticket) => ticket.id === anchor.afterTicketId)
+  if (afterIndex >= 0) return afterIndex + 1
+  return laneOrder.length
+}
+
+export const placeTicketsInLane = (
+  tickets: Ticket[],
+  carriedIds: string[],
+  targetLaneId: string,
+  anchor: LaneDropAnchor
+): Ticket[] => {
+  const carriedIdSet = new Set(carriedIds)
+  const ticketById = new Map(tickets.map((ticket) => [ticket.id, ticket]))
+  const carriedBlock = carriedIds.flatMap((ticketId) => ticketById.get(ticketId) ?? [])
+  const stayingInLane = tickets.filter((ticket) => ticket.laneId === targetLaneId && !carriedIdSet.has(ticket.id))
+  const laneOrder = stayingInLane.sort(compareLaneOrder)
+  const insertIndex = insertIndexFor(laneOrder, anchor)
+  const nextLaneOrder = [...laneOrder.slice(0, insertIndex), ...carriedBlock, ...laneOrder.slice(insertIndex)]
+  const positionById = new Map(nextLaneOrder.map((ticket, index) => [ticket.id, index + 1]))
+  return tickets.map((ticket) => {
+    const lanePosition = positionById.get(ticket.id)
+    if (lanePosition === undefined) return ticket
+    const alreadyThere =
+      ticket.laneId === targetLaneId && ticket.lanePosition === lanePosition && ticket.lanePositionLaneId === targetLaneId
+    if (alreadyThere) return ticket
+    return { ...ticket, laneId: targetLaneId, lanePosition, lanePositionLaneId: targetLaneId }
+  })
+}
+
+export const clearStaleLanePositions = (board: ProjectBoard): ProjectBoard => {
+  const isStale = (ticket: Ticket) => ticket.lanePositionLaneId != null && ticket.lanePositionLaneId !== ticket.laneId
+  if (!board.tickets.some(isStale)) return board
+  const withoutStale = (ticket: Ticket): Ticket => {
+    if (!isStale(ticket)) return ticket
+    const { lanePosition: _lanePosition, lanePositionLaneId: _lanePositionLaneId, ...unplaced } = ticket
+    return unplaced
+  }
+  return { ...board, tickets: board.tickets.map(withoutStale) }
 }
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
@@ -579,6 +654,7 @@ export interface TicketPromptContext {
   // This launch's session and tab, so the agent can name itself to the orchestrator (#124).
   sessionId?: string
   tabTitle?: string
+  agentFileContext?: LaneMarkdownContext
 }
 
 const sessionIdentityInstruction = (context: TicketPromptContext): string => {
@@ -686,10 +762,9 @@ const moveRulesInstruction = (ticket: Ticket, context: TicketPromptContext): str
 // output location closes it out as the last thing the agent reads.
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
   const lanePrompt = lane.agentPrompt.trim()
-  const laneFilePath = lane.agentFilePath.trim()
-  // The file autosaves a copy of the prompt, so it is only pointed at when there
-  // is no typed prompt (a hand-written guide); otherwise the agent reads it twice.
-  const laneFileReference = laneFilePath && !lanePrompt ? `Follow the guidance in ${laneFilePath}.` : ''
+  const agentFileContext = context.agentFileContext
+  const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
+  const laneFileContext = isOldAgentCopy ? '' : additionalContextBlock(agentFileContext)
   const ticketMetadata = ticketMetadataLines(ticket, lane, context)
   const ticketDescription = ticket.description.trim()
   const outputTarget = lane.outputTarget?.trim() ?? ''
@@ -700,7 +775,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const sessionIdentity = sessionIdentityInstruction(context)
   const sections = [
     lanePrompt,
-    laneFileReference,
+    laneFileContext,
     ticketMetadata,
     sessionIdentity,
     ticketDescription,
@@ -717,6 +792,16 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
 export const SWIMLANE_PROMPT_DIRECTORY = 'SwimlaneAgentPrompt'
 export const AGENT_PROMPT_FILE_NAME = 'AgentPrompt.md'
 export const ORCHESTRATOR_PROMPT_FILE_NAME = 'AgentOrchestratorPrompt.md'
+
+export const CONTEXT_FILE_EXTENSIONS = ['.md', '.txt']
+
+export const isContextFilePath = (filePath: string): boolean => {
+  const trimmedPath = filePath.trim().toLowerCase()
+  const fileName = trimmedPath.split('/').pop() ?? ''
+  const extensionStart = fileName.lastIndexOf('.')
+  const extension = extensionStart > 0 ? fileName.slice(extensionStart) : ''
+  return trimmedPath === '' || CONTEXT_FILE_EXTENSIONS.includes(extension)
+}
 
 // Path separators become word breaks ("In Review/QA" reads as "In-Review-QA");
 // the other characters filesystems reject are dropped. Leading dots go so a
@@ -758,6 +843,15 @@ export const promptRules = (prompt: string): string[] => {
 
 export const rulesToPrompt = (rules: string[]): string =>
   rules.map((rule) => (NUMBERED_RULE.test(rule) ? rule : `- ${rule}`)).join('\n')
+
+export const moveRule = (rules: string[], fromIndex: number, toIndex: number): string[] => {
+  const movedRules = [...rules]
+  const isInRange = (index: number) => index >= 0 && index < rules.length
+  if (!isInRange(fromIndex) || !isInRange(toIndex)) return movedRules
+  const [rule] = movedRules.splice(fromIndex, 1)
+  movedRules.splice(toIndex, 0, rule)
+  return movedRules
+}
 
 // Single quotes are the only POSIX quoting that leaves the contents completely
 // literal, so a prompt full of backticks, $ and newlines survives intact. An
@@ -880,7 +974,8 @@ export const agentResumeCommand = (agent: Agent, run: Pick<TicketAgentRun, 'sess
 export const canResume = (ticket: Ticket, agent: Agent): boolean => {
   const run = ticket.agentRun
   if (!run || run.laneId !== ticket.laneId) return false
-  const endedUnfinished = run.status === 'interrupted' || run.status === 'failed'
+  const unfinishedStatuses: (AgentRunStatus | undefined)[] = ['interrupted', 'failed', 'blocked']
+  const endedUnfinished = unfinishedStatuses.includes(run.status)
   return endedUnfinished && isUuid(run.sessionId) && agentSupportsResume(agent)
 }
 
@@ -1047,8 +1142,18 @@ export const steppedOrchestratorPoll = (lane: SwimLane, step: -1 | 1): Partial<S
   return { orchestratorPollMinutes: steppedMinutes }
 }
 
-export const laneHasAgentWork = (lane: SwimLane): boolean =>
+export const laneHasAgentWork = (lane: SwimLane, agentFileHasText = false): boolean =>
+  Boolean(lane.agentPrompt.trim()) || agentFileHasText
+
+export const laneMayHaveAgentWork = (lane: SwimLane): boolean =>
   Boolean(lane.agentPrompt.trim() || lane.agentFilePath.trim())
+
+export const isAppWrittenAgentCopy = (content: string, lane: Pick<SwimLane, 'agentPrompt'>): boolean => {
+  const trimmedContent = content.trim()
+  return trimmedContent !== '' && trimmedContent === lane.agentPrompt.trim()
+}
+
+export const isAppWrittenOrchestratorCopy = (content: string): boolean => content.includes('{{ticket_numbers}}')
 
 const ORCHESTRATOR_TAB_TITLE_PREFIX = 'AUTORUN-ORCHESTRATOR-'
 // main drops titles over 200 UTF-16 units; 100 code points stays under that
@@ -1109,13 +1214,25 @@ export interface OrchestratorPromptContext {
   lanes: SwimLane[]
   terminalId: string
   terminalLabel: string
-  additionalContext?: OrchestratorAdditionalContext
+  additionalContext?: LaneMarkdownContext
+  lanesWithAgentFileText?: string[]
 }
 
-export interface OrchestratorAdditionalContext {
+export interface LaneMarkdownContext {
   filePath: string
   content: string
 }
+
+export const orchestratorPromptContext = (
+  board: ProjectBoard,
+  projectPath: string,
+  terminal: { id: string; label: string }
+): OrchestratorPromptContext => ({
+  projectPath,
+  lanes: [...board.lanes, getUnassignedLane(board)],
+  terminalId: terminal.id,
+  terminalLabel: terminal.label
+})
 
 const sqlStringLiteral = (value: string): string => `'${value.split("'").join("''")}'`
 
@@ -1294,6 +1411,8 @@ const orchestratorPromptParts = (
     if (watchesSessions) return isUuid(sessionId) ? ` — session ${sessionId}` : WARP_NO_SESSION_NOTE
     return sessionId ? ` — session ${tabSessionSuffix(sessionId)}` : ''
   }
+  const agentFileLaneIds = new Set(context.lanesWithAgentFileText ?? [])
+  const boardLaneHasAgentWork = (boardLane: SwimLane) => laneHasAgentWork(boardLane, agentFileLaneIds.has(boardLane.id))
   const ticketLines = entries.map(({ ticket, launch, sessionId }) => {
     const tabTitle = launch.title ?? `#${launch.number}`
     const line = `- #${launch.number} ${ticket.title}${sessionPartFor(sessionId)} — tab "${tabTitle}" — branch ${launch.branchName}`
@@ -1301,7 +1420,7 @@ const orchestratorPromptParts = (
     if (!handsOff) return line
     // ponytail: every agent lane, not the exact handoff path; closing an absent tab is a no-op.
     const handoffTitles = context.lanes
-      .filter(laneHasAgentWork)
+      .filter(boardLaneHasAgentWork)
       .map((boardLane) => ticketTabTitle(ticket, boardLane))
       // A handoff's session id is picked at handoff, so only the part before " · <id>" is predictable (#124).
       .filter((title) => title !== tabTitle && !tabTitle.startsWith(`${title} · `))
@@ -1310,7 +1429,7 @@ const orchestratorPromptParts = (
     return `${line} — handoff tabs ${quotedHandoffTitles}`
   })
   const laneLines = context.lanes.map(
-    (boardLane) => `- ${boardLane.id} — ${boardLane.name} — agent work: ${laneHasAgentWork(boardLane) ? 'yes' : 'no'}`
+    (boardLane) => `- ${boardLane.id} — ${boardLane.name} — agent work: ${boardLaneHasAgentWork(boardLane) ? 'yes' : 'no'}`
   )
   const ticketNumbers = entries.map(({ launch }) => launch.number).join(', ')
   return {
@@ -1345,11 +1464,16 @@ export const APP_ORCHESTRATOR_PROMPT_PATCH = {
   currentAgentOrchestratorPrompt: ''
 } as const satisfies Partial<SwimLane>
 
-const withAdditionalContext = (prompt: string, additionalContext: OrchestratorAdditionalContext | undefined): string => {
+const additionalContextBlock = (additionalContext: LaneMarkdownContext | undefined): string => {
   const content = additionalContext?.content.trim()
-  if (!additionalContext || !content) return prompt
+  if (!additionalContext || !content) return ''
   const header = `Additional context (from ${additionalContext.filePath}):`
-  return [prompt, [header, content].join('\n')].join('\n\n')
+  return [header, content].join('\n')
+}
+
+const withAdditionalContext = (prompt: string, additionalContext: LaneMarkdownContext | undefined): string => {
+  const contextBlock = additionalContextBlock(additionalContext)
+  return [prompt, contextBlock].filter(Boolean).join('\n\n')
 }
 
 export const orchestratorPromptMissingTokens = (text: string): string[] =>
@@ -1438,7 +1562,7 @@ export const fullAutoHandoffs = (previousBoard: ProjectBoard, nextBoard: Project
     const fromLane = boardLaneById(previousBoard, previousLaneId)
     const toLane = boardLaneById(nextBoard, ticket.laneId)
     if (!fromLane || !toLane) continue
-    if (!isFullAuto(ticket, fromLane) || !laneHasAgentWork(toLane)) continue
+    if (!isFullAuto(ticket, fromLane) || !laneMayHaveAgentWork(toLane)) continue
     handoffs.push({ ticket, fromLane, toLane })
   }
   return handoffs
@@ -1672,30 +1796,92 @@ export const updateLaneInBoard = (
   }
 }
 
+export type LanePlacement =
+  | { kind: 'column'; beforeLaneId: string | null }
+  | { kind: 'stack'; anchorLaneId: string; side: 'above' | 'below' }
+
+export const laneColumns = (lanes: SwimLane[]): SwimLane[][] => {
+  const columns: SwimLane[][] = []
+  for (const lane of lanes) {
+    const currentColumn = columns.at(-1)
+    if (currentColumn && lane.stacksBelowPrevious) currentColumn.push(lane)
+    else columns.push([lane])
+  }
+  return columns
+}
+
+const withStackFlag = (lane: SwimLane, stacksBelowPrevious: boolean): SwimLane =>
+  Boolean(lane.stacksBelowPrevious) === stacksBelowPrevious ? lane : { ...lane, stacksBelowPrevious }
+
+const isStackedAt = (lanes: SwimLane[], index: number) => index > 0 && Boolean(lanes[index].stacksBelowPrevious)
+
+const lanesWithout = (lanes: SwimLane[], laneId: string): SwimLane[] => {
+  const index = lanes.findIndex((lane) => lane.id === laneId)
+  const remaining = lanes.filter((lane) => lane.id !== laneId)
+  const leavesAsColumnTop = !isStackedAt(lanes, index)
+  const successor = remaining[index]
+  if (leavesAsColumnTop && successor) remaining[index] = withStackFlag(successor, false)
+  return remaining
+}
+
+const sameSlot = (placed: SwimLane[], original: SwimLane[], index: number) =>
+  placed[index].id === original[index]?.id && isStackedAt(placed, index) === isStackedAt(original, index)
+
+const columnTopIndex = (lanes: SwimLane[], index: number) => {
+  let topIndex = index
+  while (isStackedAt(lanes, topIndex)) topIndex--
+  return topIndex
+}
+
+const insertForPlacement = (lanes: SwimLane[], movingLane: SwimLane, placement: LanePlacement): SwimLane[] | null => {
+  if (placement.kind === 'column') {
+    const anchorIndex = lanes.findIndex((lane) => lane.id === placement.beforeLaneId)
+    let insertAt = anchorIndex === -1 ? lanes.length : columnTopIndex(lanes, anchorIndex)
+    if (placement.beforeLaneId === UNASSIGNED_LANE_ID) insertAt = 0
+    const columnLane = withStackFlag(movingLane, false)
+    const displacedColumnTop = lanes[insertAt] && withStackFlag(lanes[insertAt], false)
+    const lanesAfter = displacedColumnTop ? [displacedColumnTop, ...lanes.slice(insertAt + 1)] : []
+    return [...lanes.slice(0, insertAt), columnLane, ...lanesAfter]
+  }
+  const anchorIndex = lanes.findIndex((lane) => lane.id === placement.anchorLaneId)
+  if (anchorIndex === -1) return null
+  if (placement.side === 'below') {
+    const stackedLane = withStackFlag(movingLane, true)
+    return [...lanes.slice(0, anchorIndex + 1), stackedLane, ...lanes.slice(anchorIndex + 1)]
+  }
+  const takesAnchorSlot = withStackFlag(movingLane, isStackedAt(lanes, anchorIndex))
+  const anchorBelow = withStackFlag(lanes[anchorIndex], true)
+  return [...lanes.slice(0, anchorIndex), takesAnchorSlot, anchorBelow, ...lanes.slice(anchorIndex + 1)]
+}
+
 // Anchored on a lane id rather than an index: the board view only sees its
 // visible lanes, and a hidden lane (e.g. GitHub Issues) would shift any index
 // it handed over. An anchor id lands in the same place whatever is hidden.
 // Returns the original board when nothing would move, so callers can skip the
 // save. No status lives outside `lanes`, so it can neither move nor be passed:
 // dropping before it means "first".
-export const moveLaneInBoard = (
-  board: ProjectBoard,
-  laneId: string,
-  beforeLaneId: string | null
-): ProjectBoard => {
+export const placeLaneInBoard = (board: ProjectBoard, laneId: string, placement: LanePlacement): ProjectBoard => {
   const movingLane = board.lanes.find((lane) => lane.id === laneId)
-  if (!movingLane || beforeLaneId === laneId) return board
+  const anchorIsMovingLane = placement.kind === 'stack' && placement.anchorLaneId === laneId
+  if (!movingLane || anchorIsMovingLane) return board
+  if (placement.kind === 'column' && placement.beforeLaneId === laneId) return board
 
-  const otherLanes = board.lanes.filter((lane) => lane.id !== laneId)
-  const anchorIndex = otherLanes.findIndex((lane) => lane.id === beforeLaneId)
-  const anchorFound = anchorIndex !== -1
-  const dropsAheadOfEveryLane = beforeLaneId === UNASSIGNED_LANE_ID
-  let insertAt = anchorFound ? anchorIndex : otherLanes.length
-  if (dropsAheadOfEveryLane) insertAt = 0
-  const reorderedLanes = [...otherLanes.slice(0, insertAt), movingLane, ...otherLanes.slice(insertAt)]
+  const remaining = lanesWithout(board.lanes, laneId)
+  const placed = insertForPlacement(remaining, movingLane, placement)
+  if (!placed) return board
+  const [firstLane] = placed
+  if (firstLane) placed[0] = withStackFlag(firstLane, false)
 
-  const orderUnchanged = reorderedLanes.every((lane, index) => lane === board.lanes[index])
-  return orderUnchanged ? board : { ...board, lanes: reorderedLanes }
+  const unchanged = placed.every((_, index) => sameSlot(placed, board.lanes, index))
+  return unchanged ? board : { ...board, lanes: placed }
+}
+
+export const lanePlacementIn = (lanes: SwimLane[], laneId: string): LanePlacement => {
+  const index = lanes.findIndex((lane) => lane.id === laneId)
+  const nextLane = lanes[index + 1]
+  if (isStackedAt(lanes, index)) return { kind: 'stack', anchorLaneId: lanes[index - 1].id, side: 'below' }
+  if (nextLane?.stacksBelowPrevious) return { kind: 'stack', anchorLaneId: nextLane.id, side: 'above' }
+  return { kind: 'column', beforeLaneId: nextLane?.id ?? null }
 }
 
 export const createDefaultBoard = (): ProjectBoard => ({
@@ -1763,6 +1949,45 @@ export const addTicketToBoard = (
   return { ...board, tickets: [...board.tickets, ticket] }
 }
 
+const cloneTitleOf = (ticket: Pick<Ticket, 'number' | 'title'>) => `CLONE OF T#${ticket.number} ${ticket.title.trim()}`
+
+export const cloneTicketOnBoard = (
+  board: ProjectBoard,
+  sourceId: string,
+  cloneId: string,
+  storedLaneId?: string
+): ProjectBoard => {
+  const source = board.tickets.find((ticket) => ticket.id === sourceId)
+  if (!source) return board
+  const {
+    updatedAt,
+    branchName,
+    worktreePath,
+    pullRequestUrl,
+    pullRequestState,
+    pullRequestMergedAt,
+    agentRun,
+    externalId,
+    images,
+    moveRulesPassedLaneId,
+    readyLaneId,
+    ...copiedFields
+  } = source
+  const clone: Ticket = {
+    ...copiedFields,
+    ...(copiedFields.labels && { labels: [...copiedFields.labels] }),
+    ...(copiedFields.checklist && { checklist: copiedFields.checklist.map((item) => ({ ...item })) }),
+    ...(copiedFields.externalLinks && { externalLinks: [...copiedFields.externalLinks] }),
+    id: cloneId,
+    laneId: storedLaneId ?? source.laneId,
+    number: nextTicketNumber(board),
+    createdAt: new Date().toISOString(),
+    title: cloneTitleOf(source),
+    moveOnComplete: false
+  }
+  return { ...board, tickets: [...board.tickets, clone] }
+}
+
 export const getBoard = (state: ProjectTrackerState, projectPath: string): ProjectBoard =>
   normalizeBoard(state.boards?.[projectPath] ?? createDefaultBoard())
 
@@ -1781,7 +2006,7 @@ const withoutNextLane = (lane: SwimLane, laneId: string): SwimLane =>
   lane.nextLaneId === laneId ? { ...lane, nextLaneId: undefined } : lane
 
 export const removeLaneFromBoard = (board: ProjectBoard, laneId: string): ProjectBoard => {
-  const lanes = board.lanes.filter((lane) => lane.id !== laneId).map((lane) => withoutNextLane(lane, laneId))
+  const lanes = lanesWithout(board.lanes, laneId).map((lane) => withoutNextLane(lane, laneId))
   const laneBoard: ProjectBoard = {
     ...board,
     lanes,
@@ -1861,9 +2086,8 @@ export const syncGithubIssuesToBoard = (board: ProjectBoard, issues: GithubIssue
   // ponytail: no new issues → no import lane, so a sync-only pull doesn't add an empty lane.
   const importLaneExists = board.lanes.some((lane) => lane.id === GITHUB_IMPORT_LANE_ID)
   const needsImportLane = newIssues.length > 0 && !importLaneExists
-  const lanes = needsImportLane
-    ? [{ id: GITHUB_IMPORT_LANE_ID, name: GITHUB_IMPORT_LANE_NAME, agentPrompt: '', agentFilePath: '' }, ...board.lanes]
-    : board.lanes
+  const importLane: SwimLane = { id: GITHUB_IMPORT_LANE_ID, name: GITHUB_IMPORT_LANE_NAME, agentPrompt: '', agentFilePath: '' }
+  const lanes = needsImportLane ? insertForPlacement(board.lanes, importLane, { kind: 'column', beforeLaneId: UNASSIGNED_LANE_ID }) ?? board.lanes : board.lanes
 
   const createdAt = new Date().toISOString()
   const firstNumber = nextTicketNumber(board)
@@ -2251,18 +2475,6 @@ export const carriedTicketIds = (
   selectedTicketIds: ReadonlySet<string>,
   visibleTickets: Ticket[]
 ): string[] => carriedTickets(draggedTicketId, selectedTicketIds, visibleTickets).map((ticket) => ticket.id)
-
-// Tickets already in the target lane are left out so their updatedAt stays put.
-export const ticketIdsToMove = (
-  draggedTicketId: string,
-  selectedTicketIds: ReadonlySet<string>,
-  visibleTickets: Ticket[],
-  targetLaneId: string
-): string[] => {
-  const carried = carriedTickets(draggedTicketId, selectedTicketIds, visibleTickets)
-  const ticketsToMove = carried.filter((ticket) => ticket.laneId !== targetLaneId)
-  return ticketsToMove.map((ticket) => ticket.id)
-}
 
 // Per-entity patches cross IPC as JSON, which drops undefined keys, so an
 // explicit clear travels as null.
