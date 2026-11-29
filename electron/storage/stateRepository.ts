@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 
@@ -50,20 +50,29 @@ import {
   SETTING_UPDATED_AT,
   SETTING_VERSION
 } from './schema.js'
+import {
+  asBool,
+  asText,
+  decodeBlobs,
+  jsonOrNull,
+  laneFromRow,
+  parseJson,
+  projectFromRow,
+  ticketFromRow,
+  ticketValues,
+  withOrchestratorOverridesCopied,
+  type Row
+} from './rowMappers.js'
+import {
+  backUpLegacyDatabase,
+  backUpNow,
+  LEGACY_BACKUP_FILE_NAME,
+  snapshotIfStale,
+  SNAPSHOTS_DIRECTORY_NAME
+} from './snapshots.js'
 
 export const DATABASE_FILE_NAME = 'project-tracker.sqlite'
-// Copied once, the first time a database written by the old sql.js engine is
-// switched to WAL mode. Cheap insurance for the one-way upgrade.
-export const LEGACY_BACKUP_FILE_NAME = 'project-tracker.pre-wal-backup.sqlite'
-export const SNAPSHOTS_DIRECTORY_NAME = 'snapshots'
-export const SNAPSHOT_RETENTION_COUNT = 7
-const SNAPSHOT_PREFIX = 'project-tracker-'
-const SNAPSHOT_SUFFIX = '.sqlite'
-const SNAPSHOT_INTERVAL_MS = 24 * 60 * 60 * 1000
-export const isSnapshotFileName = (fileName: string) =>
-  fileName.startsWith(SNAPSHOT_PREFIX) && fileName.endsWith(SNAPSHOT_SUFFIX)
 
-type Row = Record<string, unknown>
 type PositionedLane = { lane: SwimLane; position: number }
 
 export interface StoredLanePrompts {
@@ -78,60 +87,6 @@ export interface ClosedTicketMetrics {
   githubUrl?: string
   hasClosingLanes: boolean
   closed: MetricWindowCounts
-}
-
-// SQLite stores whatever type it is given, so an outside writer can leave a
-// BLOB in a TEXT column (sqlite3's readfile() does). node:sqlite returns it as
-// a Uint8Array, and String() on that gives "35,35,32,…" instead of the text.
-// The schema has no real BLOB columns, so every one is decoded on the way out.
-// ponytail: bytes that aren't valid UTF-8 decode to U+FFFD, and the next edit to
-// that row saves the lossy text. Use a fatal decoder if non-UTF-8 writers appear.
-const utf8Decoder = new TextDecoder()
-const decodeBlobs = (row: Row): Row => {
-  const entries = Object.entries(row).map(([column, value]) => [
-    column,
-    value instanceof Uint8Array ? utf8Decoder.decode(value) : value
-  ])
-  return Object.fromEntries(entries)
-}
-
-const asText = (value: unknown) => (value === null || value === undefined ? undefined : String(value))
-// For NOT NULL DEFAULT '' columns, where '' means the field was never set.
-const asNonEmptyText = (value: unknown) => asText(value) || undefined
-const asBool = (value: unknown) => Number(value) === 1
-const parseJson = <T>(value: unknown, fallback: T): T => {
-  const text = asText(value)
-  if (!text) return fallback
-  try {
-    return JSON.parse(text) as T
-  } catch {
-    return fallback
-  }
-}
-const jsonOrNull = (value: unknown) => (value ? JSON.stringify(value) : null)
-
-const needsOrchestratorOverrideCopy = (laneRow: Row): boolean => {
-  const override = asText(laneRow.orchestrator_prompt_override) ?? ''
-  const current = asText(laneRow.current_agent_orchestrator_prompt) ?? ''
-  return override.trim() !== '' && current === ''
-}
-
-const withOrchestratorOverridesCopied = (lanesJson: string): string => {
-  let laneRows: unknown
-  try {
-    laneRows = JSON.parse(lanesJson)
-  } catch {
-    return lanesJson
-  }
-  if (!Array.isArray(laneRows)) return lanesJson
-  const rows = laneRows as Row[]
-  if (!rows.some(needsOrchestratorOverrideCopy)) return lanesJson
-  const copiedRows = rows.map((laneRow) =>
-    needsOrchestratorOverrideCopy(laneRow)
-      ? { ...laneRow, current_agent_orchestrator_prompt: laneRow.orchestrator_prompt_override }
-      : laneRow
-  )
-  return JSON.stringify(copiedRows)
 }
 
 const keyBy = <T>(items: T[], keyOf: (item: T) => string) => new Map(items.map((item) => [keyOf(item), item]))
@@ -167,119 +122,6 @@ const listChanges = (next: string[], previous: string[]) => ({
   removed: previous.filter((entry) => !next.includes(entry))
 })
 
-const ticketFromRow = (row: Row): Ticket => ({
-  id: String(row.id),
-  number: Number(row.number),
-  laneId: String(row.lane_id),
-  title: String(row.title),
-  description: String(row.description),
-  createdAt: String(row.created_at),
-  updatedAt: asText(row.updated_at),
-  branchName: asText(row.branch_name),
-  worktreePath: asText(row.worktree_path),
-  pullRequestUrl: asText(row.pull_request_url),
-  pullRequestState: asText(row.pull_request_state) as Ticket['pullRequestState'],
-  pullRequestMergedAt: asText(row.pull_request_merged_at),
-  assigneeId: asText(row.assignee_id),
-  labels: parseJson<string[] | undefined>(row.labels_json, undefined),
-  checklist: parseJson<Ticket['checklist']>(row.checklist_json, undefined),
-  agentRun: parseJson<Ticket['agentRun']>(row.agent_run_json, undefined),
-  externalId: asText(row.external_id),
-  externalUrl: asText(row.external_url),
-  fullAuto: asBool(row.full_auto),
-  externalLinks: parseJson<Ticket['externalLinks']>(row.external_links_json, undefined),
-  moveToLaneId: asText(row.move_to_lane_id),
-  moveOnComplete: asBool(row.move_on_complete),
-  version: asText(row.version),
-  agentId: asText(row.agent_id),
-  model: asNonEmptyText(row.model),
-  images: parseJson<Ticket['images']>(row.images_json, undefined),
-  moveRules: asText(row.move_rules),
-  moveRulesPassedLaneId: asText(row.move_rules_passed_lane_id),
-  readyLaneId: asText(row.ready_lane_id),
-  lanePosition: row.lane_position == null ? undefined : Number(row.lane_position),
-  lanePositionLaneId: asText(row.lane_position_lane_id)
-})
-
-const laneFromRow = (row: Row): SwimLane => ({
-    id: String(row.id),
-    name: String(row.name),
-    agentPrompt: String(row.agent_prompt),
-    agentFilePath: String(row.agent_file_path),
-    outputTarget: String(row.output_target),
-    orchestratorPrompt: String(row.orchestrator_prompt),
-    orchestratorFilePath: String(row.orchestrator_file_path ?? ''),
-    currentAgentOrchestratorPrompt: String(row.current_agent_orchestrator_prompt ?? ''),
-    defaultAgentOrchestratorPrompt: String(row.default_agent_orchestrator_prompt ?? ''),
-    autoRunAgentId: asText(row.auto_run_agent_id),
-    autoRunTerminalId: asText(row.auto_run_terminal_id),
-    autoRunWorktrees: asBool(row.auto_run_worktrees),
-    fullAuto: asBool(row.full_auto),
-    agentSetsVersion: asBool(row.agent_sets_version),
-    closesTicket: asBool(row.closes_ticket),
-    autoRunModel: asNonEmptyText(row.auto_run_model),
-    orchestratorAgentId: asText(row.orchestrator_agent_id),
-    orchestratorModel: asNonEmptyText(row.orchestrator_model),
-    nextLaneId: asText(row.next_lane_id),
-    graphPosition: parseJson<SwimLane['graphPosition']>(row.graph_position_json, undefined),
-    orchestratorPollMinutes: Number(row.orchestrator_poll_minutes),
-    orchestratorPollActive: asBool(row.orchestrator_poll_active),
-    stacksBelowPrevious: asBool(row.stacks_below_previous)
-  })
-
-const projectFromRow = (row: Row): ProjectRecord => ({
-  path: String(row.path),
-  name: String(row.name),
-  status: String(row.status) as ProjectRecord['status'],
-  priority: String(row.priority) as ProjectRecord['priority'],
-  notes: String(row.notes),
-  source: String(row.source) as ProjectRecord['source'],
-  packageManager: asText(row.package_manager),
-  githubUrl: asText(row.github_url),
-  github: parseJson<ProjectRecord['github']>(row.github_json, undefined),
-  hasGit: asBool(row.has_git),
-  hasPackageJson: asBool(row.has_package_json),
-  hasReadme: asBool(row.has_readme),
-  lastModifiedAt: asText(row.last_modified_at),
-  lastScannedAt: String(row.last_scanned_at),
-  archived: asBool(row.archived)
-})
-
-// Column order shared by the ticket INSERT and UPDATE statements below.
-const ticketValues = (projectPath: string, ticket: Ticket): SQLInputValue[] => [
-  projectPath,
-  ticket.laneId,
-  ticket.assigneeId ?? null,
-  ticket.number,
-  ticket.title,
-  ticket.description,
-  ticket.createdAt,
-  ticket.updatedAt ?? null,
-  ticket.branchName ?? null,
-  jsonOrNull(ticket.labels),
-  jsonOrNull(ticket.checklist),
-  jsonOrNull(ticket.agentRun),
-  ticket.externalId ?? null,
-  ticket.externalUrl ?? null,
-  ticket.worktreePath ?? null,
-  ticket.pullRequestUrl ?? null,
-  ticket.pullRequestState ?? null,
-  ticket.pullRequestMergedAt ?? null,
-  ticket.fullAuto ? 1 : 0,
-  jsonOrNull(ticket.externalLinks),
-  ticket.moveToLaneId ?? null,
-  ticket.moveOnComplete ? 1 : 0,
-  ticket.version ?? null,
-  ticket.agentId ?? null,
-  ticket.model ?? '',
-  jsonOrNull(ticket.images),
-  ticket.moveRules ?? null,
-  ticket.moveRulesPassedLaneId ?? null,
-  ticket.readyLaneId ?? null,
-  ticket.lanePosition ?? null,
-  ticket.lanePositionLaneId ?? null
-]
-
 export class StateRepository {
   private readonly db: DatabaseSync
   private readonly userId: string
@@ -304,8 +146,8 @@ export class StateRepository {
     this.snapshotsPath = path.join(userDataPath, SNAPSHOTS_DIRECTORY_NAME)
     // Before migrations, so a migration bug can always be rolled back by hand.
     if (databaseExisted) {
-      this.snapshotIfStale()
-      this.backUpLegacyDatabase(databasePath, path.join(userDataPath, LEGACY_BACKUP_FILE_NAME))
+      snapshotIfStale(this.db, this.snapshotsPath)
+      backUpLegacyDatabase(this.db, databasePath, path.join(userDataPath, LEGACY_BACKUP_FILE_NAME))
     }
     // WAL lets readers and one writer work at once across processes; WAL mode
     // is stored in the file, foreign_keys is per connection.
@@ -335,60 +177,8 @@ export class StateRepository {
     return this.snapshotsPath
   }
 
-  // VACUUM INTO reads one consistent snapshot through the WAL, so commits still
-  // in the -wal file are included; a plain file copy would miss them.
   backUpNow(): string {
-    mkdirSync(this.snapshotsPath, { recursive: true })
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-    const snapshotFileName = `${SNAPSHOT_PREFIX}${timestamp}${SNAPSHOT_SUFFIX}`
-    const snapshotPath = path.join(this.snapshotsPath, snapshotFileName)
-    // VACUUM INTO refuses an existing target; bail before the cleanup below could delete it.
-    if (existsSync(snapshotPath)) throw new Error(`Snapshot already exists: ${snapshotPath}`)
-    try {
-      this.db.prepare('VACUUM INTO ?').run(snapshotPath)
-    } catch (error) {
-      // A half-written file would count as the newest snapshot and skip tomorrow's.
-      rmSync(snapshotPath, { force: true })
-      throw error
-    }
-    this.pruneSnapshots()
-    return snapshotPath
-  }
-
-  // Timestamped names sort lexically = chronologically, oldest first.
-  private listSnapshots(): string[] {
-    if (!existsSync(this.snapshotsPath)) return []
-    const fileNames = readdirSync(this.snapshotsPath)
-    return fileNames.filter(isSnapshotFileName).sort()
-  }
-
-  private snapshotIfStale() {
-    try {
-      const newestName = this.listSnapshots().at(-1)
-      if (newestName) {
-        const newestModifiedAt = statSync(path.join(this.snapshotsPath, newestName)).mtimeMs
-        const ageMs = Date.now() - newestModifiedAt
-        // A negative age means the clock moved back; treat it as stale, not fresh for days.
-        const isFresh = ageMs >= 0 && ageMs < SNAPSHOT_INTERVAL_MS
-        if (isFresh) return
-      }
-      this.backUpNow()
-    } catch (error) {
-      console.warn('[snapshot] launch snapshot failed', error)
-    }
-  }
-
-  private pruneSnapshots() {
-    const snapshotNames = this.listSnapshots()
-    const expiredNames = snapshotNames.slice(0, -SNAPSHOT_RETENTION_COUNT)
-    for (const name of expiredNames) {
-      // The new snapshot is already written; a stuck old one must not report the backup as failed.
-      try {
-        rmSync(path.join(this.snapshotsPath, name), { force: true })
-      } catch (error) {
-        console.warn('[snapshot] could not prune', name, error)
-      }
-    }
+    return backUpNow(this.db, this.snapshotsPath)
   }
 
   // sql.js ran with foreign keys off, so deleting a project never cascaded and
@@ -400,13 +190,6 @@ export class StateRepository {
     for (const orphan of orphanedByProjectDelete) {
       this.run(`DELETE FROM ${String(orphan.table)} WHERE rowid = ?`, [Number(orphan.rowid)])
     }
-  }
-
-  // sql.js never used WAL, so a non-WAL file is one it wrote. It is already a
-  // valid SQLite file and opens in place; the copy only guards the upgrade.
-  private backUpLegacyDatabase(databasePath: string, backupPath: string) {
-    const journalMode = this.select('PRAGMA journal_mode')[0]?.journal_mode
-    if (journalMode !== 'wal' && !existsSync(backupPath)) copyFileSync(databasePath, backupPath)
   }
 
   // IMMEDIATE takes the write lock up front, so a competing writer waits out
