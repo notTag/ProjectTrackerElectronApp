@@ -14,8 +14,8 @@ function toggle(event: MouseEvent) {
   <button
     type="button"
     class="icon-button"
-    :title="expanded ? 'Collapse' : 'Expand'"
-    :aria-label="expanded ? 'Collapse' : 'Expand'"
+    :title="expanded ? 'Collapse' : 'Fullscreen'"
+    :aria-label="expanded ? 'Collapse' : 'Fullscreen'"
     :aria-pressed="expanded"
     @click="toggle"
   >
