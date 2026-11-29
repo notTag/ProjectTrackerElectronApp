@@ -2159,7 +2159,7 @@ span.ticket-image-thumb {
 
 .ticket-modal .field-row > .checkbox-label {
   align-self: flex-end;
-  min-height: 34px;
+  min-height: 40px;
 }
 
 .field-row select {
