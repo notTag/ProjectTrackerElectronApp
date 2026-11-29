@@ -310,7 +310,7 @@ From left to right:
   - Dragging an unchecked card moves only that card.
   - Checked tickets hidden by search, the assignee filter, a hidden lane or the lane filter don't move. Carried tickets land together as a block at the drop spot, in their board order; only those that changed lane get a new `updatedAt`.
   - Moved tickets stay checked.
-  - **Stack ghost** (2+ tickets carried): the drag image is the dragged card with up to 2 offset card edges behind it (3 layers max) and an accent count badge with the carried count. The other carried cards fade and shrink in place (`.ticket-carried`) until `dragend`. The count is every checked visible ticket, including ones already in the drop lane (`carriedTicketIds` in `autoRun.ts`, `startTicketDrag` in `board/BoardLanes.vue`). Reduce Motion drops the fade/shrink transition; the ghost and dimming stay. An unchecked card, or the only checked one, uses the browser's default drag image.
+  - **Stack ghost** (2+ tickets carried): the drag image is the dragged card with up to 2 offset card edges behind it (3 layers max) and an accent count badge with the carried count. The other carried cards fade and shrink in place (`.ticket-carried`) until `dragend`. The count is every checked visible ticket, including ones already in the drop lane (`carriedTicketIds` in `autoRun.ts`, `startTicketDrag` in `board/useTicketDrag.ts`). Reduce Motion drops the fade/shrink transition; the ghost and dimming stay. An unchecked card, or the only checked one, uses the browser's default drag image.
 - The title always shows (a locked, checked **Title** row in Display). These fields show only when switched on in Display:
   - **#number**
   - **Description** preview
