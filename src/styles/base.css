@@ -1,0 +1,685 @@
+/*
+ * Colors come from @nick_tag_tech/themes. useThemeEffect() writes the active
+ * theme's --color-* variables (and data-theme-type) onto <html> at runtime;
+ * the :root block below mirrors the default (solarized-light) so first paint
+ * and any non-DOM context still render correctly.
+ */
+:root {
+  --color-surface: #fdf6e3;
+  --color-surface-raised: #eee8d5;
+  --color-surface-overlay: #ddd6c1;
+  --color-text: #657b83;
+  --color-text-muted: #93a1a1;
+  --color-text-on-accent: #ffffff;
+  --color-accent: #ac9d57;
+  --color-accent-cyan: #2aa198;
+  --color-accent-yellow: #b58900;
+  --color-destructive: #dc322f;
+  --color-link: #268bd2;
+  --color-link-hover: #1a6da0;
+  --color-border: #ddd6c1;
+  --color-header-bg: #eee8d5;
+  --color-selection: #268bd230;
+  --color-hover: #d3cbb880;
+
+  color: var(--color-text);
+  background: var(--color-surface);
+  /* Inherited, so one declaration themes every scrollable surface. A
+     transparent track matters as much as the thumb colour: an opaque track
+     paints into a rounded container's corners and squares them off. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-muted) transparent;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+/*
+ * Custom macOS title bar. The native bar is hidden (titleBarStyle: 'hidden'),
+ * so this strip paints into that space with the active theme's header color and
+ * stays pinned + draggable while the page scrolls. Left padding clears the
+ * native traffic-light buttons that float over it.
+ */
+.titlebar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 48px;
+  /* Left pad clears the native traffic lights; the title + empty gap stay drag
+     handles while the action cluster opts out so its buttons remain clickable. */
+  padding: 0 12px 0 80px;
+  background: var(--color-header-bg);
+  border-bottom: 1px solid var(--color-border);
+  -webkit-app-region: drag;
+}
+
+/* The lead group (title + Open In + ⌁ Open) flattens into the titlebar row so
+   only the title shrinks (ellipsizes); its buttons keep their width and can't
+   spill over the right cluster. The auto margin leaves the gap before the
+   right cluster as a drag handle. */
+.titlebar-lead {
+  display: contents;
+}
+
+.titlebar-lead > .titlebar-actions {
+  flex-shrink: 0;
+  margin-right: auto;
+}
+
+/* Opens rightward: leftward would run under the traffic lights. */
+.titlebar-lead .filter-popover {
+  left: 0;
+  right: auto;
+}
+
+/* No tooltip: the title sits in the drag region, which receives no hover events. */
+.titlebar-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  -webkit-app-region: no-drag;
+}
+
+/* Only the scan path may shrink (it ellipsizes); everything else keeps its width. */
+.titlebar-actions > :not(.scan-progress) {
+  flex-shrink: 0;
+}
+
+.titlebar-actions button {
+  min-width: 58px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 12px;
+}
+
+/* Buttons pin height: 28px, so a wrapped label would spill out of the box. */
+.titlebar-actions > button,
+.titlebar-actions > .metrics-menu > button {
+  white-space: nowrap;
+}
+
+/* Measured in-app: the Dashboard actions need ~850px, so with a ~225px title
+   the title stops fitting below ~1180px. The board needs less (~540px right
+   cluster + ~200px Open In/⌁ Open beside its title, so ~1070px). Tighten the
+   buttons to win back title width before it ellipsizes. */
+@media (max-width: 1180px) {
+  .titlebar-actions {
+    gap: 4px;
+  }
+
+  .titlebar-actions > button,
+  .titlebar-actions > .metrics-menu > button,
+  .titlebar-actions .filter-trigger,
+  .titlebar-actions .offline-badge {
+    min-width: 0;
+    padding: 0 6px;
+  }
+}
+
+.offline-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--color-danger);
+  border-radius: 6px;
+  color: var(--color-danger);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Single line: the path ellipsizes, full path lives in the title tooltip. */
+.scan-progress {
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+  max-width: 320px;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.scan-progress-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Match the picker triggers: Add/Dirs get the same 1px border so the whole
+   action cluster reads as one bordered control group. The lane modal's prompt
+   buttons share the modal's fill, so they need the same edge to read as buttons. */
+.titlebar-actions button.secondary,
+.lane-prompt-actions button.secondary {
+  border: 1px solid var(--color-border);
+}
+
+::selection {
+  background: var(--color-selection);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--ui-radius-button, 8px);
+  padding: 0 16px;
+  color: var(--color-text-on-accent);
+  background: var(--color-accent);
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+button.secondary {
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+}
+
+button,
+.sort-control,
+.toolbar input[type="search"] {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    filter 120ms ease;
+}
+
+/* Hover affordances for controls that previously had none. Secondary buttons
+   and the metric filter cards render with border: 0, so they use a hover wash
+   plus an inset accent ring; bordered controls (sort, search) get an accent
+   border like .filter-trigger; the primary accent button (Scan) just darkens. */
+button.secondary:not(:disabled):hover,
+.metric:not(.selected):hover {
+  background: var(--color-hover);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.titlebar-actions button:not(.secondary):not(:disabled):hover {
+  filter: brightness(0.88);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* Bordered secondaries highlight the border on hover (like the triggers),
+   so the generic inset-ring wash from button.secondary:hover is dropped. */
+.titlebar-actions button.secondary:not(:disabled):hover,
+.lane-prompt-actions button.secondary:not(:disabled):hover {
+  border-color: var(--color-accent);
+  box-shadow: none;
+}
+
+.sort-control:hover,
+.toolbar input[type="search"]:hover {
+  border-color: var(--color-accent);
+  background: var(--color-hover);
+}
+
+.app-shell {
+  /* No fixed max-width: the shell tracks the viewport so the project grid can
+     add columns indefinitely on ultrawide displays. The auto-fill grid keeps
+     each card within a sane width range, so columns grow but cards don't. */
+  width: calc(100vw - 40px);
+  margin: 0 auto;
+  padding: 32px 0 56px;
+}
+
+.toolbar,
+.metrics,
+.project-heading,
+.project-controls,
+.project-actions,
+.modal-actions,
+.path-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.modal h2,
+.empty-state h2 {
+  margin: 0;
+}
+
+.eyebrow {
+  margin: 0 0 4px;
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  margin: 18px 0;
+}
+
+.metric,
+.scan-paths,
+.failures,
+.empty-state,
+.project-card,
+.modal {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+}
+
+.metric {
+  min-height: 88px;
+  padding: 16px;
+  color: var(--color-text);
+  text-align: left;
+  background: var(--color-surface-raised);
+}
+
+.metric span {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.86rem;
+}
+
+.metric strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.7rem;
+}
+
+.metric.selected {
+  border-color: var(--color-accent);
+  color: var(--color-text-on-accent);
+  background: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.metric.selected span,
+.metric.selected strong {
+  color: var(--color-text-on-accent);
+}
+
+.toolbar {
+  margin: 18px 0;
+  align-items: center;
+  position: relative;
+  gap: 8px;
+}
+
+.toolbar input[type="search"] {
+  flex: 1;
+  height: 42px;
+  min-height: 42px;
+}
+
+.filter-menu {
+  position: relative;
+}
+
+.filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  min-height: 28px;
+  border: 1px solid var(--color-border);
+  padding: 0 10px;
+  color: var(--color-text);
+  text-align: left;
+  white-space: nowrap;
+  background: var(--color-surface-raised);
+}
+
+.filter-trigger:hover,
+.filter-trigger:focus-visible {
+  border-color: var(--color-accent);
+  background: var(--color-hover);
+}
+
+.filter-trigger.active,
+.sort-control.active,
+.sort-direction.active,
+.clear-filters.active {
+  border-color: var(--color-accent);
+  color: var(--color-text-on-accent);
+  background: var(--color-accent);
+}
+
+.filter-trigger.active span,
+.filter-trigger.active strong,
+.sort-control.active span,
+.sort-control.active select {
+  color: var(--color-text-on-accent);
+}
+
+.sort-control.active select {
+  background-color: var(--color-accent);
+}
+
+.filter-trigger span {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.filter-trigger span::after {
+  content: ":";
+}
+
+.filter-trigger strong {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.filter-popover {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: 190px;
+  gap: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 6px;
+  background: var(--color-surface-overlay);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.18);
+}
+
+.filter-popover label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 34px;
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--color-text);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.filter-popover label:hover {
+  background: var(--color-hover);
+}
+
+.filter-popover input[type="checkbox"],
+.project-actions input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+/* Scoped to checkbox-label rows: the label text fills the row so the checkbox
+   sits flush left. NOT applied to .theme-option spans (swatch/check must keep
+   their fixed size — a bare `.filter-popover span` rule stretched them). */
+.filter-popover label span {
+  flex: 1;
+}
+
+.filter-popover label:has(input:disabled) {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.filter-popover label:has(input:disabled):hover {
+  background: none;
+}
+
+.filter-popover label .field-hint {
+  display: block;
+}
+
+/* Theme picker dropdown */
+.theme-popover {
+  min-width: 220px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.theme-group {
+  margin: 6px 8px 2px;
+  color: var(--color-text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.theme-group:first-child {
+  margin-top: 2px;
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--color-text);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-option:not(:disabled):hover {
+  background: var(--color-hover);
+}
+
+.theme-option.selected {
+  color: var(--color-text-on-accent);
+  background: var(--color-accent);
+}
+
+.theme-swatch {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+}
+
+.theme-name {
+  flex: 1;
+  font-size: 0.9rem;
+}
+
+.theme-check {
+  font-size: 0.85rem;
+}
+
+.clear-filters {
+  height: 42px;
+  min-height: 42px;
+}
+
+.sort-control {
+  display: grid;
+  align-content: center;
+  min-width: 132px;
+  height: 42px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 4px 10px;
+  background: var(--color-surface-raised);
+}
+
+.sort-control span {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.sort-control select {
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.2;
+  outline: none;
+}
+
+.sort-direction {
+  width: 64px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 10px;
+}
+
+input:not([type="checkbox"]),
+select,
+textarea {
+  min-height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+}
+
+/* Chromium pins the native menulist arrow to the border edge and ignores
+   padding-right, so it renders jammed against the frame. Drawing the caret
+   ourselves is the only way to space it — two half-gradients rather than an
+   SVG data URI so it picks up currentColor and follows the active theme. */
+select {
+  appearance: none;
+  padding-right: 28px;
+  /* The hard stop is spread across 1px rather than sitting exactly on 50%:
+     an exact stop gives Chromium nothing to anti-alias, so each diagonal
+     rasterises as a staircase and the two halves step out of line where they
+     meet, reading as missing pixels. An even box size also keeps the caret on
+     whole pixels vertically, since `center` halves the leftover height. */
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 0.5px), currentColor calc(50% + 0.5px)),
+    linear-gradient(135deg, currentColor calc(50% - 0.5px), transparent calc(50% + 0.5px));
+  background-position:
+    right 16px center,
+    right 10px center;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+
+textarea {
+  width: 100%;
+  min-height: 78px;
+  resize: vertical;
+}
+
+.scan-paths,
+.failures {
+  margin: 0 0 18px;
+  padding: 16px;
+}
+
+.scan-paths h2,
+.failures h2 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+
+.path-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.path-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.path-add input {
+  flex: 1;
+  min-width: 0;
+}
+
+.path-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Unobtrusive remove affordance: muted by default; on hover it shows a square
+   hover wash using the active theme's hover token, matching the app's other
+   controls. */
+.path-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--color-text-muted);
+  background: transparent;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.path-remove:hover,
+.path-remove:focus-visible {
+  color: var(--color-text);
+  background: var(--color-hover);
+}
+
+code {
+  overflow-wrap: anywhere;
+  color: var(--color-accent-cyan);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.82rem;
+}
+
