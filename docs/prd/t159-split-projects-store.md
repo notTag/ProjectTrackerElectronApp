@@ -1,9 +1,9 @@
 # PRD — Ticket #159: Split src/stores/projects.ts: extract agent run + GitHub logic
 
 ## Work location
-- Branch: `t159-split-src-stores` (no commits yet, off `main` @ `00c1f45`)
+- Branch: `t159-split-src-stores` (off `main` @ `00c1f45`, PR #219)
 - Worktree: `/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t159`
-- PRD file: `docs/prd/t159-split-projects-store.md` (not committed: commit it with the first dev commit)
+- PRD file: `docs/prd/t159-split-projects-store.md` (committed with the first dev commit)
 
 ## Goal
 `src/stores/projects.ts` loses its agent-run and GitHub code to two helper modules. Every caller (components, tests, `$onAction`, `vi.spyOn(store, …)`) sees the same store: same action names, same signatures, same behavior. Pure move, zero behavior change.
@@ -56,13 +56,13 @@ Store type is inferred from action return types; a helper whose return type is i
 - Expected sizes: `projects.ts` ≈ 1050, `agentRuns.ts` ≈ 480, `githubSync.ts` ≈ 170
 
 ### D6. Test split
-Shared setup moves to `src/stores/projectsStoreHarness.ts` (no `.test` suffix → vitest default include skips it; `vite.config.ts` only excludes `evals/behavioral/**`, `.worktrees/**`):
+Shared setup moves to `src/stores/projectsApiMock.ts` (`api` mock, `offlineError`, `localStorage` stub) and `src/stores/projectsStoreHarness.ts` (the rest) (no `.test` suffix → vitest default include skips it; `vite.config.ts` only excludes `evals/behavioral/**`, `.worktrees/**`):
 - `api` mock object (today `vi.hoisted` at `projects.test.ts:16`), `offlineError`, `REPO_TICKET_NUMBER`, `allTickets`, `allLanes`, `mockEntityWrites`, `PROJECT_PATH`, `stateWithTicketIn`, `flushLaunches`, `storeWithProject` (:608)
 - `vi.mock` is hoisted per file, so each test file keeps its own line, pulling the shared object:
   ```ts
-  vi.mock('@/services/projectTrackerApi', async () => ({ projectTrackerApi: (await import('./projectsStoreHarness')).api }))
+  vi.mock('@/services/projectTrackerApi', async () => ({ projectTrackerApi: (await import('@/stores/projectsApiMock')).api }))
   ```
-  plus the `localStorage` stub and `await import('./projects')`
+  plus `await import('./projects')`; the `localStorage` stub loads with the mock module
 - The harness builds `api` with plain `vi.fn()` (no `vi.hoisted`; it's not inside a mock factory any more)
 
 File mapping (describe blocks move whole, bodies untouched):
@@ -85,7 +85,7 @@ File mapping (describe blocks move whole, bodies untouched):
 - [ ] `src/stores/agentRuns.ts` and `src/stores/githubSync.ts` hold the logic in D5; `projects.ts` keeps one-line delegates for every moved action
 - [ ] No action added, removed, renamed, or re-signatured on `useProjectsStore` (diff the `actions` key list before/after)
 - [ ] No behavior change: no edits to moved bodies beyond `this.` → `store.` and moved-symbol imports
-- [ ] `projects.test.ts` split into `projects.test.ts`, `agentRuns.test.ts`, `githubSync.test.ts` + `projectsStoreHarness.ts`; total test count equals the step-1 baseline
+- [ ] `projects.test.ts` split into `projects.test.ts`, `agentRuns.test.ts`, `githubSync.test.ts` + `projectsApiMock.ts` + `projectsStoreHarness.ts`; total test count equals the step-1 baseline
 - [ ] `bun run typecheck` clean, full `bunx vitest run` green
 - [ ] Auto Run lane + Pull issues verified in the running app (step 7)
 

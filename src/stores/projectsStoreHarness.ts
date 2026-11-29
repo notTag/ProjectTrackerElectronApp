@@ -2,8 +2,6 @@ import { createSeedState, type ProjectTrackerState, type Ticket } from '@/shared
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 
-export const saveProjectState = api.saveProjectState
-
 // Per-entity calls echo what the store already holds, the way the repository
 // returns the row as stored. Created tickets get a repo-side number.
 export const REPO_TICKET_NUMBER = 42

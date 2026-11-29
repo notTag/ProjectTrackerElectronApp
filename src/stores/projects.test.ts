@@ -17,7 +17,6 @@ import {
   mockEntityWrites,
   PROJECT_PATH,
   REPO_TICKET_NUMBER,
-  saveProjectState,
   stateWithTicketIn
 } from '@/stores/projectsStoreHarness'
 
@@ -102,7 +101,7 @@ describe('placeLane', () => {
     await moving
     expect(laneOrder(store)).toEqual(['c', 'a', 'b'])
     expect(store.error).toBeNull()
-    expect(saveProjectState).not.toHaveBeenCalled()
+    expect(api.saveProjectState).not.toHaveBeenCalled()
   })
 
   it('moves the lane back to its original slot and re-reads when the write fails', async () => {
@@ -200,7 +199,7 @@ describe('Move to on completion', () => {
     expect(storedTicket(store)).toMatchObject({ laneId: 'dev', moveToLaneId: undefined, moveOnComplete: false })
     // The first write is the running record; the result, move and disarm share the second.
     expect(api.updateTicket).toHaveBeenCalledTimes(2)
-    expect(saveProjectState).not.toHaveBeenCalled()
+    expect(api.saveProjectState).not.toHaveBeenCalled()
     expect(store.notice).toBe('Moved #7 to In Development.')
     expect(store.error).toBeNull()
   })
@@ -284,7 +283,7 @@ describe('Move to on completion', () => {
     expect(storedTicket(store)).toMatchObject({ laneId: 'dev', moveOnComplete: false })
     expect(api.updateTicket).toHaveBeenCalledTimes(1)
     expect(api.updateTicket.mock.calls[0][1]).toMatchObject({ laneId: 'dev', moveOnComplete: false })
-    expect(saveProjectState).not.toHaveBeenCalled()
+    expect(api.saveProjectState).not.toHaveBeenCalled()
   })
 })
 
@@ -412,7 +411,7 @@ describe('per-entity writes', () => {
     await store.removeLane(PROJECT_PATH, 'prd')
     await store.updateProject(PROJECT_PATH, { notes: 'hello' })
 
-    expect(saveProjectState).not.toHaveBeenCalled()
+    expect(api.saveProjectState).not.toHaveBeenCalled()
     expect(store.error).toBeNull()
     expect(api.updateTicket).toHaveBeenCalledWith('ticket-1', expect.objectContaining({ title: 'Retitled' }))
     expect(api.createTicket).toHaveBeenCalledTimes(1)
@@ -522,15 +521,15 @@ describe('per-entity writes', () => {
   it('scans and board preferences still save the whole state', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('idea')
-    saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
     api.scanProjectDirectories.mockResolvedValue({ snapshot: { projects: [] }, failures: [] })
     const expectedPreferences = toPlainJson({ ...store.boardPreferences(PROJECT_PATH), hiddenLaneIds: ['idea'] })
 
     await store.saveBoardPreferences(PROJECT_PATH, { ...expectedPreferences, hiddenLaneIds: ['idea'] })
     await store.scan('/code')
 
-    expect(saveProjectState).toHaveBeenCalledTimes(2)
-    const [[preferencesSave], [scanSave]] = saveProjectState.mock.calls
+    expect(api.saveProjectState).toHaveBeenCalledTimes(2)
+    const [[preferencesSave], [scanSave]] = api.saveProjectState.mock.calls
     expect(preferencesSave.boardPreferences[PROJECT_PATH]).toEqual(expectedPreferences)
     expect(scanSave.scanDirectories).toContain('/code')
   })
@@ -540,7 +539,7 @@ describe('scan progress and cancel', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
   })
 
   const emptyScan = { snapshot: { projects: [] }, failures: [] }
@@ -565,7 +564,7 @@ describe('scan progress and cancel', () => {
     expect(progressDuringScan).toEqual({ directoriesSeen: 7, currentPath: '/code/app' })
     expect(store.scanProgress).toBeNull()
     expect(unsubscribe).toHaveBeenCalledOnce()
-    expect(saveProjectState).toHaveBeenCalledOnce()
+    expect(api.saveProjectState).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -583,7 +582,7 @@ describe('scan progress and cancel', () => {
     expect(await store.scan('/code')).toBe(false)
 
     expect(api.cancelScan).toHaveBeenCalledOnce()
-    expect(saveProjectState).not.toHaveBeenCalled()
+    expect(api.saveProjectState).not.toHaveBeenCalled()
     expect(store.state).toEqual(before)
     expect(store.notice).toBe('Scan cancelled.')
     expect(store.error).toBeNull()
