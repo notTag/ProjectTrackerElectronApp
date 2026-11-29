@@ -9,6 +9,11 @@ type TicketDragSources = {
   dropTickets: (ticketIds: string[], laneId: string, anchor: LaneDropAnchor) => Promise<unknown>
 }
 
+const MAX_STACK_LAYERS = 3
+const STACK_GHOST_PADDING = 8
+const HALF_CARD_GAP_PX = 4
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
+
 export const useTicketDrag = ({
   boardElement,
   selectedTicketIds,
@@ -26,12 +31,6 @@ export const useTicketDrag = ({
 
   const isCarriedBehind = (ticketId: string) => carriedIds.value.has(ticketId) && ticketId !== draggedTicketId.value
 
-  const MAX_STACK_LAYERS = 3
-  // Matches .ticket-drag-stack padding in styles.css.
-  const STACK_GHOST_PADDING = 8
-
-  // setDragImage snapshots the element when called, so the ghost must be in the
-  // DOM and painted (off-screen, not display:none); it is removed a frame later.
   const buildStackGhost = (card: HTMLElement, carriedCount: number): HTMLElement => {
     const ghost = document.createElement('div')
     ghost.className = 'ticket-drag-stack'
@@ -73,15 +72,11 @@ export const useTicketDrag = ({
     ticketDrop.value = null
   }
 
-  const HALF_CARD_GAP_PX = 4
-
   const isBelowPointer = (card: HTMLElement, pointerY: number) => {
     const rect = card.getBoundingClientRect()
     const cardMidpoint = rect.top + rect.height / 2
     return cardMidpoint > pointerY
   }
-
-  const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
 
   const isInsideViewport = (card: HTMLElement, viewport: DOMRect) => {
     const rect = card.getBoundingClientRect()
@@ -148,7 +143,8 @@ export const useTicketDrag = ({
 
   const focusTicketCard = (ticketId: string) => {
     const cardSelector = `.ticket[data-ticket-id="${CSS.escape(ticketId)}"]`
-    boardElement.value?.querySelector<HTMLElement>(cardSelector)?.focus()
+    const card = boardElement.value?.querySelector<HTMLElement>(cardSelector)
+    card?.focus()
   }
 
   let keyboardMoveSaving: Promise<unknown> | null = null

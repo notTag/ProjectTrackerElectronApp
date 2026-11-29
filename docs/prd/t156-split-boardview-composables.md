@@ -2,7 +2,6 @@
 
 ## Work location
 - Branch: `t156-split-boardview-vue`
-- Worktree: `/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t156`
 - PRD: `docs/prd/t156-split-boardview-composables.md`
 
 ## Ticket premise is stale — re-baselined

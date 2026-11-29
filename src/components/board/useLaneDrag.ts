@@ -11,6 +11,12 @@ type LaneDragSources = {
   onNewTicket: (laneId: string) => void
 }
 
+const LANE_DRAG_THRESHOLD_PX = 4
+type DropIndicator = { orientation: 'vertical' | 'horizontal'; left: number; top: number; length: number }
+const LANE_DRAG_DBLCLICK_GRACE_MS = 500
+const HALF_BOARD_GAP_PX = 6
+const LANE_MOVE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
+
 export const useLaneDrag = ({
   boardElement,
   board,
@@ -26,10 +32,6 @@ export const useLaneDrag = ({
     visibleColumns.value.filter((column) => column[0].id !== UNASSIGNED_LANE_ID)
   )
 
-  const LANE_DRAG_THRESHOLD_PX = 4
-
-  type DropIndicator = { orientation: 'vertical' | 'horizontal'; left: number; top: number; length: number }
-
   const laneDrag = ref<{
     laneId: string
     startX: number
@@ -41,11 +43,7 @@ export const useLaneDrag = ({
     indicator: DropIndicator | null
   } | null>(null)
 
-  // A drag ends with a click on the header; two quick drags would read as a
-  // double-click and open a ticket draft. Remembering when the last drag ended
-  // lets the double-click handler tell them apart.
   let lastLaneDragEndedAt = 0
-  const LANE_DRAG_DBLCLICK_GRACE_MS = 500
 
   const startTicketDraftFromHeading = (laneId: string) => {
     const endedRecently = performance.now() - lastLaneDragEndedAt < LANE_DRAG_DBLCLICK_GRACE_MS
@@ -65,12 +63,8 @@ export const useLaneDrag = ({
       placement: null,
       indicator: null
     }
-    // Captured straight away (as the resize handle does) so a fast flick that
-    // leaves the header before the threshold still arrives here.
     ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
   }
-
-  const HALF_BOARD_GAP_PX = 6
 
   const isDropCandidate = (laneId: string | undefined, draggedLaneId: string) =>
     laneId !== undefined && laneId !== draggedLaneId && laneId !== UNASSIGNED_LANE_ID
@@ -147,9 +141,6 @@ export const useLaneDrag = ({
     laneDrag.value = null
   }
 
-  // A refresh, filter or hide can unmount the dragged header mid-drag. Its
-  // lostpointercapture then fires at the document, not the header, so the
-  // drag would never end on its own.
   watch(movableVisibleLanes, (lanes) => {
     const drag = laneDrag.value
     if (!drag) return
@@ -157,9 +148,6 @@ export const useLaneDrag = ({
     if (!draggedLaneStillShown || !laneCanMove(drag.laneId)) cancelLaneDrag()
   })
 
-  // Saved once on release, like the resize. A drop outside the board writes
-  // nothing; a drop into the lane's own slot is a no-op the store skips. The
-  // store places the lane at once and puts it back if the save fails.
   const endLaneDrag = async (event: PointerEvent) => {
     const drag = laneDrag.value
     const droppedOnBoard = pointerIsOverBoard(event)
@@ -185,8 +173,6 @@ export const useLaneDrag = ({
     const heading = boardElement.value?.querySelector<HTMLElement>(headingSelector)
     heading?.focus()
   }
-
-  const LANE_MOVE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
 
   const keyboardPlacement = (laneId: string, key: string): LanePlacement | null => {
     const columns = movableVisibleColumns.value
@@ -220,14 +206,12 @@ export const useLaneDrag = ({
   }
 
   const moveLaneByKeyboard = async (lane: SwimLane, event: KeyboardEvent) => {
-    // Keys bubbling up from the ▶ / ⚙ buttons inside the header aren't a lane move.
     const fromHeadingItself = event.target === event.currentTarget
     if (!fromHeadingItself || !event.altKey || !LANE_MOVE_KEYS.has(event.key) || !laneCanMove(lane.id)) return
     event.preventDefault()
     const placement = keyboardPlacement(lane.id, event.key)
     if (!placement) return
     const saving = placeLane(lane.id, placement)
-    // The keyed v-for may re-insert the moved lane's DOM node, which drops focus.
     await nextTick()
     focusLaneHeading(lane.id)
     await saving
