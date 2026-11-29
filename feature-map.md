@@ -601,6 +601,8 @@ One section, three captioned groups laid out in wrapping rows that span the moda
 
 ### 4.2 Storage — `electron/storage/`
 
+- Files: `stateRepository.ts` (reads, writes, migrations), `rowMappers.ts` (row ↔ record mapping, JSON helpers), `snapshots.ts` (snapshots, pre-WAL backup).
+
 - SQLite through the built-in `node:sqlite`, at `~/Library/Application Support/Project Tracker/project-tracker.sqlite`.
 - WAL mode with a 5-second busy timeout, so other processes can read and write while the app is open.
 - Snapshots in `snapshots/` next to the DB, via `VACUUM INTO`: one on launch when the newest is over 24h old (before migrations), plus File → Back Up Database Now. Newest 7 kept. A failed snapshot logs a warning and startup continues. Restore steps in `README.md`.
