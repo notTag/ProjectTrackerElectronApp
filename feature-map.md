@@ -93,6 +93,7 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 - Packaged builds only. On launch, electron-updater checks GitHub releases for `notTag/ProjectTrackerElectronApp`.
 - An update downloads in the background and is installed when you quit. macOS shows a notification when it's ready.
 - A failed check (offline, no release published) is logged and otherwise ignored, so the app still launches.
+- Publishing a release (`bun run release`, #186): `scripts/ensure-release-draft.mjs` creates or reuses the draft for `v<version>` before electron-builder uploads, so the dmg, zip, zip `.blockmap` and `latest-mac.yml` land on one release. Artifact names have no spaces, so the `.blockmap` name matches the zip.
 
 ---
 
