@@ -1,0 +1,35 @@
+import { vi } from 'vitest'
+
+import { GITHUB_UNREACHABLE_MESSAGE, type ScanProgress } from '@/shared/projectTypes'
+
+export const api = {
+  getProjectState: vi.fn(),
+  refreshProjectState: vi.fn(),
+  saveProjectState: vi.fn(),
+  scanProjectDirectories: vi.fn(),
+  onScanProgress: vi.fn((_callback: (progress: ScanProgress) => void) => () => undefined),
+  cancelScan: vi.fn(async () => undefined),
+  createTicket: vi.fn(),
+  updateTicket: vi.fn(),
+  deleteTicket: vi.fn(),
+  createLane: vi.fn(),
+  updateLane: vi.fn(),
+  reorderLanes: vi.fn(),
+  deleteLane: vi.fn(),
+  updateProject: vi.fn(),
+  autoRunLane: vi.fn(),
+  runTicketAgent: vi.fn(),
+  prepareTicketWorktrees: vi.fn(),
+  fetchProjectGithubIssues: vi.fn(),
+  fetchTicketPullRequest: vi.fn(),
+  appStartedAt: vi.fn(async () => '2026-01-02T12:00:00.000Z'),
+  terminalTabsAlive: vi.fn(),
+  readLaneMarkdownContext: vi.fn(),
+  ensureLaneMarkdownFiles: vi.fn()
+}
+
+export const offlineError = new Error(
+  `Error invoking remote method 'project:fetch-github-issues': Error: ${GITHUB_UNREACHABLE_MESSAGE}`
+)
+
+vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined })

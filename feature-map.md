@@ -695,6 +695,13 @@ If the prompt starts with `-`, it's prefixed with "Instructions:" so the CLI doe
 - Connection cap: plain HTTP/1.1, so the browser allows 6 open connections to the server across all tabs. Each tab holds one for its event stream and each ▶ Run holds one until the agent finishes. Past 6, new requests wait silently. Fix when it bites: one SharedWorker owning the event stream, or HTTP/2 (needs TLS).
 - Missing compared with the desktop app: PageFind (the browser's ⌘F works instead), `theme:set-native`, application menu, auto-update, native window chrome.
 
+### 4.9 Renderer store — `src/stores/`
+
+- `projects.ts`: the Pinia store (state, board writes, public actions). Agent and GitHub actions are one-line delegates to the helpers below, so the store's API is unchanged.
+- `agentRuns.ts`: auto-run lanes (terminal + headless), ticket worktrees, deferred and full-auto handoffs, ▶ Run, retries, run reconciliation and Resume.
+- `githubSync.ts`: GitHub issue pulls (manual + auto), PR status refresh per ticket and per board, repo stats fetch.
+- Tests mirror the split: `projects.test.ts`, `agentRuns.test.ts`, `githubSync.test.ts`, sharing `projectsApiMock.ts` + `projectsStoreHarness.ts`.
+
 ## 5. Known quirks
 
 Things in the code worth knowing, or fixing:
