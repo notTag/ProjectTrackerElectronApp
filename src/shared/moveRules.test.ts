@@ -1,0 +1,479 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  type SwimLane,
+  type Ticket
+} from './tickets'
+import {
+  createUnassignedLane,
+  effectiveNextLaneId,
+  removeLaneFromBoard,
+  UNASSIGNED_LANE_ID,
+  type ProjectBoard
+} from './board'
+import {
+  completionMoves,
+  fullAutoHandoffs,
+  isFullAuto,
+  isReadyToMove,
+  moveRule,
+  promptRules,
+  rulesToPrompt
+} from './moveRules'
+import {
+  DEFAULT_AGENT,
+  ticketAgentPrompt
+} from './agents'
+import {
+  autoRunUsesWorktrees,
+  buildAutoRunLaunch
+} from './autoRun'
+
+describe('full auto', () => {
+  const lane = (id: string, overrides: Partial<SwimLane> = {}): SwimLane => ({
+    id,
+    name: id.toUpperCase(),
+    agentPrompt: `Do the ${id} work.`,
+    agentFilePath: '',
+    ...overrides
+  })
+
+  const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({
+    id: 'ticket-1',
+    number: 7,
+    laneId: 'prd',
+    title: 'Add the thing',
+    description: 'Make it work.',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    ...overrides
+  })
+
+  const FULL_AUTO_SECTION = 'Full auto is on.'
+
+  it('is on when either the lane or the ticket says so', () => {
+    expect(isFullAuto(ticket(), lane('prd'))).toBe(false)
+    expect(isFullAuto(ticket(), lane('prd', { fullAuto: true }))).toBe(true)
+    expect(isFullAuto(ticket({ fullAuto: true }), lane('prd'))).toBe(true)
+    expect(isFullAuto(ticket({ fullAuto: true }), lane('prd', { fullAuto: true }))).toBe(true)
+  })
+
+  it('adds the full auto section before the output only when on, and leaves the off prompt unchanged', () => {
+    const outputLane = lane('prd', { outputTarget: 'docs/prd/' })
+    const offPrompt = ticketAgentPrompt(ticket(), outputLane)
+    expect(offPrompt).not.toContain(FULL_AUTO_SECTION)
+    expect(ticketAgentPrompt(ticket({ fullAuto: false }), outputLane)).toBe(offPrompt)
+
+    const onPrompt = ticketAgentPrompt(ticket({ fullAuto: true }), outputLane)
+    const sections = onPrompt.split('\n\n')
+    expect(sections.at(-2)).toMatch(/^Full auto is on\. /)
+    expect(sections.at(-1)).toMatch(/^Output: docs\/prd\//)
+    const onPromptWithoutSection = sections.filter((section) => !section.startsWith(FULL_AUTO_SECTION)).join('\n\n')
+    expect(onPromptWithoutSection).toBe(offPrompt)
+  })
+
+  it('only lets a full auto agent exit when no open questions remain', () => {
+    const outputLane = lane('prd', { outputTarget: 'docs/prd/' })
+    const onPrompt = ticketAgentPrompt(ticket({ fullAuto: true }), outputLane)
+    const fullAutoSection = onPrompt.split('\n\n').at(-2)
+    expect(fullAutoSection).toMatch(
+      /Exit only when nothing waits on the user \(your final footer shows `Open Questions: 0`\); otherwise stop with the open questions as the last thing on screen and leave the session open\./
+    )
+  })
+
+  // #106: a done message sent before the move lets the orchestrator close the
+  // tab while the ticket is still in this lane, which marks the run interrupted.
+  it('makes messaging the orchestrator the last step, after the move and the footer', () => {
+    const agentPrompt = ticketAgentPrompt(ticket({ fullAuto: true }), lane('prd'))
+    const fullAutoSection = agentPrompt.split('\n\n').at(-1) ?? ''
+    const moveAt = fullAutoSection.indexOf('Finish in this order: move the ticket')
+    const footerAt = fullAutoSection.indexOf('print your final footer', moveAt)
+    const messageAt = fullAutoSection.indexOf('then message the orchestrator, if one is watching this lane, as your very last action', footerAt)
+    expect(moveAt).toBeGreaterThan(-1)
+    expect(footerAt).toBeGreaterThan(moveAt)
+    expect(messageAt).toBeGreaterThan(footerAt)
+    expect(fullAutoSection).toMatch(/Nothing but exiting comes after that message\.$/)
+  })
+
+  const boardWith = (tickets: Ticket[], prdOverrides: Partial<SwimLane> = {}): ProjectBoard => ({
+    lanes: [lane('prd', prdOverrides), lane('dev'), lane('empty', { agentPrompt: '  ' })],
+    tickets
+  })
+
+  const handoffTicketNumbers = (before: ProjectBoard, after: ProjectBoard) =>
+    fullAutoHandoffs(before, after).map((handoff) => `${handoff.ticket.number}:${handoff.fromLane.id}->${handoff.toLane.id}`)
+
+  it('hands off a ticket moved out of a full auto lane', () => {
+    const before = boardWith([ticket()], { fullAuto: true })
+    const after = boardWith([ticket({ laneId: 'dev' })], { fullAuto: true })
+    expect(handoffTicketNumbers(before, after)).toEqual(['7:prd->dev'])
+  })
+
+  it('hands off a full auto ticket moved out of any lane', () => {
+    const before = boardWith([ticket({ fullAuto: true })])
+    const after = boardWith([ticket({ fullAuto: true, laneId: 'dev' })])
+    const [handoff] = fullAutoHandoffs(before, after)
+    expect(handoff.ticket).toBe(after.tickets[0])
+    expect(handoff.toLane.name).toBe('DEV')
+  })
+
+  it('does not hand off when full auto is off, the target has no prompt, or the target is unassigned', () => {
+    const offBefore = boardWith([ticket()])
+    const offAfter = boardWith([ticket({ laneId: 'dev' })])
+    expect(handoffTicketNumbers(offBefore, offAfter)).toEqual([])
+
+    const onBefore = boardWith([ticket({ fullAuto: true })])
+    expect(handoffTicketNumbers(onBefore, boardWith([ticket({ fullAuto: true, laneId: 'empty' })]))).toEqual([])
+    const toUnassigned = boardWith([ticket({ fullAuto: true, laneId: UNASSIGNED_LANE_ID })])
+    toUnassigned.unassignedLane = lane(UNASSIGNED_LANE_ID)
+    expect(handoffTicketNumbers(onBefore, toUnassigned)).toEqual([])
+  })
+
+  it('does not hand off an unmoved ticket or one new in the next board', () => {
+    const before = boardWith([ticket({ fullAuto: true })])
+    expect(handoffTicketNumbers(before, boardWith([ticket({ fullAuto: true, title: 'Renamed' })]))).toEqual([])
+    const newTicket = ticket({ id: 'new', number: 8, fullAuto: true, laneId: 'dev' })
+    expect(handoffTicketNumbers(before, boardWith([ticket({ fullAuto: true }), newTicket]))).toEqual([])
+  })
+
+  describe('completionMoves', () => {
+    const steps = (...done: boolean[]) => done.map((isDone, index) => ({ text: `step ${index}`, done: isDone }))
+    const armed = (overrides: Partial<Ticket> = {}) =>
+      ticket({ moveToLaneId: 'dev', moveOnComplete: true, checklist: steps(true, false), ...overrides })
+    const completed = (overrides: Partial<Ticket> = {}) => armed({ checklist: steps(true, true), ...overrides })
+    const movesBetween = (before: Ticket, after: Ticket, alsoCompletedIds: string[] = [], at?: string) =>
+      completionMoves(boardWith([before]), boardWith([after]), alsoCompletedIds, at)
+
+    it('moves a ticket whose checklist just went all-done, disarms it and clears the spent override', () => {
+      const { board, moves } = movesBetween(armed(), completed(), [], '2026-02-02T00:00:00.000Z')
+      expect(moves.map((move) => `${move.ticket.number}->${move.toLane.name}`)).toEqual(['7->DEV'])
+      expect(board.tickets[0]).toMatchObject({
+        laneId: 'dev',
+        moveToLaneId: undefined,
+        moveOnComplete: false,
+        updatedAt: '2026-02-02T00:00:00.000Z'
+      })
+    })
+
+    it('moves on a completion the caller reports, with no checklist at all', () => {
+      const noChecklist = armed({ checklist: undefined })
+      expect(movesBetween(noChecklist, noChecklist, ['ticket-1']).moves).toHaveLength(1)
+      expect(movesBetween(noChecklist, noChecklist).moves).toEqual([])
+    })
+
+    it('does not move a ticket already all-done before, or one with the checkbox off', () => {
+      const alreadyDone = movesBetween(completed(), completed({ title: 'Renamed' }))
+      expect(alreadyDone.moves).toEqual([])
+      expect(alreadyDone.board.tickets[0].laneId).toBe('prd')
+
+      const unchecked = movesBetween(armed({ moveOnComplete: false }), completed({ moveOnComplete: false }))
+      expect(unchecked.moves).toEqual([])
+      expect(unchecked.board.tickets[0].laneId).toBe('prd')
+    })
+
+    it('does not move when the target lane is gone or is the current lane, but still disarms', () => {
+      const deletedTarget = movesBetween(armed({ moveToLaneId: 'gone' }), completed({ moveToLaneId: 'gone' }))
+      expect(deletedTarget.moves).toEqual([])
+      expect(deletedTarget.board.tickets[0]).toMatchObject({ laneId: 'prd', moveOnComplete: false })
+
+      const sameLane = movesBetween(armed({ moveToLaneId: 'prd' }), completed({ moveToLaneId: 'prd' }))
+      expect(sameLane.moves).toEqual([])
+      expect(sameLane.board.tickets[0]).toMatchObject({ laneId: 'prd', moveOnComplete: false })
+    })
+
+    it('ignores PR state: completion alone moves an armed ticket', () => {
+      const openInPr = { pullRequestState: 'open' as const, laneId: 'in-pr' }
+      const inPrBoard = (entry: Ticket): ProjectBoard => ({ lanes: [lane('in-pr'), lane('dev')], tickets: [entry] })
+      const completedMoves = completionMoves(inPrBoard(armed(openInPr)), inPrBoard(completed(openInPr)), [])
+      expect(completedMoves.moves).toHaveLength(1)
+      const mergedOnlyMoves = completionMoves(inPrBoard(armed(openInPr)), inPrBoard(armed({ ...openInPr, pullRequestState: 'merged' })), [])
+      expect(mergedOnlyMoves.moves).toEqual([])
+    })
+
+    it('returns the next board itself when nothing completed', () => {
+      const after = boardWith([armed({ title: 'Renamed' })])
+      expect(completionMoves(boardWith([armed()]), after).board).toBe(after)
+    })
+
+    it('can move to the No status column', () => {
+      const toUnassigned = { moveToLaneId: UNASSIGNED_LANE_ID }
+      const { moves } = movesBetween(armed(toUnassigned), completed(toUnassigned))
+      expect(moves[0].toLane.id).toBe(UNASSIGNED_LANE_ID)
+    })
+
+    it('clears Move to on tickets targeting a deleted lane', () => {
+      const board = removeLaneFromBoard(boardWith([armed()]), 'dev')
+      expect(board.tickets[0]).toMatchObject({ moveToLaneId: undefined, moveOnComplete: false, laneId: 'prd' })
+    })
+
+    it('moves an armed ticket with no override to its lane\'s Next Lane; an override wins', () => {
+      const inheriting = { moveToLaneId: undefined }
+      const before = completionMoves(
+        boardWith([armed(inheriting)], { nextLaneId: 'empty' }),
+        boardWith([completed(inheriting)], { nextLaneId: 'empty' })
+      )
+      expect(before.moves.map((move) => move.toLane.id)).toEqual(['empty'])
+
+      const overridden = completionMoves(
+        boardWith([armed()], { nextLaneId: 'empty' }),
+        boardWith([completed()], { nextLaneId: 'empty' })
+      )
+      expect(overridden.moves.map((move) => move.toLane.id)).toEqual(['dev'])
+    })
+
+    it('does not move an unarmed ticket even when its lane has a Next Lane', () => {
+      const unarmed = { moveToLaneId: undefined, moveOnComplete: false }
+      const { moves } = completionMoves(
+        boardWith([armed(unarmed)], { nextLaneId: 'dev' }),
+        boardWith([completed(unarmed)], { nextLaneId: 'dev' })
+      )
+      expect(moves).toEqual([])
+    })
+
+    describe('move rules', () => {
+      const withRules = { moveRules: '- PR merged\n- no open questions' }
+      const rulesPassed = { ...withRules, moveRulesPassedLaneId: 'prd' }
+
+      it('holds a done checklist until the rules pass, then moves and resets the rules pass', () => {
+        const checklistDone = movesBetween(armed(withRules), completed(withRules))
+        expect(checklistDone.moves).toEqual([])
+        expect(checklistDone.board.tickets[0].laneId).toBe('prd')
+
+        const { board, moves } = movesBetween(completed(withRules), completed(rulesPassed))
+        expect(moves.map((move) => move.toLane.id)).toEqual(['dev'])
+        expect(board.tickets[0]).toMatchObject({ laneId: 'dev', moveRulesPassedLaneId: undefined })
+      })
+
+      it('ignores a rules pass confirmed in an earlier lane', () => {
+        const staleRules = { ...withRules, moveRulesPassedLaneId: 'idea' }
+        expect(movesBetween(armed(staleRules), completed(staleRules)).moves).toEqual([])
+      })
+
+      it('completes with an empty checklist once the rules pass', () => {
+        const noChecklist = { checklist: undefined }
+        expect(movesBetween(armed({ ...withRules, ...noChecklist }), armed({ ...rulesPassed, ...noChecklist })).moves)
+          .toHaveLength(1)
+      })
+
+      it('voids a rules pass when the ticket is dragged out and back', () => {
+        const draggedAway = completed({ ...rulesPassed, laneId: 'dev' })
+        const draggedBack = completed(rulesPassed)
+        const { board, moves } = movesBetween(draggedAway, draggedBack)
+        expect(moves).toEqual([])
+        expect(board.tickets[0]).toMatchObject({ laneId: 'prd', moveRulesPassedLaneId: undefined })
+      })
+
+      it('voids a rules pass when the rules text changes', () => {
+        const editedRules = completed({ ...rulesPassed, moveRules: '- PR merged\n- QA sign-off' })
+        const { board, moves } = movesBetween(armed(rulesPassed), editedRules)
+        expect(moves).toEqual([])
+        expect(board.tickets[0].moveRulesPassedLaneId).toBeUndefined()
+      })
+
+      it('needs the rules for a reported ▶ Run completion too', () => {
+        expect(movesBetween(armed(withRules), armed(withRules), ['ticket-1']).moves).toEqual([])
+      })
+    })
+
+    describe('ready to move', () => {
+      const unarmed = { moveToLaneId: undefined, moveOnComplete: false }
+      const nextLane = { nextLaneId: 'dev' }
+
+      it('stamps an unarmed completion and labels it with the target lane', () => {
+        const { board } = completionMoves(
+          boardWith([armed(unarmed)], nextLane),
+          boardWith([completed(unarmed)], nextLane)
+        )
+        expect(board.tickets[0].readyLaneId).toBe('prd')
+        expect(isReadyToMove(board.tickets[0], board)).toBe('dev')
+      })
+
+      it('clears the stamp once the gate stops passing', () => {
+        const stamped = completed({ ...unarmed, readyLaneId: 'prd' })
+        const reopened = armed({ ...unarmed, readyLaneId: 'prd' })
+        const previousBoard = boardWith([stamped], nextLane)
+        const nextBoard = boardWith([reopened], nextLane)
+        const { board } = completionMoves(previousBoard, nextBoard)
+        expect(board.tickets[0].readyLaneId).toBeUndefined()
+      })
+
+      it('has no label without a resolvable next lane, or once the ticket left the stamped lane', () => {
+        const stamped = completed({ ...unarmed, readyLaneId: 'prd' })
+        expect(isReadyToMove(stamped, boardWith([stamped]))).toBeUndefined()
+        const movedOn = { ...stamped, laneId: 'dev', moveToLaneId: 'empty' }
+        expect(isReadyToMove(movedOn, boardWith([movedOn]))).toBeUndefined()
+        expect(isReadyToMove({ ...movedOn, readyLaneId: 'dev' }, boardWith([movedOn]))).toBe('empty')
+      })
+
+      it('reads the gate live for tickets with rules, so an outside confirm shows', () => {
+        const confirmed = completed({ ...unarmed, moveRules: 'PR merged', moveRulesPassedLaneId: 'prd' })
+        expect(isReadyToMove(confirmed, boardWith([confirmed], nextLane))).toBe('dev')
+        const unconfirmed = { ...confirmed, moveRulesPassedLaneId: undefined }
+        expect(isReadyToMove(unconfirmed, boardWith([unconfirmed], nextLane))).toBeUndefined()
+      })
+    })
+  })
+
+  it('ticketAgentPrompt lists move rules with the confirm write only when the ticket has rules', () => {
+    const prdLane = lane('prd')
+    const withRules = ticketAgentPrompt(ticket({ moveRules: '- PR merged' }), prdLane)
+    expect(withRules).toContain('move this ticket only when every rule below and every checklist item pass')
+    expect(withRules).toContain('- PR merged')
+    // shellQuote escapes the SQL literal's quotes inside the single-quoted argument.
+    expect(withRules).toContain(`SET move_rules_passed_lane_id = '\\''prd'\\''`)
+    expect(withRules).toContain(`WHERE id = '\\''ticket-1'\\'' AND lane_id = '\\''prd'\\'';`)
+    expect(ticketAgentPrompt(ticket(), prdLane)).not.toContain('Move rules')
+  })
+
+  describe('effectiveNextLaneId', () => {
+    const inPrd = { laneId: 'prd' }
+    it('prefers the ticket, falls back to the lane, else undefined', () => {
+      expect(effectiveNextLaneId({ ...inPrd, moveToLaneId: 'dev' }, lane('prd', { nextLaneId: 'qa' }))).toBe('dev')
+      expect(effectiveNextLaneId(inPrd, lane('prd', { nextLaneId: 'qa' }))).toBe('qa')
+      expect(effectiveNextLaneId(inPrd, lane('prd'))).toBeUndefined()
+      expect(effectiveNextLaneId(inPrd, undefined)).toBeUndefined()
+      const unassigned = { ...createUnassignedLane(), nextLaneId: 'idea' }
+      expect(effectiveNextLaneId({ laneId: UNASSIGNED_LANE_ID }, unassigned)).toBe('idea')
+    })
+
+    it('treats an override naming the ticket\'s own lane as stale and inherits', () => {
+      expect(effectiveNextLaneId({ ...inPrd, moveToLaneId: 'prd' }, lane('prd', { nextLaneId: 'dev' }))).toBe('dev')
+    })
+  })
+
+  it('removeLaneFromBoard clears lane Next Lane pointers, the unassigned lane\'s included', () => {
+    const board: ProjectBoard = {
+      ...boardWith([], { nextLaneId: 'dev' }),
+      unassignedLane: { ...createUnassignedLane(), nextLaneId: 'dev' }
+    }
+    const removed = removeLaneFromBoard(board, 'dev')
+    expect(removed.lanes.map((each) => each.nextLaneId)).toEqual([undefined, undefined])
+    expect(removed.unassignedLane?.nextLaneId).toBeUndefined()
+  })
+
+  it('removeLaneFromBoard disarms tickets whose resolved Next Lane changed, and keeps the rest armed', () => {
+    const inheriting = ticket({ id: 'a', laneId: 'prd', moveOnComplete: true })
+    const ownTarget = ticket({ id: 'b', laneId: 'prd', moveToLaneId: 'dev', moveOnComplete: true })
+    const board: ProjectBoard = {
+      ...boardWith([inheriting, ownTarget], { nextLaneId: 'dev' }),
+      unassignedLane: { ...createUnassignedLane(), nextLaneId: 'empty' }
+    }
+    const removed = removeLaneFromBoard(board, 'prd')
+    expect(removed.tickets.map((each) => each.moveOnComplete)).toEqual([false, true])
+  })
+
+  it('keeps a ticket on its existing branch and drops its worktree path from the prompt when worktrees are on', () => {
+    const placedTicket = ticket({ branchName: 't7-existing', worktreePath: '/code/.worktrees/t7' })
+    const { launch } = buildAutoRunLaunch(placedTicket, lane('dev'), DEFAULT_AGENT, {}, true)
+    expect(launch.branchName).toBe('t7-existing')
+    expect(launch.command).toContain('Branch: t7-existing')
+    expect(launch.command).not.toContain('Worktree:')
+    expect(launch.title).toMatch(/^7-DEV-Add the thing · [0-9a-f]{8}$/)
+
+    const inPlace = buildAutoRunLaunch(placedTicket, lane('dev'), DEFAULT_AGENT, {}, false)
+    expect(inPlace.launch.command).toContain('Worktree: /code/.worktrees/t7')
+  })
+
+  // #124
+  it('titles each launch with its own session id and tells the agent both', () => {
+    const first = buildAutoRunLaunch(ticket(), lane('dev'), DEFAULT_AGENT, {}, true)
+    const second = buildAutoRunLaunch(ticket(), lane('dev'), DEFAULT_AGENT, {}, true)
+    expect(first.launch.title).not.toBe(second.launch.title)
+    expect(first.launch.title?.endsWith(` · ${first.sessionId?.slice(0, 8)}`)).toBe(true)
+    expect(first.launch.command).toContain(`Your session id is ${first.sessionId}; your tab is`)
+    expect(first.launch.command).toContain('Include both in every message to the orchestrator.')
+  })
+
+  it('keeps the plain title and no session line for an agent that cannot resume', () => {
+    const noResume = { ...DEFAULT_AGENT, sessionArgs: undefined, resumeArgs: undefined }
+    const { launch, sessionId } = buildAutoRunLaunch(ticket(), lane('dev'), noResume, {}, true)
+    expect(sessionId).toBeUndefined()
+    expect(launch.title).toBe('7-DEV-Add the thing')
+    expect(launch.command).not.toContain('Your session id')
+  })
+
+  it('keeps worktrees on for a ticket that already has one, even when the lane has them off', () => {
+    const worktreesOff = lane('dev', { autoRunWorktrees: false })
+    expect(autoRunUsesWorktrees(worktreesOff)).toBe(false)
+    expect(autoRunUsesWorktrees(worktreesOff, ticket({ worktreePath: '/code/.worktrees/t7' }))).toBe(true)
+    expect(autoRunUsesWorktrees(lane('dev'), ticket())).toBe(true)
+  })
+})
+
+describe('promptRules / rulesToPrompt', () => {
+  const bulletPrompt = [
+    '- Fill out the missing details for the ticket in the project tracker. ',
+    "- If there are no open questions move the ticket, update the ticket status to 'PRD'. ",
+    '',
+    '- As soon as you are done, send a message to the Orchestrator agent.'
+  ].join('\n')
+  const numberedPrompt = [
+    '1. Verify if there is an existing worktree. 2. Use the /worktree skill for all work in this lane. ',
+    '3. Upon completion of work, verify all original tasks have been completed. ',
+    '5. Upon completion of steps 1-5, move the ticket.',
+    '- As soon as you are done, send a message to the Orchestrator agent.'
+  ].join('\n')
+
+  it('splits bullets into rules, dropping markers, blank lines and trailing spaces', () => {
+    expect(promptRules(bulletPrompt)).toEqual([
+      'Fill out the missing details for the ticket in the project tracker.',
+      "If there are no open questions move the ticket, update the ticket status to 'PRD'.",
+      'As soon as you are done, send a message to the Orchestrator agent.'
+    ])
+  })
+
+  it('keeps numbered lines as their own rules with the number intact', () => {
+    const rules = promptRules(numberedPrompt)
+    expect(rules).toHaveLength(4)
+    expect(rules[2]).toBe('5. Upon completion of steps 1-5, move the ticket.')
+    expect(rulesToPrompt(rules)).toBe(numberedPrompt.split('\n').map(line => line.trimEnd()).join('\n'))
+  })
+
+  it('joins continuation lines and treats text before the first bullet as a rule', () => {
+    expect(promptRules('Intro line\n- first\n  more of first\n* second')).toEqual(['Intro line', 'first\n  more of first', 'second'])
+  })
+
+  it('round-trips through rulesToPrompt', () => {
+    for (const prompt of [bulletPrompt, numberedPrompt, 'Intro\n- a\n  b\n- - dash']) {
+      const rules = promptRules(prompt)
+      expect(promptRules(rulesToPrompt(rules))).toEqual(rules)
+    }
+    expect(rulesToPrompt(promptRules(bulletPrompt))).toBe(promptRules(bulletPrompt).map(rule => `- ${rule}`).join('\n'))
+  })
+
+  it('keeps indented sub-bullets and sub-steps inside their parent rule', () => {
+    const nestedPrompt = '1. Open the PR.\n   - TOF body:\n     - tabs for nesting\n   2) sub-step\n- Post the link.'
+    const rules = promptRules(nestedPrompt)
+    expect(rules).toEqual(['1. Open the PR.\n   - TOF body:\n     - tabs for nesting\n   2) sub-step', 'Post the link.'])
+    expect(rulesToPrompt(rules)).toBe(nestedPrompt)
+  })
+
+  it('maps an empty prompt to no rules and back', () => {
+    expect(promptRules('  \n\n')).toEqual([])
+    expect(rulesToPrompt([])).toBe('')
+  })
+})
+
+describe('moveRule', () => {
+  const rules = ['a', 'b', 'c', 'd']
+
+  it('moves the first rule to last', () => {
+    expect(moveRule(rules, 0, 3)).toEqual(['b', 'c', 'd', 'a'])
+  })
+
+  it('moves the last rule to first', () => {
+    expect(moveRule(rules, 3, 0)).toEqual(['d', 'a', 'b', 'c'])
+  })
+
+  it('moves a middle rule', () => {
+    expect(moveRule(rules, 1, 2)).toEqual(['a', 'c', 'b', 'd'])
+  })
+
+  it('returns an unchanged copy for the same or an out-of-range index', () => {
+    expect(moveRule(rules, 2, 2)).toEqual(rules)
+    expect(moveRule(rules, 0, -1)).toEqual(rules)
+    expect(moveRule(rules, 4, 0)).toEqual(rules)
+    expect(moveRule(rules, 2, 2)).not.toBe(rules)
+    expect(moveRule(rules, 4, 0)).not.toBe(rules)
+    expect(rules).toEqual(['a', 'b', 'c', 'd'])
+  })
+})
