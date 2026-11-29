@@ -23,10 +23,9 @@ Loop:
 3. Needs you = its description has a "## Open questions" section that is not empty and not "None",
    or its tab is gone while it is still in the in-pr lane.
 4. MERGED = it is in a lane with agent work: no, or its PR is merged. When a ticket becomes MERGED, close its tab and say so.
-5. When every ticket is MERGED, print a final summary (each ticket: final lane, PR url and state) and exit only when nothing needs the user.
-   Otherwise stay running with the open questions as the last thing on screen: in some terminals exiting closes your tab.
+5. When every ticket is MERGED, print a final summary (each ticket: final lane, PR url and state), stop polling and any background processes you started, and stay open.
+   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.
 
 Lane instructions
 These override the Loop above (e.g. closing tabs).
 1. Wait for PR merge before moving on.
-2. When every ticket you watch is done, none has open questions, and you have printed your final summary, stop any background processes you started, then run sleep 3 && kill $PPID as the very last action to end this session and close the terminal tab. Never use kill -9 (or any other signal flag): the plain SIGTERM lets the MCP servers and child processes shut down cleanly.

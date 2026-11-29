@@ -708,7 +708,7 @@ const guardAgainstOptionParsing = (prompt: string): string =>
 export const isFullAuto = (ticket: Ticket, lane: SwimLane): boolean => Boolean(lane.fullAuto || ticket.fullAuto)
 
 const FULL_AUTO_INSTRUCTION =
-  "Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Exit only when nothing waits on the user (your final footer shows `Open Questions: 0`); otherwise stop with the open questions as the last thing on screen and leave the session open. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing but exiting comes after that message."
+  "Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
 
 // The official SemVer 2.0 pattern (semver.org), unchanged.
 const SEMANTIC_VERSION_PATTERN =
@@ -1450,11 +1450,12 @@ const renderOrchestratorPrompt = (
       '3. Needs you = its description has a "## Open questions" section that is not empty and not "None",',
       `   or its tab is gone while it is still in the ${parts.laneId} lane.`,
       '4. Done = it is in a lane with agent work: no, or its PR is merged. When a ticket becomes done, close its tab and say so.',
+      `   Close only ticket and handoff tabs, never your own: no ${ORCHESTRATOR_TAB_TITLE_PREFIX} tab is yours to close.`,
       `   Close this lane's tab only after the ticket query shows the ticket has left the ${parts.laneId} lane, never on a done message alone:`,
       '   re-run the ticket query first. Close handoff tabs only once the ticket is done: they are the next lane\'s running agents.',
       '   A merged ticket still in this lane keeps its tab: report it instead. Never close when more than one open tab matches the title.',
-      '5. When every ticket is done, print a final summary (each ticket: final lane, PR url and state) and exit only when nothing needs the user.',
-      '   Otherwise stay running with the open questions as the last thing on screen: in some terminals exiting closes your tab.'
+      '5. When every ticket is done, print a final summary (each ticket: final lane, PR url and state), stop polling and any background processes you started, and stay open.',
+      '   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.'
     ].join('\n'),
     laneInstructionsSection(lane)
   ]

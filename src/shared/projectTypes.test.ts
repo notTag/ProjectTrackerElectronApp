@@ -1679,13 +1679,14 @@ describe('full auto', () => {
     expect(onPromptWithoutSection).toBe(offPrompt)
   })
 
-  it('only lets a full auto agent exit when no open questions remain', () => {
+  it('never lets a full auto agent end itself, and keeps open questions on screen', () => {
     const outputLane = lane('prd', { outputTarget: 'docs/prd/' })
     const onPrompt = ticketAgentPrompt(ticket({ fullAuto: true }), outputLane)
     const fullAutoSection = onPrompt.split('\n\n').at(-2)
-    expect(fullAutoSection).toMatch(
-      /Exit only when nothing waits on the user \(your final footer shows `Open Questions: 0`\); otherwise stop with the open questions as the last thing on screen and leave the session open\./
+    expect(fullAutoSection).toContain(
+      'Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen.'
     )
+    expect(fullAutoSection).not.toMatch(/exit only|kill \$PPID/i)
   })
 
   // #106: a done message sent before the move lets the orchestrator close the
@@ -1699,7 +1700,7 @@ describe('full auto', () => {
     expect(moveAt).toBeGreaterThan(-1)
     expect(footerAt).toBeGreaterThan(moveAt)
     expect(messageAt).toBeGreaterThan(footerAt)
-    expect(fullAutoSection).toMatch(/Nothing but exiting comes after that message\.$/)
+    expect(fullAutoSection).toMatch(/Nothing comes after that message\.$/)
   })
 
   const boardWith = (tickets: Ticket[], prdOverrides: Partial<SwimLane> = {}): ProjectBoard => ({
@@ -2389,12 +2390,12 @@ describe('Auto Run orchestrator', () => {
       expect(ticketLine).toContain('no session id: report its agent as unknown and tell the user to close its tab by hand')
     })
 
-    // Warp closes the tab when the orchestrator exits, so exiting with questions open would erase them.
-    it('exits only when nothing needs the user, in every terminal', () => {
+    it('tells the orchestrator to stay open and never close its own tab, in every terminal', () => {
       for (const terminal of [context('warp', 'Warp'), context('ghostty', 'Ghostty')]) {
         const prompt = orchestratorPrompt(inDev, entries, terminal)
-        expect(prompt).toContain('exit only when nothing needs the user')
-        expect(prompt).not.toContain('Leave your own tab open')
+        expect(prompt).toContain('Never exit, kill your own process or close your own tab')
+        expect(prompt).toContain('Close only ticket and handoff tabs, never your own')
+        expect(prompt).not.toMatch(/exit only|kill \$PPID/i)
       }
     })
 
