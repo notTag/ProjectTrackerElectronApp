@@ -1,0 +1,696 @@
+.ticket-modal,
+.lane-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Wrapper div, not flex on <details>: flex on <details> needs a recent Chromium.
+   Declared before .ticket-agent so the Auto Run body keeps its 8px gap. */
+.modal-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.modal-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.modal-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.modal-section > summary::before {
+  content: '›';
+  transition: transform 120ms ease;
+}
+
+.modal-section[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.modal-section > summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-section > summary::before {
+    transition: none;
+  }
+}
+
+/* Wider than the default modal: descriptions and the generated agent command
+   are both long monospace blocks that wrap badly at 560px. */
+.ticket-modal {
+  width: min(760px, 100%);
+}
+
+.modal.expanded {
+  width: min(85vw, 100%);
+}
+
+/* Edge drag (vEdgeResize in modalWidth.ts) writes an inline width; ExpandToggle
+   clears it so expand/collapse still wins after a drag. Floor = default width.
+   Viewport units, not %: the backdrop's auto grid track grows with its item,
+   so 100% never caps a dragged width. 48px = backdrop padding both sides. */
+.modal.resizable {
+  min-width: min(560px, 100vw - 48px);
+  max-width: calc(100vw - 48px);
+}
+
+.ticket-modal.resizable {
+  min-width: min(760px, 100vw - 48px);
+}
+
+.ticket-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+/* Right margin auto keeps Expand and the fields toggle grouped at the right edge. */
+.ticket-modal-header .eyebrow {
+  margin: 0 auto 0 0;
+}
+
+/* Base .icon-button pads the bottom to lift text glyphs like ×; the SVG is already centred. */
+.ticket-modal-header .icon-button {
+  padding: 0;
+}
+
+.ticket-title-input {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.ticket-modal label,
+.lane-modal label,
+.auto-run-orchestrator label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.ticket-modal textarea {
+  min-height: 140px;
+}
+
+.agent-prompt {
+  min-height: 180px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.82rem;
+}
+
+.orchestrator-prompt {
+  min-height: 320px;
+  white-space: pre;
+  overflow: auto;
+}
+
+.agent-file-path {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.82rem;
+}
+
+.field-hint {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.label-with-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Baseline, not center: the ⓘ glyph is larger than the small-caps eyebrow, so
+   centering their boxes leaves the glyph's baseline off the text's. The eyebrow's
+   bottom margin moves to the row so it doesn't skew alignment either. */
+.label-with-tip:has(> .eyebrow) {
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.label-with-tip > .eyebrow {
+  margin: 0;
+}
+
+.button-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lane-modal hr,
+.ui-demo-panel hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.info-tip {
+  display: inline-flex;
+}
+
+.info-tip-button {
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  background: none;
+  font-size: 1em;
+  line-height: 1;
+}
+
+.info-tip-button:hover {
+  color: var(--color-text);
+}
+
+.info-tip-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.info-tip-bubble {
+  position: fixed;
+  inset: auto;
+  top: calc(anchor(bottom) + 4px);
+  left: anchor(left);
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  position-visibility: anchors-visible;
+  margin: 0;
+  overflow: visible;
+  width: max-content;
+  max-width: min(280px, 70vw);
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  font-size: 0.75rem;
+  font-weight: normal;
+  white-space: pre-line;
+}
+
+.field-hint.field-error {
+  color: var(--color-destructive);
+}
+
+/* The modal is a column flex, which would stretch the buttons full width. */
+.lane-prompt-actions {
+  display: flex;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+.project-heading-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.danger {
+  color: var(--color-danger, #c0392b);
+}
+
+.ticket-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticket-labels li {
+  padding: 1px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+}
+
+.ticket-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.pull-request-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+}
+
+/* ↻ ink sits centred already; the base bottom-padding nudge tuned for ×/⚙ lifts it. */
+.pull-request-status .icon-button {
+  padding: 0;
+}
+
+/* One hue per state, shared by the modal pill and the card dot. */
+:is(.pull-request-pill, .pull-request-dot)[data-state='open'] {
+  --pull-request-color: #2da44e;
+}
+:is(.pull-request-pill, .pull-request-dot)[data-state='draft'] {
+  --pull-request-color: #8c959f;
+}
+:is(.pull-request-pill, .pull-request-dot)[data-state='merged'] {
+  --pull-request-color: #8250df;
+}
+:is(.pull-request-pill, .pull-request-dot):is([data-state='closed'], [data-state='none']) {
+  --pull-request-color: #6e7781;
+}
+
+.pull-request-pill {
+  padding: 1px 8px;
+  border: 1px solid var(--pull-request-color);
+  border-radius: 999px;
+  color: var(--pull-request-color);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.pull-request-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--pull-request-color);
+  vertical-align: middle;
+}
+
+.ticket-branch {
+  max-width: 100%;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-checklist ul {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ticket-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.ticket-checklist li span {
+  flex: 1;
+}
+
+/* Without a width the add-item input falls back to the browser's size=20 and clips its placeholder. */
+.ticket-checklist > input {
+  width: 100%;
+}
+
+.ticket-links li a {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-links-add {
+  display: flex;
+  gap: 8px;
+}
+
+.ticket-links-add input {
+  flex: 1;
+}
+
+.ticket-images ul {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ticket-images li {
+  position: relative;
+}
+
+.ticket-image-thumb {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+/* A staged preview in the new-ticket modal has no file to open yet. */
+span.ticket-image-thumb {
+  cursor: default;
+}
+
+.ticket-image-thumb img {
+  display: block;
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+}
+
+.ticket-images li .icon-button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+.image-dropzone {
+  width: 100%;
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: 2px dashed var(--color-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.image-dropzone.create-tile {
+  border-style: solid;
+}
+
+.image-dropzone:not(:disabled):hover,
+.image-dropzone:focus-visible {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.image-dropzone-plus {
+  font-size: 2.5rem;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.checklist-done {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.ticket-agent-run pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface-raised);
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+}
+
+.ticket-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.ticket-agent > .checkbox-label {
+  align-self: flex-start;
+}
+
+.ticket-agent-run .field-hint {
+  margin: 4px 0 0;
+}
+
+.field-group-caption {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.ticket-agent .agent-command {
+  align-self: stretch;
+  margin: 0;
+  padding: 8px;
+  max-height: 160px;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface-raised);
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.field-row {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lane-modal .field-row > *,
+.ticket-modal .field-row > label {
+  flex: 1 1 0;
+  min-width: 140px;
+}
+
+.ticket-modal .field-row > .checkbox-label {
+  align-self: flex-end;
+  min-height: 40px;
+}
+
+.field-row select {
+  width: 100%;
+}
+
+.ticket-agent .agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.board-view-switch {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 3px;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 9px;
+}
+.board-view-switch button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  background: transparent;
+  color: var(--color-text);
+  border: 0;
+}
+.view-switch-slider {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: 40px;
+  border-radius: 6px;
+  background: var(--color-accent);
+  opacity: .25;
+  transform: translateX(40px);
+  transition: transform .18s ease;
+}
+.is-graph .view-switch-slider { transform: translateX(0); }
+.ticket-graph { display: flex; min-height: 450px; flex: 1; min-width: 0; }
+.graph-scroll { flex: 1; min-width: 0; max-height: calc(100vh - 210px); overflow: auto; }
+.graph-canvas { position: relative; user-select: none; }
+.graph-canvas.connecting, .graph-canvas.connecting * { cursor: crosshair; }
+.graph-edges { position: absolute; inset: 0; color: var(--color-text-muted); pointer-events: none; }
+.graph-edge { fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .7; marker-end: url(#ticket-graph-arrow); }
+.graph-edge-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.graph-edge-group:hover .graph-edge, .graph-edge-group.selected .graph-edge { color: var(--color-accent); stroke: var(--color-accent); opacity: 1; stroke-width: 2.5; }
+.graph-edge-live { stroke: var(--color-accent); stroke-dasharray: 5 4; opacity: 1; }
+.graph-edge-delete {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  line-height: 1;
+}
+.graph-lane-node { position: absolute; transform: translateY(-50%); width: 180px; }
+.graph-node {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  max-height: 58px;
+  padding: 6px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-text-muted);
+  border-radius: 12px;
+  cursor: grab;
+}
+.graph-node:active { cursor: grabbing; }
+.graph-node small { display: block; font-size: 10px; color: var(--color-text-muted); }
+.graph-node:hover, .graph-node.selected { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-accent); }
+/* DFA notation: double border = terminal state, dimmed = no incoming transition. */
+.graph-lane.terminal { border: 3px double var(--color-text-muted); }
+.graph-lane.unreachable { opacity: .5; }
+.graph-lane.unreachable:hover, .graph-lane.unreachable.selected { opacity: 1; }
+.graph-dot {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  border: 2px solid var(--color-text-muted);
+  transform: translate(-50%, -50%);
+  cursor: crosshair;
+  touch-action: none;
+}
+.graph-dot-left { left: 0; }
+.graph-dot-right { left: 100%; }
+.graph-dot:hover, .graph-canvas.connecting .graph-dot:hover { background: var(--color-accent); border-color: var(--color-accent); transform: translate(-50%, -50%) scale(1.3); }
+.graph-add-lane { width: 100%; margin-top: 8px; }
+.graph-details-heading { margin: 18px 0 4px; font-size: 13px; color: var(--color-text-muted); }
+.graph-transition { margin: 4px 0; }
+.graph-back { margin-bottom: 12px; }
+.graph-details { width: 340px; flex-shrink: 0; padding: 20px; border-left: 1px solid var(--color-text-muted); overflow: auto; max-height: calc(100vh - 210px); }
+.graph-details h2 { overflow-wrap: anywhere; }
+.graph-rule { display: flex; gap: 6px; align-items: flex-start; padding-top: 6px; }
+.graph-rule textarea { flex: 1; min-height: 0; resize: none; field-sizing: content; }
+.graph-rule-delete { padding: 2px 8px; }
+.graph-rule-handle { padding: 2px 6px; cursor: grab; }
+.graph-rule-handle:active { cursor: grabbing; }
+.graph-rule.drop-before { box-shadow: 0 -2px 0 var(--color-accent); }
+.graph-rule.drop-after { box-shadow: 0 2px 0 var(--color-accent); }
+.graph-rule-add { margin-top: 8px; }
+.graph-list-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; margin-top: 8px; white-space: normal; }
+.modal-backdrop.graph-ticket-panel { left: auto; top: 150px; bottom: 0; right: 0; width: min(440px, 45vw); padding: 0; background: transparent; align-items: stretch; }
+.graph-ticket-panel .ticket-modal { width: 100%; max-height: 100%; border-radius: 0; overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) { .view-switch-slider { transition: none; } }
+
+.graph-ticket-space { width: min(440px, 45vw); flex-shrink: 0; }
+
+.graph-panel-resize-handle { width: 12px; cursor: col-resize; touch-action: none; }
+.graph-panel-resize-handle:active, .graph-panel-resize-handle:focus-visible {
+  outline: none;
+  background: linear-gradient(to right, transparent 4px, var(--color-accent) 4px, var(--color-accent) 8px, transparent 8px);
+}
+.ticket-graph > .graph-panel-resize-handle { position: relative; z-index: 1; flex: none; margin: 0 -6px; }
+.graph-ticket-panel > .graph-panel-resize-handle { position: absolute; top: 0; bottom: 0; left: -6px; }
+
+.page-find {
+  position: fixed;
+  top: 60px;
+  right: 20px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-raised);
+  box-shadow: 0 4px 18px #0002;
+}
+.page-find input { width: 220px; }
+.page-find span { min-width: 65px; color: var(--color-text-muted); font-size: .8rem; }
+.page-find button { padding: 0 12px; }
+
+.auto-run-question {
+  font-size: 1.05rem;
+  line-height: 2;
+}
+
+.auto-run-question select,
+.auto-run-question input {
+  margin: 0 0.25rem;
+}
+
+.auto-run-orchestrator {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.auto-run-orchestrator-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.auto-run-orchestrator-fields label {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/* A long model id or agent name would otherwise hold the select at its
+   min-content width and push the row past the dialog edge. */
+.auto-run-orchestrator-fields :is(select, input) {
+  width: 100%;
+  min-width: 0;
+}
+
+/* The fast-forward glyph is drawn larger than the ⚙ text glyph, so it drops
+   the padding to sit in the same box. */
+.auto-run-button {
+  padding: 0;
+}
+
+/* .ticket-modal label and .lane-modal label stack their contents as a column;
+   the scoped selectors outrank them so the checkbox stays beside its text. */
+.checkbox-label,
+.ticket-modal .checkbox-label,
+.lane-modal .checkbox-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+

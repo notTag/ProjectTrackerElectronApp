@@ -1,7 +1,7 @@
 import { reactive, ref } from 'vue'
 
 // Live look-tuning knobs for the board. Each control owns one `--ui-*` CSS var on
-// :root; styles.css falls back to today's literals, so an unset var changes nothing.
+// :root; src/styles/ falls back to today's literals, so an unset var changes nothing.
 // localStorage only: these are per-machine look tweaks, deliberately kept out of the DB.
 
 type RangeControl = {
