@@ -370,7 +370,7 @@ const carriedIds = computed(() => {
 const isCarriedBehind = (ticketId: string) => carriedIds.value.has(ticketId) && ticketId !== draggedTicketId.value
 
 const MAX_STACK_LAYERS = 3
-// Matches .ticket-drag-stack padding in styles.css.
+// Matches .ticket-drag-stack padding in styles/board.css.
 const STACK_GHOST_PADDING = 8
 
 // setDragImage snapshots the element when called, so the ghost must be in the

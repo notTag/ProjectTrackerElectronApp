@@ -1,0 +1,449 @@
+/* Metrics panel (#27): the filter popover, widened to hold the table. */
+.metrics-menu button.secondary.active {
+  border-color: var(--color-accent);
+  color: var(--color-text-on-accent);
+  background: var(--color-accent);
+}
+
+.metrics-popover {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  max-height: 70vh;
+  overflow: auto;
+  gap: 8px;
+  padding: 10px;
+}
+
+.metrics-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ui-demo-panel .metrics-menu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.ui-demo-panel .metrics-popover {
+  position: static;
+  width: 100%;
+  max-width: 100%;
+  max-height: none;
+  overflow-x: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ui-demo-panel .metrics-table {
+  width: 100%;
+}
+
+.ui-demo-panel .metrics-table th,
+.ui-demo-panel .metrics-table td {
+  padding: 3px 4px;
+}
+
+.ui-demo-panel .metrics-table thead th {
+  white-space: normal;
+}
+
+.ui-demo-panel .metrics-table tbody th,
+.ui-demo-panel .metrics-table tfoot th {
+  width: 100%;
+  max-width: 0;
+}
+
+/* The titlebar selector is for the Dashboard header's Metrics popover. */
+.ui-demo-panel .metrics-popover-header button,
+.titlebar-actions .metrics-popover-header button {
+  min-width: 28px;
+  padding: 0 8px;
+}
+
+.metrics-table {
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.metrics-table th,
+.metrics-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.metrics-table thead th {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  text-align: center;
+}
+
+.metrics-table tbody th,
+.metrics-table tfoot th {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  font-weight: 600;
+}
+
+.metrics-table tfoot th,
+.metrics-table tfoot td {
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.metrics-table .metrics-unavailable {
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.metrics-error {
+  color: var(--color-destructive);
+  font-size: 0.8rem;
+}
+
+.card-metrics-charts,
+.card-metrics-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.metric-bars {
+  margin: 0;
+  min-width: 180px;
+  flex: 1;
+}
+
+.metric-bars figcaption {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  margin-bottom: 6px;
+}
+
+.metric-bars-plot {
+  display: flex;
+  gap: 8px;
+}
+
+.metric-bar-column {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+}
+
+.metric-bar-track {
+  height: 80px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.metric-bar {
+  width: 100%;
+  background: var(--color-accent-cyan);
+  border-radius: 3px 3px 0 0;
+}
+
+.metric-bar-label {
+  color: var(--color-text-muted);
+}
+
+.metric-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 96px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface-raised);
+}
+
+.metric-tile strong {
+  font-size: 1.4rem;
+  color: var(--color-text);
+}
+
+.metric-tile span {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.orchestrator-poll-row {
+  display: grid;
+  gap: 6px;
+}
+
+/* Pill matches the shared input look (border, radius, raised surface). */
+.poll-stepper {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  min-height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.poll-stepper button {
+  min-height: 38px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 1.1rem;
+}
+
+.poll-stepper button:hover:not([aria-disabled="true"]) {
+  color: var(--color-text);
+}
+
+/* aria-disabled, not disabled: a real disabled − drops keyboard focus to <body> the moment it switches the lane off. */
+.poll-stepper button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Screen-reader-only live text: an <input>'s value change isn't announced by a live region. */
+.poll-stepper-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.poll-stepper-value {
+  text-align: center;
+  font-weight: 700;
+}
+
+.poll-stepper-value input {
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: center;
+  font-weight: 700;
+  appearance: textfield;
+}
+
+.poll-stepper-value input::-webkit-inner-spin-button,
+.poll-stepper-value input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Outranks `.ticket-modal label` (column stack, muted text) and the narrow-viewport full-width .filter-menu. */
+.ticket-modal .filter-popover label,
+.lane-modal .filter-popover label {
+  flex-direction: row;
+  gap: 10px;
+  color: var(--color-text);
+  font-size: 0.9rem;
+}
+
+.ticket-modal-header .filter-menu {
+  width: auto;
+}
+
+.ui-demo-panel {
+  position: fixed;
+  /* Above the sticky titlebar (100) so the panel can't be dragged under its
+     window-drag region and lost, and above modal backdrops (200) so modal
+     knobs can be tuned live over an open modal; below message toasts (300)
+     and page find (1000). */
+  z-index: 250;
+  display: flex;
+  flex-direction: column;
+  /* Native corner grip. Inline max-width/max-height (from the panel's position)
+     stop a resize from running off the window's right or bottom edge. */
+  resize: both;
+  overflow: hidden;
+  width: 688px;
+  height: 520px;
+  min-width: 688px;
+  min-height: 280px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+
+.ui-demo-titlebar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--color-border);
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+.ui-demo-titlebar .info-tip {
+  cursor: default;
+}
+
+/* Direct child only: the ✕. A descendant selector would bleed onto the ⓘ button. */
+.ui-demo-titlebar > button {
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+/* Side-by-side like macOS System Settings: fixed sidebar, scrolling content. */
+.settings-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-sidebar {
+  display: flex;
+  flex: 0 0 168px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border-right: 1px solid var(--color-border);
+  overflow-y: auto;
+}
+
+.settings-sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-sidebar-group + .settings-sidebar-group {
+  margin-top: 8px;
+}
+
+.settings-sidebar-group-heading {
+  padding: 8px 10px 2px;
+}
+
+.settings-sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--color-text);
+  background: transparent;
+  box-shadow: none;
+  font-weight: normal;
+  text-align: left;
+}
+
+.settings-sidebar-item:not(.selected):hover {
+  background: var(--color-hover);
+}
+
+.settings-sidebar-item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.settings-sidebar-item.selected:focus-visible {
+  outline-color: var(--color-text-on-accent);
+}
+
+.settings-sidebar-item.selected {
+  color: var(--color-text-on-accent);
+  background: var(--color-accent);
+}
+
+.settings-sidebar-icon {
+  width: 1.25em;
+  text-align: center;
+}
+
+.ui-demo-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--color-surface-overlay);
+}
+
+.ui-demo-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) 4rem;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.ui-demo-row select {
+  grid-column: 2 / 4;
+}
+
+.ui-demo-row input[type='number'] {
+  width: 100%;
+}
+
+.swimlane-store h3 {
+  margin: 18px 0 8px;
+  font-size: 1rem;
+}
+
+.swimlane-store-list {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.swimlane-store-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.swimlane-store-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.swimlane-store-origin {
+  margin-left: 6px;
+}
+
+.swimlane-store-button {
+  width: 32px;
+  min-width: 32px;
+  padding: 4px 0;
+}
