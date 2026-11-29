@@ -34,6 +34,19 @@ import {
   type User
 } from '../../src/shared/projectTypes.js'
 import {
+  asBool,
+  asText,
+  decodeBlobs,
+  jsonOrNull,
+  laneFromRow,
+  parseJson,
+  projectFromRow,
+  ticketFromRow,
+  ticketValues,
+  withOrchestratorOverridesCopied,
+  type Row
+} from './rowMappers.js'
+import {
   ADDED_COLUMNS,
   CLOSED_AT_TRIGGERS_SQL,
   CLOSING_LANES_SCHEMA_VERSION,
@@ -50,19 +63,6 @@ import {
   SETTING_UPDATED_AT,
   SETTING_VERSION
 } from './schema.js'
-import {
-  asBool,
-  asText,
-  decodeBlobs,
-  jsonOrNull,
-  laneFromRow,
-  parseJson,
-  projectFromRow,
-  ticketFromRow,
-  ticketValues,
-  withOrchestratorOverridesCopied,
-  type Row
-} from './rowMappers.js'
 import {
   backUpLegacyDatabase,
   backUpNow,

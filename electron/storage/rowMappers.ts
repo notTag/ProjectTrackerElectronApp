@@ -93,30 +93,30 @@ export const ticketFromRow = (row: Row): Ticket => ({
 })
 
 export const laneFromRow = (row: Row): SwimLane => ({
-    id: String(row.id),
-    name: String(row.name),
-    agentPrompt: String(row.agent_prompt),
-    agentFilePath: String(row.agent_file_path),
-    outputTarget: String(row.output_target),
-    orchestratorPrompt: String(row.orchestrator_prompt),
-    orchestratorFilePath: String(row.orchestrator_file_path ?? ''),
-    currentAgentOrchestratorPrompt: String(row.current_agent_orchestrator_prompt ?? ''),
-    defaultAgentOrchestratorPrompt: String(row.default_agent_orchestrator_prompt ?? ''),
-    autoRunAgentId: asText(row.auto_run_agent_id),
-    autoRunTerminalId: asText(row.auto_run_terminal_id),
-    autoRunWorktrees: asBool(row.auto_run_worktrees),
-    fullAuto: asBool(row.full_auto),
-    agentSetsVersion: asBool(row.agent_sets_version),
-    closesTicket: asBool(row.closes_ticket),
-    autoRunModel: asNonEmptyText(row.auto_run_model),
-    orchestratorAgentId: asText(row.orchestrator_agent_id),
-    orchestratorModel: asNonEmptyText(row.orchestrator_model),
-    nextLaneId: asText(row.next_lane_id),
-    graphPosition: parseJson<SwimLane['graphPosition']>(row.graph_position_json, undefined),
-    orchestratorPollMinutes: Number(row.orchestrator_poll_minutes),
-    orchestratorPollActive: asBool(row.orchestrator_poll_active),
-    stacksBelowPrevious: asBool(row.stacks_below_previous)
-  })
+  id: String(row.id),
+  name: String(row.name),
+  agentPrompt: String(row.agent_prompt),
+  agentFilePath: String(row.agent_file_path),
+  outputTarget: String(row.output_target),
+  orchestratorPrompt: String(row.orchestrator_prompt),
+  orchestratorFilePath: String(row.orchestrator_file_path ?? ''),
+  currentAgentOrchestratorPrompt: String(row.current_agent_orchestrator_prompt ?? ''),
+  defaultAgentOrchestratorPrompt: String(row.default_agent_orchestrator_prompt ?? ''),
+  autoRunAgentId: asText(row.auto_run_agent_id),
+  autoRunTerminalId: asText(row.auto_run_terminal_id),
+  autoRunWorktrees: asBool(row.auto_run_worktrees),
+  fullAuto: asBool(row.full_auto),
+  agentSetsVersion: asBool(row.agent_sets_version),
+  closesTicket: asBool(row.closes_ticket),
+  autoRunModel: asNonEmptyText(row.auto_run_model),
+  orchestratorAgentId: asText(row.orchestrator_agent_id),
+  orchestratorModel: asNonEmptyText(row.orchestrator_model),
+  nextLaneId: asText(row.next_lane_id),
+  graphPosition: parseJson<SwimLane['graphPosition']>(row.graph_position_json, undefined),
+  orchestratorPollMinutes: Number(row.orchestrator_poll_minutes),
+  orchestratorPollActive: asBool(row.orchestrator_poll_active),
+  stacksBelowPrevious: asBool(row.stacks_below_previous)
+})
 
 export const projectFromRow = (row: Row): ProjectRecord => ({
   path: String(row.path),
@@ -136,7 +136,7 @@ export const projectFromRow = (row: Row): ProjectRecord => ({
   archived: asBool(row.archived)
 })
 
-// Column order shared by the ticket INSERT and UPDATE statements below.
+// Column order shared by the ticket INSERT and UPDATE statements in stateRepository.ts.
 export const ticketValues = (projectPath: string, ticket: Ticket): SQLInputValue[] => [
   projectPath,
   ticket.laneId,
