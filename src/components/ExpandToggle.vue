@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { isModalWidthKind, saveModalWidth } from '@/modalWidth'
+
 const expanded = defineModel<boolean>({ required: true })
 
 // A dragged (vEdgeResize) width is an inline style that beats .modal.expanded.
@@ -6,6 +8,8 @@ function toggle(event: MouseEvent) {
   const button = event.currentTarget as HTMLElement
   const modal = button.closest<HTMLElement>('.modal')
   modal?.style.removeProperty('width')
+  const widthKind = modal?.dataset.widthKind
+  if (isModalWidthKind(widthKind)) saveModalWidth(widthKind, undefined)
   expanded.value = !expanded.value
 }
 </script>

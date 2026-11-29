@@ -1,5 +1,5 @@
 import { computed, reactive, ref, type Directive } from 'vue'
-import type { LaneModalSection } from './shared/projectTypes'
+import type { LaneModalSection, TicketModalSection } from './shared/projectTypes'
 
 // Module scope, not component setup: App.vue remounts BoardView on Board <-> Dashboard
 // switches, and each modal's chosen width should survive that.
@@ -12,6 +12,13 @@ export const laneModalSectionsOpen = reactive<Record<LaneModalSection, boolean>>
   agent: true,
   orchestrator: true,
   autoRun: true
+})
+export const ticketModalSectionsOpen = reactive<Record<TicketModalSection, boolean>>({
+  details: true,
+  git: true,
+  links: true,
+  checklist: true,
+  agent: true
 })
 
 export const graphPanelWidth = ref<number | null>(null)
@@ -29,6 +36,41 @@ export function clampGraphPanelWidth(width: number, windowWidth: number) {
 // Half on the backdrop, half on the modal: a scrolling modal's right edge is its
 // scrollbar, so there only the outer half is grabbable.
 const EDGE_GRAB_PX = 6
+
+const WIDTHS_STORAGE_KEY = 'project-tracker-modal-widths'
+
+export type ModalWidthKind = 'ticket' | 'lane'
+
+type StoredModalWidths = Partial<Record<ModalWidthKind, unknown>>
+
+function readStoredWidths(): StoredModalWidths {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(WIDTHS_STORAGE_KEY) ?? '{}')
+    const isWidthsObject = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    return isWidthsObject ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+export function isModalWidthKind(value: unknown): value is ModalWidthKind {
+  return value === 'ticket' || value === 'lane'
+}
+
+export function loadModalWidth(kind: ModalWidthKind): number | undefined {
+  const width = readStoredWidths()[kind]
+  const isUsableWidth = typeof width === 'number' && Number.isFinite(width) && width > 0
+  return isUsableWidth ? width : undefined
+}
+
+export function saveModalWidth(kind: ModalWidthKind, width: number | undefined) {
+  const widths = readStoredWidths()
+  if (width === undefined) delete widths[kind]
+  else widths[kind] = width
+  try {
+    localStorage.setItem(WIDTHS_STORAGE_KEY, JSON.stringify(widths))
+  } catch {}
+}
 
 type Edge = 'left' | 'right'
 
@@ -54,8 +96,14 @@ function edgeUnderPointer(modal: HTMLElement, event: PointerEvent): Edge | null 
 // Listens on the backdrop (capture phase, so it runs before the backdrop's own
 // handlers) because half the grab zone lies outside the modal. preventDefault
 // tells BoardView's backdrop-close logic that this press was a resize, not a dismiss.
-export const vEdgeResize: Directive<HTMLElement> = {
-  mounted(modal) {
+export const vEdgeResize: Directive<HTMLElement, ModalWidthKind> = {
+  mounted(modal, binding) {
+    const kind = binding.value
+    modal.dataset.widthKind = kind
+    const storedWidth = loadModalWidth(kind)
+    const shouldApplyStoredWidth = storedWidth !== undefined && modal.classList.contains('resizable')
+    if (shouldApplyStoredWidth) modal.style.width = `${storedWidth}px`
+
     const backdrop = modal.parentElement
     if (!backdrop) return
 
@@ -92,6 +140,9 @@ export const vEdgeResize: Directive<HTMLElement> = {
         const stopResizing = () => {
           backdrop.removeEventListener('pointermove', resizeToPointer)
           backdrop.removeEventListener('lostpointercapture', stopResizing)
+          const renderedWidth = Math.round(modal.getBoundingClientRect().width)
+          const hasWidthChanged = renderedWidth !== Math.round(startWidth)
+          if (hasWidthChanged) saveModalWidth(kind, renderedWidth)
         }
 
         backdrop.setPointerCapture(event.pointerId)

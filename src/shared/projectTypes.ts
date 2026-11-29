@@ -654,6 +654,7 @@ export interface TicketPromptContext {
   // This launch's session and tab, so the agent can name itself to the orchestrator (#124).
   sessionId?: string
   tabTitle?: string
+  lanes?: SwimLane[]
   agentFileContext?: LaneMarkdownContext
 }
 
@@ -757,14 +758,61 @@ const moveRulesInstruction = (ticket: Ticket, context: TicketPromptContext): str
   ].join('\n')
 }
 
+const NEXT_LANE_TOKENS = {
+  nextLane: '{{next_lane}}',
+  nextLaneId: '{{next_lane_id}}'
+} as const
+
+type NextLaneTokenValues = Record<keyof typeof NEXT_LANE_TOKENS, string>
+
+const NO_NEXT_LANE = 'none'
+
+export const nextLaneTokenValues = (nextLaneId: string | undefined, lanes: SwimLane[] | undefined): NextLaneTokenValues => {
+  if (!nextLaneId) return { nextLane: NO_NEXT_LANE, nextLaneId: NO_NEXT_LANE }
+  const nextLane = lanes?.find((boardLane) => boardLane.id === nextLaneId)
+  return { nextLane: nextLane?.name ?? nextLaneId, nextLaneId }
+}
+
+const AGENT_TOKEN_MEANINGS: NextLaneTokenValues = {
+  nextLane: "the ticket's Next Lane name (none if unset)",
+  nextLaneId: "the ticket's Next Lane id (none if unset)"
+}
+
+export const agentPromptTokenHelp = (): string => {
+  const tokenKeys = Object.keys(NEXT_LANE_TOKENS) as (keyof typeof NEXT_LANE_TOKENS)[]
+  const tokenLines = tokenKeys.map((key) => `${NEXT_LANE_TOKENS[key]}: ${AGENT_TOKEN_MEANINGS[key]}`)
+  return ['Variables:', ...tokenLines, 'Ticket details are added automatically.'].join('\n')
+}
+
+const fillTokens = <Key extends string>(
+  template: string,
+  tokens: Record<Key, string>,
+  values: Record<Key, string>
+): string => {
+  const tokenKeys = Object.keys(tokens) as Key[]
+  const tokenValuePairs = tokenKeys.map((key) => [tokens[key].toLowerCase(), values[key]])
+  const valueByLowercaseToken: Record<string, string> = Object.fromEntries(tokenValuePairs)
+  return template.replace(/\{\{\w+\}\}/g, (token) => valueByLowercaseToken[token.toLowerCase()] ?? token)
+}
+
+const filledMarkdownContext = <Key extends string>(
+  markdownContext: LaneMarkdownContext | undefined,
+  tokens: Record<Key, string>,
+  values: Record<Key, string>
+): LaneMarkdownContext | undefined =>
+  markdownContext && { ...markdownContext, content: fillTokens(markdownContext.content, tokens, values) }
+
 // The lane prompt comes first because it is the standing instruction for every
 // ticket in that column; the ticket is the specific work it applies to, and the
 // output location closes it out as the last thing the agent reads.
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
-  const lanePrompt = lane.agentPrompt.trim()
+  const nextLaneId = effectiveNextLaneId(ticket, lane)
+  const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
+  const lanePrompt = fillTokens(lane.agentPrompt.trim(), NEXT_LANE_TOKENS, nextLaneValues)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
-  const laneFileContext = isOldAgentCopy ? '' : additionalContextBlock(agentFileContext)
+  const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues)
+  const laneFileContext = isOldAgentCopy ? '' : additionalContextBlock(filledAgentFileContext)
   const ticketMetadata = ticketMetadataLines(ticket, lane, context)
   const ticketDescription = ticket.description.trim()
   const outputTarget = lane.outputTarget?.trim() ?? ''
@@ -1084,6 +1132,14 @@ export interface AutoRunTicketLaunch {
   title?: string
 }
 
+export type TicketWorktreeRequest = Pick<AutoRunTicketLaunch, 'number' | 'branchName'>
+
+export interface HeadlessAutoRunEntry {
+  ticket: Ticket
+  prompt: string
+  branchName: string
+}
+
 export interface AutoRunLaunchEntry {
   ticket: Ticket
   launch: AutoRunTicketLaunch
@@ -1095,6 +1151,23 @@ export interface AutoRunLaunchEntry {
 // built, so the agent is told which branch it is working on. Any older
 // worktree path is dropped from the prompt: the tab runs in the one main
 // returns, which for a ticket that already has one is the same path.
+const ticketAsAutoRun = (ticket: Ticket, useWorktrees: boolean) => {
+  const branchName = ticketBranchName(ticket)
+  const ticketAsRun = useWorktrees ? { ...ticket, branchName, worktreePath: undefined } : ticket
+  return { branchName, ticketAsRun }
+}
+
+export const buildHeadlessAutoRunEntry = (
+  ticket: Ticket,
+  lane: SwimLane,
+  context: TicketPromptContext,
+  useWorktrees: boolean
+): HeadlessAutoRunEntry => {
+  const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees)
+  const prompt = ticketAgentPrompt(ticketAsRun, lane, context)
+  return { ticket, prompt, branchName }
+}
+
 export const buildAutoRunLaunch = (
   ticket: Ticket,
   lane: SwimLane,
@@ -1103,8 +1176,7 @@ export const buildAutoRunLaunch = (
   useWorktrees: boolean,
   model?: string
 ): AutoRunLaunchEntry => {
-  const branchName = ticketBranchName(ticket)
-  const ticketAsRun = useWorktrees ? { ...ticket, branchName, worktreePath: undefined } : ticket
+  const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees)
   // Fresh per launch: the CLI refuses a session id that is already in use.
   const sessionId = newAgentSessionId(agent)
   const title = ticketTabTitle(ticket, lane, sessionId)
@@ -1223,13 +1295,15 @@ export interface LaneMarkdownContext {
   content: string
 }
 
+export const boardLanesWithUnassigned = (board: ProjectBoard): SwimLane[] => [...board.lanes, getUnassignedLane(board)]
+
 export const orchestratorPromptContext = (
   board: ProjectBoard,
   projectPath: string,
   terminal: { id: string; label: string }
 ): OrchestratorPromptContext => ({
   projectPath,
-  lanes: [...board.lanes, getUnassignedLane(board)],
+  lanes: boardLanesWithUnassigned(board),
   terminalId: terminal.id,
   terminalLabel: terminal.label
 })
@@ -1304,7 +1378,8 @@ export const ORCHESTRATOR_PROMPT_TOKENS = {
   terminal: '{{terminal}}',
   laneName: '{{lane_name}}',
   laneId: '{{lane_id}}',
-  pollStep: '{{poll_step}}'
+  pollStep: '{{poll_step}}',
+  ...NEXT_LANE_TOKENS
 } as const
 
 type OrchestratorPromptParts = Record<keyof typeof ORCHESTRATOR_PROMPT_TOKENS, string>
@@ -1323,7 +1398,9 @@ const ORCHESTRATOR_TOKEN_MEANINGS: Record<keyof typeof ORCHESTRATOR_PROMPT_TOKEN
   terminal: "the lane's Auto Run terminal tab section (list/close recipes)",
   laneName: "this lane's name",
   laneId: "this lane's id",
-  pollStep: "Loop step 1, from the lane's Orchestrator poll setting"
+  pollStep: "Loop step 1, from the lane's Orchestrator poll setting",
+  nextLane: "this lane's Next Lane name (none if unset)",
+  nextLaneId: "this lane's Next Lane id (none if unset)"
 }
 
 const ORCHESTRATOR_TOKEN_KEYS = Object.keys(ORCHESTRATOR_PROMPT_TOKENS) as (keyof typeof ORCHESTRATOR_PROMPT_TOKENS)[]
@@ -1439,16 +1516,9 @@ const orchestratorPromptParts = (
     terminal: tabSection(context, ticketNumbers),
     laneName: lane.name,
     laneId: lane.id,
-    pollStep: orchestratorPollStep(lane)
+    pollStep: orchestratorPollStep(lane),
+    ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
   }
-}
-
-// One pass, so a ticket title that happens to contain a token is never
-// expanded a second time. Unknown {{…}} is left as typed.
-const fillOrchestratorTokens = (template: string, parts: OrchestratorPromptParts): string => {
-  const tokenValuePairs = ORCHESTRATOR_TOKEN_KEYS.map((key) => [ORCHESTRATOR_PROMPT_TOKENS[key], parts[key]])
-  const valueByToken: Record<string, string> = Object.fromEntries(tokenValuePairs)
-  return template.replace(/\{\{\w+\}\}/g, (token) => valueByToken[token] ?? token)
 }
 
 export const orchestratorPromptTemplate = (lane: SwimLane, context: OrchestratorPromptContext): string =>
@@ -1477,7 +1547,7 @@ const withAdditionalContext = (prompt: string, additionalContext: LaneMarkdownCo
 }
 
 export const orchestratorPromptMissingTokens = (text: string): string[] =>
-  REQUIRED_ORCHESTRATOR_TOKENS.filter((token) => !text.includes(token))
+  REQUIRED_ORCHESTRATOR_TOKENS.filter((token) => !text.toLowerCase().includes(token))
 
 export const orchestratorPrompt = (
   lane: SwimLane,
@@ -1488,8 +1558,9 @@ export const orchestratorPrompt = (
   const currentPrompt = nonBlankPrompt(lane.currentAgentOrchestratorPrompt)
   const savedDefaultPrompt = nonBlankPrompt(lane.defaultAgentOrchestratorPrompt)
   const savedPrompt = currentPrompt || savedDefaultPrompt
-  const prompt = savedPrompt ? fillOrchestratorTokens(savedPrompt, parts) : renderOrchestratorPrompt(lane, parts, context)
-  return withAdditionalContext(prompt, context.additionalContext)
+  const prompt = savedPrompt ? fillTokens(savedPrompt, ORCHESTRATOR_PROMPT_TOKENS, parts) : renderOrchestratorPrompt(lane, parts, context)
+  const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
+  return withAdditionalContext(prompt, filledOrchestratorFileContext)
 }
 
 export const buildOrchestratorLaunch = (
@@ -2174,25 +2245,26 @@ export type BoardFilterControl = (typeof BOARD_FILTER_CONTROLS)[number]['id']
 
 // Display-only: hiding a field here never changes what the agent prompt sends.
 export const TICKET_MODAL_FIELDS = [
-  { id: 'status', label: 'Status' },
-  { id: 'assignee', label: 'Assignee' },
-  { id: 'description', label: 'Description' },
-  { id: 'labels', label: 'Labels' },
-  { id: 'branch', label: 'Branch' },
-  { id: 'worktree', label: 'Worktree' },
-  { id: 'version', label: 'Version' },
-  { id: 'pullRequest', label: 'Merge Request' },
-  { id: 'externalLinks', label: 'External Links' },
-  { id: 'images', label: 'Images' },
-  { id: 'checklist', label: 'Checklist' },
-  { id: 'agent', label: 'Agent' },
-  { id: 'model', label: 'Model' },
-  { id: 'fullAuto', label: 'Full auto' },
-  { id: 'nextLane', label: 'Next Lane' },
-  { id: 'lastAgentRun', label: 'Last agent run' }
+  { id: 'status', label: 'Status', section: 'details' },
+  { id: 'assignee', label: 'Assignee', section: 'details' },
+  { id: 'description', label: 'Description', section: 'details' },
+  { id: 'labels', label: 'Labels', section: 'details' },
+  { id: 'version', label: 'Version', section: 'details' },
+  { id: 'branch', label: 'Branch', section: 'git' },
+  { id: 'worktree', label: 'Worktree', section: 'git' },
+  { id: 'pullRequest', label: 'Merge Request', section: 'git' },
+  { id: 'externalLinks', label: 'External Links', section: 'links' },
+  { id: 'images', label: 'Images', section: 'links' },
+  { id: 'checklist', label: 'Checklist', section: 'checklist' },
+  { id: 'agent', label: 'Agent', section: 'agent' },
+  { id: 'model', label: 'Model', section: 'agent' },
+  { id: 'fullAuto', label: 'Full auto', section: 'agent' },
+  { id: 'nextLane', label: 'Next Lane', section: 'agent' },
+  { id: 'lastAgentRun', label: 'Last agent run', section: 'agent' }
 ] as const
 
 export type TicketModalField = (typeof TICKET_MODAL_FIELDS)[number]['id']
+export type TicketModalSection = (typeof TICKET_MODAL_FIELDS)[number]['section']
 
 // Display-only, like TICKET_MODAL_FIELDS: a hidden lane setting keeps its value
 // and the agent still gets it. The lane name always shows.

@@ -139,8 +139,12 @@ To publish an update for people who already have the app installed:
 
 3. Open the draft release on GitHub and publish it. The updater ignores drafts.
 
-`bun run release` uploads the `.dmg`, `.zip`, and `latest-mac.yml` update
-manifest. The `.zip` is what the updater downloads, so keep both targets. The
+`bun run release` uploads the `.dmg`, `.zip`, the zip's `.blockmap` and the
+`latest-mac.yml` update manifest to one draft release. It creates that draft
+before electron-builder runs; otherwise electron-builder's parallel uploads can
+each create their own. Artifact names have no spaces so the `.blockmap` name
+matches the `.zip`, which differential updates depend on. The `.zip` is what the
+updater downloads, so keep both targets. The
 `.dmg` is left out of `latest-mac.yml` because stapling rewrites it after its
 hash would have been taken.
 `bun run dist` builds the same files without publishing them, so those builds

@@ -12,7 +12,7 @@
     "test": "vitest run --passWithNoTests",
     "eval": "vitest run --config evals/vitest.config.ts",
     "dist": "node scripts/check-release-env.mjs --notarize-only && bun run build && electron-builder --mac",
-    "release": "node scripts/check-release-env.mjs && bun run build && electron-builder --mac --publish always",
+    "release": "node scripts/check-release-env.mjs && bun run build && node scripts/ensure-release-draft.mjs && electron-builder --mac --publish always",
     "set-version": "node --disable-warning=ExperimentalWarning scripts/set-ticket-version.mjs",
     "start:prod": "node scripts/open-packaged-app.mjs",
     "start:dev": "electron .",
@@ -56,6 +56,7 @@
     "mac": {
       "category": "public.app-category.developer-tools",
       "icon": "assets/app-icon.png",
+      "artifactName": "Project-Tracker-${version}-${arch}-mac.${ext}",
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
@@ -67,6 +68,7 @@
       ]
     },
     "dmg": {
+      "artifactName": "Project-Tracker-${version}-${arch}.${ext}",
       "sign": true,
       "writeUpdateInfo": false
     },
