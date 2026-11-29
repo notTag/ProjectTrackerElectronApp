@@ -56,7 +56,7 @@ const doubleQuotedString = (value: string) => {
   return jsonString.replace(RAW_DELETE, '\\u007f')
 }
 
-// Warp closes a tab when its shell exits, so every tab ends with its agent.
+// Every terminal closes a tab when its shell exits, so every tab ends with its agent.
 // `; exit`, not `&& exit`: a SIGTERM'd agent exits 143 and must still close it.
 const commandThenExit = (tab: TerminalTab) => `${tab.command}; exit`
 
@@ -121,7 +121,7 @@ const inProjectDirectory = (projectPath: string, command: string) => `cd ${shell
 // argv carries each tab as a [command, title] pair; a tab with no title gets an
 // empty string so the pairs never shift.
 const commandTitlePairs = (projectPath: string, tabs: TerminalTab[]) =>
-  tabs.flatMap((tab) => [inProjectDirectory(projectPath, tab.command), tab.title ?? ''])
+  tabs.flatMap((tab) => [inProjectDirectory(projectPath, commandThenExit(tab)), tab.title ?? ''])
 
 // A title is a nicety: inside `try` a terminal that refuses it still runs the
 // tab's command and the rest of the batch.
@@ -201,8 +201,6 @@ export const terminalOsascriptArgs = (projectPath: string, tabs: TerminalTab[]):
     commandTitlePairs(projectPath, tabs)
   )
 
-// `write text` types into the tab's live shell, so the session outlives the
-// agent the same way Terminal's `do script` does.
 export const itermOsascriptArgs = (projectPath: string, tabs: TerminalTab[]): string[] =>
   osascriptArgs(
     [
@@ -225,8 +223,7 @@ export const itermOsascriptArgs = (projectPath: string, tabs: TerminalTab[]): st
   )
 
 // Ghostty 1.3+ scripting: `initial input` is typed into the tab's own shell
-// rather than replacing it (as `command` would), so the shell outlives the
-// agent with no exec trick. argv item 1 is the directory, item 2 the id of a
+// rather than replacing it (as `command` would). argv item 1 is the directory, item 2 the id of a
 // window to add tabs to ('' = none), then [command, title] pairs; the commands
 // are not cd-prefixed, the configuration sets the directory.
 // #53: the window id is one this script returned earlier, so tabs only ever go
@@ -275,7 +272,7 @@ export const ghosttyOsascriptArgs = (projectPath: string, tabs: TerminalTab[], r
       'end tell',
       'end run'
     ],
-    [projectPath, reuseWindowId, ...tabs.flatMap((tab) => [tab.command, tab.title ?? ''])]
+    [projectPath, reuseWindowId, ...tabs.flatMap((tab) => [commandThenExit(tab), tab.title ?? ''])]
   )
 
 // Only Terminal can be asked: its custom title is a property of its own that
