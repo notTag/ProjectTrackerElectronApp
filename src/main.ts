@@ -7,7 +7,7 @@ import { webBridge } from './services/webBridge'
 import { applyUiDemo } from './uiDemo'
 import BoardView from './views/BoardView.vue'
 import DashboardView from './views/DashboardView.vue'
-import './styles.css'
+import './styles/index.css'
 
 // The web build has no preload; install the HTTP bridge before anything reads
 // window.projectTracker. MODE is a build-time constant, so desktop builds drop it.
