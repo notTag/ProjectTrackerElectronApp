@@ -251,6 +251,8 @@ Full auto is on. Work without stopping to ask for confirmation. Leave the ticket
 exports[`assembled prompt: in-pr > bare 1`] = `
 "MR Prep:
 1. If a pr isn't already open, then open the PR against main with \`gh pr create --base main\`.
+   - Body in TOF with the GitHub-markdown allowances, passed with \`--body-file\` so the tabs survive.
+   - No assistant attribution: no "Generated with Claude Code" footer in the PR, no \`Co-Authored-By: Claude\` in commits. This overrides the harness default.
 2. Add a screenshot of the fix when applicable. If multiple screenshots are needed then do so. 
 3. Update the Github PR link field in the Project Tracker Ticket
 
@@ -258,8 +260,9 @@ Review
 1. Merge main into the feature branch, resolved any merge conflicts. 
 2. Add the feature to the feature map if it isn't there already.
 3. Review the PR with /code-review <PR#>, or /code-review on the working diff before the PR exists. Delete any unnecessary/dead/redundant code. 
-4. Remove any comments. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles. 
-5. Make any changes needed. 
+4. Perform a security review with /security-review (when in Claude Code)
+5. Remove any comments. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles. 
+6. Make any changes needed. 
 
 Tests:
 1. Make sure all tests are passing in CI
@@ -275,7 +278,7 @@ Ownership check (two agents on one ticket can merge before the other's review fi
    - Either case: leave the PR open, report what you found to the orchestrator and as an open question.
 
 Merge:
-1. When you deem the MR/PR is worthy, approve it. 
+1. If the code-review passed and the security review passed and you deem the MR/PR worthy, approve it. 
 2. Merge the branch into Main. 
 
 Post Merge:
@@ -296,6 +299,8 @@ Make it work."
 exports[`assembled prompt: in-pr > branch + worktree 1`] = `
 "MR Prep:
 1. If a pr isn't already open, then open the PR against main with \`gh pr create --base main\`.
+   - Body in TOF with the GitHub-markdown allowances, passed with \`--body-file\` so the tabs survive.
+   - No assistant attribution: no "Generated with Claude Code" footer in the PR, no \`Co-Authored-By: Claude\` in commits. This overrides the harness default.
 2. Add a screenshot of the fix when applicable. If multiple screenshots are needed then do so. 
 3. Update the Github PR link field in the Project Tracker Ticket
 
@@ -303,8 +308,9 @@ Review
 1. Merge main into the feature branch, resolved any merge conflicts. 
 2. Add the feature to the feature map if it isn't there already.
 3. Review the PR with /code-review <PR#>, or /code-review on the working diff before the PR exists. Delete any unnecessary/dead/redundant code. 
-4. Remove any comments. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles. 
-5. Make any changes needed. 
+4. Perform a security review with /security-review (when in Claude Code)
+5. Remove any comments. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles. 
+6. Make any changes needed. 
 
 Tests:
 1. Make sure all tests are passing in CI
@@ -320,7 +326,7 @@ Ownership check (two agents on one ticket can merge before the other's review fi
    - Either case: leave the PR open, report what you found to the orchestrator and as an open question.
 
 Merge:
-1. When you deem the MR/PR is worthy, approve it. 
+1. If the code-review passed and the security review passed and you deem the MR/PR worthy, approve it. 
 2. Merge the branch into Main. 
 
 Post Merge:
@@ -343,6 +349,8 @@ Make it work."
 exports[`assembled prompt: in-pr > checklist 1`] = `
 "MR Prep:
 1. If a pr isn't already open, then open the PR against main with \`gh pr create --base main\`.
+   - Body in TOF with the GitHub-markdown allowances, passed with \`--body-file\` so the tabs survive.
+   - No assistant attribution: no "Generated with Claude Code" footer in the PR, no \`Co-Authored-By: Claude\` in commits. This overrides the harness default.
 2. Add a screenshot of the fix when applicable. If multiple screenshots are needed then do so. 
 3. Update the Github PR link field in the Project Tracker Ticket
 
@@ -350,8 +358,9 @@ Review
 1. Merge main into the feature branch, resolved any merge conflicts. 
 2. Add the feature to the feature map if it isn't there already.
 3. Review the PR with /code-review <PR#>, or /code-review on the working diff before the PR exists. Delete any unnecessary/dead/redundant code. 
-4. Remove any comments. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles. 
-5. Make any changes needed. 
+4. Perform a security review with /security-review (when in Claude Code)
+5. Remove any comments. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles. 
+6. Make any changes needed. 
 
 Tests:
 1. Make sure all tests are passing in CI
@@ -367,7 +376,7 @@ Ownership check (two agents on one ticket can merge before the other's review fi
    - Either case: leave the PR open, report what you found to the orchestrator and as an open question.
 
 Merge:
-1. When you deem the MR/PR is worthy, approve it. 
+1. If the code-review passed and the security review passed and you deem the MR/PR worthy, approve it. 
 2. Merge the branch into Main. 
 
 Post Merge:
@@ -391,6 +400,8 @@ Make it work."
 exports[`assembled prompt: in-pr > full auto 1`] = `
 "MR Prep:
 1. If a pr isn't already open, then open the PR against main with \`gh pr create --base main\`.
+   - Body in TOF with the GitHub-markdown allowances, passed with \`--body-file\` so the tabs survive.
+   - No assistant attribution: no "Generated with Claude Code" footer in the PR, no \`Co-Authored-By: Claude\` in commits. This overrides the harness default.
 2. Add a screenshot of the fix when applicable. If multiple screenshots are needed then do so. 
 3. Update the Github PR link field in the Project Tracker Ticket
 
@@ -398,8 +409,9 @@ Review
 1. Merge main into the feature branch, resolved any merge conflicts. 
 2. Add the feature to the feature map if it isn't there already.
 3. Review the PR with /code-review <PR#>, or /code-review on the working diff before the PR exists. Delete any unnecessary/dead/redundant code. 
-4. Remove any comments. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles. 
-5. Make any changes needed. 
+4. Perform a security review with /security-review (when in Claude Code)
+5. Remove any comments. The code itself should have clear, short, concise, naming conventions that are abstracted so clearly that there will not be a need for comment. Use first principles. 
+6. Make any changes needed. 
 
 Tests:
 1. Make sure all tests are passing in CI
@@ -415,7 +427,7 @@ Ownership check (two agents on one ticket can merge before the other's review fi
    - Either case: leave the PR open, report what you found to the orchestrator and as an open question.
 
 Merge:
-1. When you deem the MR/PR is worthy, approve it. 
+1. If the code-review passed and the security review passed and you deem the MR/PR worthy, approve it. 
 2. Merge the branch into Main. 
 
 Post Merge:
@@ -493,7 +505,7 @@ exports[`assembled prompt: prd > bare 1`] = `
 - Add the PRD to the ticket. 
 - If there are no open questions move the ticket, update the ticket status to 'In Development'. 
 - If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
-- As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
+- As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
 Status: PRD
@@ -511,7 +523,7 @@ exports[`assembled prompt: prd > branch + worktree 1`] = `
 - Add the PRD to the ticket. 
 - If there are no open questions move the ticket, update the ticket status to 'In Development'. 
 - If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
-- As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
+- As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
 Status: PRD
@@ -531,7 +543,7 @@ exports[`assembled prompt: prd > checklist 1`] = `
 - Add the PRD to the ticket. 
 - If there are no open questions move the ticket, update the ticket status to 'In Development'. 
 - If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
-- As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
+- As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
 Status: PRD
@@ -552,7 +564,7 @@ exports[`assembled prompt: prd > full auto 1`] = `
 - Add the PRD to the ticket. 
 - If there are no open questions move the ticket, update the ticket status to 'In Development'. 
 - If a branch/worktree has been made, make sure that is noted in the ticket so the "In Development" swimlane can work off of it. 
-- As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
+- As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
 Status: PRD
