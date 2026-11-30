@@ -23,7 +23,8 @@ Loop:
    #<N> <title> — lane: <name> — agent: running | not running | unknown — open PRs: <urls> — closed/merged PRs: <urls> — needs you: <question or no>
 3. Needs you = its description has a "## Open questions" section that is not empty and not "None",
    or its tab is gone while it is still in the prd lane.
-4. Done = it is in a lane with agent work: no, or its PR is merged. When a ticket becomes done, close its tab and say so.
+4. Done = When the PRD has been written. When a ticket becomes done, close its tab and say so.
+   Close only ticket and handoff tabs, never your own: no AUTORUN-ORCHESTRATOR- tab is yours to close.
    Close this lane's tab only after the ticket query shows the ticket has left the prd lane, never on a done message alone:
    re-run the ticket query first. Close handoff tabs only once the ticket is done: they are the next lane's running agents.
    A merged ticket still in this lane keeps its tab: report it instead. Never close when more than one open tab matches the title.

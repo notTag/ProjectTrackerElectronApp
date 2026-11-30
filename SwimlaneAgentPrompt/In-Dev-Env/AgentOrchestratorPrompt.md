@@ -34,6 +34,6 @@ Release (once per batch — one minor version shared by every ticket):
 4. VERSION=$(node -p "require('./package.json').version")
 5. Tag every ready ticket with the version and move it to Done (lane id in-production), in one write:
    sqlite3 "<db>" "UPDATE tickets SET version = '$VERSION', lane_id = 'in-production', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id = 'in-dev' AND number IN (<ready ticket numbers>);"
-6. Close each ticket's session tab and say so.
+6. Close each ticket's session tab and say so. Close only ticket tabs, never your own: no AUTORUN-ORCHESTRATOR- tab is yours to close.
 
 Release step 5 is the only database write allowed. Never edit other tickets or other fields, and never message the ticket agents.

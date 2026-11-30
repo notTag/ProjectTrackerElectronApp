@@ -15,12 +15,13 @@ gh pr list --head <branch> --state all --json number,url,state
 {{terminal}}
 
 Loop:
-1. On start, then every 10 minutes (sleep 600), gather the state above.
+1. On start, then every {{poll_step}}, gather the state above. At the end of each of your outputs, list the tickets you are monitoring in table format. 
 2. On the first pass, and whenever a ticket changed since the last one, print one line per ticket:
    #<N> <title> — lane: <name> — agent: running | not running | unknown — open PRs: <urls> — closed/merged PRs: <urls> — needs you: <question or no>
 3. Needs you = its description has a "## Open questions" section that is not empty and not "None",
    or its tab is gone while it is still in the in-development lane.
 4. Done = it is in a lane with agent work: no, or its PR is merged. When a ticket becomes done, close its tab and say so.
+   Close only ticket and handoff tabs, never your own: no AUTORUN-ORCHESTRATOR- tab is yours to close.
 5. When every ticket is done, print a final summary (each ticket: final lane, PR url and state), stop polling and any background processes you started, and stay open.
    Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.
 
