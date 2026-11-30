@@ -5,7 +5,6 @@
  * guard), then hands the payload here. Nothing in this file imports Electron;
  * the few platform pieces arrive through HandlerDependencies.
  */
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -18,7 +17,29 @@ import {
   writeMissingLaneMarkdown
 } from './agentMarkdown.js'
 import { runAgentHeadlessWithRetry } from './agentRun.js'
+import { parseGithubRepo, resolveGithubToken } from './github.js'
 import { createGithubRequest } from './githubRequest.js'
+import {
+  LANE_PATCH_KEYS,
+  TICKET_PATCH_KEYS,
+  invalidPatchError,
+  isAutoRunTicketLaunch,
+  isProjectPatch,
+  isProjectTrackerState,
+  isStringArray,
+  isSwimLane,
+  isTicket,
+  isTicketWorktreeRequest,
+  patchRejection
+} from './ipcValidators.js'
+import {
+  openGhosttyWithCommands,
+  openItermWithCommands,
+  openTerminalWithCommands,
+  openUri,
+  openWithApp,
+  run
+} from './launchers.js'
 import { metricWindows, prCounts, runningAgentsByProject } from './metrics.js'
 import { openProjectIn } from './openIn.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
@@ -27,12 +48,9 @@ import {
   WARP_LAUNCH_CONFIG_PREFIX,
   WARP_TAB_CONFIG_PREFIX,
   WARP_WINDOW_COUNT_ARGS,
-  ghosttyOsascriptArgs,
-  itermOsascriptArgs,
   orchestratorTab,
   tabLiveness,
   tabTitlesOsascriptArgs,
-  terminalOsascriptArgs,
   usableTabTitle,
   warpLaunchConfigYaml,
   warpTabConfigToml
@@ -55,18 +73,11 @@ import {
   shellQuote,
   toPullRequestStatus,
   type AgentRetryEvent,
-  type AutoRunTicketLaunch,
-  type TicketWorktreeRequest,
   type GithubPullRequest,
   type TerminalTab,
-  type ProjectPriority,
-  type ProjectStatus,
-  type ProjectTrackerState,
   type SwimLane,
-  type Ticket,
   type TicketWritePatch,
   type LaneWritePatch,
-  type ProjectWritePatch,
   type ScanProgress,
   type LaneMarkdownKind
 } from '../src/shared/projectTypes.js'
@@ -114,96 +125,7 @@ export type IpcHandler = (payload: unknown, context: CallContext) => unknown
 
 export const normalizePath = (value: string) => path.resolve(value).split(path.sep).join(path.posix.sep)
 
-// Hand a folder to a macOS app via Launch Services. Resolves on a successful
-// hand-off; rejects (non-zero exit) when the app isn't installed, which the
-// caller turns into the clipboard fallback. Arg-array exec — no shell, so the
-// path can't be interpreted as a command.
-const openWithApp = (appName: string, target: string) =>
-  new Promise<void>((resolve, reject) => {
-    execFile('open', ['-a', appName, target], (error) => (error ? reject(error) : resolve()))
-  })
-
-// The timeout matters for Ghostty and Warp: each one's launches share a queue,
-// so an osascript stuck on an unanswered Automation prompt, or an `open` Warp
-// never answers, would otherwise block every later launch.
-const LAUNCH_TIMEOUT_MS = 60_000
-
-// Hand a URI to Launch Services. Same arg-array exec as openWithApp — no shell.
-const openUri = (uri: string) =>
-  new Promise<void>((resolve, reject) => {
-    execFile('open', [uri], { timeout: LAUNCH_TIMEOUT_MS }, (error) => (error ? reject(error) : resolve()))
-  })
-
 const WARP_CONFIG_LIFETIME_MS = 60_000
-
-const run = (bin: string, args: string[]) =>
-  new Promise<string>((resolve, reject) => {
-    execFile(bin, args, { timeout: LAUNCH_TIMEOUT_MS }, (error, stdout) =>
-      error ? reject(error) : resolve(stdout.trim())
-    )
-  })
-
-const openTerminalWithCommands = (projectPath: string, tabs: TerminalTab[]) =>
-  run('osascript', terminalOsascriptArgs(projectPath, tabs))
-
-const openItermWithCommands = (projectPath: string, tabs: TerminalTab[]) =>
-  run('osascript', itermOsascriptArgs(projectPath, tabs))
-
-// #53: in memory only, so an app restart starts a fresh window.
-let ghosttyWindowId = ''
-let ghosttyLaunchQueue: Promise<unknown> = Promise.resolve()
-
-// Launches run one at a time so two back-to-back handoffs can't both miss the
-// stored id and open two windows. A failed launch still rejects to its caller
-// but doesn't stall the queue.
-// ponytail: one global queue. Launches are rare and each takes about 1s, so serializing them costs nothing.
-const openGhosttyWithCommands = (projectPath: string, tabs: TerminalTab[]) => {
-  const launch = ghosttyLaunchQueue.then(async () => {
-    const args = ghosttyOsascriptArgs(projectPath, tabs, ghosttyWindowId)
-    ghosttyWindowId = await run('osascript', args)
-  })
-  ghosttyLaunchQueue = launch.catch(() => undefined)
-  return launch
-}
-
-// Packaged apps launched from Finder/Launch Services don't inherit the user's
-// shell PATH, so `gh` won't resolve by name. Probe the common install locations.
-const GH_BIN_CANDIDATES = ['gh', '/opt/homebrew/bin/gh', '/usr/local/bin/gh']
-
-const runGhAuthToken = (bin: string) =>
-  new Promise<string | undefined>((resolve) => {
-    execFile(bin, ['auth', 'token'], { timeout: 5000 }, (error, stdout) => {
-      if (error) return resolve(undefined)
-      resolve(stdout.trim() || undefined)
-    })
-  })
-
-// Resolve a GitHub token so private repos (which the API hides behind a 404 when
-// unauthenticated) can be fetched. Prefer an explicit env token, then fall back
-// to the signed-in `gh` CLI. Cached once found; absence is re-probed each call.
-let cachedGithubToken: string | undefined
-const resolveGithubToken = async (): Promise<string | undefined> => {
-  if (cachedGithubToken) return cachedGithubToken
-  const fromEnv = (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '').trim()
-  if (fromEnv) {
-    cachedGithubToken = fromEnv
-    return cachedGithubToken
-  }
-  for (const bin of GH_BIN_CANDIDATES) {
-    const token = await runGhAuthToken(bin)
-    if (token) {
-      cachedGithubToken = token
-      return token
-    }
-  }
-  return undefined
-}
-
-const parseGithubRepo = (githubUrl: string) => {
-  const match = /^https:\/\/github\.com\/([^/]+)\/([^/?#]+)/.exec(githubUrl.trim())
-  if (!match) throw new Error('Not a recognized GitHub repository URL.')
-  return { owner: match[1], repo: match[2].replace(/\.git$/, '') }
-}
 
 const requestGithub = createGithubRequest(fetch, resolveGithubToken, APP_NAME)
 
@@ -234,28 +156,6 @@ const withDefaultLaneMarkdownFiles = (repository: StateRepository, projectPath: 
   return hasMissingPaths ? repository.updateSwimLane(projectPath, lane.id, patch) : lane
 }
 
-const isAutoRunTicketLaunch = (value: unknown): value is AutoRunTicketLaunch => {
-  const candidate = value as Partial<AutoRunTicketLaunch> | null
-  return (
-    typeof candidate === 'object' &&
-    candidate !== null &&
-    Number.isInteger(candidate.number) &&
-    typeof candidate.branchName === 'string' &&
-    typeof candidate.command === 'string' &&
-    (candidate.title === undefined || typeof candidate.title === 'string')
-  )
-}
-
-const isTicketWorktreeRequest = (value: unknown): value is TicketWorktreeRequest => {
-  const candidate = value as Partial<TicketWorktreeRequest> | null
-  return (
-    typeof candidate === 'object' &&
-    candidate !== null &&
-    Number.isInteger(candidate.number) &&
-    typeof candidate.branchName === 'string'
-  )
-}
-
 const agentRunDirectory = async (repository: StateRepository, projectPath: string, cwd: string | undefined) => {
   if (cwd === undefined) return projectPath
   if (normalizePath(cwd) === projectPath) return projectPath
@@ -264,116 +164,6 @@ const agentRunDirectory = async (repository: StateRepository, projectPath: strin
   const isProjectWorktree = await isWorktreeOf(projectPath, requestedDirectory)
   if (!isProjectWorktree) throw new Error('Agent directory is not a worktree of this project.')
   return requestedDirectory
-}
-
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((entry) => typeof entry === 'string')
-
-const isProjectTrackerState = (value: unknown): value is ProjectTrackerState => {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as ProjectTrackerState
-  return (
-    typeof candidate.version === 'number' &&
-    typeof candidate.updatedAt === 'string' &&
-    isStringArray(candidate.scanDirectories) &&
-    isStringArray(candidate.hiddenPaths) &&
-    isStringArray(candidate.thirdPartyPaths) &&
-    !!candidate.snapshot &&
-    Array.isArray(candidate.snapshot.projects)
-  )
-}
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-// Every ticket field a write may set. id, number and createdAt are the repo's.
-// Typed as a full Record so a field added to Ticket / SwimLane but not listed
-// here fails typecheck instead of rejecting every write at runtime.
-const TICKET_PATCH_FIELDS: Record<keyof TicketWritePatch, true> = {
-  laneId: true, title: true, description: true, updatedAt: true, labels: true, branchName: true,
-  worktreePath: true, pullRequestUrl: true, pullRequestState: true, pullRequestMergedAt: true,
-  assigneeId: true, checklist: true, agentId: true, model: true, agentRun: true, externalId: true,
-  externalUrl: true, fullAuto: true, externalLinks: true, moveToLaneId: true, moveOnComplete: true, version: true,
-  images: true, moveRules: true, moveRulesPassedLaneId: true, readyLaneId: true,
-  lanePosition: true, lanePositionLaneId: true
-}
-const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
-  name: true, agentPrompt: true, agentFilePath: true, outputTarget: true, orchestratorPrompt: true,
-  currentAgentOrchestratorPrompt: true, defaultAgentOrchestratorPrompt: true,
-  autoRunAgentId: true, autoRunTerminalId: true, autoRunModel: true, orchestratorAgentId: true,
-  orchestratorModel: true, autoRunWorktrees: true, fullAuto: true, closesTicket: true, agentSetsVersion: true,
-  nextLaneId: true, orchestratorPollMinutes: true, orchestratorPollActive: true, orchestratorFilePath: true,
-  graphPosition: true, stacksBelowPrevious: true
-}
-const TICKET_PATCH_KEYS = new Set(Object.keys(TICKET_PATCH_FIELDS))
-const LANE_PATCH_KEYS = new Set(Object.keys(LANE_PATCH_FIELDS))
-// NOT NULL text columns: a patch may change them but never clear them.
-const REQUIRED_TEXT_KEYS = new Set(['laneId', 'title', 'description', 'name', 'agentPrompt', 'agentFilePath'])
-// NOT NULL text columns whose SwimLane field is optional: the repository stores
-// absent or null as '', but any other non-string is rejected.
-const OPTIONAL_TEXT_KEYS = new Set([
-  'outputTarget',
-  'orchestratorPrompt',
-  'currentAgentOrchestratorPrompt',
-  'defaultAgentOrchestratorPrompt',
-  'orchestratorFilePath'
-])
-const PROJECT_STATUSES: ProjectStatus[] = ['active', 'ongoing', 'paused', 'completed', 'archived', 'hidden', 'unknown']
-const PROJECT_PRIORITIES: ProjectPriority[] = ['high', 'medium', 'low', 'none']
-
-const isGraphPosition = (value: unknown): boolean =>
-  isPlainObject(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
-
-const isPatchFieldValid = (allowedKeys: Set<string>, key: string, fieldValue: unknown): boolean => {
-  if (!allowedKeys.has(key)) return false
-  const isString = typeof fieldValue === 'string'
-  if (REQUIRED_TEXT_KEYS.has(key)) return isString
-  if (OPTIONAL_TEXT_KEYS.has(key)) return isString || fieldValue == null
-  if (key === 'graphPosition') return fieldValue == null || isGraphPosition(fieldValue)
-  return true
-}
-
-const MAX_QUOTED_KEY_LENGTH = 64
-
-const patchRejection = (allowedKeys: Set<string>, value: unknown): string | undefined => {
-  if (!isPlainObject(value)) return 'patch must be an object'
-  const patchEntries = Object.entries(value)
-  const rejectedEntry = patchEntries.find(([key, fieldValue]) => !isPatchFieldValid(allowedKeys, key, fieldValue))
-  if (!rejectedEntry) return undefined
-  const shortKey = rejectedEntry[0].slice(0, MAX_QUOTED_KEY_LENGTH)
-  return `rejected key ${JSON.stringify(shortKey)}`
-}
-
-const isPatchOf = (allowedKeys: Set<string>, value: unknown): boolean =>
-  patchRejection(allowedKeys, value) === undefined
-
-const isTicketPatch = (value: unknown): value is TicketWritePatch => isPatchOf(TICKET_PATCH_KEYS, value)
-const isLanePatch = (value: unknown): value is LaneWritePatch => isPatchOf(LANE_PATCH_KEYS, value)
-
-const invalidPatchError = (payloadName: string, rejection: string): Error =>
-  new Error(`Invalid ${payloadName} update payload: ${rejection}.`)
-
-const isTicket = (value: unknown): value is Omit<Ticket, 'number'> => {
-  if (!isPlainObject(value)) return false
-  const { id, number: _number, createdAt, ...fields } = value
-  return typeof id === 'string' && typeof createdAt === 'string' && isTicketPatch(fields) &&
-    typeof fields.laneId === 'string' && typeof fields.title === 'string' && typeof fields.description === 'string'
-}
-
-const isSwimLane = (value: unknown): value is SwimLane => {
-  if (!isPlainObject(value)) return false
-  const { id, ...fields } = value
-  return typeof id === 'string' && isLanePatch(fields) &&
-    typeof fields.name === 'string' && typeof fields.agentPrompt === 'string' && typeof fields.agentFilePath === 'string'
-}
-
-const isProjectPatch = (value: unknown): value is ProjectWritePatch => {
-  if (!isPlainObject(value)) return false
-  const { notes, priority, status, ...rest } = value
-  return Object.keys(rest).length === 0 &&
-    (notes === undefined || typeof notes === 'string') &&
-    (priority === undefined || PROJECT_PRIORITIES.includes(priority as ProjectPriority)) &&
-    (status === undefined || PROJECT_STATUSES.includes(status as ProjectStatus))
 }
 
 // Two lanes started back to back hand Warp two URIs at once, and Warp dropped

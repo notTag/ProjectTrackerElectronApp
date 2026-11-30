@@ -1,0 +1,223 @@
+.project-list {
+  display: grid;
+  /* Column count follows the available width: cards stay >= 460px wide, so the
+     grid yields 1 column at the 960px min window and adds columns as it grows
+     (~2 at the 1280 default, 3+ on wide displays). min(100%, ...) keeps a single
+     column without horizontal overflow on very narrow viewports. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
+  gap: 14px;
+}
+
+.project-card {
+  padding: 16px;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.project-card:hover {
+  border-color: var(--color-accent);
+}
+
+.project-card.expanded {
+  cursor: default;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.12);
+  /* Expanded card spans the whole row whatever the current column count. */
+  grid-column: 1 / -1;
+}
+
+.project-heading {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.project-heading h2 {
+  margin: 0 0 4px;
+  font-size: 1.18rem;
+}
+
+.icon-button {
+  /* Flex-center the glyph: a bare button relies on text layout, so a tall
+     line-height leaves ×/⚙ sitting off-centre in the 40px box. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  /* Optical nudge: the box is flex-centred, but ×/⚙ ink sits low in its line
+     box, so bottom padding shrinks the content box and lifts the glyph ~2px.
+     ponytail: eyeballed against Inter + the symbol fallback; retune if the
+     font stack or font-size changes. */
+  padding: 0 0 4px;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.project-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.project-meta span {
+  border-radius: 999px;
+  padding: 3px 8px;
+  color: var(--color-text);
+  background: var(--color-surface-overlay);
+  font-size: 0.78rem;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin: 10px 0 14px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--color-surface-overlay);
+}
+
+.tab-button {
+  min-height: 34px;
+  border-radius: 6px;
+  padding: 0 12px;
+  color: var(--color-text-muted);
+  background: transparent;
+}
+
+.tab-button.selected {
+  color: var(--color-text-on-accent);
+  background: var(--color-accent);
+}
+
+.tab-panel {
+  cursor: default;
+}
+
+.project-controls {
+  align-items: stretch;
+  margin: 12px 0;
+}
+
+.project-controls label {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  color: var(--color-text-muted);
+  font-size: 0.83rem;
+}
+
+.project-actions {
+  margin-top: 10px;
+  justify-content: flex-end;
+  color: var(--color-text-muted);
+}
+
+.project-github {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.github-link {
+  color: var(--color-link);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.github-link:hover {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+}
+
+.github-none {
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+}
+
+.github-refresh {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+}
+
+.github-stat {
+  border-radius: 999px;
+  padding: 3px 8px;
+  color: var(--color-text);
+  background: var(--color-surface-overlay);
+  font-size: 0.78rem;
+}
+
+.github-stat-link {
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.github-stat-link:hover {
+  color: var(--color-link-hover);
+  background: var(--color-hover);
+}
+
+.project-actions label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.readme-panel {
+  max-height: 520px;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 16px;
+  background: var(--color-surface-raised);
+}
+
+.readme-file {
+  margin: 0 0 12px;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+}
+
+.readme-error {
+  color: var(--color-destructive);
+}
+
+.markdown-body {
+  color: var(--color-text);
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 {
+  margin: 18px 0 8px;
+  line-height: 1.2;
+}
+
+.markdown-body h1:first-child,
+.markdown-body h2:first-child,
+.markdown-body h3:first-child {
+  margin-top: 0;
+}
+
+.markdown-body p,
+.markdown-body ul {
+  margin: 0 0 12px;
+}
+
+.markdown-body pre {
+  overflow: auto;
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--color-surface-overlay);
+}
+
+.markdown-body a {
+  color: var(--color-link);
+}
+

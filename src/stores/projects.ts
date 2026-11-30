@@ -2,48 +2,21 @@ import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 
 import { projectTrackerApi } from '@/services/projectTrackerApi'
-import { resolveAutoRunTerminal } from '@/shared/openInTargets'
-import { useOpenInStore } from '@/stores/openIn'
+import * as agentRuns from '@/stores/agentRuns'
+import * as githubSync from '@/stores/githubSync'
 import {
-  githubSyncChangeCount,
-  githubSyncNotice,
-  oldestImportedCreatedAt,
-  productionLane,
-  syncGithubIssuesToBoard,
-  agentResumeCommand,
-  autoRunUsesWorktrees,
   boardLaneById,
-  currentLaneOf,
-  canResume,
-  isFullAuto,
-  newAgentSessionId,
-  RESUME_PROMPT,
-  runningAgentRuns,
-  runsToInterrupt,
-  splitRunnable,
-  skippedRunsNotice,
-  joinNotices,
-  laneHasAgentWork,
-  ticketTabTitle,
   type AgentRetryEvent,
   type AutoRunLaunchEntry,
   type HeadlessAutoRunEntry,
   type TabLiveness,
-  type TicketAgentRun,
-  availableAgents,
   boardWrites,
   changedFields,
   clearStaleLanePositions,
   compareLaneOrder,
   placeTicketsInLane,
   type LaneDropAnchor,
-  buildAutoRunLaunch,
-  buildOrchestratorLaunch,
-  orchestratorAgentChoice,
-  orchestratorPromptContext,
   completionMoves,
-  findAgent,
-  finishedRunStatus,
   fullAutoHandoffs,
   addScanDirectory,
   addTicketToBoard,
@@ -51,16 +24,12 @@ import {
   createSeedState,
   getBoard,
   getBoardPreferences,
-  githubErrorMessage,
-  isGithubUnreachableError,
-  isPullRequestSettled,
   keepParkedLaneIds,
   mergeScannedProjects,
   lanePlacementIn,
   placeLaneInBoard,
   removeLaneFromBoard,
   removeScanDirectory,
-  ticketBranchName,
   updateLaneInBoard,
   type BoardWrite,
   type LaneMarkdownKind,
@@ -107,7 +76,7 @@ interface ProjectsStoreState {
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
 let saveQueue = Promise.resolve()
 
-interface ProjectHandoffs {
+export interface ProjectHandoffs {
   projectPath: string
   handoffs: FullAutoHandoff[]
 }
@@ -158,90 +127,6 @@ const completionMovesNotice = (moved: ProjectCompletionMoves[]): string | null =
   if (allMoves.length === 0) return null
   return allMoves.map(({ ticket, toLane }) => `Moved #${ticket.number} to ${toLane.name}.`).join(' ')
 }
-
-// One autoRunLane call per lane and worktree choice, so a lane with worktrees
-// off only creates worktrees for tickets that already have one.
-const groupByLaunch = (toLaneHandoffs: FullAutoHandoff[]): FullAutoHandoff[][] => {
-  const groups = new Map<string, FullAutoHandoff[]>()
-  for (const handoff of toLaneHandoffs) {
-    const useWorktrees = autoRunUsesWorktrees(handoff.toLane, handoff.ticket)
-    const groupKey = `${handoff.toLane.id}:${useWorktrees}`
-    const group = groups.get(groupKey) ?? []
-    group.push(handoff)
-    groups.set(groupKey, group)
-  }
-  return [...groups.values()]
-}
-
-// Lane ids repeat across projects (every board has `in-pr`), so a run is keyed by both.
-const autoRunKey = (projectPath: string, laneId: string) => `${projectPath}\n${laneId}`
-
-// Handoffs that arrived while their lane was launching. The move is already in
-// state, so no later diff would see it again: they run when the lane frees up.
-const deferredHandoffs = new Map<string, ProjectHandoffs>()
-
-const deferHandoffs = (projectPath: string, handoffs: FullAutoHandoff[]) => {
-  const runKey = autoRunKey(projectPath, handoffs[0].toLane.id)
-  const deferred = deferredHandoffs.get(runKey) ?? { projectPath, handoffs: [] }
-  deferred.handoffs.push(...handoffs)
-  deferredHandoffs.set(runKey, deferred)
-}
-
-const takeDeferredHandoffs = (runKey: string): ProjectHandoffs | undefined => {
-  const deferred = deferredHandoffs.get(runKey)
-  deferredHandoffs.delete(runKey)
-  return deferred
-}
-
-const agentRunsUpdate =
-  (runByTicketId: Map<string, TicketAgentRun>) =>
-  (board: ProjectBoard): ProjectBoard => ({
-    ...board,
-    tickets: board.tickets.map((ticket) => {
-      const agentRun = runByTicketId.get(ticket.id)
-      return agentRun ? { ...ticket, agentRun } : ticket
-    })
-  })
-
-type WorktreePlacement = Pick<Ticket, 'branchName' | 'worktreePath'>
-
-const withWorktreePlacement = (ticket: Ticket, placement: WorktreePlacement, updatedAt: string): Ticket => {
-  const isUnchanged = ticket.branchName === placement.branchName && ticket.worktreePath === placement.worktreePath
-  return isUnchanged ? ticket : { ...ticket, ...placement, updatedAt }
-}
-
-// Only touches a run that is still the one the caller saw: a run restarted or
-// resumed in between keeps its own record.
-const isSameRun = (ticket: Ticket, run: TicketAgentRun) =>
-  ticket.agentRun?.startedAt === run.startedAt && ticket.agentRun?.sessionId === run.sessionId
-
-const INTERRUPTED_OUTPUT = 'The agent session ended before the run finished. Resume picks it back up; Run starts over.'
-
-const interruptedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
-  ...run,
-  at,
-  status: 'interrupted',
-  succeeded: false,
-  seenAt: undefined,
-  output: run.output || INTERRUPTED_OUTPUT
-})
-
-// Fetched once: main's start time never changes while the renderer lives.
-let appStartedAtPromise: Promise<number> | undefined
-const appStartedAt = () => {
-  // A failed fetch is forgotten, or one early IPC error would stop every later reconcile.
-  appStartedAtPromise ??= projectTrackerApi
-    .appStartedAt()
-    .then((startedAt) => Date.parse(startedAt))
-    .catch((error: unknown) => {
-      appStartedAtPromise = undefined
-      throw error
-    })
-  return appStartedAtPromise
-}
-
-// Outside Pinia state so it is never persisted: a fresh app launch pulls again.
-const autoPulledProjects = new Set<string>()
 
 type StateUpdate = (currentState: ProjectTrackerState) => ProjectTrackerState
 
@@ -640,127 +525,20 @@ export const useProjectsStore = defineStore('projects', {
       await this.updateBoard(projectPath, (board) => ({ ...board, tickets: board.tickets.map(markSeen) }))
     },
 
-    // Imports open GitHub issues into the board's dedicated import lane and
-    // syncs already-imported tickets with GitHub's closed state (see
-    // syncGithubIssuesToBoard). Safe to re-run.
-    // Quiet is the automatic pull on board open: no banner for a project without
-    // a repo, and no notice when nothing changed. Errors still show.
-    async pullGithubIssues(projectPath: string, { quiet = false } = {}) {
-      const project = this.projects.find((entry) => entry.path === projectPath)
-      if (!project?.githubUrl) {
-        if (!quiet) {
-          this.error = project
-            ? `${project.name} has no linked GitHub repository.`
-            : 'This project has no linked GitHub repository.'
-        }
-        return
-      }
-      this.githubLoading[projectPath] = true
-      if (!quiet) {
-        this.error = null
-        this.notice = null
-      }
-      try {
-        const boardBeforeSync = getBoard(this.state, projectPath)
-        const since = oldestImportedCreatedAt(boardBeforeSync)
-        const issues = await projectTrackerApi.fetchProjectGithubIssues(project.githubUrl, since)
-        // Nothing changed → no write: saving would clear whatever banner is showing.
-        let result = syncGithubIssuesToBoard(boardBeforeSync, issues)
-        if (githubSyncChangeCount(result) > 0) {
-          const saved = await this.updateBoard(projectPath, (board) => {
-            result = syncGithubIssuesToBoard(board, issues)
-            return result.board
-          })
-          if (!saved) {
-            // The save set this.error; name the project so it reads right on any board.
-            // A later write may have cleared it during the await, so never print "null".
-            if (this.error) this.error = `${project.name}: ${this.error}`
-            return
-          }
-        }
-        if (quiet && githubSyncChangeCount(result) === 0) return
-        this.notice = githubSyncNotice(result, {
-          openCount: issues.open.length,
-          productionLaneName: productionLane(result.board)?.name ?? 'production',
-          projectName: project.name
-        })
-      } catch (error) {
-        // A background pull while offline is not worth a banner; the caller retries later.
-        const isQuietOfflinePull = quiet && isGithubUnreachableError(error)
-        if (isQuietOfflinePull) return 'offline'
-        this.error = `${project.name}: ${githubErrorMessage(error)}`
-      } finally {
-        this.githubLoading[projectPath] = false
-      }
+    pullGithubIssues(projectPath: string, { quiet = false } = {}): Promise<'offline' | undefined> {
+      return githubSync.pullGithubIssues(this, projectPath, { quiet })
     },
 
-    // Errors propagate so the ticket modal can show them; a project with no
-    // linked repo has nothing to ask GitHub, so that is a quiet no-op.
-    async refreshPullRequest(projectPath: string, ticket: Ticket) {
-      const githubUrl = this.projects.find((entry) => entry.path === projectPath)?.githubUrl
-      if (!githubUrl) return
-      const status = await projectTrackerApi.fetchTicketPullRequest(
-        githubUrl,
-        ticketBranchName(ticket),
-        ticket.pullRequestUrl
-      )
-      if (!status) return
-      // The user may have pasted a different URL (or deleted the ticket) while
-      // the request was in flight; GitHub's answer is about the old URL then.
-      const askedAbout = (savedTicket: Ticket | undefined) => savedTicket?.pullRequestUrl === ticket.pullRequestUrl
-      const currentTicket = this.board(projectPath).tickets.find((entry) => entry.id === ticket.id)
-      if (!currentTicket || !askedAbout(currentTicket)) return
-      const unchanged =
-        status.url === currentTicket.pullRequestUrl &&
-        status.state === currentTicket.pullRequestState &&
-        status.mergedAt === currentTicket.pullRequestMergedAt
-      // Skipped so a refresh that learns nothing does not trigger a no-op save.
-      if (unchanged) return
-      const pullRequestPatch = {
-        pullRequestUrl: status.url,
-        pullRequestState: status.state,
-        pullRequestMergedAt: status.mergedAt
-      }
-      // Skips the updatedAt stamp, because a background PR sync is not a user edit.
-      // Re-checked against the ticket saved at write time: a queued save ahead of
-      // this one may have changed the URL, and other fields edited meanwhile are kept.
-      const applyPullRequest = (savedTicket: Ticket): Ticket =>
-        savedTicket.id === ticket.id && askedAbout(savedTicket) ? { ...savedTicket, ...pullRequestPatch } : savedTicket
-      await this.updateBoard(projectPath, (board) => ({ ...board, tickets: board.tickets.map(applyPullRequest) }))
+    refreshPullRequest(projectPath: string, ticket: Ticket): Promise<void> {
+      return githubSync.refreshPullRequest(this, projectPath, ticket)
     },
 
-    // ponytail: sequential, one request per ticket. Fine for a board's worth of
-    // in-flight tickets against the 5000/h authed limit; batch via GraphQL if
-    // boards grow into the hundreds.
-    async refreshBoardPullRequests(projectPath: string) {
-      const ticketsToCheck = this.board(projectPath).tickets.filter(
-        (ticket) => (ticket.branchName || ticket.pullRequestUrl) && !isPullRequestSettled(ticket.pullRequestState)
-      )
-      for (const ticket of ticketsToCheck) {
-        try {
-          await this.refreshPullRequest(projectPath, ticket)
-        } catch (error) {
-          // A board load never surfaces GitHub errors; the modal does, on open.
-          // One bad ticket skips only itself; a rate limit would fail every one after it.
-          // Being offline fails every one after it too.
-          const isRateLimited = error instanceof Error && error.message.includes('rate limit')
-          if (isRateLimited || isGithubUnreachableError(error)) return
-        }
-      }
+    refreshBoardPullRequests(projectPath: string): Promise<void> {
+      return githubSync.refreshBoardPullRequests(this, projectPath)
     },
 
-    // At most once per project per app launch. Marked before the await so two
-    // overlapping calls can't both fetch, and a failure isn't retried: the
-    // manual button is the retry. Being offline is the exception: it's unmarked
-    // so the next board open after reconnecting pulls. A project without a repo
-    // isn't marked, so it still pulls if its data was just not loaded yet.
-    async autoPullGithubIssues(projectPath: string) {
-      if (autoPulledProjects.has(projectPath)) return
-      const project = this.projects.find((entry) => entry.path === projectPath)
-      if (!project?.githubUrl) return
-      autoPulledProjects.add(projectPath)
-      const outcome = await this.pullGithubIssues(projectPath, { quiet: true })
-      if (outcome === 'offline') autoPulledProjects.delete(projectPath)
+    autoPullGithubIssues(projectPath: string): Promise<void> {
+      return githubSync.autoPullGithubIssues(this, projectPath)
     },
 
     async removeTicket(projectPath: string, ticketId: string) {
@@ -828,70 +606,8 @@ export const useProjectsStore = defineStore('projects', {
       void this.startFullAutoHandoffs(handoffs)
     },
 
-    // Launched after the queue settles rather than inside it, so a slow
-    // worktree fetch never holds up saves.
-    async startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]) {
-      if (projectHandoffs.length === 0) return
-      const agents = availableAgents(this.state)
-      const pickerTargetId = useOpenInStore().selectedId
-      for (const { projectPath, handoffs } of projectHandoffs) {
-        for (const groupedHandoffs of groupByLaunch(handoffs)) {
-          const toLane = groupedHandoffs[0].toLane
-          const agentFileContext = await this.readLaneMarkdownContext(projectPath, toLane, 'agent')
-          const groupTickets = groupedHandoffs.map(({ ticket }) => ticket)
-          const { skipped } = splitRunnable(groupTickets, toLane.id)
-          const skippedIds = new Set(skipped.map((ticket) => ticket.id))
-          // Dropped, not deferred: the running agent owns the ticket.
-          const laneHandoffs = groupedHandoffs.filter(({ ticket }) => !skippedIds.has(ticket.id))
-          const skippedNotice = skippedRunsNotice(skipped, toLane.name)
-          if (laneHandoffs.length === 0) {
-            this.notice = skippedNotice
-            continue
-          }
-          if (!laneHasAgentWork(toLane, agentFileContext !== undefined)) continue
-          const ticketNumbers = laneHandoffs.map(({ ticket }) => `#${ticket.number}`).join(', ')
-          if (this.autoRunning[autoRunKey(projectPath, toLane.id)]) {
-            deferHandoffs(projectPath, laneHandoffs)
-            const queuedNotice = `Full auto queued ${ticketNumbers}: ${toLane.name} Auto Run already running`
-            this.notice = joinNotices(queuedNotice, skippedNotice)
-            continue
-          }
-          const agent = findAgent(agents, toLane.autoRunAgentId)
-          const terminal = resolveAutoRunTerminal(toLane.autoRunTerminalId, pickerTargetId)
-          const useWorktrees = autoRunUsesWorktrees(toLane, laneHandoffs[0].ticket)
-          const launches = laneHandoffs.map(({ ticket }) => {
-            const promptContext = { ...this.promptContextFor(ticket, projectPath), agentFileContext }
-            return buildAutoRunLaunch(ticket, toLane, agent, promptContext, useWorktrees, toLane.autoRunModel)
-          })
-          const generatedContext = orchestratorPromptContext(this.board(projectPath), projectPath, terminal)
-          const orchestratorChoice = orchestratorAgentChoice(toLane, { agent, model: toLane.autoRunModel }, agents)
-          const orchestratorFileReads = Promise.all([
-            this.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),
-            this.lanesWithAgentFileText(projectPath, generatedContext.lanes)
-          ])
-          const orchestrator = orchestratorFileReads.then(([additionalContext, lanesWithAgentFileText]) =>
-            buildOrchestratorLaunch(
-              toLane,
-              launches,
-              orchestratorChoice.agent,
-              { ...generatedContext, additionalContext, lanesWithAgentFileText },
-              orchestratorChoice.model
-            )
-          )
-          const launch = this.autoRunLane(
-            projectPath,
-            toLane.id,
-            terminal.id,
-            terminal.label,
-            launches,
-            useWorktrees,
-            orchestrator
-          )
-          void launch.then((launched) => {
-            if (launched) this.notice = joinNotices(`Full auto: ${ticketNumbers} → ${toLane.name}`, skippedNotice)
-          })
-        }
-      }
+    startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]): Promise<void> {
+      return agentRuns.startFullAutoHandoffs(this, projectHandoffs)
     },
 
     promptContextFor(ticket: Ticket, projectPath: string) {
@@ -1207,9 +923,7 @@ export const useProjectsStore = defineStore('projects', {
       }
     },
 
-    // With worktrees on, each ticket records the branch and worktree it now
-    // lives on, so its card and later prompts point at where the work is.
-    async autoRunLane(
+    autoRunLane(
       path: string,
       laneId: string,
       targetId: string,
@@ -1218,102 +932,10 @@ export const useProjectsStore = defineStore('projects', {
       useWorktrees: boolean,
       orchestrator?: TerminalTab | Promise<TerminalTab>
     ): Promise<boolean> {
-      const runKey = autoRunKey(path, laneId)
-      if (this.autoRunning[runKey]) return false
-      this.autoRunning[runKey] = true
-      // Recorded before any tab opens, so a session that dies straight away
-      // still leaves its id behind to resume from.
-      const startedAt = new Date().toISOString()
-      const runByTicketId = new Map(
-        launches.map(({ ticket, launch, agentId, sessionId }) => {
-          const cwd = useWorktrees ? ticket.worktreePath ?? path : path
-          const agentRun: TicketAgentRun = {
-            at: startedAt,
-            startedAt,
-            laneId,
-            output: '',
-            status: 'running',
-            mode: 'terminal',
-            sessionId,
-            cwd,
-            agentId,
-            terminalId: targetId,
-            tabTitle: launch.title
-          }
-          return [ticket.id, agentRun]
-        })
-      )
-      try {
-        if (runByTicketId.size > 0) await this.updateBoard(path, agentRunsUpdate(runByTicketId))
-        const ticketLaunches = launches.map((entry) => entry.launch)
-        const orchestratorLaunch = await orchestrator
-        const { worktreePaths } = await projectTrackerApi.autoRunLane(
-          path,
-          targetId,
-          ticketLaunches,
-          useWorktrees,
-          orchestratorLaunch
-        )
-        const tabWord = launches.length === 1 ? 'tab' : 'tabs'
-        const worktreeNote = useWorktrees ? ', one worktree each' : ''
-        const orchestratorNote = orchestratorLaunch ? ' plus an orchestrator tab' : ''
-        this.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${worktreeNote}.`
-        if (worktreePaths.length === 0) return true
-        const updatedAt = new Date().toISOString()
-        const placementByTicketId = new Map(
-          launches.map(({ ticket, launch }, index) => [
-            ticket.id,
-            { branchName: launch.branchName, worktreePath: worktreePaths[index] }
-          ])
-        )
-        // The session started inside the worktree, which is where Resume must run.
-        const withRunInWorktree = (ticket: Ticket, worktreePath: string): Ticket => {
-          const launchedRun = runByTicketId.get(ticket.id)
-          const runIsOurs = launchedRun !== undefined && isSameRun(ticket, launchedRun)
-          if (!runIsOurs || !ticket.agentRun) return ticket
-          return { ...ticket, agentRun: { ...ticket.agentRun, cwd: worktreePath } }
-        }
-        await this.updateBoard(path, (board) => ({
-          ...board,
-          tickets: board.tickets.map((ticket) => {
-            const placement = placementByTicketId.get(ticket.id)
-            if (!placement) return ticket
-            const placed = withWorktreePlacement(ticket, placement, updatedAt)
-            return withRunInWorktree(placed, placement.worktreePath)
-          })
-        }))
-        return true
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        this.error = message
-        // An earlier lane's success line would read as this lane's result.
-        this.notice = null
-        // No tab ever ran, so there is no session to resume.
-        const at = new Date().toISOString()
-        await this.updateBoard(path, (board) => ({
-          ...board,
-          tickets: board.tickets.map((ticket) => {
-            const launchedRun = runByTicketId.get(ticket.id)
-            if (!launchedRun || !isSameRun(ticket, launchedRun)) return ticket
-            const failedRun: TicketAgentRun = {
-              ...launchedRun,
-              at,
-              status: 'failed',
-              succeeded: false,
-              sessionId: undefined,
-              output: message
-            }
-            return { ...ticket, agentRun: failedRun }
-          })
-        }))
-        return false
-      } finally {
-        this.autoRunning[runKey] = false
-        this.startDeferredHandoffs(runKey)
-      }
+      return agentRuns.autoRunLane(this, path, laneId, targetId, terminalLabel, launches, useWorktrees, orchestrator)
     },
 
-    async autoRunLaneHeadless(
+    autoRunLaneHeadless(
       path: string,
       laneId: string,
       agentId: string,
@@ -1321,289 +943,45 @@ export const useProjectsStore = defineStore('projects', {
       entries: HeadlessAutoRunEntry[],
       useWorktrees: boolean
     ): Promise<boolean> {
-      const runKey = autoRunKey(path, laneId)
-      if (this.autoRunning[runKey]) return false
-      this.autoRunning[runKey] = true
-      const alreadyRunning = entries.filter(({ ticket }) => this.agentRunning[ticket.id]).map(({ ticket }) => ticket)
-      const startable = entries.filter(({ ticket }) => !this.agentRunning[ticket.id])
-      const laneName = this.board(path).lanes.find((lane) => lane.id === laneId)?.name ?? laneId
-      const skippedNotice = skippedRunsNotice(alreadyRunning, laneName)
-      try {
-        if (startable.length === 0) {
-          this.notice = skippedNotice
-          return false
-        }
-        const worktreePaths = useWorktrees ? await this.placeInTicketWorktrees(path, startable) : []
-        for (const [index, { ticket, prompt }] of startable.entries()) {
-          const cwd = worktreePaths[index]
-          void this.runTicketAgent(path, ticket, agentId, prompt, { model, cwd })
-        }
-        const runWord = startable.length === 1 ? 'run' : 'runs'
-        const worktreeNote = useWorktrees ? ', one worktree each' : ''
-        const startedNotice = `Auto Run started ${startable.length} headless ${runWord}${worktreeNote}.`
-        this.notice = joinNotices(startedNotice, skippedNotice)
-        return true
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error)
-        this.notice = null
-        return false
-      } finally {
-        this.autoRunning[runKey] = false
-        this.startDeferredHandoffs(runKey)
-      }
+      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees)
     },
 
-    async placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[]): Promise<string[]> {
-      const requests = entries.map(({ ticket, branchName }) => ({ number: ticket.number, branchName }))
-      const { worktreePaths } = await projectTrackerApi.prepareTicketWorktrees(path, requests)
-      const updatedAt = new Date().toISOString()
-      const placementEntries = entries.map(({ ticket, branchName }, index) => {
-        const placement = { branchName, worktreePath: worktreePaths[index] }
-        return [ticket.id, placement] as const
-      })
-      const placementByTicketId = new Map(placementEntries)
-      await this.updateBoard(path, (board) => ({
-        ...board,
-        tickets: board.tickets.map((ticket) => {
-          const placement = placementByTicketId.get(ticket.id)
-          return placement ? withWorktreePlacement(ticket, placement, updatedAt) : ticket
-        })
-      }))
-      return worktreePaths
+    placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[]): Promise<string[]> {
+      return agentRuns.placeInTicketWorktrees(this, path, entries)
     },
 
-    // A queued ticket may have moved on (or been dragged away) while it waited;
-    // only the ones still in the destination lane launch, as they are now.
-    startDeferredHandoffs(runKey: string) {
-      const deferred = takeDeferredHandoffs(runKey)
-      if (!deferred) return
-      const board = getBoard(this.state, deferred.projectPath)
-      const stillWaiting = deferred.handoffs.flatMap((handoff) => {
-        const currentTicket = board.tickets.find((ticket) => ticket.id === handoff.ticket.id)
-        const isStillInLane = currentTicket?.laneId === handoff.toLane.id
-        return isStillInLane ? [{ ...handoff, ticket: currentTicket }] : []
-      })
-      if (stillWaiting.length === 0) return
-      void this.startFullAutoHandoffs([{ projectPath: deferred.projectPath, handoffs: stillWaiting }])
+    startDeferredHandoffs(runKey: string): void {
+      agentRuns.startDeferredHandoffs(this, runKey)
     },
 
-    // The lane is captured at start, not read back at the end: the ticket may be
-    // dragged to another column mid-run, and the record should say which lane's
-    // prompt actually produced the output. Run always starts a fresh session.
-    async runTicketAgent(
+    runTicketAgent(
       projectPath: string,
       ticket: Ticket,
       agentId: string,
       prompt: string,
       { model = ticket.model, cwd }: { model?: string; cwd?: string } = {}
-    ) {
-      if (this.agentRunning[ticket.id]) return
-      const board = this.board(projectPath)
-      const currentTicket = board.tickets.find((entry) => entry.id === ticket.id) ?? ticket
-      const { skipped } = splitRunnable([currentTicket], currentTicket.laneId)
-      if (skipped.length > 0) {
-        const laneName = board.lanes.find((lane) => lane.id === currentTicket.laneId)?.name ?? currentTicket.laneId
-        this.notice = skippedRunsNotice(skipped, laneName)
-        return
-      }
-      this.agentRunning[ticket.id] = true
-      this.error = null
-      this.notice = `Agent running on #${ticket.number}…`
-      const agent = findAgent(availableAgents(this.state), agentId)
-      const startedAt = new Date().toISOString()
-      const runningRecord: TicketAgentRun = {
-        at: startedAt,
-        startedAt,
-        laneId: currentTicket.laneId,
-        output: '',
-        status: 'running',
-        mode: 'headless',
-        sessionId: newAgentSessionId(agent),
-        cwd: cwd ?? projectPath,
-        agentId: agent.id,
-        attempts: 1
-      }
-      try {
-        await this.updateTicket(projectPath, ticket.id, { agentRun: runningRecord })
-        // A run that throws is still recorded as a failed run, so an older
-        // success in this lane stops showing its checkmark.
-        const result = await projectTrackerApi
-          .runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, cwd)
-          .catch((error: unknown) => ({
-            output: error instanceof Error ? error.message : String(error),
-            succeeded: false,
-            blocked: false,
-            attempts: 1,
-            neverStarted: true
-          }))
-        // A rejected call never launched the agent, so no session exists to resume.
-        const sessionId = 'neverStarted' in result ? undefined : runningRecord.sessionId
-        const agentRun: TicketAgentRun = {
-          ...runningRecord,
-          sessionId,
-          at: new Date().toISOString(),
-          output: result.output,
-          succeeded: result.succeeded,
-          status: finishedRunStatus(result),
-          attempts: result.attempts ?? 1
-        }
-        const storedTicket = () => this.board(projectPath).tickets.find((entry) => entry.id === ticket.id)
-        const laneBeforeSave = storedTicket()?.laneId
-        await this.updateTicket(projectPath, ticket.id, { agentRun }, result.succeeded)
-        if (result.blocked) {
-          this.error = `Agent on #${ticket.number} is blocked — see the ticket's last run.`
-          return
-        }
-        if (!result.succeeded) {
-          this.error = `Agent run on #${ticket.number} failed — see the ticket's last run.`
-          return
-        }
-        // A Move to notice from that save is newer news than "finished".
-        const movedOnCompletion = storedTicket()?.laneId !== laneBeforeSave
-        if (!movedOnCompletion) this.notice = `Agent finished #${ticket.number}.`
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error)
-      } finally {
-        this.agentRunning[ticket.id] = false
-      }
+    ): Promise<void> {
+      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd })
     },
 
-    noteAgentRetry(retry: AgentRetryEvent) {
-      const boards = Object.values(this.state.boards ?? {})
-      const tickets = boards.flatMap((board) => board.tickets)
-      const ticket = tickets.find((entry) => retry.sessionId && entry.agentRun?.sessionId === retry.sessionId)
-      const ticketLabel = ticket ? `#${ticket.number}` : 'a ticket'
-      const delaySeconds = Math.round(retry.delayMs / 1000)
-      const delayLabel = delaySeconds >= 60 ? `${Math.round(delaySeconds / 60)} min` : `${delaySeconds} s`
-      this.notice = `Agent on ${ticketLabel} interrupted — retrying in ${delayLabel} (${retry.attempt}/${retry.of})`
+    noteAgentRetry(retry: AgentRetryEvent): void {
+      agentRuns.noteAgentRetry(this, retry)
     },
 
-    // Asks each terminal once for all its candidate tabs. A terminal that
-    // can't answer leaves its runs to the stale threshold.
-    async tabLivenessFor(board: ProjectBoard, candidates: Ticket[]): Promise<Record<string, TabLiveness>> {
-      const terminalCandidates = candidates.filter((ticket) => ticket.agentRun?.mode === 'terminal')
-      const ticketsByTerminal = new Map<string, Ticket[]>()
-      for (const ticket of terminalCandidates) {
-        const terminalId = ticket.agentRun?.terminalId ?? ''
-        const group = ticketsByTerminal.get(terminalId) ?? []
-        group.push(ticket)
-        ticketsByTerminal.set(terminalId, group)
-      }
-      const livenessByTicketId: Record<string, TabLiveness> = {}
-      for (const [terminalId, tickets] of ticketsByTerminal) {
-        // The title the tab opened with: a ticket renamed since would match nothing.
-        // Only runs from before tabTitle was stored fall back, and their tabs never had a session suffix.
-        const titles = tickets.map((ticket) => {
-          const run = ticket.agentRun
-          if (run?.tabTitle) return run.tabTitle
-          // The lane the run launched for, not where the ticket sits now.
-          const runLane = currentLaneOf(board, run ?? ticket)
-          return ticketTabTitle(ticket, runLane)
-        })
-        const liveness = await projectTrackerApi
-          .terminalTabsAlive(terminalId, titles)
-          .catch((): TabLiveness[] => titles.map(() => 'unknown'))
-        tickets.forEach((ticket, index) => {
-          livenessByTicketId[ticket.id] = liveness[index] ?? 'unknown'
-        })
-      }
-      return livenessByTicketId
+    tabLivenessFor(board: ProjectBoard, candidates: Ticket[]): Promise<Record<string, TabLiveness>> {
+      return agentRuns.tabLivenessFor(board, candidates)
     },
 
-    // On app start, then on a timer: a run still marked running whose process
-    // or tab is gone becomes interrupted. Full auto needs nothing else to
-    // pause — a dead agent never moves its ticket, so no handoff fires — only
-    // the notice saying why the chain stopped.
-    async reconcileAgentRuns() {
-      const startedAt = await appStartedAt()
-      for (const projectPath of Object.keys(this.state.boards ?? {})) {
-        const board = getBoard(this.state, projectPath)
-        const candidates = runningAgentRuns(board.tickets).filter((ticket) => !this.agentRunning[ticket.id])
-        if (candidates.length === 0) continue
-        const livenessByTicketId = await this.tabLivenessFor(board, candidates)
-        const toInterrupt = runsToInterrupt(candidates, livenessByTicketId, Date.now(), startedAt)
-        if (toInterrupt.length === 0) continue
-
-        const at = new Date().toISOString()
-        const seenRunByTicketId = new Map(toInterrupt.map((ticket) => [ticket.id, ticket.agentRun as TicketAgentRun]))
-        await this.updateBoard(projectPath, (currentBoard) => ({
-          ...currentBoard,
-          tickets: currentBoard.tickets.map((ticket) => {
-            const seenRun = seenRunByTicketId.get(ticket.id)
-            const stillRunning = seenRun && isSameRun(ticket, seenRun) && ticket.agentRun?.status === 'running'
-            return stillRunning ? { ...ticket, agentRun: interruptedRun(seenRun, at) } : ticket
-          })
-        }))
-        const pausedNumbers = toInterrupt
-          .filter((ticket) => {
-            const lane = boardLaneById(board, ticket.laneId)
-            return lane !== undefined && isFullAuto(ticket, lane)
-          })
-          .map((ticket) => `#${ticket.number}`)
-        if (pausedNumbers.length > 0) this.notice = `Full auto paused on ${pausedNumbers.join(', ')}: agent interrupted`
-      }
+    reconcileAgentRuns(): Promise<void> {
+      return agentRuns.reconcileAgentRuns(this)
     },
 
-    // Same session, same directory, in a tab someone can watch: the agent picks
-    // up its own transcript and checks git for what already landed.
-    async resumeTicketAgent(projectPath: string, ticket: Ticket) {
-      const run = ticket.agentRun
-      const agent = findAgent(availableAgents(this.state), run?.agentId ?? ticket.agentId)
-      // Held across the openIn await (and disables Resume): a double click would
-      // otherwise open two tabs resuming the same session.
-      if (!run || !canResume(ticket, agent) || this.agentRunning[ticket.id]) return
-      this.agentRunning[ticket.id] = true
-      try {
-        const command = agentResumeCommand(agent, run, RESUME_PROMPT)
-        const terminal = resolveAutoRunTerminal(run.terminalId, useOpenInStore().selectedId)
-        const ticketLane = currentLaneOf(getBoard(this.state, projectPath), ticket)
-        const tabTitle = ticketTabTitle(ticket, ticketLane, run.sessionId)
-        const ranInTab = await this.openIn(projectPath, terminal.id, command, tabTitle)
-        if (!ranInTab) return
-        const startedAt = new Date().toISOString()
-        const resumedRun: TicketAgentRun = {
-          ...run,
-          at: startedAt,
-          startedAt,
-          status: 'running',
-          mode: 'terminal',
-          succeeded: undefined,
-          seenAt: undefined,
-          terminalId: terminal.id,
-          tabTitle
-        }
-        await this.updateTicket(projectPath, ticket.id, { agentRun: resumedRun })
-      } finally {
-        this.agentRunning[ticket.id] = false
-      }
+    resumeTicketAgent(projectPath: string, ticket: Ticket): Promise<void> {
+      return agentRuns.resumeTicketAgent(this, projectPath, ticket)
     },
 
-    async fetchGithub(path: string) {
-      const project = this.projects.find((entry) => entry.path === path)
-      if (!project?.githubUrl) {
-        this.error = 'This project has no linked GitHub repository.'
-        return
-      }
-      this.githubLoading[path] = true
-      this.error = null
-      this.notice = null
-      try {
-        const github = await projectTrackerApi.fetchProjectGithub(project.githubUrl)
-        await this.save((currentState) => ({
-          ...currentState,
-          snapshot: {
-            ...currentState.snapshot,
-            projects: currentState.snapshot.projects.map((entry) =>
-              entry.path === path ? { ...entry, github } : entry
-            )
-          }
-        }))
-        this.notice = `Updated GitHub data for ${project.name}.`
-      } catch (error) {
-        this.error = githubErrorMessage(error)
-      } finally {
-        this.githubLoading[path] = false
-      }
+    fetchGithub(path: string): Promise<void> {
+      return githubSync.fetchGithub(this, path)
     },
 
     async loadReadme(path: string) {
@@ -1622,3 +1000,5 @@ export const useProjectsStore = defineStore('projects', {
     }
   }
 })
+
+export type ProjectsStore = ReturnType<typeof useProjectsStore>

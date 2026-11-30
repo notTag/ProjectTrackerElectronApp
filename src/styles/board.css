@@ -1,0 +1,592 @@
+/* Ticket board */
+.board-shell {
+  /* Fills the viewport below the 48px titlebar so lanes can be page-height and
+     scroll their own tickets instead of scrolling the whole page. */
+  height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0 20px;
+}
+
+/* Wraps to a second row instead of crushing labels inside fixed-height buttons. */
+.board-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.board-filters button {
+  white-space: nowrap;
+}
+
+.filter-query {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+
+/* The toolbar's compact trigger, grown to the height of its neighbours here.
+   width: auto undoes the narrow-window full-width rule — this row never wraps. */
+.board-filters .filter-menu {
+  display: flex;
+  align-self: stretch;
+  width: auto;
+}
+
+.board-filters .filter-trigger {
+  height: auto;
+  width: auto;
+}
+
+.board-filters .filter-popover {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.workflow-label {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+button.workflow-label {
+  height: auto;
+  min-height: 0;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.workflow-label:hover {
+  text-decoration: underline;
+}
+
+button.workflow-label:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.workflows-list {
+  display: grid;
+  gap: 2px;
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.workflows-list .theme-option {
+  width: 100%;
+}
+
+.workflow-divider {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.workflow-create {
+  display: flex;
+  gap: 6px;
+}
+
+.workflow-create input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Mask = shape only; colour comes from the theme so the ✕ follows every theme. */
+.filter-query::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-left: 6px;
+  cursor: pointer;
+  background: var(--color-text-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.filter-query::-webkit-search-cancel-button:hover {
+  background: var(--color-text);
+}
+
+.filter-count {
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+/* An engaged filter announces itself on its border. The bordered controls tint
+   the border directly; the toggle buttons render with border: 0, so they reuse
+   the inset accent ring the other borderless controls in this file use. */
+.board-filters .active {
+  border-color: var(--color-accent);
+}
+
+.board-filters button.active {
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.ticket-number {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.full-auto-badge {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 0.7em;
+  font-weight: 600;
+  vertical-align: middle;
+  color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+/* Same fixed green as .agent-status: no theme token means "success". */
+.ready-badge {
+  color: #22c55e;
+  box-shadow: inset 0 0 0 1px #22c55e;
+}
+
+.ticket-assignee {
+  margin: 6px 0 0;
+  color: var(--color-accent-cyan);
+  font-size: 0.75rem;
+}
+
+.ticket-external {
+  align-self: flex-start;
+  color: var(--color-link);
+  font-size: 0.85rem;
+}
+
+.board-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 1;
+  color: var(--color-text-muted);
+}
+
+.board {
+  display: flex;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  /* "safe" keeps the first lane reachable when the lanes overflow — plain
+     center would push it past the scroll origin and clip it. */
+  justify-content: safe center;
+  /* Positioned so lane offsetLeft, and the drop indicator, share one origin. */
+  position: relative;
+}
+
+.board-lane-dragging {
+  user-select: none;
+  cursor: grabbing;
+}
+
+.lane-dragging {
+  z-index: 2;
+  opacity: 0.85;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  border-color: var(--color-accent);
+  /* The pointer is the only source of motion while dragging. */
+  transition: none;
+}
+
+.lane-drop-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 12px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.lane-drop-indicator-horizontal {
+  bottom: auto;
+  height: 3px;
+  margin-left: 0;
+  margin-top: -1.5px;
+}
+
+.lane-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lane-column > .lane {
+  flex: 1 1 0;
+}
+
+.ticket-drop-indicator {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.lane-add-zone {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lane-add-button {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  /* SVG, not a text "+": a glyph sits on the font baseline, never dead center. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateX(100%);
+  transition: transform 200ms ease-out, opacity 200ms ease-out;
+}
+
+/* [inert] during a lane drag blocks pointer + focus; :not() keeps it hidden. */
+.lane-add-zone.shown:not([inert]) .lane-add-button,
+.lane-add-button:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lane-add-button {
+    transform: none;
+    transition: opacity 200ms ease-out;
+  }
+}
+
+.lane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* Width is set inline from the saved lane width. min-width: 0 is what keeps
+     it there — a flex item defaults to min-width: auto, so an unbreakable line
+     inside a ticket (a URL, an issue body pasted as one paragraph) would
+     otherwise stretch the whole column past the width the user chose. */
+  flex: 0 0 auto;
+  min-width: 0;
+  position: relative;
+  min-height: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--ui-radius-lane, 8px);
+  background: color-mix(in srgb, var(--color-surface-raised) calc(var(--ui-alpha-lane, 100) * 1%), transparent);
+  transition: border-color 120ms ease;
+}
+
+.lane:hover,
+.ticket:hover {
+  border-color: var(--color-accent);
+}
+
+.lane-unassigned {
+  border-style: dashed;
+  background: transparent;
+}
+
+.lane-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.lane-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lane-heading-movable {
+  cursor: grab;
+  /* A double-click to create a ticket shouldn't also select the lane name,
+     and a pointer drag shouldn't pan the board on touch. */
+  user-select: none;
+  touch-action: none;
+}
+
+.lane-heading-movable:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.board-lane-dragging .lane-heading-movable {
+  cursor: grabbing;
+}
+
+/* In a narrow lane the name truncates (full name on hover) instead of
+   pushing the buttons out; one line keeps every lane's tickets aligned. */
+.lane-heading h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.lane-heading > :not(h2) {
+  flex-shrink: 0;
+}
+
+.lane-count {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.ticket {
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--ui-radius-card, 6px);
+  background: color-mix(in srgb, var(--color-surface) calc(var(--ui-alpha-card, 100) * 1%), transparent);
+  text-align: var(--ui-card-text-align, left);
+  cursor: grab;
+  flex: 0 0 auto;
+  transition: border-color 120ms ease, opacity 180ms ease, transform 180ms ease;
+  /* Checkbox column on the left; every other child stacks in the second
+     column, so a wrapped title stays clear of the checkbox. */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: var(--ui-card-align-items, start);
+}
+
+.ticket > :not(.ticket-select) {
+  grid-column: 2;
+}
+
+/* Other checked cards riding along with a multi-ticket drag. */
+.ticket-carried {
+  opacity: 0.4;
+  transform: scale(0.96);
+}
+
+/* Off-screen but painted: setDragImage snapshots it, then it is removed.
+   The padding keeps the offset layers and badge inside the snapshot. */
+.ticket-drag-stack {
+  --stack-step: 4px;
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  box-sizing: content-box;
+  padding: 8px;
+  pointer-events: none;
+}
+
+.ticket-drag-front {
+  position: relative;
+}
+
+/* The drag ghost stays solid even when UI Demo fades the cards. */
+.ticket-drag-stack .ticket {
+  background: var(--color-surface);
+}
+
+.ticket-drag-layer {
+  position: absolute;
+  inset: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  transform: translate(
+    calc(var(--stack-depth) * var(--stack-step)),
+    calc(var(--stack-depth) * var(--stack-step))
+  );
+}
+
+.ticket-drag-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket {
+    transition: border-color 120ms ease;
+  }
+}
+
+.ticket-select {
+  grid-row: 1;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  cursor: pointer;
+  accent-color: var(--color-accent);
+}
+
+.ticket h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+/* Fixed green on every theme: the ticket asks for green, and no theme token
+   means "success". */
+:root {
+  --agent-status-green: #22c55e;
+  --agent-status-red: #ef4444;
+  --agent-status-amber: #f59e0b;
+}
+
+.agent-status {
+  display: inline-block;
+  margin-right: 6px;
+}
+
+.agent-status-running {
+  vertical-align: middle;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--agent-status-green);
+  box-shadow: 0 0 6px var(--agent-status-green);
+  animation: agent-status-pulse 1.4s ease-in-out infinite;
+}
+
+.agent-status-done {
+  color: var(--agent-status-green);
+  font-weight: 700;
+  text-shadow: 0 0 6px var(--agent-status-green);
+}
+
+.agent-status-failed {
+  color: var(--agent-status-red);
+  font-weight: 700;
+  text-shadow: 0 0 6px var(--agent-status-red);
+}
+
+.agent-status-interrupted,
+.agent-status-blocked {
+  color: var(--agent-status-amber);
+  font-weight: 700;
+  text-shadow: 0 0 6px var(--agent-status-amber);
+}
+
+.lane-unseen-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--color-accent);
+  color: var(--color-surface);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+@keyframes agent-status-pulse {
+  50% {
+    opacity: 0.4;
+    box-shadow: 0 0 12px var(--agent-status-green);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-status-running {
+    animation: none;
+  }
+}
+
+.ticket-preview {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* Sits on the lane's right edge rather than between lanes, so the drag always
+   resizes the lane it belongs to and never the gap. */
+.lane-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -6px;
+  width: 12px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.lane-resize-handle:active {
+  background: linear-gradient(
+    to right,
+    transparent 4px,
+    var(--color-accent) 4px,
+    var(--color-accent) 8px,
+    transparent 8px
+  );
+}
+
+.card-field-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Scoped through .modal to outrank `.lane-modal label`, which stacks its label
+   contents in a column — a checkbox and its text belong on one line. */
+.modal .card-field-list label,
+.ui-demo-panel .card-field-list label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
