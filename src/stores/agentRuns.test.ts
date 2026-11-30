@@ -1,0 +1,404 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { toPlainJson } from '@/shared/plainJson'
+import {
+  getBoard,
+  type ProjectTrackerState
+} from '@/shared/projectTypes'
+import { useProjectsStore } from '@/stores/projects'
+import { api } from '@/stores/projectsApiMock'
+import {
+  flushLaunches,
+  mockEntityWrites,
+  PROJECT_PATH,
+  stateWithTicketIn
+} from '@/stores/projectsStoreHarness'
+
+vi.mock('@/services/projectTrackerApi', async () => ({
+  projectTrackerApi: (await import('@/stores/projectsApiMock')).api
+}))
+
+describe('full auto handoff', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    api.autoRunLane.mockResolvedValue({ worktreePaths: [] })
+    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    mockEntityWrites()
+  })
+
+  it("launches the destination lane's agent when a refresh shows an outside move", async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+
+    await store.refresh()
+    await flushLaunches()
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    const [projectPath, terminalId, launches, useWorktrees] = api.autoRunLane.mock.calls[0]
+    expect(projectPath).toBe(PROJECT_PATH)
+    expect(terminalId).toBe('iterm2')
+    expect(useWorktrees).toBe(true)
+    expect(launches[0].command).toContain('Build it.')
+    expect(store.notice).toBe('Full auto: #7 → In Development')
+  })
+
+  it("opens the destination lane's orchestrator, with its additional context, for the handed-off tickets", async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+    api.readLaneMarkdownContext.mockImplementation(async (kind: string) =>
+      kind === 'orchestrator' ? { filePath: '/code/orchestrator.md', content: 'Ping me on Slack.' } : null
+    )
+
+    await store.refresh()
+    await flushLaunches()
+
+    const [, , , , orchestrator] = api.autoRunLane.mock.calls[0]
+    expect(orchestrator.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT')
+    expect(orchestrator.command).toContain('#7')
+    expect(orchestrator.command).toContain('Ping me on Slack.')
+  })
+
+  it('launches In Development from ticket data when a ticket skips PRD with no agent run', async () => {
+    // Same round trip the preload applies to every IPC result.
+    api.refreshProjectState.mockImplementation(async () => toPlainJson(stateWithTicketIn('dev')))
+    api.autoRunLane.mockImplementation(async () => toPlainJson({ worktreePaths: [] }))
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('idea')
+
+    await store.refresh()
+    await flushLaunches()
+
+    expect(store.error).toBeNull()
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    const [, , launches] = api.autoRunLane.mock.calls[0]
+    expect(launches[0].command).toContain('Add the thing')
+  })
+
+  it('hands off to a lane whose instructions live only in its file, with the file text as context', async () => {
+    const fileOnlyDev = (laneId: string) => {
+      const state = stateWithTicketIn(laneId)
+      const devLane = state.boards![PROJECT_PATH].lanes[2]
+      Object.assign(devLane, { agentPrompt: '', agentFilePath: 'docs/dev.txt' })
+      return state
+    }
+    const store = useProjectsStore()
+    store.state = fileOnlyDev('prd')
+    api.refreshProjectState.mockResolvedValue(fileOnlyDev('dev'))
+    api.readLaneMarkdownContext.mockResolvedValue({ filePath: '/code/app/docs/dev.txt', content: 'Build it from the file.' })
+
+    await store.refresh()
+    await flushLaunches()
+
+    expect(api.readLaneMarkdownContext).toHaveBeenCalledWith('agent', PROJECT_PATH, 'In Development', 'docs/dev.txt')
+    const [, , launches] = api.autoRunLane.mock.calls[0]
+    expect(launches[0].command).toContain('Additional context (from /code/app/docs/dev.txt):\nBuild it from the file.')
+  })
+
+  it('skips a handoff to a lane with only a path whose file is blank', async () => {
+    const pathOnlyDev = (laneId: string) => {
+      const state = stateWithTicketIn(laneId)
+      Object.assign(state.boards![PROJECT_PATH].lanes[2], { agentPrompt: '', agentFilePath: 'docs/dev.md' })
+      return state
+    }
+    const store = useProjectsStore()
+    store.state = pathOnlyDev('prd')
+    api.refreshProjectState.mockResolvedValue(pathOnlyDev('dev'))
+    api.readLaneMarkdownContext.mockResolvedValue(null)
+
+    await store.refresh()
+    await flushLaunches()
+
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
+  it('launches nothing for a move made in this window', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+
+    await store.updateTicket(PROJECT_PATH, 'ticket-1', { laneId: 'dev' })
+    await flushLaunches()
+
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
+  it('catches an outside move that arrives through a save instead of a refresh', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    api.saveProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+
+    await store.saveBoardPreferences(PROJECT_PATH, store.boardPreferences(PROJECT_PATH))
+    await flushLaunches()
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.autoRunLane.mock.calls[0][0]).toBe(PROJECT_PATH)
+    expect(store.notice).toBe('Full auto: #7 → In Development')
+  })
+
+  it('queues a handoff into a lane that is already launching and runs it once the lane frees up', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    let finishFirstLaunch = () => {}
+    api.autoRunLane.mockReturnValueOnce(
+      new Promise((resolve) => (finishFirstLaunch = () => resolve({ worktreePaths: [] })))
+    )
+    void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+
+    await store.refresh()
+    await flushLaunches()
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(store.notice).toBe('Full auto queued #7: In Development Auto Run already running')
+
+    finishFirstLaunch()
+    await flushLaunches()
+    expect(api.autoRunLane).toHaveBeenCalledTimes(2)
+    expect(store.notice).toBe('Full auto: #7 → In Development')
+  })
+
+  it('is not blocked by a same-named lane launching in another project', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    store.autoRunning['/code/other\ndev'] = true
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+
+    await store.refresh()
+    await flushLaunches()
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    expect(api.autoRunLane.mock.calls[0][0]).toBe(PROJECT_PATH)
+    expect(store.notice).toBe('Full auto: #7 → In Development')
+  })
+})
+
+describe('mid-session failure recovery', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mockEntityWrites()
+    api.autoRunLane.mockResolvedValue({ worktreePaths: [] })
+  })
+  const storedRun = (store: ReturnType<typeof useProjectsStore>) => store.board(PROJECT_PATH).tickets[0].agentRun
+
+  it('records a running headless run with its session id before the agent starts', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const ticket = store.board(PROJECT_PATH).tickets[0]
+    let runDuringAgent: ReturnType<typeof storedRun>
+    api.runTicketAgent.mockImplementation(async () => {
+      runDuringAgent = storedRun(store)
+      return { output: 'ok', succeeded: true, attempts: 2 }
+    })
+
+    await store.runTicketAgent(PROJECT_PATH, ticket, 'claude-code', 'prompt')
+
+    expect(runDuringAgent!).toMatchObject({ status: 'running', mode: 'headless', laneId: 'dev', cwd: PROJECT_PATH })
+    const sessionId = api.runTicketAgent.mock.calls[0][4]
+    expect(runDuringAgent!.sessionId).toBe(sessionId)
+    expect(storedRun(store)).toMatchObject({ status: 'succeeded', succeeded: true, attempts: 2, sessionId })
+  })
+
+  it('records each Auto Run tab as running before it opens, then points it at its worktree', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const ticket = store.board(PROJECT_PATH).tickets[0]
+    let runDuringLaunch: ReturnType<typeof storedRun>
+    api.autoRunLane.mockImplementation(async () => {
+      runDuringLaunch = storedRun(store)
+      return { worktreePaths: ['/code/app/.worktrees/t7'] }
+    })
+    const launch = { number: 7, branchName: 't7-add', command: 'claude' }
+
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'ghostty', 'Ghostty', [
+      { ticket, launch, agentId: 'claude-code', sessionId: '3b241101-e2bb-4255-8caf-4136c566a962' }
+    ], true)
+
+    expect(runDuringLaunch!).toMatchObject({ status: 'running', mode: 'terminal', terminalId: 'ghostty' })
+    expect(storedRun(store)).toMatchObject({ status: 'running', cwd: '/code/app/.worktrees/t7' })
+  })
+
+  it("keeps the previous lane's notice up while the next lane launches, then replaces it", async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    store.notice = 'Auto Run opened 1 tab in Ghostty.'
+    let noticeDuringLaunch: string | null = null
+    api.autoRunLane.mockImplementation(async () => {
+      noticeDuringLaunch = store.notice
+      return { worktreePaths: [] }
+    })
+
+    await store.autoRunLane(PROJECT_PATH, 'prd', 'warp', 'Warp', [], false)
+
+    expect(noticeDuringLaunch).toBe('Auto Run opened 1 tab in Ghostty.')
+    expect(store.notice).toBe('Auto Run opened 0 tabs in Warp.')
+  })
+
+  it("drops the previous lane's notice when the next lane's launch fails", async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    store.notice = 'Auto Run opened 1 tab in Ghostty.'
+    api.autoRunLane.mockRejectedValue(new Error('Warp is not installed.'))
+
+    await store.autoRunLane(PROJECT_PATH, 'prd', 'warp', 'Warp', [], false)
+
+    expect(store.notice).toBeNull()
+  })
+
+  it('marks a run whose tab is gone after a restart as interrupted, and says full auto paused', async () => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('prd')
+    const ticket = getBoard(state, PROJECT_PATH).tickets[0]
+    ticket.agentRun = {
+      at: '2026-01-02T11:00:00.000Z',
+      startedAt: '2026-01-02T11:00:00.000Z',
+      laneId: 'prd',
+      output: '',
+      status: 'running',
+      mode: 'terminal',
+      terminalId: 'ghostty',
+      seenAt: '2026-01-02T11:01:00.000Z'
+    }
+    store.state = state
+    api.terminalTabsAlive.mockResolvedValue(['gone'])
+
+    await store.reconcileAgentRuns()
+
+    expect(api.terminalTabsAlive).toHaveBeenCalledWith('ghostty', ['7-PRD-Add the thing'])
+    expect(storedRun(store)).toMatchObject({ status: 'interrupted', succeeded: false, seenAt: undefined })
+    expect(store.notice).toBe('Full auto paused on #7: agent interrupted')
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
+  it('looks for the title the tab opened with, not the ticket\'s current title', async () => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('dev')
+    getBoard(state, PROJECT_PATH).tickets[0].agentRun = {
+      at: '2026-01-02T11:00:00.000Z',
+      startedAt: '2026-01-02T11:00:00.000Z',
+      laneId: 'dev',
+      output: '',
+      status: 'running',
+      mode: 'terminal',
+      terminalId: 'terminal',
+      tabTitle: '#7 Old title'
+    }
+    store.state = state
+    api.terminalTabsAlive.mockResolvedValue(['alive'])
+
+    await store.reconcileAgentRuns()
+
+    expect(api.terminalTabsAlive).toHaveBeenCalledWith('terminal', ['#7 Old title'])
+  })
+
+  it('offers no Resume for a headless run whose call never reached the agent', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    api.runTicketAgent.mockRejectedValue(new Error('Unknown agent'))
+
+    await store.runTicketAgent(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0], 'claude-code', 'prompt')
+
+    expect(storedRun(store)).toMatchObject({ status: 'failed', sessionId: undefined })
+  })
+
+  it('leaves a run whose tab is still open', async () => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('dev')
+    getBoard(state, PROJECT_PATH).tickets[0].agentRun = {
+      at: '2026-01-02T11:00:00.000Z',
+      startedAt: '2026-01-02T11:00:00.000Z',
+      laneId: 'dev',
+      output: '',
+      status: 'running',
+      mode: 'terminal',
+      terminalId: 'ghostty'
+    }
+    store.state = state
+    api.terminalTabsAlive.mockResolvedValue(['alive'])
+
+    await store.reconcileAgentRuns()
+
+    expect(storedRun(store)?.status).toBe('running')
+    expect(api.updateTicket).not.toHaveBeenCalled()
+  })
+})
+
+describe('autoRunLaneHeadless', () => {
+  const WORKTREE_PATH = `${PROJECT_PATH}/.worktrees/t7`
+  const entry = () => {
+    const ticket = getBoard(useProjectsStore().state, PROJECT_PATH).tickets[0]
+    return { ticket, prompt: 'Build it.', branchName: 't7-add-the-thing' }
+  }
+  const storedTicket = () => getBoard(useProjectsStore().state, PROJECT_PATH).tickets[0]
+
+  let finishRun: (result: { succeeded: boolean; output: string }) => void = () => undefined
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    mockEntityWrites()
+    api.prepareTicketWorktrees.mockResolvedValue({ worktreePaths: [WORKTREE_PATH] })
+    api.runTicketAgent.mockImplementation(
+      () => new Promise((resolve) => {
+        finishRun = resolve
+      })
+    )
+  })
+
+  it('runs each ticket headless in its worktree with the picked model and opens no tabs', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+
+    const started = await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [entry()], true)
+
+    expect(started).toBe(true)
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+    expect(api.prepareTicketWorktrees).toHaveBeenCalledWith(PROJECT_PATH, [{ number: 7, branchName: 't7-add-the-thing' }])
+    await flushLaunches()
+    const [projectPath, agentId, prompt, model, sessionId, cwd] = api.runTicketAgent.mock.calls[0]
+    expect([projectPath, agentId, prompt, model, cwd]).toStrictEqual([PROJECT_PATH, 'claude-code', 'Build it.', 'opus', WORKTREE_PATH])
+    expect(storedTicket()).toMatchObject({ branchName: 't7-add-the-thing', worktreePath: WORKTREE_PATH })
+    expect(storedTicket().agentRun).toMatchObject({ status: 'running', mode: 'headless', cwd: WORKTREE_PATH, sessionId })
+    expect(store.notice).toBe('Auto Run started 1 headless run, one worktree each.')
+
+    finishRun({ succeeded: true, output: 'done' })
+    await flushLaunches()
+
+    expect(storedTicket().agentRun).toMatchObject({ status: 'succeeded', output: 'done' })
+  })
+
+  it('frees the lane once runs start and skips a ticket whose agent is still running', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+
+    await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry()], false)
+    await flushLaunches()
+    expect(Object.values(store.autoRunning)).toStrictEqual([false])
+
+    const secondWhileRunning = await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry()], true)
+    expect(secondWhileRunning).toBe(false)
+    expect(store.notice).toBe('Skipped #7: agent already running in In Development')
+    expect(api.prepareTicketWorktrees).not.toHaveBeenCalled()
+    expect(api.runTicketAgent).toHaveBeenCalledTimes(1)
+
+    finishRun({ succeeded: false, output: 'broke' })
+    await flushLaunches()
+    expect(api.runTicketAgent.mock.calls[0][5]).toBeUndefined()
+    expect(storedTicket().agentRun).toMatchObject({ status: 'failed', cwd: PROJECT_PATH })
+  })
+
+  it('starts no run when worktree prep fails', async () => {
+    api.prepareTicketWorktrees.mockRejectedValue(new Error('Could not fetch origin'))
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+
+    const started = await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', '', [entry()], true)
+
+    expect(started).toBe(false)
+    expect(api.runTicketAgent).not.toHaveBeenCalled()
+    expect(store.error).toBe('Could not fetch origin')
+  })
+})

@@ -13,13 +13,12 @@ import {
 } from '../../src/shared/projectTypes.js'
 import { SCHEMA_SQL } from './schema.js'
 import {
-  DATABASE_FILE_NAME,
-  LEGACY_BACKUP_FILE_NAME,
   isSnapshotFileName,
+  LEGACY_BACKUP_FILE_NAME,
   SNAPSHOT_RETENTION_COUNT,
-  SNAPSHOTS_DIRECTORY_NAME,
-  StateRepository
-} from './stateRepository.js'
+  SNAPSHOTS_DIRECTORY_NAME
+} from './snapshots.js'
+import { DATABASE_FILE_NAME, StateRepository } from './stateRepository.js'
 
 const createdUserDataPaths: string[] = []
 

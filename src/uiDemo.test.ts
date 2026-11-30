@@ -32,7 +32,7 @@ describe('uiDemo', () => {
     expect(new Set(cssVars).size).toBe(cssVars.length)
   })
 
-  it('defaults reproduce the hardcoded styles.css values', () => {
+  it('defaults reproduce the hardcoded src/styles/ values', () => {
     expect(defaultUiDemoValues()).toEqual({
       laneRadius: 8,
       cardRadius: 6,

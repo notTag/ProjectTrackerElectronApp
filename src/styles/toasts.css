@@ -1,0 +1,84 @@
+.message-row {
+  /* Top-right overlay toasts: fixed, so showing one never shifts the board.
+     z-300 sits above the modal backdrop (200) so a save error raised from a
+     modal is visible, and below page-find (1000).
+     ponytail: 56px = 48px .titlebar height + 8px gap; bump both together. */
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  width: min(360px, calc(100vw - 32px));
+  z-index: 300;
+  display: grid;
+  gap: 8px;
+  /* The gap between toasts must not swallow clicks on cards underneath. */
+  pointer-events: none;
+}
+
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  pointer-events: auto;
+}
+
+/* pre-wrap lives on the span, not .message: the template's indentation
+   whitespace around the text would otherwise render as a leading space. */
+.message-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message-dismiss {
+  margin-left: auto;
+  align-self: flex-start;
+  color: inherit;
+}
+
+/* Tints mix with the surface, not transparent, so toasts stay solid over cards. */
+.error {
+  color: var(--color-destructive);
+  background: color-mix(in srgb, var(--color-destructive) 14%, var(--color-surface));
+}
+
+.notice {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-accent-cyan) 18%, var(--color-surface));
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 300ms ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-enter-active,
+  .fade-leave-active {
+    transition: none;
+  }
+}
+
+.failures div {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.empty-state {
+  grid-column: 1 / -1;
+  padding: 28px;
+  text-align: center;
+}
+
+.empty-state p {
+  margin-bottom: 0;
+}
+
