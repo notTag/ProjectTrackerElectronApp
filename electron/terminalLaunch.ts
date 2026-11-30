@@ -56,9 +56,7 @@ const doubleQuotedString = (value: string) => {
   return jsonString.replace(RAW_DELETE, '\\u007f')
 }
 
-// Every terminal closes a tab when its shell exits, so every tab ends with its agent.
-// `; exit`, not `&& exit`: a SIGTERM'd agent exits 143 and must still close it.
-const commandThenExit = (tab: TerminalTab) => `${tab.command}; exit`
+const commandThenCleanExit = (tab: TerminalTab) => `${tab.command}; exit 0`
 
 // One Tab Config per tab: warp://tab_config/<stem> opens a single tab, in the
 // focused Warp window when there is one.
@@ -72,7 +70,7 @@ export const warpTabConfigToml = (projectPath: string, tab: TerminalTab): string
     'id = "main"',
     'type = "terminal"',
     `directory = ${doubleQuotedString(projectPath)}`,
-    `commands = [${doubleQuotedString(commandThenExit(tab))}]`,
+    `commands = [${doubleQuotedString(commandThenCleanExit(tab))}]`,
     ''
   ].join('\n')
 }
@@ -84,7 +82,7 @@ export const warpLaunchConfigYaml = (launchName: string, projectPath: string, ta
     ...(tab.title ? [`      - title: ${doubleQuotedString(tab.title)}`, '        layout:'] : ['      - layout:']),
     `          cwd: ${doubleQuotedString(projectPath)}`,
     '          commands:',
-    `            - exec: ${doubleQuotedString(commandThenExit(tab))}`
+    `            - exec: ${doubleQuotedString(commandThenCleanExit(tab))}`
   ])
   return ['---', `name: ${doubleQuotedString(launchName)}`, 'windows:', '  - tabs:', ...tabLines, ''].join('\n')
 }
@@ -121,7 +119,7 @@ const inProjectDirectory = (projectPath: string, command: string) => `cd ${shell
 // argv carries each tab as a [command, title] pair; a tab with no title gets an
 // empty string so the pairs never shift.
 const commandTitlePairs = (projectPath: string, tabs: TerminalTab[]) =>
-  tabs.flatMap((tab) => [inProjectDirectory(projectPath, commandThenExit(tab)), tab.title ?? ''])
+  tabs.flatMap((tab) => [inProjectDirectory(projectPath, commandThenCleanExit(tab)), tab.title ?? ''])
 
 // A title is a nicety: inside `try` a terminal that refuses it still runs the
 // tab's command and the rest of the batch.
@@ -272,7 +270,7 @@ export const ghosttyOsascriptArgs = (projectPath: string, tabs: TerminalTab[], r
       'end tell',
       'end run'
     ],
-    [projectPath, reuseWindowId, ...tabs.flatMap((tab) => [commandThenExit(tab), tab.title ?? ''])]
+    [projectPath, reuseWindowId, ...tabs.flatMap((tab) => [commandThenCleanExit(tab), tab.title ?? ''])]
   )
 
 // Only Terminal can be asked: its custom title is a property of its own that
