@@ -40,7 +40,7 @@ describe('warpLaunchConfigYaml', () => {
     expect(scalarAfter(yaml, 'name')).toEqual(['project_tracker_launch_abc'])
     expect(scalarAfter(yaml, 'title')).toEqual(['#1 One', 'AUTORUN-ORCHESTRATOR-PRD'])
     expect(scalarAfter(yaml, 'cwd')).toEqual(['/tmp/project', '/tmp/project'])
-    expect(scalarAfter(yaml, 'exec')).toEqual(['claude one; exit', 'claude orchestrate; exit'])
+    expect(scalarAfter(yaml, 'exec')).toEqual(['claude one; exit 0', 'claude orchestrate; exit 0'])
   })
 
   it('carries hostile titles, paths and commands as quoted scalars', () => {
@@ -48,7 +48,7 @@ describe('warpLaunchConfigYaml', () => {
     const yaml = warpLaunchConfigYaml('n', `/tmp/${hostile}`, [{ command: hostile, title: hostile }])
     expect(scalarAfter(yaml, 'title')).toEqual([hostile])
     expect(scalarAfter(yaml, 'cwd')).toEqual([`/tmp/${hostile}`])
-    expect(scalarAfter(yaml, 'exec')).toEqual([`${hostile}; exit`])
+    expect(scalarAfter(yaml, 'exec')).toEqual([`${hostile}; exit 0`])
     expect(yaml.split('\n')).toHaveLength(10)
   })
 
@@ -81,38 +81,38 @@ describe('warpTabConfigToml', () => {
   it('runs the command in the project directory', () => {
     const toml = warpTabConfigToml('/tmp/my project', { command: 'claude hello' })
     expect(tomlValue(toml, 'directory')).toBe('/tmp/my project')
-    expect(tomlValue(toml, 'commands')).toEqual(['claude hello; exit'])
+    expect(tomlValue(toml, 'commands')).toEqual(['claude hello; exit 0'])
   })
 
   it('keeps a prompt containing quotes, newlines and backslashes intact', () => {
     const toml = warpTabConfigToml('/tmp/project', { command: AWKWARD_COMMAND })
-    expect(commandValue(toml)).toBe(`${AWKWARD_COMMAND}; exit`)
+    expect(commandValue(toml)).toBe(`${AWKWARD_COMMAND}; exit 0`)
   })
 
   it('emits a multi-line command on a single line', () => {
     const toml = warpTabConfigToml('/tmp/project', { command: 'claude one\ntwo' })
     expect(toml.split('\n').filter((line) => line.startsWith('commands = '))).toHaveLength(1)
-    expect(commandValue(toml)).toBe('claude one\ntwo; exit')
+    expect(commandValue(toml)).toBe('claude one\ntwo; exit 0')
   })
 
-  // `; exit`, not `&& exit`: a SIGTERM'd agent exits 143 and must still close its tab.
+  // `; exit 0`, not `&& exit`: a SIGTERM'd agent exits 143 and must still close its tab.
   it('ends every tab, ticket and orchestrator alike, with its agent', () => {
     const ticketTab = warpTabConfigToml('/tmp/project', { command: 'claude hello', title: '12-In-Dev' })
     const orchestrator = warpTabConfigToml('/tmp/project', { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-IN-DEV' })
-    expect(commandValue(ticketTab)).toBe('claude hello; exit')
-    expect(commandValue(orchestrator)).toBe('claude watch; exit')
+    expect(commandValue(ticketTab)).toBe('claude hello; exit 0')
+    expect(commandValue(orchestrator)).toBe('claude watch; exit 0')
   })
 
   it('escapes DEL, which JSON leaves raw but TOML forbids', () => {
     const toml = warpTabConfigToml('/tmp/project', { command: 'claude a\x7fb' })
     expect(toml).not.toContain('\x7f')
-    expect(commandValue(toml)).toBe('claude a\x7fb; exit')
+    expect(commandValue(toml)).toBe('claude a\x7fb; exit 0')
   })
 
   it('replaces a lone surrogate, which TOML rejects, and keeps paired ones', () => {
     const toml = warpTabConfigToml('/tmp/project', { command: 'claude \ud800 🚀' })
     expect(toml).not.toMatch(/\\ud[89a-f]/i)
-    expect(commandValue(toml)).toBe('claude \ufffd 🚀; exit')
+    expect(commandValue(toml)).toBe('claude \ufffd 🚀; exit 0')
   })
 })
 
@@ -127,12 +127,12 @@ describe('terminalOsascriptArgs', () => {
 
   it('cds into the project before running, quoting a path with spaces', () => {
     const args = terminalOsascriptArgs('/tmp/my project', tabs('claude hello'))
-    expect(firstCommandArgument(args)).toBe(`cd '/tmp/my project' && claude hello`)
+    expect(firstCommandArgument(args)).toBe(`cd '/tmp/my project' && claude hello; exit 0`)
   })
 
   it('leaves the command untouched so its own quoting survives', () => {
     const args = terminalOsascriptArgs('/tmp/project', tabs(AWKWARD_COMMAND))
-    expect(firstCommandArgument(args)).toBe(`cd '/tmp/project' && ${AWKWARD_COMMAND}`)
+    expect(firstCommandArgument(args)).toBe(`cd '/tmp/project' && ${AWKWARD_COMMAND}; exit 0`)
   })
 })
 
@@ -141,16 +141,16 @@ describe('multi-tab AppleScript launches', () => {
   it('Terminal opens later tabs with ⌘T, cd-ing each into the project', () => {
     const args = terminalOsascriptArgs('/tmp/project', tabs('claude one', 'claude two'))
     expect(args).toContain('tell application "System Events" to keystroke "t" using command down')
-    expect(argvAfterSeparator(args)).toEqual([`cd '/tmp/project' && claude one`, '', `cd '/tmp/project' && claude two`, ''])
+    expect(argvAfterSeparator(args)).toEqual([`cd '/tmp/project' && claude one; exit 0`, '', `cd '/tmp/project' && claude two; exit 0`, ''])
   })
 
   it('iTerm2 creates one window and a tab per further command', () => {
     const args = itermOsascriptArgs('/tmp/project', tabs('claude one', AWKWARD_COMMAND))
     expect(args).toContain('set targetWindow to (create window with default profile)')
     expect(argvAfterSeparator(args)).toEqual([
-      `cd '/tmp/project' && claude one`,
+      `cd '/tmp/project' && claude one; exit 0`,
       '',
-      `cd '/tmp/project' && ${AWKWARD_COMMAND}`,
+      `cd '/tmp/project' && ${AWKWARD_COMMAND}; exit 0`,
       ''
     ])
   })
@@ -158,7 +158,7 @@ describe('multi-tab AppleScript launches', () => {
   it('Ghostty gets the directory first, then the commands untouched', () => {
     const args = ghosttyOsascriptArgs('/tmp/my project', tabs('claude one', AWKWARD_COMMAND))
     expect(args).toContain('set newTab to new tab in targetWindow with configuration surfaceConfig')
-    expect(argvAfterSeparator(args)).toEqual(['/tmp/my project', '', 'claude one', '', AWKWARD_COMMAND, ''])
+    expect(argvAfterSeparator(args)).toEqual(['/tmp/my project', '', 'claude one; exit 0', '', `${AWKWARD_COMMAND}; exit 0`, ''])
   })
 })
 
@@ -167,7 +167,7 @@ describe('multi-tab AppleScript launches', () => {
 describe('Ghostty window reuse', () => {
   it('passes the window id to reuse as argv item 2, outside the script text', () => {
     const args = ghosttyOsascriptArgs('/tmp/project', tabs('claude one'), 'window-42')
-    expect(argvAfterSeparator(args)).toEqual(['/tmp/project', 'window-42', 'claude one', ''])
+    expect(argvAfterSeparator(args)).toEqual(['/tmp/project', 'window-42', 'claude one; exit 0', ''])
     expect(scriptLines(args).some((line) => line.includes('window-42'))).toBe(false)
   })
 
@@ -201,17 +201,17 @@ describe('single-ticket launches', () => {
 
   it('Terminal gets one command and title pair', () => {
     const args = terminalOsascriptArgs('/tmp/project', singleTab)
-    expect(argvAfterSeparator(args)).toEqual([`cd '/tmp/project' && claude hello`, '#38 Only'])
+    expect(argvAfterSeparator(args)).toEqual([`cd '/tmp/project' && claude hello; exit 0`, '#38 Only'])
   })
 
   it('iTerm2 gets one command and title pair', () => {
     const args = itermOsascriptArgs('/tmp/project', singleTab)
-    expect(argvAfterSeparator(args)).toEqual([`cd '/tmp/project' && claude hello`, '#38 Only'])
+    expect(argvAfterSeparator(args)).toEqual([`cd '/tmp/project' && claude hello; exit 0`, '#38 Only'])
   })
 
   it('Ghostty gets the directory and one command and title pair', () => {
     const args = ghosttyOsascriptArgs('/tmp/project', singleTab)
-    expect(argvAfterSeparator(args)).toEqual(['/tmp/project', '', 'claude hello', '#38 Only'])
+    expect(argvAfterSeparator(args)).toEqual(['/tmp/project', '', 'claude hello; exit 0', '#38 Only'])
   })
 
   it.each([
@@ -251,9 +251,9 @@ describe('tab titles', () => {
   it('Terminal pairs each command with its title, in order', () => {
     const args = terminalOsascriptArgs('/tmp/project', titledTabs)
     expect(argvAfterSeparator(args)).toEqual([
-      `cd '/tmp/project' && claude one`,
+      `cd '/tmp/project' && claude one; exit 0`,
       HOSTILE_TITLE,
-      `cd '/tmp/project' && claude two`,
+      `cd '/tmp/project' && claude two; exit 0`,
       '#34 Second'
     ])
     expect(args).toContain('set custom title of item i of openedTabs to tabTitle')
@@ -262,9 +262,9 @@ describe('tab titles', () => {
   it('iTerm2 pairs each command with its title, in order', () => {
     const args = itermOsascriptArgs('/tmp/project', titledTabs)
     expect(argvAfterSeparator(args)).toEqual([
-      `cd '/tmp/project' && claude one`,
+      `cd '/tmp/project' && claude one; exit 0`,
       HOSTILE_TITLE,
-      `cd '/tmp/project' && claude two`,
+      `cd '/tmp/project' && claude two; exit 0`,
       '#34 Second'
     ])
     expect(args).toContain('set name of item i of tabSessions to tabTitle')
@@ -272,7 +272,7 @@ describe('tab titles', () => {
 
   it('Ghostty pairs each command with its title after the directory', () => {
     const args = ghosttyOsascriptArgs('/tmp/project', titledTabs)
-    expect(argvAfterSeparator(args)).toEqual(['/tmp/project', '', 'claude one', HOSTILE_TITLE, 'claude two', '#34 Second'])
+    expect(argvAfterSeparator(args)).toEqual(['/tmp/project', '', 'claude one; exit 0', HOSTILE_TITLE, 'claude two; exit 0', '#34 Second'])
     expect(args).toContain('set «class GTno» of newTab to tabTitle')
   })
 
