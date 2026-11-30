@@ -240,11 +240,12 @@ const renderOrchestratorPrompt = (
       '3. Needs you = its description has a "## Open questions" section that is not empty and not "None",',
       `   or its tab is gone while it is still in the ${parts.laneId} lane.`,
       '4. Done = it is in a lane with agent work: no, or its PR is merged. When a ticket becomes done, close its tab and say so.',
+      `   Close only ticket and handoff tabs, never your own: no ${ORCHESTRATOR_TAB_TITLE_PREFIX} tab is yours to close.`,
       `   Close this lane's tab only after the ticket query shows the ticket has left the ${parts.laneId} lane, never on a done message alone:`,
       '   re-run the ticket query first. Close handoff tabs only once the ticket is done: they are the next lane\'s running agents.',
       '   A merged ticket still in this lane keeps its tab: report it instead. Never close when more than one open tab matches the title.',
-      '5. When every ticket is done, print a final summary (each ticket: final lane, PR url and state) and exit only when nothing needs the user.',
-      '   Otherwise stay running with the open questions as the last thing on screen: in some terminals exiting closes your tab.'
+      '5. When every ticket is done, print a final summary (each ticket: final lane, PR url and state), stop polling and any background processes you started, and stay open.',
+      '   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.'
     ].join('\n'),
     laneInstructionsSection(lane)
   ]

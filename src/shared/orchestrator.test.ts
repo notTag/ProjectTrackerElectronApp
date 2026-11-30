@@ -344,12 +344,12 @@ describe('Auto Run orchestrator', () => {
       expect(ticketLine).toContain('no session id: report its agent as unknown and tell the user to close its tab by hand')
     })
 
-    // Warp closes the tab when the orchestrator exits, so exiting with questions open would erase them.
-    it('exits only when nothing needs the user, in every terminal', () => {
+    it('tells the orchestrator to stay open and never close its own tab, in every terminal', () => {
       for (const terminal of [context('warp', 'Warp'), context('ghostty', 'Ghostty')]) {
         const prompt = orchestratorPrompt(inDev, entries, terminal)
-        expect(prompt).toContain('exit only when nothing needs the user')
-        expect(prompt).not.toContain('Leave your own tab open')
+        expect(prompt).toContain('Never exit, kill your own process or close your own tab')
+        expect(prompt).toContain('Close only ticket and handoff tabs, never your own')
+        expect(prompt).not.toMatch(/exit only|kill \$PPID/i)
       }
     })
 

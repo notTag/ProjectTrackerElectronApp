@@ -71,13 +71,14 @@ describe('full auto', () => {
     expect(onPromptWithoutSection).toBe(offPrompt)
   })
 
-  it('only lets a full auto agent exit when no open questions remain', () => {
+  it('never lets a full auto agent end itself, and keeps open questions on screen', () => {
     const outputLane = lane('prd', { outputTarget: 'docs/prd/' })
     const onPrompt = ticketAgentPrompt(ticket({ fullAuto: true }), outputLane)
     const fullAutoSection = onPrompt.split('\n\n').at(-2)
-    expect(fullAutoSection).toMatch(
-      /Exit only when nothing waits on the user \(your final footer shows `Open Questions: 0`\); otherwise stop with the open questions as the last thing on screen and leave the session open\./
+    expect(fullAutoSection).toContain(
+      'Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen.'
     )
+    expect(fullAutoSection).not.toMatch(/exit only|kill \$PPID/i)
   })
 
   // #106: a done message sent before the move lets the orchestrator close the
@@ -91,7 +92,7 @@ describe('full auto', () => {
     expect(moveAt).toBeGreaterThan(-1)
     expect(footerAt).toBeGreaterThan(moveAt)
     expect(messageAt).toBeGreaterThan(footerAt)
-    expect(fullAutoSection).toMatch(/Nothing but exiting comes after that message\.$/)
+    expect(fullAutoSection).toMatch(/Nothing comes after that message\.$/)
   })
 
   const boardWith = (tickets: Ticket[], prdOverrides: Partial<SwimLane> = {}): ProjectBoard => ({
