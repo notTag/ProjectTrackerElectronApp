@@ -272,6 +272,14 @@ describe('Auto Run orchestrator', () => {
       expect(prompt).toContain('Never write to the database')
     })
 
+    it('points both DB queries at the database the app opened', () => {
+      const databasePath = '/tmp/x y/project-tracker.sqlite'
+      const warpPrompt = orchestratorPrompt(inDev, entries, { ...context('warp', 'Warp'), databasePath })
+      const queriesOnAppDatabase = warpPrompt.split(`sqlite3 -readonly ${shellQuote(databasePath)} '`).length - 1
+      expect(queriesOnAppDatabase).toBe(2)
+      expect(warpPrompt).not.toContain(TRACKER_DATABASE_PATH)
+    })
+
     it('flags which lanes still have agent work, the unassigned one included', () => {
       expect(prompt).toContain('- in-pr — Merge Request — agent work: yes')
       expect(prompt).toContain('- done — Done — agent work: no')

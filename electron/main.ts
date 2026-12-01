@@ -215,6 +215,7 @@ const registerIpc = () => {
     homeDirectory: app.getPath('home'),
     attachmentsRoot,
     startedAt: APP_STARTED_AT,
+    databasePath: path.join(app.getPath('userData'), DATABASE_FILE_NAME),
     pickDirectory: async () => {
       const options = {
         title: 'Choose a project folder',

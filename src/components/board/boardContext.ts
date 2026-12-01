@@ -81,7 +81,8 @@ export const useBoardContext = () => {
   const promptContext = (ticket: Ticket) => ({
     assigneeName: ticket.assigneeId ? assigneeName(ticket.assigneeId) : undefined,
     projectPath: projectPath.value,
-    lanes: boardLanesWithUnassigned(board.value)
+    lanes: boardLanesWithUnassigned(board.value),
+    databasePath: store.databasePath
   })
 
   // An unconfigured lane follows the Open In picker when that is a terminal, so
@@ -89,7 +90,7 @@ export const useBoardContext = () => {
   const autoRunTerminal = (lane: SwimLane) => resolveAutoRunTerminal(lane.autoRunTerminalId, openInStore.selectedId)
 
   const orchestratorContextFor = (terminal: OpenInTarget) =>
-    orchestratorPromptContext(board.value, projectPath.value, terminal)
+    orchestratorPromptContext(board.value, projectPath.value, terminal, store.databasePath)
 
   return {
     store,

@@ -108,6 +108,7 @@ contextBridge.exposeInMainWorld('projectTracker', {
     return () => ipcRenderer.removeListener('ticket:agent-retry', listener)
   },
   appStartedAt: () => invokePlain('app:started-at'),
+  getDatabasePath: () => invokePlain('app:database-path'),
   terminalTabsAlive: (targetId: string, titles: string[]) => invokePlain('terminal:tabs-alive', { targetId, titles }),
   readProjectReadme: (projectPath: string) => invokePlain('project:read-readme', projectPath),
   readLaneMarkdownContext: (kind: string, projectPath: string, laneName: string, filePath: string) =>

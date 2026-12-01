@@ -74,6 +74,10 @@ describe('web server', () => {
     rmSync(staticDirectory, { recursive: true, force: true })
   })
 
+  it('reports the database it opened under its user data folder', async () => {
+    expect(await invoke('app:database-path')).toBe(path.join(userDataPath, 'project-tracker.sqlite'))
+  })
+
   it('serves the built renderer with anti-framing headers', async () => {
     const reply = await send(running.url, { path: '/', headers: { Host: new URL(running.url).host } })
     expect(reply.status).toBe(200)

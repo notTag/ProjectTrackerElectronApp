@@ -608,3 +608,21 @@ describe('scan progress and cancel', () => {
     expect(api.cancelScan).not.toHaveBeenCalled()
   })
 })
+
+describe('load', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    api.terminalTabsAlive.mockResolvedValue([])
+  })
+
+  it('hands the database the app opened to every ticket prompt', async () => {
+    api.getProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+    const store = useProjectsStore()
+
+    await store.load()
+
+    const [ticket] = getBoard(store.state, PROJECT_PATH).tickets
+    expect(store.promptContextFor(ticket, PROJECT_PATH).databasePath).toBe('/tmp/x y/project-tracker.sqlite')
+  })
+})

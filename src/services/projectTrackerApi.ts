@@ -175,6 +175,9 @@ export const projectTrackerApi = {
   appStartedAt(): Promise<string> {
     return bridge().appStartedAt()
   },
+  getDatabasePath(): Promise<string> {
+    return bridge().getDatabasePath()
+  },
 
   terminalTabsAlive(targetId: string, titles: string[]) {
     return bridge().terminalTabsAlive(targetId, titles)

@@ -23,6 +23,7 @@ export const api = {
   fetchProjectGithubIssues: vi.fn(),
   fetchTicketPullRequest: vi.fn(),
   appStartedAt: vi.fn(async () => '2026-01-02T12:00:00.000Z'),
+  getDatabasePath: vi.fn(async () => '/tmp/x y/project-tracker.sqlite'),
   terminalTabsAlive: vi.fn(),
   readLaneMarkdownContext: vi.fn(),
   ensureLaneMarkdownFiles: vi.fn()
