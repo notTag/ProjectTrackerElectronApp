@@ -24,7 +24,7 @@ const props = defineProps<{
   visibleTickets: Ticket[]
   ticketsInLane: (laneId: string) => Ticket[]
   autoRunTicketCount: (lane: SwimLane) => number
-  laneFilterNarrows: boolean
+  lanesNarrowed: boolean
   selectedTicketIds: Set<string>
 }>()
 const emit = defineEmits<{
@@ -84,7 +84,7 @@ const boardElement = ref<HTMLElement | null>(null)
 // A filtered board shows a subset of lanes, so a drop position among them is
 // ambiguous against the full order — and with one lane, "before nothing" would
 // send it to the end.
-const laneCanMove = (laneId: string) => laneId !== UNASSIGNED_LANE_ID && !props.laneFilterNarrows
+const laneCanMove = (laneId: string) => laneId !== UNASSIGNED_LANE_ID && !props.lanesNarrowed
 
 const {
   laneDrag,
@@ -310,7 +310,7 @@ defineExpose({
          every lane under "safe center" the moment the drag starts.
          Unmounting under the pointer fires no mouseleave → reset on unmount. -->
     <div
-      v-if="!laneFilterNarrows"
+      v-if="!lanesNarrowed"
       class="lane-add-zone"
       :class="{ shown: addZoneShown }"
       :inert="laneDrag?.active"
