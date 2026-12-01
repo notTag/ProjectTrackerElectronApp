@@ -25,13 +25,13 @@ What the user types in a lane's Orchestrator prompt box is the whole prompt that
    - Use `replace()` on the exact strings. Read the row first and check each string appears exactly once
 3. Check `default_agent_orchestrator_prompt` for `idea`: if it has the same line, leave it (the box text wins; only change what the ticket names) and mention it in the PR
 4. `PRAGMA integrity_check` → `ok`, then delete the backup
-5. Apply the same two edits to `SwimlaneAgentPrompt/Idea/AgentOrchestratorPrompt.md` (lines 3 and 34). After the edit the file must match the DB text byte for byte (diff it)
+5. Sync `SwimlaneAgentPrompt/Idea/AgentOrchestratorPrompt.md` to the DB text. The DB wins, so this also takes the user's other edits (`{{lane_name}}` tokens, new opening lines). It must match the DB except for the `<db>` placeholder that the prompt lint requires
 
 Note: this DB write is user data, not code. Do it once in the dev phase; the PR carries the file mirror only.
 
 ### R2 — Guard against a repeat (docs)
 
-- Repo `CLAUDE.md`: add a short section above or below the context-mode block (every agent in this repo loads it):
+- Repo `CLAUDE.md` (gitignored globally, so local only; `feature-map.md` holds the tracked copy): add a short section above or below the context-mode block (every agent in this repo loads it):
   - Lane prompt text in the DB (`swim_lanes.*_prompt`) belongs to the user
   - Change only the lines a ticket names
   - Never restore text from a repo file, an older copy, git history or a PRD
@@ -46,7 +46,7 @@ Note: this DB write is user data, not code. Do it once in the dev phase; the PR 
 ## Acceptance criteria
 
 - [ ] Idea `current_agent_orchestrator_prompt` has neither "Never write to the database" nor "the no-write rule"
-- [ ] `SwimlaneAgentPrompt/Idea/AgentOrchestratorPrompt.md` equals the DB text
+- [ ] `SwimlaneAgentPrompt/Idea/AgentOrchestratorPrompt.md` equals the DB text (apart from the `<db>` placeholder)
 - [ ] A new Idea orchestrator launch prompt has no "Never write to the database"
 - [ ] `CLAUDE.md` rule and `feature-map.md` note from R2 are in
 - [ ] R3 test passes; `bun run test` green (refresh eval prompt snapshots only if they include the Idea file)
