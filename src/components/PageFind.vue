@@ -15,6 +15,8 @@ let unsubscribe: (() => void) | undefined
 let previousFocus: HTMLElement | null = null
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let lastSearchForward = true
+let focusLostToFind = false
+let selectQueryOnResult = false
 
 function cancelPendingSearch() {
   clearTimeout(searchTimer)
@@ -44,19 +46,42 @@ function showResult({ activeMatchOrdinal, matches, finalUpdate }: PageFindResult
     activeMatchOrdinal: Math.max(activeMatchOrdinal - 1, 0),
     matches: Math.max(matches - 1, 0)
   }
-  if (finalUpdate) input.value?.focus({ preventScroll: true })
+  if (!finalUpdate) return
+  input.value?.focus({ preventScroll: true })
+  if (selectQueryOnResult) input.value?.select()
+  selectQueryOnResult = false
 }
 function continueFromActiveMatch() {
   input.value?.blur()
   window.getSelection()?.removeAllRanges()
 }
 function step(forward: boolean) {
+  if (!query.value) return
+  selectQueryOnResult = false
   const queryChangedSinceLastSearch = searchTimer !== undefined
   if (!queryChangedSinceLastSearch) continueFromActiveMatch()
   search(forward, queryChangedSinceLastSearch)
 }
+function noteInputBlur(event: FocusEvent) {
+  focusLostToFind = event.relatedTarget === null
+}
+function forgetLostFocus() {
+  focusLostToFind = false
+}
+function reclaimKeystroke(event: KeyboardEvent) {
+  const hasCommandModifier = event.metaKey || event.ctrlKey || event.altKey
+  if (hasCommandModifier) return
+  event.stopPropagation()
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    step(!event.shiftKey)
+    return
+  }
+  input.value?.focus({ preventScroll: true })
+}
 function close() {
   cancelPendingSearch()
+  forgetLostFocus()
   if (!visible.value) return
   visible.value = false
   void window.projectTracker?.stopFindInPage?.()
@@ -71,14 +96,18 @@ async function keydown(event: KeyboardEvent) {
     await nextTick()
     input.value?.focus()
     input.value?.select()
+    selectQueryOnResult = true
     search()
   } else if (visible.value && event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
     close()
+  } else if (visible.value && focusLostToFind && document.activeElement === document.body) {
+    reclaimKeystroke(event)
   }
 }
 watch(query, () => {
+  selectQueryOnResult = false
   cancelPendingSearch()
   searchTimer = setTimeout(() => search(), 100)
 })
@@ -91,12 +120,14 @@ watch(
 )
 onMounted(() => {
   window.addEventListener('keydown', keydown, true)
+  window.addEventListener('pointerdown', forgetLostFocus, true)
   unsubscribe = window.projectTracker?.onFindResult?.(showResult)
 })
 onBeforeUnmount(() => {
   pageFindActive.value = false
   cancelPendingSearch()
   window.removeEventListener('keydown', keydown, true)
+  window.removeEventListener('pointerdown', forgetLostFocus, true)
   unsubscribe?.()
   void window.projectTracker?.stopFindInPage?.()
 })
@@ -104,7 +135,15 @@ onBeforeUnmount(() => {
 
 <template>
   <section v-if="visible" class="page-find" role="search" aria-label="Find on page">
-    <input ref="input" v-model="query" aria-label="Find on page" placeholder="Find on page…" @keydown.enter.prevent="step(!$event.shiftKey)" />
+    <input
+      ref="input"
+      v-model="query"
+      aria-label="Find on page"
+      placeholder="Find on page…"
+      @blur="noteInputBlur"
+      @focus="forgetLostFocus"
+      @keydown.enter.prevent="step(!$event.shiftKey)"
+    />
     <span aria-live="polite">{{ query ? `${result.activeMatchOrdinal} of ${result.matches}` : '' }}</span>
     <button class="secondary" title="Previous match (Shift+Enter)" aria-label="Previous match" :disabled="!result.matches" @click="step(false)">↑</button>
     <button class="secondary" title="Next match (Enter)" aria-label="Next match" :disabled="!result.matches" @click="step(true)">↓</button>

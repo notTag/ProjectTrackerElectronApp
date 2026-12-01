@@ -44,6 +44,7 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 - The search runs 100 ms after you stop typing and uses Chromium's built-in find-in-page through IPC.
 - The bar shows a live "N of M" match count.
 - Enter goes to the next match and Shift+Enter to the previous one. There are also ↑ and ↓ buttons, disabled when nothing matches.
+- Chromium moves focus off the input when it jumps to a match. Until the input gets focus back, Enter and Shift+Enter pressed on the page body still step, and other typing goes back into the input.
 - Escape or × closes the bar, clears the highlights and puts focus back where it was.
 - The bar closes itself when you switch views.
 - While the bar has a query, virtualized lanes mount every card so off-screen tickets match; closing the bar re-virtualizes (`src/pageFind.ts`).

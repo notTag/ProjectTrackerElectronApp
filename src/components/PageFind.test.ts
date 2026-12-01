@@ -1,0 +1,163 @@
+// @vitest-environment happy-dom
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
+import type { PageFindResult } from '@/shared/bridgeApi'
+import PageFind from './PageFind.vue'
+
+vi.mock('vue-router', () => ({ useRoute: () => reactive({ fullPath: '/' }) }))
+
+const PAGE_MATCHES = 4
+const MATCHES_WITH_OWN_INPUT = PAGE_MATCHES + 1
+
+function createFakeChromiumFind() {
+  let activeOrdinal = 0
+  let deliverResult: (result: PageFindResult) => void = () => undefined
+  const findInPage = vi.fn(async (_text: string, forward = true, newSession = true) => {
+    const nextOrdinal = activeOrdinal % MATCHES_WITH_OWN_INPUT + 1
+    const previousOrdinal = activeOrdinal <= 1 ? MATCHES_WITH_OWN_INPUT : activeOrdinal - 1
+    const steppedOrdinal = forward ? nextOrdinal : previousOrdinal
+    activeOrdinal = newSession ? 1 : steppedOrdinal
+    const ownInput = document.querySelector<HTMLInputElement>('.page-find input')
+    ownInput?.setSelectionRange(0, 0)
+    const activeElement = document.activeElement as HTMLElement | null
+    activeElement?.blur()
+    const result = { activeMatchOrdinal: activeOrdinal, matches: MATCHES_WITH_OWN_INPUT, finalUpdate: true }
+    setTimeout(() => deliverResult(result), 5)
+  })
+  return {
+    findInPage,
+    stopFindInPage: vi.fn(async () => undefined),
+    onFindResult: (callback: (result: PageFindResult) => void) => {
+      deliverResult = callback
+      return () => undefined
+    }
+  }
+}
+
+function pressKey(target: EventTarget, key: string, options: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options })
+  target.dispatchEvent(event)
+}
+
+let wrapper: VueWrapper
+let previouslyFocusedButton: HTMLButtonElement
+
+const findInput = () => document.querySelector<HTMLInputElement>('.page-find input')
+const matchCounter = () => document.querySelector('.page-find span')?.textContent
+
+async function settle() {
+  await vi.advanceTimersByTimeAsync(200)
+}
+
+async function openAndSearch(text: string) {
+  pressKey(window, 'f', { metaKey: true })
+  await settle()
+  const input = findInput()!
+  input.value = text
+  input.dispatchEvent(new Event('input'))
+  await settle()
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  window.projectTracker = createFakeChromiumFind() as unknown as typeof window.projectTracker
+  previouslyFocusedButton = document.createElement('button')
+  document.body.append(previouslyFocusedButton)
+  previouslyFocusedButton.focus()
+  wrapper = mount(PageFind, { attachTo: document.body })
+})
+
+afterEach(() => {
+  wrapper.unmount()
+  previouslyFocusedButton.remove()
+  vi.useRealTimers()
+})
+
+describe('PageFind keyboard stepping', () => {
+  it('steps forward with Enter, wraps at the end, and keeps the input focused', async () => {
+    await openAndSearch('git')
+    expect(matchCounter()).toBe('1 of 4')
+
+    const seenOrdinals = []
+    for (let press = 0; press < PAGE_MATCHES; press++) {
+      pressKey(findInput()!, 'Enter')
+      await settle()
+      seenOrdinals.push(matchCounter())
+      expect(document.activeElement).toBe(findInput())
+    }
+    expect(seenOrdinals).toEqual(['2 of 4', '3 of 4', '4 of 4', '1 of 4'])
+  })
+
+  it('steps backward with Shift+Enter and wraps at the start', async () => {
+    await openAndSearch('git')
+
+    pressKey(findInput()!, 'Enter', { shiftKey: true })
+    await settle()
+    expect(matchCounter()).toBe('4 of 4')
+    pressKey(findInput()!, 'Enter', { shiftKey: true })
+    await settle()
+    expect(matchCounter()).toBe('3 of 4')
+    expect(document.activeElement).toBe(findInput())
+  })
+
+  it('still steps when Enter lands on the body before focus comes back', async () => {
+    await openAndSearch('git')
+
+    pressKey(findInput()!, 'Enter')
+    expect(document.activeElement).toBe(document.body)
+    pressKey(document.body, 'Enter')
+    await settle()
+    expect(matchCounter()).toBe('3 of 4')
+  })
+
+  it('sends typing on the body back to the input', async () => {
+    await openAndSearch('git')
+
+    pressKey(findInput()!, 'Enter')
+    expect(document.activeElement).toBe(document.body)
+    pressKey(document.body, 'x')
+    expect(document.activeElement).toBe(findInput())
+  })
+
+  it('lands on the first match when Enter comes before the typing debounce', async () => {
+    pressKey(window, 'f', { metaKey: true })
+    await settle()
+    const input = findInput()!
+    input.value = 'git'
+    input.dispatchEvent(new Event('input'))
+    pressKey(input, 'Enter')
+    await settle()
+    expect(matchCounter()).toBe('1 of 4')
+
+    pressKey(findInput()!, 'Enter')
+    await settle()
+    expect(matchCounter()).toBe('2 of 4')
+  })
+
+  it('keeps the input focused when Enter is pressed with no query', async () => {
+    pressKey(window, 'f', { metaKey: true })
+    await settle()
+
+    pressKey(findInput()!, 'Enter')
+    await settle()
+    expect(document.activeElement).toBe(findInput())
+  })
+
+  it('closes on Escape, restores focus, and reopens with the query selected', async () => {
+    await openAndSearch('git')
+
+    pressKey(findInput()!, 'Escape')
+    await settle()
+    expect(findInput()).toBeNull()
+    expect(document.activeElement).toBe(previouslyFocusedButton)
+
+    pressKey(window, 'f', { metaKey: true })
+    await settle()
+    const reopenedInput = findInput()!
+    expect(document.activeElement).toBe(reopenedInput)
+    expect(reopenedInput.value).toBe('git')
+    expect(reopenedInput.selectionStart).toBe(0)
+    expect(reopenedInput.selectionEnd).toBe(3)
+  })
+})
