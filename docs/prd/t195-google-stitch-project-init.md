@@ -22,7 +22,7 @@ Format follows the DESIGN.md shape Stitch expects (UTF-8, file named exactly `DE
 
 Source of every value: the code, never a guess.
 
-- **Colors**: themes come from `@nick_tag_tech/themes` (`node_modules/@nick_tag_tech/themes/`, has `css/` and `dist/`). `useThemeEffect()` writes `--color-*` vars + `data-theme-type` on `<html>`. List the token names, then the default theme's values in full; other themes as a compact table (name, type, bg/surface/text/accent) only.
+- **Colors**: themes come from `@nick_tag_tech/themes` (`node_modules/@nick_tag_tech/themes/`, ships `dist/`, with CSS in `dist/css/`). `useThemeEffect()` writes `--color-*` vars + `data-theme-type` on `<html>`. List the token names, then the default theme's values in full; other themes as a compact table (name, type, bg/surface/text/accent) only.
 - Fixed non-theme colors: pull from `src/styles/*.css` (e.g. success green on `.agent-status`, PR pill states `open/draft/merged/closed` in `:is(.pull-request-pill, .pull-request-dot)`).
 - **Typography**: font stacks + the size scale actually used (base.css uses 0.68rem → 1.7rem; collect from all of `src/styles/`).
 - **Shape / surfaces**: `src/uiDemo.ts` `UI_DEMO_CONTROLS` defaults — lane radius 8, card 6, modal 8, button 8; opacity knobs (`--ui-alpha-*`). Note these are per-machine look knobs over CSS fallbacks.
@@ -61,9 +61,11 @@ Capture list (feature-map numbering; sub-views get a suffix):
 | `3.12-graph-view.png` | Graph view |
 | `theme-<name>.png` | Optional: one board shot per extra theme, only if cheap |
 
+Planned list. The shipped files, split views (`3.5a–c`, `3.8a–h`, `3.12a–b`) and skipped ones (`2.7`, `3.10`) are recorded in `Design/README.md`, which is authoritative.
+
 Rules:
 - **Privacy**: fresh, empty `PROJECT_TRACKER_USER_DATA=<scratch>/userdata` — do NOT `.backup` the real DB (the usual CDP recipe copies it; here that would leak real ticket text). Fresh userdata also gives the first-launch modal for free.
-- Demo data: throwaway repos under `<scratch>/projects/` (`git init`, package.json, README, a few commits), added via dashboard Scan. Board tickets/lanes/labels created through the UI or `window.projectTracker` IPC so they persist; generic text only ("Add login form", "Fix flaky test").
+- Demo data: throwaway repos under `/tmp/pt-demo/Code/` (`git init`, package.json, README, a few commits), added via dashboard Scan. Board tickets/lanes/labels created through the UI or `window.projectTracker` IPC so they persist; generic text only ("Add login form", "Fix flaky test").
 - Launch: `bun install` (worktree has no `node_modules`), `bun run build`, `env -u VITE_DEV_SERVER_URL PROJECT_TRACKER_USER_DATA=… ./node_modules/.bin/electron . --remote-debugging-port=<free port>`. Before any capture, assert `location.href` contains `.worktrees/t195`.
 - Capture via CDP `Page.captureScreenshot` with `captureBeyondViewport: true` + clip to `document.scrollingElement` size; for modals/panels whose content scrolls internally, either temporarily lift the scroll container's `max-height`/`overflow` via `Runtime.evaluate` for the shot, or stitch multiple viewport shots. Fixed window size (e.g. 1440×900, DPR 2) for all shots.
 - Default theme for all main shots.

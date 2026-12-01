@@ -89,7 +89,7 @@ A record of the Project Tracker desktop app (Electron + Vue 3) as it looks today
 | PR state draft | `#8C959F` | same |
 | PR state merged | `#8250DF` | same |
 | PR state closed / none | `#6E7781` | same |
-| `.danger` fallback | `#C0392B` | `ticket-modal.css` |
+| `.danger` (known bug: reads undefined `--color-danger`, so it never follows the theme; use `destructive`) | `#C0392B` | `ticket-modal.css` |
 | Modal backdrop | `rgba(0,0,0,0.42)` | `modal.css` |
 | Error toast fill | `color-mix(destructive 14%, surface)` | `toasts.css` |
 | Notice toast fill | `color-mix(accentCyan 18%, surface)` | `toasts.css` |
