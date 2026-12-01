@@ -280,6 +280,12 @@ describe('Auto Run orchestrator', () => {
       expect(warpPrompt).not.toContain(TRACKER_DATABASE_PATH)
     })
 
+    it('leaves the no-write rule out of a saved prompt that dropped it', () => {
+      const userEdited = { ...inDev, currentAgentOrchestratorPrompt: 'Watch {{tickets}} and create tickets as needed.' }
+      const launched = orchestratorPrompt(userEdited, entries, context('ghostty', 'Ghostty'))
+      expect(launched).not.toContain('Never write to the database')
+    })
+
     it('flags which lanes still have agent work, the unassigned one included', () => {
       expect(prompt).toContain('- in-pr — Merge Request — agent work: yes')
       expect(prompt).toContain('- done — Done — agent work: no')

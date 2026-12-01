@@ -63,6 +63,7 @@ const {
   shownLanes,
   activeFilterLaneIds,
   laneFilterNarrows,
+  lanesNarrowed,
   visibleLanes,
   ticketsInLane,
   visibleTickets,
@@ -473,7 +474,7 @@ const launchTerminalAutoRun = async (
       :visible-tickets="visibleTickets"
       :tickets-in-lane="ticketsInLane"
       :auto-run-ticket-count="autoRunTicketCount"
-      :lane-filter-narrows="laneFilterNarrows"
+      :lanes-narrowed="lanesNarrowed"
       :selected-ticket-ids="selectedTicketIds"
       @open-ticket="openTicketId = $event"
       @open-lane="openLaneId = $event"
