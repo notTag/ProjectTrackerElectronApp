@@ -3,28 +3,39 @@ import { computed, ref } from 'vue'
 import { moveRule, promptRules, rulesToPrompt } from '@/shared/projectTypes'
 
 const props = defineProps<{ prompt: string; label: string }>()
-const emit = defineEmits<{ save: [prompt: string] }>()
+const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string] }>()
 
 const rules = computed(() => promptRules(props.prompt))
 const isAddingRule = ref(false)
 const draggingIndex = ref<number | null>(null)
 const dropTargetIndex = ref<number | null>(null)
 const handleIndexToFocus = ref<number | null>(null)
-const vFocus = { mounted: (element: HTMLElement) => element.focus() }
 const vFocusWhen = {
   mounted(element: HTMLElement, binding: { value: boolean }) {
     if (binding.value) element.focus()
   }
 }
 
-function saveRules(nextRules: string[]) {
+function promptFromRules(nextRules: string[]) {
   const keptRules = nextRules.map(rule => rule.trim()).filter(Boolean)
-  emit('save', rulesToPrompt(keptRules))
+  return rulesToPrompt(keptRules)
 }
-function editRule(index: number, text: string) {
+function saveRules(nextRules: string[]) {
+  emit('save', promptFromRules(nextRules))
+}
+function rulesWithEdit(index: number, text: string) {
   const editedRules = [...rules.value]
   editedRules[index] = text
-  saveRules(editedRules)
+  return editedRules
+}
+function editRule(index: number, text: string) {
+  saveRules(rulesWithEdit(index, text))
+}
+function draftRuleEdit(index: number, text: string) {
+  emit('draft', promptFromRules(rulesWithEdit(index, text)))
+}
+function draftNewRule(text: string) {
+  emit('draft', promptFromRules([...rules.value, text]))
 }
 function deleteRule(index: number) {
   const remainingRules = rules.value.filter((_, ruleIndex) => ruleIndex !== index)
@@ -114,6 +125,7 @@ function commitOnEnter(event: KeyboardEvent) {
         :value="rule"
         :aria-label="`${label} rule ${index + 1}`"
         @keydown="commitOnEnter"
+        @input="draftRuleEdit(index, ($event.target as HTMLTextAreaElement).value)"
         @change="editRule(index, ($event.target as HTMLTextAreaElement).value)"
       />
       <button type="button" class="secondary graph-rule-delete" :aria-label="`Delete rule ${index + 1}`" title="Delete rule" @click="deleteRule(index)">×</button>
@@ -121,10 +133,11 @@ function commitOnEnter(event: KeyboardEvent) {
     <p v-if="!rules.length && !isAddingRule">No rules yet</p>
     <div v-if="isAddingRule" class="graph-rule">
       <textarea
-        v-focus
+        v-focus-when="true"
         rows="1"
         :aria-label="`New ${label} rule`"
         @keydown="commitOnEnter"
+        @input="draftNewRule(($event.target as HTMLTextAreaElement).value)"
         @blur="addRule(($event.target as HTMLTextAreaElement).value)"
       />
     </div>

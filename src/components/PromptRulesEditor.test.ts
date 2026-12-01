@@ -40,9 +40,9 @@ describe('PromptViewToggle', () => {
   it('marks only the current view as pressed', async () => {
     const html = await renderToggle('rules')
 
-    const pressedByName = Object.fromEntries(
-      [...html.matchAll(/aria-pressed="(true|false)"[^>]*>(\w+)</g)].map(([, pressed, name]) => [name, pressed])
-    )
+    const toggleButtonMatches = [...html.matchAll(/aria-pressed="(true|false)"[^>]*>(\w+)</g)]
+    const pressedEntries = toggleButtonMatches.map(([, pressed, name]) => [name, pressed])
+    const pressedByName = Object.fromEntries(pressedEntries)
     expect(pressedByName).toEqual({ Text: 'false', Rules: 'true' })
     expect(html).toContain('aria-label="Agent prompt view"')
   })

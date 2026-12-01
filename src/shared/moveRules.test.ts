@@ -484,6 +484,7 @@ describe('rulesEditRewritesPrompt', () => {
   it('is false for a prompt that is already a rules list', () => {
     expect(rulesEditRewritesPrompt('- first\n- second\n1. numbered')).toBe(false)
     expect(rulesEditRewritesPrompt('')).toBe(false)
+    expect(rulesEditRewritesPrompt('- a  \r\n- b')).toBe(false)
   })
 
   it('is true when headings, blank lines or prose would collapse into bullets', () => {

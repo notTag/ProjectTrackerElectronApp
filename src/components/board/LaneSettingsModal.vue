@@ -216,6 +216,10 @@ const onLanePromptInput = (lane: SwimLane, kind: LaneMarkdownKind, event: Event)
   uncommittedPrompts[kind] = { lane, patch: lanePromptPatch(kind, text) }
 }
 
+const holdRulesDraft = (lane: SwimLane, kind: LaneMarkdownKind, text: string) => {
+  uncommittedPrompts[kind] = { lane, patch: lanePromptPatch(kind, text) }
+}
+
 const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) => {
   delete uncommittedPrompts[kind]
   lanePromptDraft.value[kind] = text
@@ -311,6 +315,7 @@ defineExpose({
                 :prompt="lanePromptDraft.agent"
                 label="Agent prompt"
                 @save="saveRulesPrompt(lane, 'agent', $event)"
+                @draft="holdRulesDraft(lane, 'agent', $event)"
               />
               <span v-if="rulesEditRewritesPrompt(lanePromptDraft.agent)" class="field-hint">
                 Editing here rewrites the prompt as a bullet list.
@@ -389,6 +394,7 @@ defineExpose({
                 :prompt="lanePromptDraft.orchestrator"
                 label="Orchestrator prompt"
                 @save="saveRulesPrompt(lane, 'orchestrator', $event)"
+                @draft="holdRulesDraft(lane, 'orchestrator', $event)"
               />
               <span v-if="rulesEditRewritesPrompt(lanePromptDraft.orchestrator)" class="field-hint">
                 Editing here rewrites the prompt as a bullet list.
