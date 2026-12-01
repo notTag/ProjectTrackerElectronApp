@@ -130,6 +130,39 @@
   font-size: 0.75rem;
 }
 
+.lane-prompt-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.prompt-view-toggle {
+  display: inline-flex;
+}
+
+.prompt-view-toggle button {
+  min-height: 24px;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+}
+
+.prompt-view-toggle button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.prompt-view-toggle button:last-child {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.prompt-view-toggle button[aria-pressed='true'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-text-on-accent);
+}
+
 .label-with-tip {
   display: inline-flex;
   align-items: center;

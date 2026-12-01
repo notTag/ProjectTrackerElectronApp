@@ -30,6 +30,13 @@ export const promptRules = (prompt: string): string[] => {
 export const rulesToPrompt = (rules: string[]): string =>
   rules.map((rule) => (NUMBERED_RULE.test(rule) ? rule : `- ${rule}`)).join('\n')
 
+export const rulesEditRewritesPrompt = (prompt: string): boolean => {
+  const rewrittenPrompt = rulesToPrompt(promptRules(prompt))
+  const lines = prompt.split(/\r?\n/)
+  const normalizedPrompt = lines.map((line) => line.trimEnd()).join('\n').trim()
+  return rewrittenPrompt !== normalizedPrompt
+}
+
 export const moveRule = (rules: string[], fromIndex: number, toIndex: number): string[] => {
   const movedRules = [...rules]
   const isInRange = (index: number) => index >= 0 && index < rules.length

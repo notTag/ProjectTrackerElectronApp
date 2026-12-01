@@ -18,6 +18,7 @@ import {
   isReadyToMove,
   moveRule,
   promptRules,
+  rulesEditRewritesPrompt,
   rulesToPrompt
 } from './moveRules'
 import {
@@ -476,5 +477,19 @@ describe('moveRule', () => {
     expect(moveRule(rules, 2, 2)).not.toBe(rules)
     expect(moveRule(rules, 4, 0)).not.toBe(rules)
     expect(rules).toEqual(['a', 'b', 'c', 'd'])
+  })
+})
+
+describe('rulesEditRewritesPrompt', () => {
+  it('is false for a prompt that is already a rules list', () => {
+    expect(rulesEditRewritesPrompt('- first\n- second\n1. numbered')).toBe(false)
+    expect(rulesEditRewritesPrompt('')).toBe(false)
+    expect(rulesEditRewritesPrompt('- a  \r\n- b')).toBe(false)
+  })
+
+  it('is true when headings, blank lines or prose would collapse into bullets', () => {
+    expect(rulesEditRewritesPrompt('## Heading\n- rule')).toBe(true)
+    expect(rulesEditRewritesPrompt('- one\n\n- two')).toBe(true)
+    expect(rulesEditRewritesPrompt('Just a paragraph.')).toBe(true)
   })
 })
