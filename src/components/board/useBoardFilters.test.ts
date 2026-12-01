@@ -53,6 +53,51 @@ describe('useBoardFilters', () => {
     expect(filters.ticketsInLane('done')).toEqual([])
   })
 
+  it('hides lanes without matching tickets while a query is typed', () => {
+    const { filters } = setupFilters()
+    filters.filterQuery.value = 'fix'
+    expect(laneIdsOf(filters.visibleLanes.value)).toEqual(['todo', 'done'])
+    filters.filterQuery.value = 'docs'
+    expect(laneIdsOf(filters.visibleLanes.value)).toEqual(['todo'])
+  })
+
+  it('shows every lane for a blank or whitespace-only query', () => {
+    const { filters } = setupFilters()
+    filters.filterQuery.value = '   '
+    expect(laneIdsOf(filters.visibleLanes.value)).toEqual(['todo', 'doing', 'done'])
+    filters.filterQuery.value = ''
+    expect(laneIdsOf(filters.visibleLanes.value)).toEqual(['todo', 'doing', 'done'])
+  })
+
+  it('keeps the picked lanes when the query matches nothing', () => {
+    const { filters } = setupFilters()
+    filters.filterQuery.value = 'zzz'
+    expect(laneIdsOf(filters.visibleLanes.value)).toEqual(['todo', 'doing', 'done'])
+    filters.filterLaneIds.value = ['doing', 'done']
+    expect(laneIdsOf(filters.visibleLanes.value)).toEqual(['doing', 'done'])
+  })
+
+  it('composes the query with the lane pick and mine', () => {
+    const { filters } = setupFilters()
+    filters.filterQuery.value = 'fix'
+    filters.filterLaneIds.value = ['doing', 'done']
+    expect(laneIdsOf(filters.visibleLanes.value)).toEqual(['done'])
+    filters.filterLaneIds.value = []
+    filters.showOnlyMine.value = true
+    expect(laneIdsOf(filters.visibleLanes.value)).toEqual(['todo'])
+  })
+
+  it('narrows lanes when either the query or the lane pick is active', () => {
+    const { filters } = setupFilters()
+    expect(filters.lanesNarrowed.value).toBe(false)
+    filters.filterQuery.value = 'fix'
+    expect(filters.lanesNarrowed.value).toBe(true)
+    filters.filterQuery.value = ''
+    filters.filterLaneIds.value = ['todo']
+    expect(filters.lanesNarrowed.value).toBe(true)
+    expect(filters.laneFilterNarrows.value).toBe(true)
+  })
+
   it('shows no tickets as mine before the user id loads', () => {
     const { filters } = setupFilters([], false)
     filters.showOnlyMine.value = true
