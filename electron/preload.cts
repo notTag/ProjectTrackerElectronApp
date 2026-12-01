@@ -45,8 +45,8 @@ contextBridge.exposeInMainWorld('projectTracker', {
   deleteTicket: (id: string) => invokePlain('ticket:delete', { id }),
   // Electron-only channel: the web bridge picks files in the browser and sends their bytes.
   pickTicketImages: (ticketId: string) => ipcRenderer.invoke('ticket-images:pick', { ticketId }),
-  saveTicketImageBytes: (ticketId: string, bytes: Uint8Array, mimeType: string) =>
-    ipcRenderer.invoke('ticket-images:save-bytes', { ticketId, bytes, mimeType }),
+  saveTicketImageBytes: (ticketId: string, bytes: Uint8Array, fileName: string, mimeType: string) =>
+    ipcRenderer.invoke('ticket-images:save-bytes', { ticketId, bytes, fileName, mimeType }),
   removeTicketImage: (ticketId: string, imagePath: string) =>
     invokePlain('ticket-images:remove', { ticketId, imagePath }),
   copyTicketImages: (ticketId: string, imagePaths: string[]) =>

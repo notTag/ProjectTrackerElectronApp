@@ -159,7 +159,7 @@ const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketProm
     ticket.pullRequestUrl ? `Pull request: ${ticket.pullRequestUrl}` : '',
     ticket.externalUrl ? `Source: ${ticket.externalUrl}` : '',
     linkLines.length ? ['Links:', ...linkLines].join('\n') : '',
-    imageLines.length ? ['Images (open each path to view it):', ...imageLines].join('\n') : '',
+    imageLines.length ? ['Attachments (open each path to view it):', ...imageLines].join('\n') : '',
     checklistLines.length ? ['Checklist:', ...checklistLines].join('\n') : ''
   ]
   return lines.filter(Boolean).join('\n')

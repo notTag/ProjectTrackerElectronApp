@@ -37,7 +37,7 @@ export const TICKET_MODAL_FIELDS = [
   { id: 'worktree', label: 'Worktree', section: 'git' },
   { id: 'pullRequest', label: 'Merge Request', section: 'git' },
   { id: 'externalLinks', label: 'External Links', section: 'links' },
-  { id: 'images', label: 'Images', section: 'links' },
+  { id: 'images', label: 'Attachments', section: 'links' },
   { id: 'checklist', label: 'Checklist', section: 'checklist' },
   { id: 'agent', label: 'Agent', section: 'agent' },
   { id: 'model', label: 'Model', section: 'agent' },

@@ -1,6 +1,7 @@
 import { useProjectsStore } from '@/stores/projects'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
 import type { Ticket } from '@/shared/projectTypes'
+import { assertSupportedAttachment, attachmentNameFor } from '@/shared/attachments'
 import { ipcErrorMessage } from './boardFormat'
 
 // Shared by the ticket modal and the new-ticket save, which attaches staged
@@ -48,8 +49,10 @@ export const attachImages = async (
 }
 
 const saveImageFile = async (ticket: Pick<Ticket, 'id'>, file: File) => {
+  const attachmentName = attachmentNameFor(file.name, file.type)
+  assertSupportedAttachment(attachmentName, file.size)
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const imagePath = await projectTrackerApi.saveTicketImageBytes(ticket.id, bytes, file.type)
+  const imagePath = await projectTrackerApi.saveTicketImageBytes(ticket.id, bytes, file.name, file.type)
   return [imagePath]
 }
 

@@ -289,13 +289,13 @@ describe('ticketShellCommand', () => {
     expect(ticketAgentPrompt(ticket({ externalLinks: [] }), lane())).not.toContain('Links:')
   })
 
-  it('lists attached image paths only when the ticket has some', () => {
-    const imageTicket = ticket({ images: ['/data/attachments/t1/a.png', '/data/attachments/t1/b.jpg'] })
-    expect(ticketAgentPrompt(imageTicket, lane())).toContain(
-      'Images (open each path to view it):\n- /data/attachments/t1/a.png\n- /data/attachments/t1/b.jpg'
+  it('lists attachment paths only when the ticket has some', () => {
+    const attachedTicket = ticket({ images: ['/data/attachments/t1/a.png', '/data/attachments/t1/u/spec.pdf'] })
+    expect(ticketAgentPrompt(attachedTicket, lane())).toContain(
+      'Attachments (open each path to view it):\n- /data/attachments/t1/a.png\n- /data/attachments/t1/u/spec.pdf'
     )
-    expect(ticketAgentPrompt(ticket(), lane())).not.toContain('Images')
-    expect(ticketAgentPrompt(ticket({ images: [] }), lane())).not.toContain('Images')
+    expect(ticketAgentPrompt(ticket(), lane())).not.toContain('Attachments')
+    expect(ticketAgentPrompt(ticket({ images: [] }), lane())).not.toContain('Attachments')
   })
 
   it('ends with the lane output target and permission to reuse an existing location', () => {
