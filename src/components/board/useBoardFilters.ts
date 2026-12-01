@@ -38,11 +38,16 @@ export const useBoardFilters = ({ board, laneColumns, laneIsHidden, projectPath,
     filterLaneIds.value = []
   })
 
-  const visibleLanes = computed(() => {
+  const pickedLanes = computed(() => {
     if (!laneFilterNarrows.value) return shownLanes.value
     const pickedIds = activeFilterLaneIds.value
     return shownLanes.value.filter((lane) => pickedIds.includes(lane.id))
   })
+
+  const normalizedQuery = computed(() => filterQuery.value.trim().toLowerCase())
+  const queryActive = computed(() => normalizedQuery.value !== '')
+
+  const lanesNarrowed = computed(() => laneFilterNarrows.value || queryActive.value)
 
   const matchesAssignee = (ticket: Ticket) => {
     if (!showOnlyMine.value) return true
@@ -51,15 +56,20 @@ export const useBoardFilters = ({ board, laneColumns, laneIsHidden, projectPath,
   }
 
   const matchesQuery = (ticket: Ticket) => {
-    const query = filterQuery.value.trim().toLowerCase()
-    if (!query) return true
-    return ticketSearchText(ticket).includes(query)
+    if (!queryActive.value) return true
+    return ticketSearchText(ticket).includes(normalizedQuery.value)
   }
 
   const ticketsByLane = computed(() =>
     groupTicketsByLane(board.value.tickets, (ticket) => matchesQuery(ticket) && matchesAssignee(ticket))
   )
   const ticketsInLane = (laneId: string) => ticketsByLane.value.get(laneId) ?? NO_TICKETS
+
+  const visibleLanes = computed(() => {
+    if (!queryActive.value) return pickedLanes.value
+    const lanesWithMatches = pickedLanes.value.filter((lane) => ticketsInLane(lane.id).length > 0)
+    return lanesWithMatches.length > 0 ? lanesWithMatches : pickedLanes.value
+  })
 
   const visibleTickets = computed(() => visibleLanes.value.flatMap((lane) => ticketsInLane(lane.id)))
 
@@ -84,6 +94,7 @@ export const useBoardFilters = ({ board, laneColumns, laneIsHidden, projectPath,
     shownLanes,
     activeFilterLaneIds,
     laneFilterNarrows,
+    lanesNarrowed,
     visibleLanes,
     ticketsInLane,
     visibleTickets,
