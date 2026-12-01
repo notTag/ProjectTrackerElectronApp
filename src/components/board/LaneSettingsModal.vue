@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { laneModalExpanded, laneModalSectionsOpen, vEdgeResize } from '@/modalWidth'
+import { laneModalExpanded, laneModalSectionsOpen, lanePromptView, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
+import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
+import PromptViewToggle from '@/components/PromptViewToggle.vue'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import {
   autoRunUsesWorktrees,
@@ -19,6 +21,7 @@ import {
   agentPromptTokenHelp,
   orchestratorPromptTokenHelp,
   plural,
+  rulesEditRewritesPrompt,
   steppedOrchestratorPoll,
   toggleLaneModalFieldInLane,
   updateLaneInBoard,
@@ -213,6 +216,12 @@ const onLanePromptInput = (lane: SwimLane, kind: LaneMarkdownKind, event: Event)
   uncommittedPrompts[kind] = { lane, patch: lanePromptPatch(kind, text) }
 }
 
+const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) => {
+  delete uncommittedPrompts[kind]
+  lanePromptDraft.value[kind] = text
+  editLane(lane, lanePromptPatch(kind, text))
+}
+
 const saveOrchestratorPromptAsDefault = (lane: SwimLane) => {
   delete uncommittedPrompts.orchestrator
   const typedPrompt = lanePromptDraft.value.orchestrator
@@ -289,11 +298,26 @@ defineExpose({
         <summary class="eyebrow">Agent</summary>
         <div class="modal-section-body">
           <label v-if="showsLaneField('agentPrompt', lane.id)" for="lane-agent-prompt">
-            <span class="label-with-tip">
-              <span id="lane-agent-prompt-label">Agent prompt</span>
-              <InfoTip :text="agentPromptTip" />
+            <span class="lane-prompt-label-row">
+              <span class="label-with-tip">
+                <span id="lane-agent-prompt-label">Agent prompt</span>
+                <InfoTip :text="agentPromptTip" />
+              </span>
+              <PromptViewToggle v-model="lanePromptView.agent" label="Agent prompt" @before-switch="commitTypedPrompts" />
             </span>
+            <template v-if="lanePromptView.agent === 'rules'">
+              <PromptRulesEditor
+                :key="lane.id"
+                :prompt="lanePromptDraft.agent"
+                label="Agent prompt"
+                @save="saveRulesPrompt(lane, 'agent', $event)"
+              />
+              <span v-if="rulesEditRewritesPrompt(lanePromptDraft.agent)" class="field-hint">
+                Editing here rewrites the prompt as a bullet list.
+              </span>
+            </template>
             <textarea
+              v-else
               id="lane-agent-prompt"
               aria-labelledby="lane-agent-prompt-label"
               class="agent-prompt"
@@ -352,11 +376,26 @@ defineExpose({
         </summary>
         <div class="modal-section-body">
           <label v-if="showsLaneField('orchestratorPrompt', lane.id)" for="lane-orchestrator-prompt">
-            <span class="label-with-tip">
-              <span id="lane-orchestrator-prompt-label">Orchestrator prompt</span>
-              <InfoTip :text="orchestratorPromptTip" />
+            <span class="lane-prompt-label-row">
+              <span class="label-with-tip">
+                <span id="lane-orchestrator-prompt-label">Orchestrator prompt</span>
+                <InfoTip :text="orchestratorPromptTip" />
+              </span>
+              <PromptViewToggle v-model="lanePromptView.orchestrator" label="Orchestrator prompt" @before-switch="commitTypedPrompts" />
             </span>
+            <template v-if="lanePromptView.orchestrator === 'rules'">
+              <PromptRulesEditor
+                :key="lane.id"
+                :prompt="lanePromptDraft.orchestrator"
+                label="Orchestrator prompt"
+                @save="saveRulesPrompt(lane, 'orchestrator', $event)"
+              />
+              <span v-if="rulesEditRewritesPrompt(lanePromptDraft.orchestrator)" class="field-hint">
+                Editing here rewrites the prompt as a bullet list.
+              </span>
+            </template>
             <textarea
+              v-else
               id="lane-orchestrator-prompt"
               aria-labelledby="lane-orchestrator-prompt-label"
               class="agent-prompt orchestrator-prompt"
