@@ -56,6 +56,7 @@ export const IPC_CHANNELS = [
   'lane:prepare-worktrees',
   'ticket:run-agent',
   'app:started-at',
+  'app:database-path',
   'terminal:tabs-alive',
   'metrics:get',
   'project:fetch-github',
@@ -142,6 +143,7 @@ export interface ProjectTrackerBridge {
   ): Promise<{ succeeded: boolean; blocked?: boolean; output: string; attempts?: number }>
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void
   appStartedAt(): Promise<string>
+  getDatabasePath(): Promise<string>
   terminalTabsAlive(targetId: string, titles: string[]): Promise<TabLiveness[]>
   readProjectReadme(path: string): Promise<{ content: string | null; fileName: string | null }>
   readLaneMarkdownContext(

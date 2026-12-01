@@ -272,6 +272,29 @@ describe('Auto Run orchestrator', () => {
       expect(prompt).toContain('Never write to the database')
     })
 
+    it('points both DB queries at the database the app opened', () => {
+      const databasePath = '/tmp/x y/project-tracker.sqlite'
+      const warpPrompt = orchestratorPrompt(inDev, entries, { ...context('warp', 'Warp'), databasePath })
+      const queriesOnAppDatabase = warpPrompt.split(`sqlite3 -readonly ${shellQuote(databasePath)} '`).length - 1
+      expect(queriesOnAppDatabase).toBe(2)
+      expect(warpPrompt).not.toContain(TRACKER_DATABASE_PATH)
+    })
+
+    it('points a saved prompt at the database the app opened, old literal path included', () => {
+      const databasePath = '/tmp/x y/project-tracker.sqlite'
+      const savedPrompt = `Watch {{tickets}} ({{ticket_numbers}}) with sqlite3 -readonly "${TRACKER_DATABASE_PATH}" and {{database_path}}`
+      const savedLane = { ...inDev, currentAgentOrchestratorPrompt: savedPrompt }
+      const launched = orchestratorPrompt(savedLane, entries, { ...context('ghostty', 'Ghostty'), databasePath })
+      expect(launched.split(shellQuote(databasePath)).length - 1).toBe(2)
+      expect(launched).not.toContain(TRACKER_DATABASE_PATH)
+    })
+
+    it('keeps the database path a token in the lane template', () => {
+      const template = orchestratorPromptTemplate(inDev, { ...context('ghostty', 'Ghostty'), databasePath: '/tmp/smoke/project-tracker.sqlite' })
+      expect(template).toContain('sqlite3 -readonly {{database_path}} ')
+      expect(template).not.toContain('/tmp/smoke')
+    })
+
     it('leaves the no-write rule out of a saved prompt that dropped it', () => {
       const userEdited = { ...inDev, currentAgentOrchestratorPrompt: 'Watch {{tickets}} and create tickets as needed.' }
       const launched = orchestratorPrompt(userEdited, entries, context('ghostty', 'Ghostty'))

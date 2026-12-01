@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   refreshProjectState: vi.fn(),
   saveProjectState: vi.fn(async (state: unknown) => state),
   appStartedAt: vi.fn(async () => '2026-01-02T12:00:00.000Z'),
+  getDatabasePath: vi.fn(async () => '/tmp/project-tracker.sqlite'),
   terminalTabsAlive: vi.fn(async () => ({}))
 }))
 vi.mock('@/services/projectTrackerApi', () => ({ projectTrackerApi: api }))

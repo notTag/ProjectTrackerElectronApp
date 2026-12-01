@@ -153,7 +153,7 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
         const promptContext = { ...store.promptContextFor(ticket, projectPath), agentFileContext }
         return buildAutoRunLaunch(ticket, toLane, agent, promptContext, useWorktrees, toLane.autoRunModel)
       })
-      const generatedContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal)
+      const generatedContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.databasePath)
       const orchestratorChoice = orchestratorAgentChoice(toLane, { agent, model: toLane.autoRunModel }, agents)
       const orchestratorFileReads = Promise.all([
         store.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),

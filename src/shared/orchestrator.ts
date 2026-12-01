@@ -1,7 +1,7 @@
 import type { SwimLane } from './tickets.js'
 import { type ProjectBoard, getUnassignedLane } from './board.js'
 import { laneHasAgentWork } from './moveRules.js'
-import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, TRACKER_DATABASE_PATH, withAdditionalContext } from './agents.js'
+import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
 import { type AutoRunLaunchEntry, type TerminalTab, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
 
 export const DEFAULT_ORCHESTRATOR_POLL_MINUTES = 2
@@ -85,6 +85,7 @@ export interface OrchestratorPromptContext {
   terminalLabel: string
   additionalContext?: LaneMarkdownContext
   lanesWithAgentFileText?: string[]
+  databasePath?: string
 }
 
 export const boardLanesWithUnassigned = (board: ProjectBoard): SwimLane[] => [...board.lanes, getUnassignedLane(board)]
@@ -92,12 +93,14 @@ export const boardLanesWithUnassigned = (board: ProjectBoard): SwimLane[] => [..
 export const orchestratorPromptContext = (
   board: ProjectBoard,
   projectPath: string,
-  terminal: { id: string; label: string }
+  terminal: { id: string; label: string },
+  databasePath?: string
 ): OrchestratorPromptContext => ({
   projectPath,
   lanes: boardLanesWithUnassigned(board),
   terminalId: terminal.id,
-  terminalLabel: terminal.label
+  terminalLabel: terminal.label,
+  databasePath
 })
 
 // Warp tabs exit with their agent (`; exit`, warpTabConfigToml), so ending the
@@ -114,7 +117,7 @@ const warpTabSection = (context: OrchestratorPromptContext, ticketNumbers: strin
     "SELECT number, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.sessionId') FROM tickets",
     `WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND number IN (${ticketNumbers});`
   ].join(' ')
-  const handoffQuery = `sqlite3 -readonly "${TRACKER_DATABASE_PATH}" ${shellQuote(handoffSql)}`
+  const handoffQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(handoffSql)}`
   return [
     'Warp tabs are found by their agent\'s session id, not by tab title. Each ticket tab closes itself when its agent exits.',
     'This lane\'s session id is the "session <uuid>" on the ticket\'s line above. A handoff tab\'s session id (number, lane id, session id; use it only when that lane id is not this lane). Each new handoff overwrites the last one\'s, so note every handoff session id the first time you see it:',
@@ -169,6 +172,7 @@ export const ORCHESTRATOR_PROMPT_TOKENS = {
   laneName: '{{lane_name}}',
   laneId: '{{lane_id}}',
   pollStep: '{{poll_step}}',
+  databasePath: '{{database_path}}',
   ...NEXT_LANE_TOKENS
 } as const
 
@@ -189,6 +193,7 @@ const ORCHESTRATOR_TOKEN_MEANINGS: Record<keyof typeof ORCHESTRATOR_PROMPT_TOKEN
   laneName: "this lane's name",
   laneId: "this lane's id",
   pollStep: "Loop step 1, from the lane's Orchestrator poll setting",
+  databasePath: 'the shell-quoted path of the database the app opened',
   nextLane: "this lane's Next Lane name (none if unset)",
   nextLaneId: "this lane's Next Lane id (none if unset)"
 }
@@ -217,9 +222,7 @@ const renderOrchestratorPrompt = (
     "SELECT number, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
     `WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND number IN (${parts.ticketNumbers});`
   ].join(' ')
-  // Double quotes only around the DB path, which needs $HOME expanded; the SQL
-  // carries the project path, so it gets literal single quotes.
-  const ticketQuery = `sqlite3 -readonly "${TRACKER_DATABASE_PATH}" ${shellQuote(ticketSql)}`
+  const ticketQuery = `sqlite3 -readonly ${parts.databasePath} ${shellQuote(ticketSql)}`
 
   return [
     `You are the Auto Run orchestrator for the "${parts.laneName}" lane of ${context.projectPath}.`,
@@ -308,12 +311,18 @@ const orchestratorPromptParts = (
     laneName: lane.name,
     laneId: lane.id,
     pollStep: orchestratorPollStep(lane),
+    databasePath: quotedTrackerDatabasePath(context.databasePath),
     ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
   }
 }
 
 export const orchestratorPromptTemplate = (lane: SwimLane, context: OrchestratorPromptContext): string =>
   renderOrchestratorPrompt(lane, ORCHESTRATOR_PROMPT_TOKENS, context)
+
+const LEGACY_QUOTED_DATABASE_PATH = quotedTrackerDatabasePath()
+
+const withDatabasePathToken = (savedPrompt: string): string =>
+  savedPrompt.split(LEGACY_QUOTED_DATABASE_PATH).join(ORCHESTRATOR_PROMPT_TOKENS.databasePath)
 
 const nonBlankPrompt = (prompt: string | undefined): string => (prompt?.trim() ? prompt : '')
 
@@ -337,7 +346,9 @@ export const orchestratorPrompt = (
   const currentPrompt = nonBlankPrompt(lane.currentAgentOrchestratorPrompt)
   const savedDefaultPrompt = nonBlankPrompt(lane.defaultAgentOrchestratorPrompt)
   const savedPrompt = currentPrompt || savedDefaultPrompt
-  const prompt = savedPrompt ? fillTokens(savedPrompt, ORCHESTRATOR_PROMPT_TOKENS, parts) : renderOrchestratorPrompt(lane, parts, context)
+  const prompt = savedPrompt
+    ? fillTokens(withDatabasePathToken(savedPrompt), ORCHESTRATOR_PROMPT_TOKENS, parts)
+    : renderOrchestratorPrompt(lane, parts, context)
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
   return withAdditionalContext(prompt, filledOrchestratorFileContext)
 }

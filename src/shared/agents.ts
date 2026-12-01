@@ -199,14 +199,14 @@ export const normalizeSemanticVersion = (input: string): string | undefined | nu
 }
 
 // The default keeps double quotes so $HOME expands; an injected path is literal.
-const quotedTrackerDatabasePath = (context: TicketPromptContext): string =>
-  context.databasePath ? shellQuote(context.databasePath) : `"${TRACKER_DATABASE_PATH}"`
+export const quotedTrackerDatabasePath = (databasePath?: string): string =>
+  databasePath ? shellQuote(databasePath) : `"${TRACKER_DATABASE_PATH}"`
 
 const versionInstruction = (ticket: Ticket, context: TicketPromptContext): string => {
   const sentence =
     "Semantic version: you decide whether this ticket's work needs a version and what it is (MAJOR.MINOR.PATCH). Leave it unset if it doesn't apply yet."
   if (!context.projectPath) return sentence
-  const quotedDatabasePath = quotedTrackerDatabasePath(context)
+  const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
   const updateSql =
     "UPDATE tickets SET version = '<X.Y.Z>', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
     `WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND number = ${ticket.number};`
@@ -217,7 +217,7 @@ const versionInstruction = (ticket: Ticket, context: TicketPromptContext): strin
 const moveRulesInstruction = (ticket: Ticket, context: TicketPromptContext): string => {
   const rules = moveRulesList(ticket)
   if (rules.length === 0) return ''
-  const quotedDatabasePath = quotedTrackerDatabasePath(context)
+  const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
   // The prompt's lane, not the row's: a ticket moved mid-run must not get its
   // rules confirmed for a lane the agent never checked them in.
   const promptLaneId = sqlStringLiteral(ticket.laneId)

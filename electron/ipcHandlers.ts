@@ -103,6 +103,7 @@ export interface HandlerDependencies {
   attachmentsRoot: string
   // Runs recorded as running before this moment belong to a process that is gone.
   startedAt: string
+  databasePath: string
   // Absolute path of the chosen folder, or null when the user cancels.
   pickDirectory: () => Promise<string | null>
   writeClipboard: (text: string) => void | Promise<void>
@@ -589,6 +590,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'app:started-at': () => dependencies.startedAt,
+    'app:database-path': () => dependencies.databasePath,
 
     // Read-only: lists tab titles, never launches or touches a terminal.
     'terminal:tabs-alive': async (payload) => {

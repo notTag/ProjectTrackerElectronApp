@@ -71,6 +71,7 @@ interface ProjectsStoreState {
   // Keyed by lane id: a lane mid-launch can't be launched again by a second click.
   autoRunning: Record<string, boolean>
   laneStoreEntries: LaneStoreEntry[]
+  databasePath?: string
 }
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
@@ -548,11 +549,16 @@ export const useProjectsStore = defineStore('projects', {
       }))
     },
 
+    async ensureDatabasePath() {
+      this.databasePath ??= await projectTrackerApi.getDatabasePath().catch(() => undefined)
+    },
+
     async load() {
       this.loading = true
       this.error = null
       try {
-        this.state = await projectTrackerApi.getProjectState()
+        const [state] = await Promise.all([projectTrackerApi.getProjectState(), this.ensureDatabasePath()])
+        this.state = state
         this.loaded = true
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error)
@@ -574,6 +580,7 @@ export const useProjectsStore = defineStore('projects', {
         .then(async () => {
           const freshState = await projectTrackerApi.refreshProjectState()
           if (!freshState) return
+          await this.ensureDatabasePath()
           const previousState = this.state
           const { state: settledState, moved } = withCompletionMoves(previousState, freshState)
           // Take the fresh read first: main already diffs against it, so a
@@ -613,7 +620,7 @@ export const useProjectsStore = defineStore('projects', {
     promptContextFor(ticket: Ticket, projectPath: string) {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
       const lanes = boardLanesWithUnassigned(this.board(projectPath))
-      return { assigneeName: assignee?.name, projectPath, lanes }
+      return { assigneeName: assignee?.name, projectPath, lanes, databasePath: this.databasePath }
     },
 
     // ponytail: one IPC call per entity, no transaction across them. A failed

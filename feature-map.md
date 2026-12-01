@@ -609,6 +609,7 @@ One section, three captioned groups laid out in wrapping rows that span the moda
 - Files: `stateRepository.ts` (reads, writes, migrations), `rowMappers.ts` (row ↔ record mapping, JSON helpers), `snapshots.ts` (snapshots, pre-WAL backup).
 
 - SQLite through the built-in `node:sqlite`, at `~/Library/Application Support/Project Tracker/project-tracker.sqlite`.
+- `PROJECT_TRACKER_USER_DATA=<dir>` moves it to `<dir>/project-tracker.sqlite`. The renderer reads the real path (`app:database-path`), so orchestrator and ticket-agent `sqlite3` commands query the DB the app opened, not the default (#193).
 - WAL mode with a 5-second busy timeout, so other processes can read and write while the app is open.
 - Snapshots in `snapshots/` next to the DB, via `VACUUM INTO`: one on launch when the newest is over 24h old (before migrations), plus File → Back Up Database Now. Newest 7 kept. A failed snapshot logs a warning and startup continues. Restore steps in `README.md`.
 - Tables: `users`, `projects`, `project_members`, `swim_lanes`, `tickets`, `project_paths`, `user_paths`, `user_settings`, `schema_meta`.

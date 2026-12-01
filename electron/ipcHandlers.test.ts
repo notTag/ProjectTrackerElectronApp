@@ -47,6 +47,7 @@ const setUp = () => {
     homeDirectory: root,
     attachmentsRoot: path.join(root, 'attachments'),
     startedAt: new Date().toISOString(),
+    databasePath: path.join(root, 'project-tracker.sqlite'),
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
     openPath: async () => ''
