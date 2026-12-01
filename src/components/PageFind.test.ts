@@ -21,9 +21,10 @@ function typeInto(field: HTMLInputElement, text: string) {
   field.dispatchEvent(new Event('input'))
 }
 
+let deliverFakeResult: (result: PageFindResult) => void = () => undefined
+
 function createFakeChromiumFind() {
   let activeOrdinal = 0
-  let deliverResult: (result: PageFindResult) => void = () => undefined
   const findInPage = vi.fn(async (_text: string, forward = true, newSession = true) => {
     const nextOrdinal = activeOrdinal % MATCHES_WITH_OWN_INPUT + 1
     const previousOrdinal = activeOrdinal <= 1 ? MATCHES_WITH_OWN_INPUT : activeOrdinal - 1
@@ -34,14 +35,14 @@ function createFakeChromiumFind() {
       collapseOwnInputCaret()
       const activeElement = document.activeElement as HTMLElement | null
       activeElement?.blur()
-      deliverResult(result)
+      deliverFakeResult(result)
     }, 5)
   })
   return {
     findInPage,
     stopFindInPage: vi.fn(async () => undefined),
     onFindResult: (callback: (result: PageFindResult) => void) => {
-      deliverResult = callback
+      deliverFakeResult = callback
       return () => undefined
     }
   }
@@ -157,6 +158,38 @@ describe('PageFind keyboard stepping', () => {
 
     expect(field.value).toBe('workf')
     expect([field.selectionStart, field.selectionEnd]).toEqual([5, 5])
+  })
+
+  it('re-focuses the input after deleting the whole query, so typing keeps working', async () => {
+    await openAndSearch('git')
+    const field = findInput()!
+    let refocusCount = 0
+    field.addEventListener('focus', () => refocusCount++)
+
+    field.setSelectionRange(0, 3)
+    typeInto(field, '')
+    await settle()
+
+    expect(window.projectTracker?.stopFindInPage).toHaveBeenCalled()
+    expect(refocusCount).toBeGreaterThan(0)
+    expect(document.activeElement).toBe(field)
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 0])
+  })
+
+  it('re-focuses the input on a find result even when the caret was already in place', async () => {
+    await openAndSearch('git')
+    const field = findInput()!
+    let refocusCount = 0
+    field.addEventListener('focus', () => refocusCount++)
+    window.projectTracker!.findInPage = vi.fn(async () => {
+      setTimeout(() => deliverFakeResult({ activeMatchOrdinal: 1, matches: 1, finalUpdate: true }), 5)
+    })
+
+    typeInto(field, 'zq')
+    await settle()
+
+    expect(refocusCount).toBeGreaterThan(0)
+    expect([field.selectionStart, field.selectionEnd]).toEqual([2, 2])
   })
 
   it('keeps the caret where the user left it after a find result', async () => {

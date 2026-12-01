@@ -30,7 +30,9 @@ function search(forward = true, newSession = true) {
   lastSearchForward = forward
   if (!query.value) {
     result.value = { activeMatchOrdinal: 0, matches: 0 }
-    void window.projectTracker?.stopFindInPage?.()
+    findInFlight = false
+    const findStopped = window.projectTracker?.stopFindInPage?.()
+    void findStopped?.then(reviveCaret)
     return
   }
   findInFlight = true
@@ -51,6 +53,7 @@ function reviveCaret() {
   if (!field) return
   const fieldHasFocus = document.activeElement === field
   if (!fieldHasFocus && !focusLostToFind) return
+  if (fieldHasFocus) field.blur()
   field.focus({ preventScroll: true })
   field.setSelectionRange(intendedCaret.start, intendedCaret.end)
 }
