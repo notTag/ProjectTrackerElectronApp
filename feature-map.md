@@ -45,6 +45,7 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 - The bar shows a live "N of M" match count.
 - Enter goes to the next match and Shift+Enter to the previous one. There are also ↑ and ↓ buttons, disabled when nothing matches.
 - Chromium moves focus off the input when it jumps to a match. Until the input gets focus back, Enter and Shift+Enter pressed on the page body still step, and other typing goes back into the input.
+- Chromium's find also collapses the input's caret, which leaves macOS typing dead until the caret is set again. Every find result puts the caret back where the user left it, and characters typed while a find is running are inserted by the bar itself. Stopping the find uses `keepSelection`, because `clearSelection` wipes the caret of whatever input has focus.
 - Escape or × closes the bar, clears the highlights and puts focus back where it was.
 - The bar closes itself when you switch views.
 - While the bar has a query, virtualized lanes mount every card so off-screen tickets match; closing the bar re-virtualizes (`src/pageFind.ts`).

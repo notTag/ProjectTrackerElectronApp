@@ -10,6 +10,17 @@ vi.mock('vue-router', () => ({ useRoute: () => reactive({ fullPath: '/' }) }))
 const PAGE_MATCHES = 4
 const MATCHES_WITH_OWN_INPUT = PAGE_MATCHES + 1
 
+function collapseOwnInputCaret() {
+  const ownInput = document.querySelector<HTMLInputElement>('.page-find input')
+  ownInput?.setSelectionRange(0, 0)
+}
+
+function typeInto(field: HTMLInputElement, text: string) {
+  field.value = text
+  field.setSelectionRange(text.length, text.length)
+  field.dispatchEvent(new Event('input'))
+}
+
 function createFakeChromiumFind() {
   let activeOrdinal = 0
   let deliverResult: (result: PageFindResult) => void = () => undefined
@@ -18,12 +29,13 @@ function createFakeChromiumFind() {
     const previousOrdinal = activeOrdinal <= 1 ? MATCHES_WITH_OWN_INPUT : activeOrdinal - 1
     const steppedOrdinal = forward ? nextOrdinal : previousOrdinal
     activeOrdinal = newSession ? 1 : steppedOrdinal
-    const ownInput = document.querySelector<HTMLInputElement>('.page-find input')
-    ownInput?.setSelectionRange(0, 0)
-    const activeElement = document.activeElement as HTMLElement | null
-    activeElement?.blur()
     const result = { activeMatchOrdinal: activeOrdinal, matches: MATCHES_WITH_OWN_INPUT, finalUpdate: true }
-    setTimeout(() => deliverResult(result), 5)
+    setTimeout(() => {
+      collapseOwnInputCaret()
+      const activeElement = document.activeElement as HTMLElement | null
+      activeElement?.blur()
+      deliverResult(result)
+    }, 5)
   })
   return {
     findInPage,
@@ -118,6 +130,46 @@ describe('PageFind keyboard stepping', () => {
     expect(document.activeElement).toBe(document.body)
     pressKey(document.body, 'x')
     expect(document.activeElement).toBe(findInput())
+  })
+
+  it('puts the caret back after a find collapses it, even when the result is for an older query', async () => {
+    pressKey(window, 'f', { metaKey: true })
+    await settle()
+    const field = findInput()!
+    typeInto(field, 'wor')
+    await vi.advanceTimersByTimeAsync(101)
+    typeInto(field, 'work')
+    await vi.advanceTimersByTimeAsync(5)
+
+    expect(document.activeElement).toBe(field)
+    expect([field.selectionStart, field.selectionEnd]).toEqual([4, 4])
+  })
+
+  it('keeps a character typed while a find is running', async () => {
+    pressKey(window, 'f', { metaKey: true })
+    await settle()
+    const field = findInput()!
+    typeInto(field, 'work')
+    await vi.advanceTimersByTimeAsync(101)
+
+    field.dispatchEvent(new KeyboardEvent('keypress', { key: 'f', bubbles: true, cancelable: true }))
+    await vi.advanceTimersByTimeAsync(5)
+
+    expect(field.value).toBe('workf')
+    expect([field.selectionStart, field.selectionEnd]).toEqual([5, 5])
+  })
+
+  it('keeps the caret where the user left it after a find result', async () => {
+    await openAndSearch('github')
+    const field = findInput()!
+    field.setSelectionRange(3, 3)
+    field.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true }))
+
+    pressKey(field, 'Enter')
+    await settle()
+
+    expect(document.activeElement).toBe(field)
+    expect([field.selectionStart, field.selectionEnd]).toEqual([3, 3])
   })
 
   it('lands on the first match when Enter comes before the typing debounce', async () => {

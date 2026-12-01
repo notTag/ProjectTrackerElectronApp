@@ -5,6 +5,7 @@ import { pageFindActive } from '@/pageFind'
 import type { PageFindResult } from '@/shared/bridgeApi'
 
 const OWN_INPUT_MATCH_ORDINAL = 1
+const CARET_MOVING_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
 
 const route = useRoute()
 const visible = ref(false)
@@ -16,7 +17,8 @@ let previousFocus: HTMLElement | null = null
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let lastSearchForward = true
 let focusLostToFind = false
-let selectQueryOnResult = false
+let intendedCaret = { start: 0, end: 0 }
+let findInFlight = false
 
 function cancelPendingSearch() {
   clearTimeout(searchTimer)
@@ -31,11 +33,41 @@ function search(forward = true, newSession = true) {
     void window.projectTracker?.stopFindInPage?.()
     return
   }
+  findInFlight = true
   void window.projectTracker?.findInPage?.(query.value, forward, newSession)
 }
+function rememberCaret() {
+  const field = input.value
+  if (!field) return
+  const caretEnd = field.value.length
+  intendedCaret = { start: field.selectionStart ?? caretEnd, end: field.selectionEnd ?? caretEnd }
+}
+function rememberCaretAfterKey(event: KeyboardEvent) {
+  const isSelectAll = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a'
+  if (CARET_MOVING_KEYS.has(event.key) || isSelectAll) rememberCaret()
+}
+function reviveCaret() {
+  const field = input.value
+  if (!field) return
+  const fieldHasFocus = document.activeElement === field
+  if (!fieldHasFocus && !focusLostToFind) return
+  field.focus({ preventScroll: true })
+  field.setSelectionRange(intendedCaret.start, intendedCaret.end)
+}
+function insertTypedCharacter(event: KeyboardEvent) {
+  const field = input.value
+  const isPlainCharacter = event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey
+  if (!field || !findInFlight || !isPlainCharacter || event.isComposing) return
+  event.preventDefault()
+  field.setRangeText(event.key, intendedCaret.start, intendedCaret.end, 'end')
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+}
 function showResult({ activeMatchOrdinal, matches, finalUpdate }: PageFindResult) {
+  findInFlight = false
+  if (!visible.value) return
+  reviveCaret()
   const newerQueryPending = searchTimer !== undefined
-  if (!visible.value || !query.value || newerQueryPending) return
+  if (!query.value || newerQueryPending) return
   const landedOnOwnInput = finalUpdate && activeMatchOrdinal === OWN_INPUT_MATCH_ORDINAL
   const hasPageMatches = matches > 1
   if (landedOnOwnInput && hasPageMatches) {
@@ -46,10 +78,6 @@ function showResult({ activeMatchOrdinal, matches, finalUpdate }: PageFindResult
     activeMatchOrdinal: Math.max(activeMatchOrdinal - 1, 0),
     matches: Math.max(matches - 1, 0)
   }
-  if (!finalUpdate) return
-  input.value?.focus({ preventScroll: true })
-  if (selectQueryOnResult) input.value?.select()
-  selectQueryOnResult = false
 }
 function continueFromActiveMatch() {
   input.value?.blur()
@@ -57,7 +85,6 @@ function continueFromActiveMatch() {
 }
 function step(forward: boolean) {
   if (!query.value) return
-  selectQueryOnResult = false
   const queryChangedSinceLastSearch = searchTimer !== undefined
   if (!queryChangedSinceLastSearch) continueFromActiveMatch()
   search(forward, queryChangedSinceLastSearch)
@@ -82,6 +109,7 @@ function reclaimKeystroke(event: KeyboardEvent) {
 function close() {
   cancelPendingSearch()
   forgetLostFocus()
+  findInFlight = false
   if (!visible.value) return
   visible.value = false
   void window.projectTracker?.stopFindInPage?.()
@@ -96,7 +124,7 @@ async function keydown(event: KeyboardEvent) {
     await nextTick()
     input.value?.focus()
     input.value?.select()
-    selectQueryOnResult = true
+    rememberCaret()
     search()
   } else if (visible.value && event.key === 'Escape') {
     event.preventDefault()
@@ -107,7 +135,6 @@ async function keydown(event: KeyboardEvent) {
   }
 }
 watch(query, () => {
-  selectQueryOnResult = false
   cancelPendingSearch()
   searchTimer = setTimeout(() => search(), 100)
 })
@@ -142,6 +169,10 @@ onBeforeUnmount(() => {
       placeholder="Find on page…"
       @blur="noteInputBlur"
       @focus="forgetLostFocus"
+      @input="rememberCaret"
+      @keyup="rememberCaretAfterKey"
+      @keypress="insertTypedCharacter"
+      @pointerup="rememberCaret"
       @keydown.enter.prevent="step(!$event.shiftKey)"
     />
     <span aria-live="polite">{{ query ? `${result.activeMatchOrdinal} of ${result.matches}` : '' }}</span>
