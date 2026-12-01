@@ -24,7 +24,6 @@ import { isUuid, type AgentRetryEvent } from '../../src/shared/projectTypes.js'
 
 export const DEFAULT_WEB_PORT = 5174
 const LISTEN_HOST = '127.0.0.1'
-// The biggest body is a 100 MB video or document as base64, about 134 MB.
 const MAX_BODY_BYTES = 140 * 1024 * 1024
 // EventSource reconnects on its own after a blip (sleep/wake, server hiccup);
 // keep the tab's repository and diff baseline, and its running scan, across
@@ -287,7 +286,6 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
     if (!isFile) return reject(response, 404, 'Not found.')
     const contentType = CONTENT_TYPES[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream'
     response.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': contentType })
-    // Streamed: an attachment can be 100 MB, and a sync read would stall every tab.
     createReadStream(filePath).pipe(response)
   }
 

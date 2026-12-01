@@ -1,4 +1,4 @@
-import { attachmentKindOf, unsupportedFileMessage } from '@/shared/attachments'
+import { attachmentKindOf, attachmentNameFor, unsupportedFileMessage } from '@/shared/attachments'
 
 export const formatDate = (value: string) => {
   const date = new Date(value)
@@ -16,7 +16,10 @@ export const ipcErrorMessage = (error: unknown) => {
   return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
 
-const isAttachableFile = (file: File) => Boolean(attachmentKindOf(file.name)) || file.type.startsWith('image/')
+const isAttachableFile = (file: File) => {
+  const attachmentName = attachmentNameFor(file.name, file.type)
+  return Boolean(attachmentKindOf(attachmentName))
+}
 
 export const attachmentFilesOf = (source: DataTransfer | HTMLInputElement | null) => {
   const files = [...(source?.files ?? [])]

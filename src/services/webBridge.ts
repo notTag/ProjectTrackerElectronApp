@@ -1,4 +1,4 @@
-import { ATTACHMENT_INPUT_ACCEPT } from '@/shared/attachments'
+import { ATTACHMENT_INPUT_ACCEPT, assertSupportedAttachment, attachmentNameFor } from '@/shared/attachments'
 import type { IpcChannel, ProjectTrackerBridge } from '@/shared/bridgeApi'
 import type { AgentRetryEvent, ScanProgress } from '@/shared/projectTypes'
 
@@ -81,6 +81,8 @@ const chooseImageFiles = () =>
 const pickTicketImages = async (ticketId: string) => {
   const files = await chooseImageFiles()
   const saves = files.map(async (file) => {
+    const attachmentName = attachmentNameFor(file.name, file.type)
+    assertSupportedAttachment(attachmentName, file.size)
     const bytes = new Uint8Array(await file.arrayBuffer())
     return saveTicketImageBytes(ticketId, bytes, file.name, file.type)
   })

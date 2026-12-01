@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -95,8 +95,18 @@ describe('ticket attachments', () => {
     expect(path.basename(documentPath)).toBe('plan.md')
     expect([...readFileSync(documentPath)]).toEqual([1, 2, 3])
 
-    const oddNamePath = saveTicketImageBytes(attachmentsRoot, 'ticket-1', new Uint8Array(1), 'résumé?.pdf', '')
-    expect(path.basename(oddNamePath)).toBe('résumé_.pdf')
+    const decomposedName = 're\u0301sume\u0301 (1) & co.pdf'
+    const oddNamePath = saveTicketImageBytes(attachmentsRoot, 'ticket-1', new Uint8Array(1), decomposedName, '')
+    expect(path.basename(oddNamePath)).toBe('r\u00e9sum\u00e9 (1) & co.pdf')
+  })
+
+  it('leaves no attachment folders behind when a copy fails', () => {
+    const unreadableSource = path.join(scratch, 'folder.png')
+    mkdirSync(unreadableSource)
+    expect(() => addTicketImages(attachmentsRoot, 'ticket-1', [sourceImage, unreadableSource])).toThrow()
+    const ticketDirectory = path.join(attachmentsRoot, 'ticket-1')
+    const leftovers = existsSync(ticketDirectory) ? readdirSync(ticketDirectory) : []
+    expect(leftovers).toEqual([])
   })
 
   it('names nameless pasted images from their mime type and rejects unknown types', () => {

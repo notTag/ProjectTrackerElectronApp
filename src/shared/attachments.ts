@@ -31,3 +31,32 @@ export const attachmentKindOf = (filePath: string): AttachmentKind | undefined =
   KIND_BY_EXTENSION.get(attachmentExtensionOf(filePath))
 
 export const unsupportedFileMessage = (fileName: string) => `Not a supported file: ${fileName}`
+
+const PASTED_EXTENSION_BY_MIME_TYPE: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp'
+}
+
+export const attachmentNameFor = (fileName: string, mimeType: string) => {
+  const pastedExtension = PASTED_EXTENSION_BY_MIME_TYPE[mimeType]
+  const needsPastedName = !attachmentKindOf(fileName) && pastedExtension
+  return needsPastedName ? `pasted.${pastedExtension}` : fileName
+}
+
+const MEGABYTE = 1024 * 1024
+const MAX_BYTES_BY_KIND: Record<AttachmentKind, number> = {
+  image: 20 * MEGABYTE,
+  video: 100 * MEGABYTE,
+  document: 100 * MEGABYTE
+}
+
+export const assertSupportedAttachment = (filePath: string, byteCount: number) => {
+  const fileName = attachmentNameOf(filePath)
+  const kind = attachmentKindOf(fileName)
+  if (!kind) throw new Error(unsupportedFileMessage(fileName))
+  const maxBytes = MAX_BYTES_BY_KIND[kind]
+  const maxMegabytes = maxBytes / MEGABYTE
+  if (byteCount > maxBytes) throw new Error(`${fileName} is larger than ${maxMegabytes} MB.`)
+}

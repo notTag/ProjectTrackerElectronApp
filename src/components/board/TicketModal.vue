@@ -279,6 +279,7 @@ const pasteTicketImages = (ticket: Ticket, event: ClipboardEvent) => {
 
 const dropTicketImages = (ticket: Ticket, event: DragEvent) => {
   const { supported, unsupportedError } = attachmentFilesOf(event.dataTransfer)
+  if (!supported.length && !unsupportedError) return
   void showImageResult(saveImageFiles(projectPath.value, ticket, supported), unsupportedError)
 }
 
