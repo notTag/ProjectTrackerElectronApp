@@ -128,11 +128,11 @@ const readBody = (request: IncomingMessage) =>
 const isIpcChannel = (value: string): value is IpcChannel => (IPC_CHANNELS as readonly string[]).includes(value)
 
 export const startWebServer = async (options: WebServerOptions): Promise<RunningWebServer> => {
+  const databasePath = path.join(options.userDataPath, DATABASE_FILE_NAME)
   // Fail fast on a database that won't open, before any tab connects.
   try {
     new StateRepository(options.userDataPath).close()
   } catch (error) {
-    const databasePath = path.join(options.userDataPath, DATABASE_FILE_NAME)
     const reason = error instanceof Error ? error.message : String(error)
     throw new Error(
       `${APP_NAME} could not open its database\n${databasePath}\n\n${reason}\n\nThe file was left untouched. Move it aside to start fresh, or restore a backup.`
@@ -144,7 +144,7 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
     homeDirectory: homedir(),
     attachmentsRoot,
     startedAt: new Date().toISOString(),
-    databasePath: path.join(options.userDataPath, DATABASE_FILE_NAME),
+    databasePath,
     pickDirectory: options.pickDirectory ?? chooseFolderWithOsascript,
     writeClipboard: async (text) => {
       await runFile('pbcopy', [], text)

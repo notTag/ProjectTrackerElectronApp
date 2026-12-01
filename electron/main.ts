@@ -32,6 +32,7 @@ app.setName(APP_NAME)
 const userDataOverride = process.env.PROJECT_TRACKER_USER_DATA
 if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride))
 const attachmentsRoot = attachmentsRootOf(app.getPath('userData'))
+const databasePath = path.join(app.getPath('userData'), DATABASE_FILE_NAME)
 
 // Dev serves the renderer from the Vite http origin, where Chromium refuses
 // file:// images, so thumbnails load through this scheme in dev and packaged alike.
@@ -215,7 +216,7 @@ const registerIpc = () => {
     homeDirectory: app.getPath('home'),
     attachmentsRoot,
     startedAt: APP_STARTED_AT,
-    databasePath: path.join(app.getPath('userData'), DATABASE_FILE_NAME),
+    databasePath,
     pickDirectory: async () => {
       const options = {
         title: 'Choose a project folder',
@@ -258,7 +259,6 @@ app.whenReady().then(async () => {
   } catch (error) {
     // Without this the rejection is swallowed by whenReady: no window, the app
     // just sits in the Dock. Recovery stays manual — never move the user's file.
-    const databasePath = path.join(userDataPath, DATABASE_FILE_NAME)
     const reason = error instanceof Error ? error.message : String(error)
     dialog.showErrorBox(
       `${APP_NAME} could not open its database`,

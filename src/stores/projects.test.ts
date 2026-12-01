@@ -625,4 +625,24 @@ describe('load', () => {
     const [ticket] = getBoard(store.state, PROJECT_PATH).tickets
     expect(store.promptContextFor(ticket, PROJECT_PATH).databasePath).toBe('/tmp/x y/project-tracker.sqlite')
   })
+
+  it('learns the database from a refresh that lands before load', async () => {
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+    const store = useProjectsStore()
+
+    await store.refresh()
+
+    expect(store.databasePath).toBe('/tmp/x y/project-tracker.sqlite')
+  })
+
+  it('still loads the boards when the database path is unavailable', async () => {
+    api.getProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+    api.getDatabasePath.mockRejectedValueOnce(new Error('no handler'))
+    const store = useProjectsStore()
+
+    await store.load()
+
+    expect(store.loaded).toBe(true)
+    expect(store.databasePath).toBeUndefined()
+  })
 })

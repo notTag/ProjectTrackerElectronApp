@@ -172,6 +172,7 @@ export const ORCHESTRATOR_PROMPT_TOKENS = {
   laneName: '{{lane_name}}',
   laneId: '{{lane_id}}',
   pollStep: '{{poll_step}}',
+  databasePath: '{{database_path}}',
   ...NEXT_LANE_TOKENS
 } as const
 
@@ -192,6 +193,7 @@ const ORCHESTRATOR_TOKEN_MEANINGS: Record<keyof typeof ORCHESTRATOR_PROMPT_TOKEN
   laneName: "this lane's name",
   laneId: "this lane's id",
   pollStep: "Loop step 1, from the lane's Orchestrator poll setting",
+  databasePath: 'the shell-quoted path of the database the app opened',
   nextLane: "this lane's Next Lane name (none if unset)",
   nextLaneId: "this lane's Next Lane id (none if unset)"
 }
@@ -220,7 +222,7 @@ const renderOrchestratorPrompt = (
     "SELECT number, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
     `WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND number IN (${parts.ticketNumbers});`
   ].join(' ')
-  const ticketQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(ticketSql)}`
+  const ticketQuery = `sqlite3 -readonly ${parts.databasePath} ${shellQuote(ticketSql)}`
 
   return [
     `You are the Auto Run orchestrator for the "${parts.laneName}" lane of ${context.projectPath}.`,
@@ -309,12 +311,18 @@ const orchestratorPromptParts = (
     laneName: lane.name,
     laneId: lane.id,
     pollStep: orchestratorPollStep(lane),
+    databasePath: quotedTrackerDatabasePath(context.databasePath),
     ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
   }
 }
 
 export const orchestratorPromptTemplate = (lane: SwimLane, context: OrchestratorPromptContext): string =>
   renderOrchestratorPrompt(lane, ORCHESTRATOR_PROMPT_TOKENS, context)
+
+const LEGACY_QUOTED_DATABASE_PATH = quotedTrackerDatabasePath()
+
+const withDatabasePathToken = (savedPrompt: string): string =>
+  savedPrompt.split(LEGACY_QUOTED_DATABASE_PATH).join(ORCHESTRATOR_PROMPT_TOKENS.databasePath)
 
 const nonBlankPrompt = (prompt: string | undefined): string => (prompt?.trim() ? prompt : '')
 
@@ -338,7 +346,9 @@ export const orchestratorPrompt = (
   const currentPrompt = nonBlankPrompt(lane.currentAgentOrchestratorPrompt)
   const savedDefaultPrompt = nonBlankPrompt(lane.defaultAgentOrchestratorPrompt)
   const savedPrompt = currentPrompt || savedDefaultPrompt
-  const prompt = savedPrompt ? fillTokens(savedPrompt, ORCHESTRATOR_PROMPT_TOKENS, parts) : renderOrchestratorPrompt(lane, parts, context)
+  const prompt = savedPrompt
+    ? fillTokens(withDatabasePathToken(savedPrompt), ORCHESTRATOR_PROMPT_TOKENS, parts)
+    : renderOrchestratorPrompt(lane, parts, context)
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
   return withAdditionalContext(prompt, filledOrchestratorFileContext)
 }

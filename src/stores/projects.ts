@@ -549,16 +549,16 @@ export const useProjectsStore = defineStore('projects', {
       }))
     },
 
+    async ensureDatabasePath() {
+      this.databasePath ??= await projectTrackerApi.getDatabasePath().catch(() => undefined)
+    },
+
     async load() {
       this.loading = true
       this.error = null
       try {
-        const [state, databasePath] = await Promise.all([
-          projectTrackerApi.getProjectState(),
-          projectTrackerApi.getDatabasePath()
-        ])
+        const [state] = await Promise.all([projectTrackerApi.getProjectState(), this.ensureDatabasePath()])
         this.state = state
-        this.databasePath = databasePath
         this.loaded = true
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error)
@@ -580,6 +580,7 @@ export const useProjectsStore = defineStore('projects', {
         .then(async () => {
           const freshState = await projectTrackerApi.refreshProjectState()
           if (!freshState) return
+          await this.ensureDatabasePath()
           const previousState = this.state
           const { state: settledState, moved } = withCompletionMoves(previousState, freshState)
           // Take the fresh read first: main already diffs against it, so a
