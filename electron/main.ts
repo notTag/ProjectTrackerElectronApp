@@ -11,7 +11,8 @@ import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, createIpcHandlers, type CallContext 
 import { watchPageGone } from './pageGone.js'
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
 import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
-import { IMAGE_EXTENSIONS, addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
+import { addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
+import { ATTACHMENT_EXTENSIONS } from '../src/shared/attachments.js'
 import { IPC_CHANNELS } from '../src/shared/bridgeApi.js'
 import { isWebUrl } from '../src/shared/projectTypes.js'
 
@@ -37,7 +38,7 @@ const attachmentsRoot = attachmentsRootOf(app.getPath('userData'))
 // file:// images, so thumbnails load through this scheme in dev and packaged alike.
 const TICKET_IMAGE_SCHEME = 'ticket-image'
 protocol.registerSchemesAsPrivileged([
-  { scheme: TICKET_IMAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
+  { scheme: TICKET_IMAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
 ])
 
 // Packaged/hardened-runtime builds on some Apple Silicon GPUs garble glyph
@@ -202,9 +203,9 @@ const registerIpc = () => {
     if (typeof ticketId !== 'string') throw new Error('Invalid ticket image payload.')
     const owner = BrowserWindow.fromWebContents(event.sender)
     const options = {
-      title: 'Attach images',
+      title: 'Attach files',
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }]
+      filters: [{ name: 'Attachments', extensions: ATTACHMENT_EXTENSIONS }]
     } satisfies Electron.OpenDialogOptions
     const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
     if (result.canceled) return []

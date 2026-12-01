@@ -301,11 +301,20 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // but no file path. IPC structured-clones a Uint8Array; the web server's JSON
     // body carries the same bytes as a base64 string.
     'ticket-images:save-bytes': (payload) => {
-      const { ticketId, bytes, mimeType } = (payload ?? {}) as { ticketId?: unknown; bytes?: unknown; mimeType?: unknown }
-      const imageBytes = typeof bytes === 'string' ? Buffer.from(bytes, 'base64') : bytes
-      const isValidPayload = typeof ticketId === 'string' && imageBytes instanceof Uint8Array && typeof mimeType === 'string'
+      const { ticketId, bytes, fileName, mimeType } = (payload ?? {}) as {
+        ticketId?: unknown
+        bytes?: unknown
+        fileName?: unknown
+        mimeType?: unknown
+      }
+      const fileBytes = typeof bytes === 'string' ? Buffer.from(bytes, 'base64') : bytes
+      const isValidPayload =
+        typeof ticketId === 'string' &&
+        fileBytes instanceof Uint8Array &&
+        typeof fileName === 'string' &&
+        typeof mimeType === 'string'
       if (!isValidPayload) throw new Error('Invalid ticket image payload.')
-      return saveTicketImageBytes(attachmentsRoot, ticketId, imageBytes, mimeType)
+      return saveTicketImageBytes(attachmentsRoot, ticketId, fileBytes, fileName, mimeType)
     },
 
     'ticket-images:remove': (payload) => {
@@ -322,7 +331,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     'ticket-images:open': async (payload) => {
       const imagePath = resolveAttachmentPath(attachmentsRoot, String(payload))
-      if (!imagePath) throw new Error('Not a ticket image.')
+      if (!imagePath) throw new Error('Not a ticket attachment.')
       const failureMessage = await dependencies.openPath(imagePath)
       if (failureMessage) throw new Error(failureMessage)
     },

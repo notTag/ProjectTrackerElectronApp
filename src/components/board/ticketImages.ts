@@ -49,7 +49,7 @@ export const attachImages = async (
 
 const saveImageFile = async (ticket: Pick<Ticket, 'id'>, file: File) => {
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const imagePath = await projectTrackerApi.saveTicketImageBytes(ticket.id, bytes, file.type)
+  const imagePath = await projectTrackerApi.saveTicketImageBytes(ticket.id, bytes, file.name, file.type)
   return [imagePath]
 }
 

@@ -1,3 +1,4 @@
+import { ATTACHMENT_INPUT_ACCEPT } from '@/shared/attachments'
 import type { IpcChannel, ProjectTrackerBridge } from '@/shared/bridgeApi'
 import type { AgentRetryEvent, ScanProgress } from '@/shared/projectTypes'
 
@@ -62,8 +63,8 @@ const toBase64 = (bytes: Uint8Array) => {
   return btoa(binary)
 }
 
-const saveTicketImageBytes = (ticketId: string, bytes: Uint8Array, mimeType: string) =>
-  invoke<string>('ticket-images:save-bytes', { ticketId, bytes: toBase64(bytes), mimeType })
+const saveTicketImageBytes = (ticketId: string, bytes: Uint8Array, fileName: string, mimeType: string) =>
+  invoke<string>('ticket-images:save-bytes', { ticketId, bytes: toBase64(bytes), fileName, mimeType })
 
 // The browser's own file picker: it can't return paths, so files go up as bytes.
 const chooseImageFiles = () =>
@@ -71,7 +72,7 @@ const chooseImageFiles = () =>
     const input = document.createElement('input')
     input.type = 'file'
     input.multiple = true
-    input.accept = 'image/png,image/jpeg,image/gif,image/webp'
+    input.accept = ATTACHMENT_INPUT_ACCEPT
     input.addEventListener('change', () => resolve([...(input.files ?? [])]))
     input.addEventListener('cancel', () => resolve([]))
     input.click()
@@ -81,7 +82,7 @@ const pickTicketImages = async (ticketId: string) => {
   const files = await chooseImageFiles()
   const saves = files.map(async (file) => {
     const bytes = new Uint8Array(await file.arrayBuffer())
-    return saveTicketImageBytes(ticketId, bytes, file.type)
+    return saveTicketImageBytes(ticketId, bytes, file.name, file.type)
   })
   return Promise.all(saves)
 }

@@ -46,12 +46,13 @@ import { useBoardContext } from './boardContext'
 import {
   formatDate,
   formatDateTime,
-  imageFilesOf,
+  attachmentFilesOf,
   ipcErrorMessage,
   isTextFieldPaste,
   trimmedInputValue
 } from './boardFormat'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
+import AttachmentThumb from './AttachmentThumb.vue'
 
 const props = defineProps<{
   ticket: Ticket
@@ -259,8 +260,8 @@ const editTicketLinks = (ticket: Ticket, change: (links?: string[]) => string[])
 const ticketImageUrl = (imagePath: string) => projectTrackerApi.ticketImageUrl(imagePath)
 
 // A later success must not wipe an error another image action raised meanwhile.
-const showImageResult = async (saving: Promise<string | null>) => {
-  imageError.value = null
+const showImageResult = async (saving: Promise<string | null>, unsupportedError: string | null = null) => {
+  imageError.value = unsupportedError
   const savingError = await saving
   if (savingError) imageError.value = savingError
 }
@@ -270,15 +271,15 @@ const pickTicketImages = (ticket: Ticket) =>
 
 const pasteTicketImages = (ticket: Ticket, event: ClipboardEvent) => {
   if (isTextFieldPaste(event)) return
-  const files = imageFilesOf(event.clipboardData)
-  if (!files.length) return
+  const { supported, unsupportedError } = attachmentFilesOf(event.clipboardData)
+  if (!supported.length && !unsupportedError) return
   event.preventDefault()
-  void showImageResult(saveImageFiles(projectPath.value, ticket, files))
+  void showImageResult(saveImageFiles(projectPath.value, ticket, supported), unsupportedError)
 }
 
 const dropTicketImages = (ticket: Ticket, event: DragEvent) => {
-  const files = imageFilesOf(event.dataTransfer)
-  if (files.length) void showImageResult(saveImageFiles(projectPath.value, ticket, files))
+  const { supported, unsupportedError } = attachmentFilesOf(event.dataTransfer)
+  void showImageResult(saveImageFiles(projectPath.value, ticket, supported), unsupportedError)
 }
 
 // The ticket stops listing the image before its file goes.
@@ -581,7 +582,7 @@ defineExpose({
         :open="ticketModalSectionsOpen.links"
         @toggle="rememberTicketSectionOpen('links', $event)"
       >
-        <summary class="eyebrow">Links &amp; Images</summary>
+        <summary class="eyebrow">Links &amp; Attachments</summary>
         <div class="modal-section-body">
           <a v-if="ticket.externalUrl" class="ticket-external" :href="ticket.externalUrl" target="_blank" rel="noreferrer">
             View on GitHub ({{ ticket.externalId?.replace('github:', '#') }})
@@ -616,17 +617,17 @@ defineExpose({
             @dragover.prevent
             @drop.prevent="dropTicketImages(ticket, $event)"
           >
-            <p class="eyebrow">Images</p>
+            <p class="eyebrow">Attachments</p>
             <button type="button" class="image-dropzone" @click="pickTicketImages(ticket)">
-              <span>Drag or paste images here</span>
+              <span>Drag or paste files here</span>
               <span class="image-dropzone-plus" aria-hidden="true">+</span>
             </button>
             <ul v-if="ticket.images?.length">
               <li v-for="imagePath in ticket.images" :key="imagePath">
                 <button type="button" class="ticket-image-thumb" :title="imagePath" @click="openTicketImage(imagePath)">
-                  <img :src="ticketImageUrl(imagePath)" alt="Attached image" loading="lazy" decoding="async" />
+                  <AttachmentThumb :src="ticketImageUrl(imagePath)" :file-name="imagePath" />
                 </button>
-                <button class="icon-button" title="Remove image" @click="removeTicketImage(ticket, imagePath)">×</button>
+                <button class="icon-button" title="Remove attachment" @click="removeTicketImage(ticket, imagePath)">×</button>
               </li>
             </ul>
             <span v-if="imageError" class="field-hint field-error">{{ imageError }}</span>

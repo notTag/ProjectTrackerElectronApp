@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { attachmentKindOf, unsupportedFileMessage, type AttachmentKind } from '../src/shared/attachments.js'
 
-// Copies live under <userData>/attachments/<ticketId>/ so moving or deleting the
-// original never breaks the ticket, and the agent prompt can list absolute paths.
-export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp']
-export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
+// Copies live under <userData>/attachments/<ticketId>/<uuid>/<original name> so
+// moving or deleting the original never breaks the ticket, the agent prompt can
+// list absolute paths, and documents keep a readable name.
+const MEGABYTE = 1024 * 1024
+const MAX_BYTES_BY_KIND: Record<AttachmentKind, number> = {
+  image: 20 * MEGABYTE,
+  video: 100 * MEGABYTE,
+  document: 100 * MEGABYTE
+}
 
 const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
   'image/png': 'png',
@@ -35,47 +41,61 @@ export const resolveAttachmentPath = (attachmentsRoot: string, candidatePath: st
   return isInsideDirectory(resolvedPath, attachmentsRoot) ? resolvedPath : null
 }
 
-const newImagePath = (ticketDirectory: string, extension: string) => {
-  mkdirSync(ticketDirectory, { recursive: true })
-  return path.join(ticketDirectory, `${randomUUID()}.${extension}`)
+const safeFileNameOf = (fileName: string) => path.basename(fileName).replace(/[^\p{L}\p{N}._\- ]/gu, '_')
+
+const newAttachmentPath = (ticketDirectory: string, fileName: string) => {
+  const attachmentDirectory = path.join(ticketDirectory, randomUUID())
+  mkdirSync(attachmentDirectory, { recursive: true })
+  return path.join(attachmentDirectory, safeFileNameOf(fileName))
 }
 
-const assertImageSize = (byteCount: number) => {
-  if (byteCount > MAX_IMAGE_BYTES) throw new Error('Image is larger than 20 MB.')
+const assertSupportedAttachment = (fileName: string, byteCount: number) => {
+  const kind = attachmentKindOf(fileName)
+  if (!kind) throw new Error(unsupportedFileMessage(path.basename(fileName)))
+  const maxBytes = MAX_BYTES_BY_KIND[kind]
+  if (byteCount > maxBytes) throw new Error(`${path.basename(fileName)} is larger than ${maxBytes / MEGABYTE} MB.`)
 }
 
 // All sources are checked before any copy, so a bad file in the selection
 // leaves no partial set of orphans behind.
 export const addTicketImages = (attachmentsRoot: string, ticketId: string, sourcePaths: string[]) => {
   const ticketDirectory = ticketDirectoryOf(attachmentsRoot, ticketId)
-  const sources = sourcePaths.map((sourcePath) => {
-    const extension = path.extname(sourcePath).slice(1).toLowerCase()
-    if (!IMAGE_EXTENSIONS.includes(extension)) throw new Error(`Not a supported image: ${path.basename(sourcePath)}`)
-    assertImageSize(statSync(sourcePath).size)
-    return { sourcePath, extension }
-  })
-  return sources.map(({ sourcePath, extension }) => {
-    const imagePath = newImagePath(ticketDirectory, extension)
-    copyFileSync(sourcePath, imagePath)
-    return imagePath
+  sourcePaths.forEach((sourcePath) => assertSupportedAttachment(sourcePath, statSync(sourcePath).size))
+  return sourcePaths.map((sourcePath) => {
+    const attachmentPath = newAttachmentPath(ticketDirectory, path.basename(sourcePath))
+    copyFileSync(sourcePath, attachmentPath)
+    return attachmentPath
   })
 }
 
-// Pasted or dropped image data, which has bytes but no file path.
-export const saveTicketImageBytes = (attachmentsRoot: string, ticketId: string, bytes: Uint8Array, mimeType: string) => {
-  const extension = EXTENSION_BY_MIME_TYPE[mimeType]
-  if (!extension) throw new Error(`Not a supported image type: ${mimeType}`)
-  assertImageSize(bytes.byteLength)
-  const imagePath = newImagePath(ticketDirectoryOf(attachmentsRoot, ticketId), extension)
-  writeFileSync(imagePath, bytes)
-  return imagePath
+const fileNameForBytes = (fileName: string, mimeType: string) => {
+  const pastedExtension = EXTENSION_BY_MIME_TYPE[mimeType]
+  const needsPastedName = !attachmentKindOf(fileName) && pastedExtension
+  return needsPastedName ? `pasted.${pastedExtension}` : fileName
+}
+
+// Pasted, dropped or browser-picked files, which have bytes but no file path.
+export const saveTicketImageBytes = (
+  attachmentsRoot: string,
+  ticketId: string,
+  bytes: Uint8Array,
+  fileName: string,
+  mimeType: string
+) => {
+  const attachmentName = fileNameForBytes(fileName, mimeType)
+  assertSupportedAttachment(attachmentName, bytes.byteLength)
+  const attachmentPath = newAttachmentPath(ticketDirectoryOf(attachmentsRoot, ticketId), attachmentName)
+  writeFileSync(attachmentPath, bytes)
+  return attachmentPath
 }
 
 export const removeTicketImage = (attachmentsRoot: string, ticketId: string, imagePath: string) => {
   const ticketDirectory = ticketDirectoryOf(attachmentsRoot, ticketId)
   const resolvedPath = resolveAttachmentPath(ticketDirectory, imagePath)
-  if (!resolvedPath) throw new Error('Image is not attached to this ticket.')
-  rmSync(resolvedPath, { force: true })
+  if (!resolvedPath) throw new Error('File is not attached to this ticket.')
+  const attachmentDirectory = path.dirname(resolvedPath)
+  const isLegacyFlatPath = attachmentDirectory === ticketDirectory
+  rmSync(isLegacyFlatPath ? resolvedPath : attachmentDirectory, { recursive: true, force: true })
 }
 
 export const removeTicketImages = (attachmentsRoot: string, ticketId: string) =>
@@ -84,7 +104,7 @@ export const removeTicketImages = (attachmentsRoot: string, ticketId: string) =>
 export const copyTicketImages = (attachmentsRoot: string, ticketId: string, imagePaths: string[]) => {
   const attachmentPaths = imagePaths.map((imagePath) => {
     const attachmentPath = resolveAttachmentPath(attachmentsRoot, imagePath)
-    if (!attachmentPath) throw new Error('Not a ticket image.')
+    if (!attachmentPath) throw new Error('Not a ticket attachment.')
     return attachmentPath
   })
   return addTicketImages(attachmentsRoot, ticketId, attachmentPaths)
