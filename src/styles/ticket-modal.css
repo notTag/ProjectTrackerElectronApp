@@ -401,6 +401,8 @@
   border: 1px solid var(--color-border);
   border-radius: 6px;
   overflow: hidden;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
   cursor: zoom-in;
 }
 
@@ -409,11 +411,41 @@ span.ticket-image-thumb {
   cursor: default;
 }
 
-.ticket-image-thumb img {
+.ticket-image-thumb img,
+.ticket-image-thumb video,
+.attachment-tile {
   display: block;
   width: 96px;
   height: 72px;
   object-fit: cover;
+}
+
+.attachment-tile {
+  box-sizing: border-box;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  background: var(--color-surface-muted);
+  text-align: left;
+}
+
+.attachment-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  border: 1px solid var(--color-border);
+}
+
+.attachment-name {
+  width: 100%;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ticket-images li .icon-button {
