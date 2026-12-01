@@ -24,8 +24,7 @@ import { isUuid, type AgentRetryEvent } from '../../src/shared/projectTypes.js'
 
 export const DEFAULT_WEB_PORT = 5174
 const LISTEN_HOST = '127.0.0.1'
-// The biggest body is a 20 MB image (MAX_IMAGE_BYTES) as base64, about 27 MB.
-const MAX_BODY_BYTES = 32 * 1024 * 1024
+const MAX_BODY_BYTES = 140 * 1024 * 1024
 // EventSource reconnects on its own after a blip (sleep/wake, server hiccup);
 // keep the tab's repository and diff baseline, and its running scan, across
 // that. Also how long a client that never opens a stream lives.
@@ -43,6 +42,12 @@ const CONTENT_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.json': 'application/json',
+  '.mp4': 'video/mp4',
+  '.pdf': 'application/pdf',
+  '.md': 'text/plain; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.log': 'text/plain; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
   '.woff2': 'font/woff2'
 }
 
@@ -282,7 +287,6 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
     if (!isFile) return reject(response, 404, 'Not found.')
     const contentType = CONTENT_TYPES[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream'
     response.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': contentType })
-    // Streamed: an attachment can be 20 MB, and a sync read would stall every tab.
     createReadStream(filePath).pipe(response)
   }
 

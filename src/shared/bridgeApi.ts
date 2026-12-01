@@ -90,7 +90,7 @@ export interface ProjectTrackerBridge {
   deleteTicket(id: string): Promise<void>
   // Each returns/accepts absolute paths of the copies under <userData>/attachments.
   pickTicketImages(ticketId: string): Promise<string[]>
-  saveTicketImageBytes(ticketId: string, bytes: Uint8Array, mimeType: string): Promise<string>
+  saveTicketImageBytes(ticketId: string, bytes: Uint8Array, fileName: string, mimeType: string): Promise<string>
   removeTicketImage(ticketId: string, imagePath: string): Promise<void>
   copyTicketImages(ticketId: string, imagePaths: string[]): Promise<string[]>
   openTicketImage(imagePath: string): Promise<void>
