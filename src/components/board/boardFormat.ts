@@ -1,3 +1,5 @@
+import { attachmentKindOf, attachmentNameFor, unsupportedFileMessage } from '@/shared/attachments'
+
 export const formatDate = (value: string) => {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString()
@@ -14,8 +16,18 @@ export const ipcErrorMessage = (error: unknown) => {
   return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
 
-export const imageFilesOf = (source: DataTransfer | HTMLInputElement | null) =>
-  [...(source?.files ?? [])].filter((file) => file.type.startsWith('image/'))
+const isAttachableFile = (file: File) => {
+  const attachmentName = attachmentNameFor(file.name, file.type)
+  return Boolean(attachmentKindOf(attachmentName))
+}
+
+export const attachmentFilesOf = (source: DataTransfer | HTMLInputElement | null) => {
+  const files = [...(source?.files ?? [])]
+  const supported = files.filter(isAttachableFile)
+  const unsupportedNames = files.filter((file) => !isAttachableFile(file)).map((file) => file.name)
+  const unsupportedError = unsupportedNames.length ? unsupportedFileMessage(unsupportedNames.join(', ')) : null
+  return { supported, unsupportedError }
+}
 
 // Rich text copied from Notes/Word/Sheets carries a PNG rendering alongside the
 // text, so a paste into a text field with text on the clipboard stays a text paste.

@@ -1,0 +1,563 @@
+import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { resolveAutoRunTerminal } from '@/shared/openInTargets'
+import { useOpenInStore } from '@/stores/openIn'
+import type { ProjectHandoffs, ProjectsStore } from '@/stores/projects'
+import {
+  agentResumeCommand,
+  autoRunUsesWorktrees,
+  availableAgents,
+  boardLaneById,
+  buildAutoRunLaunch,
+  buildOrchestratorLaunch,
+  canResume,
+  currentLaneOf,
+  findAgent,
+  finishedRunStatus,
+  getBoard,
+  isFullAuto,
+  joinNotices,
+  laneHasAgentWork,
+  newAgentSessionId,
+  orchestratorAgentChoice,
+  orchestratorPromptContext,
+  RESUME_PROMPT,
+  runningAgentRuns,
+  runsToInterrupt,
+  skippedRunsNotice,
+  splitRunnable,
+  ticketTabTitle,
+  type AgentRetryEvent,
+  type AutoRunLaunchEntry,
+  type FullAutoHandoff,
+  type HeadlessAutoRunEntry,
+  type ProjectBoard,
+  type TabLiveness,
+  type TerminalTab,
+  type Ticket,
+  type TicketAgentRun
+} from '@/shared/projectTypes'
+
+// One autoRunLane call per lane and worktree choice, so a lane with worktrees
+// off only creates worktrees for tickets that already have one.
+const groupByLaunch = (toLaneHandoffs: FullAutoHandoff[]): FullAutoHandoff[][] => {
+  const groups = new Map<string, FullAutoHandoff[]>()
+  for (const handoff of toLaneHandoffs) {
+    const useWorktrees = autoRunUsesWorktrees(handoff.toLane, handoff.ticket)
+    const groupKey = `${handoff.toLane.id}:${useWorktrees}`
+    const group = groups.get(groupKey) ?? []
+    group.push(handoff)
+    groups.set(groupKey, group)
+  }
+  return [...groups.values()]
+}
+
+// Lane ids repeat across projects (every board has `in-pr`), so a run is keyed by both.
+const autoRunKey = (projectPath: string, laneId: string) => `${projectPath}\n${laneId}`
+
+// Handoffs that arrived while their lane was launching. The move is already in
+// state, so no later diff would see it again: they run when the lane frees up.
+const deferredHandoffs = new Map<string, ProjectHandoffs>()
+
+const deferHandoffs = (projectPath: string, handoffs: FullAutoHandoff[]) => {
+  const runKey = autoRunKey(projectPath, handoffs[0].toLane.id)
+  const deferred = deferredHandoffs.get(runKey) ?? { projectPath, handoffs: [] }
+  deferred.handoffs.push(...handoffs)
+  deferredHandoffs.set(runKey, deferred)
+}
+
+const takeDeferredHandoffs = (runKey: string): ProjectHandoffs | undefined => {
+  const deferred = deferredHandoffs.get(runKey)
+  deferredHandoffs.delete(runKey)
+  return deferred
+}
+
+const agentRunsUpdate =
+  (runByTicketId: Map<string, TicketAgentRun>) =>
+  (board: ProjectBoard): ProjectBoard => ({
+    ...board,
+    tickets: board.tickets.map((ticket) => {
+      const agentRun = runByTicketId.get(ticket.id)
+      return agentRun ? { ...ticket, agentRun } : ticket
+    })
+  })
+
+type WorktreePlacement = Pick<Ticket, 'branchName' | 'worktreePath'>
+
+const withWorktreePlacement = (ticket: Ticket, placement: WorktreePlacement, updatedAt: string): Ticket => {
+  const isUnchanged = ticket.branchName === placement.branchName && ticket.worktreePath === placement.worktreePath
+  return isUnchanged ? ticket : { ...ticket, ...placement, updatedAt }
+}
+
+// Only touches a run that is still the one the caller saw: a run restarted or
+// resumed in between keeps its own record.
+const isSameRun = (ticket: Ticket, run: TicketAgentRun) =>
+  ticket.agentRun?.startedAt === run.startedAt && ticket.agentRun?.sessionId === run.sessionId
+
+const INTERRUPTED_OUTPUT = 'The agent session ended before the run finished. Resume picks it back up; Run starts over.'
+
+const interruptedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
+  ...run,
+  at,
+  status: 'interrupted',
+  succeeded: false,
+  seenAt: undefined,
+  output: run.output || INTERRUPTED_OUTPUT
+})
+
+// Fetched once: main's start time never changes while the renderer lives.
+let appStartedAtPromise: Promise<number> | undefined
+const appStartedAt = () => {
+  // A failed fetch is forgotten, or one early IPC error would stop every later reconcile.
+  appStartedAtPromise ??= projectTrackerApi
+    .appStartedAt()
+    .then((startedAt) => Date.parse(startedAt))
+    .catch((error: unknown) => {
+      appStartedAtPromise = undefined
+      throw error
+    })
+  return appStartedAtPromise
+}
+
+// Launched after the queue settles rather than inside it, so a slow
+// worktree fetch never holds up saves.
+export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoffs: ProjectHandoffs[]): Promise<void> {
+  if (projectHandoffs.length === 0) return
+  const agents = availableAgents(store.state)
+  const pickerTargetId = useOpenInStore().selectedId
+  for (const { projectPath, handoffs } of projectHandoffs) {
+    for (const groupedHandoffs of groupByLaunch(handoffs)) {
+      const toLane = groupedHandoffs[0].toLane
+      const agentFileContext = await store.readLaneMarkdownContext(projectPath, toLane, 'agent')
+      const groupTickets = groupedHandoffs.map(({ ticket }) => ticket)
+      const { skipped } = splitRunnable(groupTickets, toLane.id)
+      const skippedIds = new Set(skipped.map((ticket) => ticket.id))
+      // Dropped, not deferred: the running agent owns the ticket.
+      const laneHandoffs = groupedHandoffs.filter(({ ticket }) => !skippedIds.has(ticket.id))
+      const skippedNotice = skippedRunsNotice(skipped, toLane.name)
+      if (laneHandoffs.length === 0) {
+        store.notice = skippedNotice
+        continue
+      }
+      if (!laneHasAgentWork(toLane, agentFileContext !== undefined)) continue
+      const ticketNumbers = laneHandoffs.map(({ ticket }) => `#${ticket.number}`).join(', ')
+      if (store.autoRunning[autoRunKey(projectPath, toLane.id)]) {
+        deferHandoffs(projectPath, laneHandoffs)
+        const queuedNotice = `Full auto queued ${ticketNumbers}: ${toLane.name} Auto Run already running`
+        store.notice = joinNotices(queuedNotice, skippedNotice)
+        continue
+      }
+      const agent = findAgent(agents, toLane.autoRunAgentId)
+      const terminal = resolveAutoRunTerminal(toLane.autoRunTerminalId, pickerTargetId)
+      const useWorktrees = autoRunUsesWorktrees(toLane, laneHandoffs[0].ticket)
+      const launches = laneHandoffs.map(({ ticket }) => {
+        const promptContext = { ...store.promptContextFor(ticket, projectPath), agentFileContext }
+        return buildAutoRunLaunch(ticket, toLane, agent, promptContext, useWorktrees, toLane.autoRunModel)
+      })
+      const generatedContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.databasePath)
+      const orchestratorChoice = orchestratorAgentChoice(toLane, { agent, model: toLane.autoRunModel }, agents)
+      const orchestratorFileReads = Promise.all([
+        store.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),
+        store.lanesWithAgentFileText(projectPath, generatedContext.lanes)
+      ])
+      const orchestrator = orchestratorFileReads.then(([additionalContext, lanesWithAgentFileText]) =>
+        buildOrchestratorLaunch(
+          toLane,
+          launches,
+          orchestratorChoice.agent,
+          { ...generatedContext, additionalContext, lanesWithAgentFileText },
+          orchestratorChoice.model
+        )
+      )
+      const launch = store.autoRunLane(
+        projectPath,
+        toLane.id,
+        terminal.id,
+        terminal.label,
+        launches,
+        useWorktrees,
+        orchestrator
+      )
+      void launch.then((launched) => {
+        if (launched) store.notice = joinNotices(`Full auto: ${ticketNumbers} → ${toLane.name}`, skippedNotice)
+      })
+    }
+  }
+}
+
+// With worktrees on, each ticket records the branch and worktree it now
+// lives on, so its card and later prompts point at where the work is.
+export async function autoRunLane(
+  store: ProjectsStore,
+  path: string,
+  laneId: string,
+  targetId: string,
+  terminalLabel: string,
+  launches: AutoRunLaunchEntry[],
+  useWorktrees: boolean,
+  orchestrator?: TerminalTab | Promise<TerminalTab>
+): Promise<boolean> {
+  const runKey = autoRunKey(path, laneId)
+  if (store.autoRunning[runKey]) return false
+  store.autoRunning[runKey] = true
+  // Recorded before any tab opens, so a session that dies straight away
+  // still leaves its id behind to resume from.
+  const startedAt = new Date().toISOString()
+  const runByTicketId = new Map(
+    launches.map(({ ticket, launch, agentId, sessionId }) => {
+      const cwd = useWorktrees ? ticket.worktreePath ?? path : path
+      const agentRun: TicketAgentRun = {
+        at: startedAt,
+        startedAt,
+        laneId,
+        output: '',
+        status: 'running',
+        mode: 'terminal',
+        sessionId,
+        cwd,
+        agentId,
+        terminalId: targetId,
+        tabTitle: launch.title
+      }
+      return [ticket.id, agentRun]
+    })
+  )
+  try {
+    if (runByTicketId.size > 0) await store.updateBoard(path, agentRunsUpdate(runByTicketId))
+    const ticketLaunches = launches.map((entry) => entry.launch)
+    const orchestratorLaunch = await orchestrator
+    const { worktreePaths } = await projectTrackerApi.autoRunLane(
+      path,
+      targetId,
+      ticketLaunches,
+      useWorktrees,
+      orchestratorLaunch
+    )
+    const tabWord = launches.length === 1 ? 'tab' : 'tabs'
+    const worktreeNote = useWorktrees ? ', one worktree each' : ''
+    const orchestratorNote = orchestratorLaunch ? ' plus an orchestrator tab' : ''
+    store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${worktreeNote}.`
+    if (worktreePaths.length === 0) return true
+    const updatedAt = new Date().toISOString()
+    const placementByTicketId = new Map(
+      launches.map(({ ticket, launch }, index) => [
+        ticket.id,
+        { branchName: launch.branchName, worktreePath: worktreePaths[index] }
+      ])
+    )
+    // The session started inside the worktree, which is where Resume must run.
+    const withRunInWorktree = (ticket: Ticket, worktreePath: string): Ticket => {
+      const launchedRun = runByTicketId.get(ticket.id)
+      const runIsOurs = launchedRun !== undefined && isSameRun(ticket, launchedRun)
+      if (!runIsOurs || !ticket.agentRun) return ticket
+      return { ...ticket, agentRun: { ...ticket.agentRun, cwd: worktreePath } }
+    }
+    await store.updateBoard(path, (board) => ({
+      ...board,
+      tickets: board.tickets.map((ticket) => {
+        const placement = placementByTicketId.get(ticket.id)
+        if (!placement) return ticket
+        const placed = withWorktreePlacement(ticket, placement, updatedAt)
+        return withRunInWorktree(placed, placement.worktreePath)
+      })
+    }))
+    return true
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    store.error = message
+    // An earlier lane's success line would read as this lane's result.
+    store.notice = null
+    // No tab ever ran, so there is no session to resume.
+    const at = new Date().toISOString()
+    await store.updateBoard(path, (board) => ({
+      ...board,
+      tickets: board.tickets.map((ticket) => {
+        const launchedRun = runByTicketId.get(ticket.id)
+        if (!launchedRun || !isSameRun(ticket, launchedRun)) return ticket
+        const failedRun: TicketAgentRun = {
+          ...launchedRun,
+          at,
+          status: 'failed',
+          succeeded: false,
+          sessionId: undefined,
+          output: message
+        }
+        return { ...ticket, agentRun: failedRun }
+      })
+    }))
+    return false
+  } finally {
+    store.autoRunning[runKey] = false
+    store.startDeferredHandoffs(runKey)
+  }
+}
+
+export async function autoRunLaneHeadless(
+  store: ProjectsStore,
+  path: string,
+  laneId: string,
+  agentId: string,
+  model: string,
+  entries: HeadlessAutoRunEntry[],
+  useWorktrees: boolean
+): Promise<boolean> {
+  const runKey = autoRunKey(path, laneId)
+  if (store.autoRunning[runKey]) return false
+  store.autoRunning[runKey] = true
+  const alreadyRunning = entries.filter(({ ticket }) => store.agentRunning[ticket.id]).map(({ ticket }) => ticket)
+  const startable = entries.filter(({ ticket }) => !store.agentRunning[ticket.id])
+  const laneName = store.board(path).lanes.find((lane) => lane.id === laneId)?.name ?? laneId
+  const skippedNotice = skippedRunsNotice(alreadyRunning, laneName)
+  try {
+    if (startable.length === 0) {
+      store.notice = skippedNotice
+      return false
+    }
+    const worktreePaths = useWorktrees ? await store.placeInTicketWorktrees(path, startable) : []
+    for (const [index, { ticket, prompt }] of startable.entries()) {
+      const cwd = worktreePaths[index]
+      void store.runTicketAgent(path, ticket, agentId, prompt, { model, cwd })
+    }
+    const runWord = startable.length === 1 ? 'run' : 'runs'
+    const worktreeNote = useWorktrees ? ', one worktree each' : ''
+    const startedNotice = `Auto Run started ${startable.length} headless ${runWord}${worktreeNote}.`
+    store.notice = joinNotices(startedNotice, skippedNotice)
+    return true
+  } catch (error) {
+    store.error = error instanceof Error ? error.message : String(error)
+    store.notice = null
+    return false
+  } finally {
+    store.autoRunning[runKey] = false
+    store.startDeferredHandoffs(runKey)
+  }
+}
+
+export async function placeInTicketWorktrees(
+  store: ProjectsStore,
+  path: string,
+  entries: HeadlessAutoRunEntry[]
+): Promise<string[]> {
+  const requests = entries.map(({ ticket, branchName }) => ({ number: ticket.number, branchName }))
+  const { worktreePaths } = await projectTrackerApi.prepareTicketWorktrees(path, requests)
+  const updatedAt = new Date().toISOString()
+  const placementEntries = entries.map(({ ticket, branchName }, index) => {
+    const placement = { branchName, worktreePath: worktreePaths[index] }
+    return [ticket.id, placement] as const
+  })
+  const placementByTicketId = new Map(placementEntries)
+  await store.updateBoard(path, (board) => ({
+    ...board,
+    tickets: board.tickets.map((ticket) => {
+      const placement = placementByTicketId.get(ticket.id)
+      return placement ? withWorktreePlacement(ticket, placement, updatedAt) : ticket
+    })
+  }))
+  return worktreePaths
+}
+
+// A queued ticket may have moved on (or been dragged away) while it waited;
+// only the ones still in the destination lane launch, as they are now.
+export function startDeferredHandoffs(store: ProjectsStore, runKey: string): void {
+  const deferred = takeDeferredHandoffs(runKey)
+  if (!deferred) return
+  const board = getBoard(store.state, deferred.projectPath)
+  const stillWaiting = deferred.handoffs.flatMap((handoff) => {
+    const currentTicket = board.tickets.find((ticket) => ticket.id === handoff.ticket.id)
+    const isStillInLane = currentTicket?.laneId === handoff.toLane.id
+    return isStillInLane ? [{ ...handoff, ticket: currentTicket }] : []
+  })
+  if (stillWaiting.length === 0) return
+  void store.startFullAutoHandoffs([{ projectPath: deferred.projectPath, handoffs: stillWaiting }])
+}
+
+// The lane is captured at start, not read back at the end: the ticket may be
+// dragged to another column mid-run, and the record should say which lane's
+// prompt actually produced the output. Run always starts a fresh session.
+export async function runTicketAgent(
+  store: ProjectsStore,
+  projectPath: string,
+  ticket: Ticket,
+  agentId: string,
+  prompt: string,
+  { model = ticket.model, cwd }: { model?: string; cwd?: string } = {}
+): Promise<void> {
+  if (store.agentRunning[ticket.id]) return
+  const board = store.board(projectPath)
+  const currentTicket = board.tickets.find((entry) => entry.id === ticket.id) ?? ticket
+  const { skipped } = splitRunnable([currentTicket], currentTicket.laneId)
+  if (skipped.length > 0) {
+    const laneName = board.lanes.find((lane) => lane.id === currentTicket.laneId)?.name ?? currentTicket.laneId
+    store.notice = skippedRunsNotice(skipped, laneName)
+    return
+  }
+  store.agentRunning[ticket.id] = true
+  store.error = null
+  store.notice = `Agent running on #${ticket.number}…`
+  const agent = findAgent(availableAgents(store.state), agentId)
+  const startedAt = new Date().toISOString()
+  const runningRecord: TicketAgentRun = {
+    at: startedAt,
+    startedAt,
+    laneId: currentTicket.laneId,
+    output: '',
+    status: 'running',
+    mode: 'headless',
+    sessionId: newAgentSessionId(agent),
+    cwd: cwd ?? projectPath,
+    agentId: agent.id,
+    attempts: 1
+  }
+  try {
+    await store.updateTicket(projectPath, ticket.id, { agentRun: runningRecord })
+    // A run that throws is still recorded as a failed run, so an older
+    // success in this lane stops showing its checkmark.
+    const result = await projectTrackerApi
+      .runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, cwd)
+      .catch((error: unknown) => ({
+        output: error instanceof Error ? error.message : String(error),
+        succeeded: false,
+        blocked: false,
+        attempts: 1,
+        neverStarted: true
+      }))
+    // A rejected call never launched the agent, so no session exists to resume.
+    const sessionId = 'neverStarted' in result ? undefined : runningRecord.sessionId
+    const agentRun: TicketAgentRun = {
+      ...runningRecord,
+      sessionId,
+      at: new Date().toISOString(),
+      output: result.output,
+      succeeded: result.succeeded,
+      status: finishedRunStatus(result),
+      attempts: result.attempts ?? 1
+    }
+    const storedTicket = () => store.board(projectPath).tickets.find((entry) => entry.id === ticket.id)
+    const laneBeforeSave = storedTicket()?.laneId
+    await store.updateTicket(projectPath, ticket.id, { agentRun }, result.succeeded)
+    if (result.blocked) {
+      store.error = `Agent on #${ticket.number} is blocked — see the ticket's last run.`
+      return
+    }
+    if (!result.succeeded) {
+      store.error = `Agent run on #${ticket.number} failed — see the ticket's last run.`
+      return
+    }
+    // A Move to notice from that save is newer news than "finished".
+    const movedOnCompletion = storedTicket()?.laneId !== laneBeforeSave
+    if (!movedOnCompletion) store.notice = `Agent finished #${ticket.number}.`
+  } catch (error) {
+    store.error = error instanceof Error ? error.message : String(error)
+  } finally {
+    store.agentRunning[ticket.id] = false
+  }
+}
+
+export function noteAgentRetry(store: ProjectsStore, retry: AgentRetryEvent): void {
+  const boards = Object.values(store.state.boards ?? {})
+  const tickets = boards.flatMap((board) => board.tickets)
+  const ticket = tickets.find((entry) => retry.sessionId && entry.agentRun?.sessionId === retry.sessionId)
+  const ticketLabel = ticket ? `#${ticket.number}` : 'a ticket'
+  const delaySeconds = Math.round(retry.delayMs / 1000)
+  const delayLabel = delaySeconds >= 60 ? `${Math.round(delaySeconds / 60)} min` : `${delaySeconds} s`
+  store.notice = `Agent on ${ticketLabel} interrupted — retrying in ${delayLabel} (${retry.attempt}/${retry.of})`
+}
+
+// Asks each terminal once for all its candidate tabs. A terminal that
+// can't answer leaves its runs to the stale threshold.
+export async function tabLivenessFor(board: ProjectBoard, candidates: Ticket[]): Promise<Record<string, TabLiveness>> {
+  const terminalCandidates = candidates.filter((ticket) => ticket.agentRun?.mode === 'terminal')
+  const ticketsByTerminal = new Map<string, Ticket[]>()
+  for (const ticket of terminalCandidates) {
+    const terminalId = ticket.agentRun?.terminalId ?? ''
+    const group = ticketsByTerminal.get(terminalId) ?? []
+    group.push(ticket)
+    ticketsByTerminal.set(terminalId, group)
+  }
+  const livenessByTicketId: Record<string, TabLiveness> = {}
+  for (const [terminalId, tickets] of ticketsByTerminal) {
+    // The title the tab opened with: a ticket renamed since would match nothing.
+    // Only runs from before tabTitle was stored fall back, and their tabs never had a session suffix.
+    const titles = tickets.map((ticket) => {
+      const run = ticket.agentRun
+      if (run?.tabTitle) return run.tabTitle
+      // The lane the run launched for, not where the ticket sits now.
+      const runLane = currentLaneOf(board, run ?? ticket)
+      return ticketTabTitle(ticket, runLane)
+    })
+    const liveness = await projectTrackerApi
+      .terminalTabsAlive(terminalId, titles)
+      .catch((): TabLiveness[] => titles.map(() => 'unknown'))
+    tickets.forEach((ticket, index) => {
+      livenessByTicketId[ticket.id] = liveness[index] ?? 'unknown'
+    })
+  }
+  return livenessByTicketId
+}
+
+// On app start, then on a timer: a run still marked running whose process
+// or tab is gone becomes interrupted. Full auto needs nothing else to
+// pause — a dead agent never moves its ticket, so no handoff fires — only
+// the notice saying why the chain stopped.
+export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
+  const startedAt = await appStartedAt()
+  for (const projectPath of Object.keys(store.state.boards ?? {})) {
+    const board = getBoard(store.state, projectPath)
+    const candidates = runningAgentRuns(board.tickets).filter((ticket) => !store.agentRunning[ticket.id])
+    if (candidates.length === 0) continue
+    const livenessByTicketId = await store.tabLivenessFor(board, candidates)
+    const toInterrupt = runsToInterrupt(candidates, livenessByTicketId, Date.now(), startedAt)
+    if (toInterrupt.length === 0) continue
+
+    const at = new Date().toISOString()
+    const seenRunByTicketId = new Map(toInterrupt.map((ticket) => [ticket.id, ticket.agentRun as TicketAgentRun]))
+    await store.updateBoard(projectPath, (currentBoard) => ({
+      ...currentBoard,
+      tickets: currentBoard.tickets.map((ticket) => {
+        const seenRun = seenRunByTicketId.get(ticket.id)
+        const stillRunning = seenRun && isSameRun(ticket, seenRun) && ticket.agentRun?.status === 'running'
+        return stillRunning ? { ...ticket, agentRun: interruptedRun(seenRun, at) } : ticket
+      })
+    }))
+    const pausedNumbers = toInterrupt
+      .filter((ticket) => {
+        const lane = boardLaneById(board, ticket.laneId)
+        return lane !== undefined && isFullAuto(ticket, lane)
+      })
+      .map((ticket) => `#${ticket.number}`)
+    if (pausedNumbers.length > 0) store.notice = `Full auto paused on ${pausedNumbers.join(', ')}: agent interrupted`
+  }
+}
+
+// Same session, same directory, in a tab someone can watch: the agent picks
+// up its own transcript and checks git for what already landed.
+export async function resumeTicketAgent(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<void> {
+  const run = ticket.agentRun
+  const agent = findAgent(availableAgents(store.state), run?.agentId ?? ticket.agentId)
+  // Held across the openIn await (and disables Resume): a double click would
+  // otherwise open two tabs resuming the same session.
+  if (!run || !canResume(ticket, agent) || store.agentRunning[ticket.id]) return
+  store.agentRunning[ticket.id] = true
+  try {
+    const command = agentResumeCommand(agent, run, RESUME_PROMPT)
+    const terminal = resolveAutoRunTerminal(run.terminalId, useOpenInStore().selectedId)
+    const ticketLane = currentLaneOf(getBoard(store.state, projectPath), ticket)
+    const tabTitle = ticketTabTitle(ticket, ticketLane, run.sessionId)
+    const ranInTab = await store.openIn(projectPath, terminal.id, command, tabTitle)
+    if (!ranInTab) return
+    const startedAt = new Date().toISOString()
+    const resumedRun: TicketAgentRun = {
+      ...run,
+      at: startedAt,
+      startedAt,
+      status: 'running',
+      mode: 'terminal',
+      succeeded: undefined,
+      seenAt: undefined,
+      terminalId: terminal.id,
+      tabTitle
+    }
+    await store.updateTicket(projectPath, ticket.id, { agentRun: resumedRun })
+  } finally {
+    store.agentRunning[ticket.id] = false
+  }
+}

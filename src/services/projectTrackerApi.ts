@@ -126,8 +126,8 @@ export const projectTrackerApi = {
     return bridge().pickTicketImages(ticketId)
   },
 
-  saveTicketImageBytes(ticketId: string, bytes: Uint8Array, mimeType: string) {
-    return bridge().saveTicketImageBytes(ticketId, bytes, mimeType)
+  saveTicketImageBytes(ticketId: string, bytes: Uint8Array, fileName: string, mimeType: string) {
+    return bridge().saveTicketImageBytes(ticketId, bytes, fileName, mimeType)
   },
 
   removeTicketImage(ticketId: string, imagePath: string) {
@@ -174,6 +174,9 @@ export const projectTrackerApi = {
 
   appStartedAt(): Promise<string> {
     return bridge().appStartedAt()
+  },
+  getDatabasePath(): Promise<string> {
+    return bridge().getDatabasePath()
   },
 
   terminalTabsAlive(targetId: string, titles: string[]) {

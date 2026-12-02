@@ -74,6 +74,10 @@ describe('web server', () => {
     rmSync(staticDirectory, { recursive: true, force: true })
   })
 
+  it('reports the database it opened under its user data folder', async () => {
+    expect(await invoke('app:database-path')).toBe(path.join(userDataPath, 'project-tracker.sqlite'))
+  })
+
   it('serves the built renderer with anti-framing headers', async () => {
     const reply = await send(running.url, { path: '/', headers: { Host: new URL(running.url).host } })
     expect(reply.status).toBe(200)
@@ -112,7 +116,7 @@ describe('web server', () => {
     })
 
     it('answers an oversized body with its message instead of dropping the connection', async () => {
-      const hugeTitle = 'x'.repeat(33 * 1024 * 1024)
+      const hugeTitle = 'x'.repeat(141 * 1024 * 1024)
       await expect(invoke('ticket:update', { id: 't1', patch: { title: hugeTitle } })).rejects.toThrow('Request body too large.')
     })
 
@@ -147,6 +151,7 @@ describe('web server', () => {
       const imagePath = (await invoke('ticket-images:save-bytes', {
         ticketId: 't1',
         bytes: pngBytes.toString('base64'),
+        fileName: 'image.png',
         mimeType: 'image/png'
       })) as string
       expect(imagePath.startsWith(path.join(userDataPath, 'attachments', 't1'))).toBe(true)
@@ -156,6 +161,15 @@ describe('web server', () => {
       expect(served.status).toBe(200)
       expect(served.headers['content-type']).toBe('image/png')
       expect(served.headers['cross-origin-resource-policy']).toBe('same-origin')
+
+      const pdfPath = (await invoke('ticket-images:save-bytes', {
+        ticketId: 't1',
+        bytes: Buffer.from('%PDF').toString('base64'),
+        fileName: 'spec.pdf',
+        mimeType: ''
+      })) as string
+      const servedPdf = await send(running.url, { path: `/api/ticket-image/${encodeURIComponent(pdfPath)}`, headers: host })
+      expect(servedPdf.headers['content-type']).toBe('application/pdf')
 
       const outside = await send(running.url, { path: `/api/ticket-image/${encodeURIComponent('/etc/hosts')}`, headers: host })
       expect(outside.status).toBe(404)

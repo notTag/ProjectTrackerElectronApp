@@ -26,7 +26,9 @@ import ExpandToggle from '@/components/ExpandToggle.vue'
 import { TICKET_DESCRIPTION_TEMPLATE, UNASSIGNED_LANE_ID, UNASSIGNED_LANE_NAME } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
 import { useBoardContext } from './boardContext'
-import { imageFilesOf, isTextFieldPaste } from './boardFormat'
+import { ATTACHMENT_INPUT_ACCEPT } from '@/shared/attachments'
+import { attachmentFilesOf, isTextFieldPaste } from './boardFormat'
+import AttachmentThumb from './AttachmentThumb.vue'
 
 // The draft object is owned by BoardView (its presence is the open flag); this
 // form edits its fields in place.
@@ -37,27 +39,29 @@ const { board, laneNextLaneId, nextLaneOptionsFor } = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
 
 const draftImageInput = ref<HTMLInputElement | null>(null)
+const stagingError = ref<string | null>(null)
 
-const stageDraftImages = (files: File[]) => {
-  const stagedImages = files.map((file) => ({ file, previewUrl: URL.createObjectURL(file) }))
+const stageDraftImages = (source: DataTransfer | HTMLInputElement | null) => {
+  const { supported, unsupportedError } = attachmentFilesOf(source)
+  const stagedImages = supported.map((file) => ({ file, previewUrl: URL.createObjectURL(file) }))
   props.draft.images.push(...stagedImages)
+  stagingError.value = unsupportedError
 }
 
 const pickDraftImages = (input: HTMLInputElement) => {
-  stageDraftImages(imageFilesOf(input))
+  stageDraftImages(input)
   input.value = ''
 }
 
 const pasteDraftImages = (event: ClipboardEvent) => {
   if (isTextFieldPaste(event)) return
-  const files = imageFilesOf(event.clipboardData)
-  if (!files.length) return
+  if (!event.clipboardData?.files.length) return
   event.preventDefault()
-  stageDraftImages(files)
+  stageDraftImages(event.clipboardData)
 }
 
 const dropDraftImages = (event: DragEvent) => {
-  stageDraftImages(imageFilesOf(event.dataTransfer))
+  stageDraftImages(event.dataTransfer)
 }
 
 const unstageDraftImage = (index: number) => {
@@ -135,27 +139,28 @@ const saveTicketDraft = () => {
       </label>
 
       <section class="ticket-images" @dragover.prevent @drop.prevent="dropDraftImages">
-        <p class="eyebrow">Images</p>
+        <p class="eyebrow">Attachments</p>
         <input
           ref="draftImageInput"
           type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
+          :accept="ATTACHMENT_INPUT_ACCEPT"
           multiple
           hidden
           @change="pickDraftImages($event.target as HTMLInputElement)"
         />
         <button type="button" class="image-dropzone" @click="draftImageInput?.click()">
-          <span>Drag or paste images here</span>
+          <span>Drag or paste files here</span>
           <span class="image-dropzone-plus" aria-hidden="true">+</span>
         </button>
         <ul v-if="draft.images.length">
           <li v-for="(stagedImage, index) in draft.images" :key="stagedImage.previewUrl">
             <span class="ticket-image-thumb" :title="stagedImage.file.name">
-              <img :src="stagedImage.previewUrl" alt="Staged image" decoding="async" />
+              <AttachmentThumb :src="stagedImage.previewUrl" :file-name="stagedImage.file.name" />
             </span>
-            <button class="icon-button" title="Remove image" @click="unstageDraftImage(index)">×</button>
+            <button class="icon-button" title="Remove attachment" @click="unstageDraftImage(index)">×</button>
           </li>
         </ul>
+        <span v-if="stagingError" class="field-hint field-error">{{ stagingError }}</span>
       </section>
 
       <div class="modal-actions">

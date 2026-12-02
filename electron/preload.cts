@@ -45,8 +45,8 @@ contextBridge.exposeInMainWorld('projectTracker', {
   deleteTicket: (id: string) => invokePlain('ticket:delete', { id }),
   // Electron-only channel: the web bridge picks files in the browser and sends their bytes.
   pickTicketImages: (ticketId: string) => ipcRenderer.invoke('ticket-images:pick', { ticketId }),
-  saveTicketImageBytes: (ticketId: string, bytes: Uint8Array, mimeType: string) =>
-    ipcRenderer.invoke('ticket-images:save-bytes', { ticketId, bytes, mimeType }),
+  saveTicketImageBytes: (ticketId: string, bytes: Uint8Array, fileName: string, mimeType: string) =>
+    ipcRenderer.invoke('ticket-images:save-bytes', { ticketId, bytes, fileName, mimeType }),
   removeTicketImage: (ticketId: string, imagePath: string) =>
     invokePlain('ticket-images:remove', { ticketId, imagePath }),
   copyTicketImages: (ticketId: string, imagePaths: string[]) =>
@@ -108,6 +108,7 @@ contextBridge.exposeInMainWorld('projectTracker', {
     return () => ipcRenderer.removeListener('ticket:agent-retry', listener)
   },
   appStartedAt: () => invokePlain('app:started-at'),
+  getDatabasePath: () => invokePlain('app:database-path'),
   terminalTabsAlive: (targetId: string, titles: string[]) => invokePlain('terminal:tabs-alive', { targetId, titles }),
   readProjectReadme: (projectPath: string) => invokePlain('project:read-readme', projectPath),
   readLaneMarkdownContext: (kind: string, projectPath: string, laneName: string, filePath: string) =>
