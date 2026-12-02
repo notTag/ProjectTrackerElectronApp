@@ -153,9 +153,9 @@ CREATE TABLE IF NOT EXISTS user_settings (
   PRIMARY KEY (user_id, key)
 );
 
--- A board's named lane sets. The active one's lanes are the live swim_lanes
--- rows; lanes_json holds the full swim_lanes rows of every other one, and is
--- refreshed from the live rows whenever the board swaps away from it.
+-- A board's named lane sets. lanes_json is each one's stored copy; the active
+-- one's live swim_lanes rows are its working copy, written back only by Save to
+-- Store or Save and switch.
 CREATE TABLE IF NOT EXISTS workflows (
   id TEXT NOT NULL,
   project_path TEXT NOT NULL REFERENCES projects(path) ON DELETE CASCADE,

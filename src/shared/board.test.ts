@@ -24,9 +24,14 @@ import {
   removeLaneFromBoard,
   UNASSIGNED_LANE_ID,
   updateLaneInBoard,
+  activeWorkflowTickets,
+  workflowMoveBlock,
   workflowNameProblem,
+  workflowOfTicket,
+  workflowTicketCount,
   type LanePlacement,
-  type ProjectBoard
+  type ProjectBoard,
+  type WorkflowSummary
 } from './board'
 import {
   syncGithubIssuesToBoard,
@@ -35,6 +40,22 @@ import {
 import {
   boardWrites
 } from './boardWrites'
+
+const workflowSummary = (id: string, name: string, laneIds: string[]): WorkflowSummary => ({
+  id,
+  name,
+  lanes: laneIds.map((laneId) => ({ id: laneId, name: laneId })),
+  unsaved: false
+})
+
+const ticketIn = (id: string, laneId: string): Ticket => ({
+  id,
+  number: id.charCodeAt(0),
+  laneId,
+  title: id,
+  description: '',
+  createdAt: '2026-01-01T00:00:00.000Z'
+})
 
 const boardWithTickets = (): ProjectBoard => ({
   lanes: [
@@ -277,9 +298,64 @@ describe('normalizeBoard', () => {
       lanes: [{ id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '' }],
       tickets: [{ id: 'a', number: 1, laneId: 'idea', title: 'A', description: '', createdAt: '2026-01-01T00:00:00.000Z' }]
     }
-    const withWorkflows = { ...board, workflows: [{ id: 'default', name: 'Development Workflow' }, { id: 'w2', name: 'Hotfix' }] }
+    const withWorkflows = {
+      ...board,
+      workflows: [workflowSummary('default', 'Development Workflow', ['idea']), workflowSummary('w2', 'Hotfix', [])]
+    }
     expect(removeLaneFromBoard(board, 'idea').tickets[0].laneId).toBe(UNASSIGNED_LANE_ID)
     expect(removeLaneFromBoard(withWorkflows, 'idea').tickets[0].laneId).toBe('idea')
+  })
+
+  it('hides a ticket whose lane only an inactive workflow holds, and orphans one no workflow holds', () => {
+    const board: ProjectBoard = {
+      lanes: [{ id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '' }],
+      tickets: [
+        ticketIn('on-board', 'idea'),
+        ticketIn('hidden', 'qa'),
+        ticketIn('orphan', 'gone')
+      ],
+      workflows: [workflowSummary('dev', 'Dev', ['idea']), workflowSummary('ops', 'Ops', ['idea', 'qa'])],
+      activeWorkflowId: 'dev'
+    }
+    const normalized = normalizeBoard(board)
+    expect(normalized.tickets.map((ticket) => ticket.laneId)).toEqual(['idea', 'qa', UNASSIGNED_LANE_ID])
+    expect(activeWorkflowTickets(normalized).map((ticket) => ticket.id)).toEqual(['on-board', 'orphan'])
+  })
+})
+
+describe('workflow ticket helpers', () => {
+  const board: ProjectBoard = {
+    lanes: [
+      { id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '' },
+      { id: 'dev', name: 'Dev', agentPrompt: '', agentFilePath: '' }
+    ],
+    tickets: [ticketIn('a', 'idea'), ticketIn('b', 'idea'), ticketIn('c', 'qa'), ticketIn('d', UNASSIGNED_LANE_ID)],
+    workflows: [
+      workflowSummary('main', 'Main', ['idea']),
+      workflowSummary('ops', 'Ops', ['idea', 'qa']),
+      workflowSummary('blank', 'Blank', [])
+    ],
+    activeWorkflowId: 'main'
+  }
+  const [main, ops, blank] = board.workflows!
+
+  it('counts a shared lane’s tickets in every workflow holding it, reading live lanes for the active one', () => {
+    expect(workflowTicketCount(board, main)).toBe(2)
+    expect(workflowTicketCount(board, ops)).toBe(3)
+    expect(workflowTicketCount(board, blank)).toBe(0)
+  })
+
+  it('places a ticket in the active workflow first, else the first holding its lane, else none', () => {
+    expect(workflowOfTicket(board, ticketIn('a', 'idea'))?.id).toBe('main')
+    expect(workflowOfTicket(board, ticketIn('c', 'qa'))?.id).toBe('ops')
+    expect(workflowOfTicket(board, ticketIn('d', UNASSIGNED_LANE_ID))).toBeUndefined()
+  })
+
+  it('blocks moving to a workflow that already holds the lane or has no lanes', () => {
+    const ticket = ticketIn('a', 'dev')
+    expect(workflowMoveBlock(board, main, ticket)).toBe('holdsTicketLane')
+    expect(workflowMoveBlock(board, ops, ticket)).toBeUndefined()
+    expect(workflowMoveBlock(board, blank, ticket)).toBe('hasNoLanes')
   })
 
   it('requires a workflow name that no other workflow uses, ignoring case and spaces', () => {

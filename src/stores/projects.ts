@@ -5,6 +5,7 @@ import { projectTrackerApi } from '@/services/projectTrackerApi'
 import * as agentRuns from '@/stores/agentRuns'
 import * as githubSync from '@/stores/githubSync'
 import {
+  activeWorkflow,
   boardLaneById,
   type AgentRetryEvent,
   type AutoRunLaunchEntry,
@@ -72,6 +73,15 @@ interface ProjectsStoreState {
   autoRunning: Record<string, boolean>
   laneStoreEntries: LaneStoreEntry[]
   databasePath?: string
+  pendingWorkflowChange: PendingWorkflowChange | null
+}
+
+export type WorkflowChangeChoice = 'save' | 'discard' | 'cancel'
+
+export interface PendingWorkflowChange {
+  projectPath: string
+  workflowName: string
+  apply: (saveFirst: boolean) => Promise<boolean>
 }
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
@@ -261,7 +271,8 @@ export const useProjectsStore = defineStore('projects', {
     githubLoading: {},
     agentRunning: {},
     autoRunning: {},
-    laneStoreEntries: []
+    laneStoreEntries: [],
+    pendingWorkflowChange: null
   }),
 
   getters: {
@@ -343,6 +354,7 @@ export const useProjectsStore = defineStore('projects', {
         const { agentFilePath, orchestratorFilePath } = writtenLane
         const board = withWrittenLane(currentBoard, { ...currentLane, agentFilePath, orchestratorFilePath })
         this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
+        await this.refreshWorkflowSummaries(projectPath)
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error)
       }
@@ -389,12 +401,51 @@ export const useProjectsStore = defineStore('projects', {
       return tickets.some((ticket) => this.agentRunning[ticket.id] || ticket.agentRun?.status === 'running')
     },
 
-    async activateWorkflow(projectPath: string, workflowId: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, workflowId))
+    async requestWorkflowChange(projectPath: string, apply: PendingWorkflowChange['apply']) {
+      await saveQueue.catch(() => undefined)
+      await this.refreshWorkflowSummaries(projectPath)
+      const active = activeWorkflow(this.board(projectPath))
+      if (!active.unsaved) return apply(false)
+      this.pendingWorkflowChange = { projectPath, workflowName: active.name, apply }
+      return false
     },
 
-    async createWorkflow(projectPath: string, name: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.createWorkflow(projectPath, name))
+    async resolveWorkflowChange(choice: WorkflowChangeChoice) {
+      const pending = this.pendingWorkflowChange
+      this.pendingWorkflowChange = null
+      if (!pending || choice === 'cancel') return false
+      return pending.apply(choice === 'save')
+    },
+
+    async switchWorkflow(projectPath: string, workflowId: string) {
+      if (workflowId === activeWorkflow(this.board(projectPath)).id) return false
+      return this.requestWorkflowChange(projectPath, (saveFirst) =>
+        this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, workflowId, saveFirst))
+      )
+    },
+
+    async createEmptyWorkflow(projectPath: string, name: string) {
+      return this.requestWorkflowChange(projectPath, (saveFirst) =>
+        this.writeWorkflow(projectPath, () => projectTrackerApi.createEmptyWorkflow(projectPath, name, saveFirst))
+      )
+    },
+
+    async cloneWorkflow(projectPath: string, name: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.cloneWorkflow(projectPath, name))
+    },
+
+    async saveWorkflow(projectPath: string) {
+      const workflowName = activeWorkflow(this.board(projectPath)).name
+      const saved = await this.writeWorkflow(projectPath, () => projectTrackerApi.saveWorkflow(projectPath))
+      if (saved) this.notice = `Saved workflow ${workflowName}.`
+      return saved
+    },
+
+    async refreshWorkflowSummaries(projectPath: string) {
+      if (!this.state.boards?.[projectPath]?.workflows?.length) return
+      const workflows = await projectTrackerApi.workflowSummaries(projectPath)
+      const board = { ...storedBoard(this.state, projectPath), workflows }
+      this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
     },
 
     async saveLaneToStore(projectPath: string, laneId: string): Promise<LaneStoreEntry> {
@@ -639,6 +690,8 @@ export const useProjectsStore = defineStore('projects', {
         const board = withWrittenLane(storedBoard(this.state, projectPath), written as SwimLane)
         this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
       }
+      const lanesChanged = writes.some((write) => write.kind.startsWith('lane:'))
+      if (lanesChanged) await this.refreshWorkflowSummaries(projectPath)
     },
 
     // Renderer state and main's baseline both reset to the DB, so neither can

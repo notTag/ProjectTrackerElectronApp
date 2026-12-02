@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { activeWorkflow, boardWorkflows, workflowNameProblem } from '@/shared/projectTypes'
+import { activeWorkflow, boardWorkflows, WORKFLOW_SWITCH_BLOCKED_TITLE, workflowNameProblem } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ projectPath: string }>()
@@ -24,7 +24,7 @@ const draftNameTaken = computed(() => Boolean(trimmedDraftName.value) && Boolean
 
 const triggerTitle = computed(() =>
   agentsRunning.value
-    ? 'An agent or orchestrator is running on this board. Workflows can be switched once it finishes.'
+    ? WORKFLOW_SWITCH_BLOCKED_TITLE
     : 'Switch swim lane workflow'
 )
 
@@ -40,8 +40,7 @@ const toggle = () => {
 
 const select = async (workflowId: string) => {
   close()
-  if (workflowId === active.value.id) return
-  await store.activateWorkflow(props.projectPath, workflowId)
+  await store.switchWorkflow(props.projectPath, workflowId)
 }
 
 const startDraft = async () => {
@@ -54,7 +53,7 @@ const submitDraft = async () => {
   if (draftProblem.value) return
   const name = trimmedDraftName.value
   close()
-  await store.createWorkflow(props.projectPath, name)
+  await store.cloneWorkflow(props.projectPath, name)
 }
 
 const closeOnOutsideClick = (event: PointerEvent) => {
@@ -84,6 +83,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
     >
       <span>Workflow</span>
       <strong>{{ active.name }}</strong>
+      <span v-if="active.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
     </button>
     <div v-if="open" class="filter-popover" role="menu" aria-label="Workflows">
       <button
@@ -96,7 +96,10 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
         :aria-checked="workflow.id === active.id"
         @click="select(workflow.id)"
       >
-        <span class="theme-name">{{ workflow.name }}</span>
+        <span class="theme-name">
+          {{ workflow.name }}
+          <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
+        </span>
         <span v-if="workflow.id === active.id" class="theme-check">✓</span>
       </button>
       <hr class="workflow-divider" />
@@ -104,16 +107,16 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
         <input
           ref="nameInputRef"
           v-model="draftName"
-          aria-label="New workflow name"
+          aria-label="Cloned workflow name"
           placeholder="Workflow name"
           :aria-invalid="draftNameTaken"
         />
         <button type="submit" :disabled="Boolean(draftProblem)" :title="draftProblem || 'Copy the current lanes into a new workflow'">
-          Create
+          Clone
         </button>
       </form>
       <button v-else type="button" role="menuitem" class="theme-option" @click="startDraft">
-        <span class="theme-name">Create new Workflow</span>
+        <span class="theme-name">Clone workflow</span>
       </button>
     </div>
   </div>
