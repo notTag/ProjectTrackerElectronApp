@@ -25,7 +25,7 @@ import { useBoardContext } from './boardContext'
 const props = defineProps<{ lane: SwimLane; ticketCount: number }>()
 const emit = defineEmits<{ close: []; confirm: [picks: AutoRunPicks] }>()
 
-const { agents, autoRunTerminal } = useBoardContext()
+const { agents, autoRunTerminal, projectPath } = useBoardContext()
 
 // The button only asks; the dialog starts on the lane's defaults and lets this
 // one run pick a different agent or terminal without changing the lane.
@@ -44,10 +44,12 @@ const isRemote = computed(() => host.value !== LOCAL_MACHINE)
 const hostsLoaded = ref(false)
 const canRun = computed(() => hostsLoaded.value && (!isRemote.value || remotePath.value.trim() !== ''))
 const usesWorktrees = autoRunUsesWorktrees(props.lane)
+const repositoryName = projectPath.value.split('/').filter(Boolean).pop() ?? ''
+const defaultRemotePath = `~/projects/${repositoryName}`
 
 const pickHost = (pickedHost: string) => {
   host.value = pickedHost
-  remotePath.value = props.lane.autoRunRemotePaths?.[pickedHost] ?? ''
+  remotePath.value = props.lane.autoRunRemotePaths?.[pickedHost] ?? defaultRemotePath
   if (pickedHost !== LOCAL_MACHINE && isHeadless.value) terminalId.value = autoRunTerminal(props.lane).id
 }
 
@@ -145,6 +147,7 @@ const confirm = () =>
         </label>
       </p>
       <p class="field-hint">{{ placementHint }}</p>
+      <p v-if="isRemote" class="field-hint">If this path doesn't exist on {{ host }}, Auto Run clones origin there first.</p>
       <div class="modal-actions">
         <button class="secondary" @click="emit('close')">Cancel</button>
         <button :disabled="!canRun" @click="confirm">Run</button>

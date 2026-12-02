@@ -5,7 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { homeRelativeRemotePath } from '../src/shared/autoRun.js'
 import { shellQuote } from '../src/shared/projectTypes.js'
-import { GIT_TIMEOUT_MS, type MachineRunner, prepareTicketWorktrees } from './ticketWorktree.js'
+import { ensureRemoteRepository, GIT_TIMEOUT_MS, type MachineRunner, prepareTicketWorktrees } from './ticketWorktree.js'
 import type { TicketWorktreeRequest } from '../src/shared/projectTypes.js'
 
 const execFileAsync = promisify(execFile)
@@ -175,11 +175,13 @@ export const prepareRemoteRun = async (
   remote: RemoteRunRequest,
   tickets: TicketWorktreeRequest[],
   useWorktrees: boolean,
+  readCloneUrl: () => Promise<string>,
   runnerFor: (host: string) => MachineRunner = sshRunner
 ) => {
   await assertReachable(remote.host)
   const runner = runnerFor(remote.host)
   const repositoryPath = homeRelativeRemotePath(remote.path)
+  await ensureRemoteRepository(repositoryPath, runner, readCloneUrl, `${remote.host}:${remote.path}`)
   const topLevelOutput = await runner.run(['-C', repositoryPath, 'rev-parse', '--show-toplevel']).catch((error: unknown) => {
     throw new Error(`${remote.host}:${remote.path} is not a git repository: ${stderrOf(error)}`)
   })
