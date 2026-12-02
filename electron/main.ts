@@ -186,7 +186,7 @@ const registerIpc = () => {
   })
   ipcMain.handle('page-find:stop', (event) => {
     assertTrustedSender(event)
-    event.sender.stopFindInPage('clearSelection')
+    event.sender.stopFindInPage('keepSelection')
   })
 
   ipcMain.handle('theme:set-native', (event, type: unknown) => {

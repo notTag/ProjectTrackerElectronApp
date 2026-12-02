@@ -484,10 +484,10 @@ defineExpose({
             </label>
           </div>
         </div>
-        <ExpandToggle v-if="boardView !== 'graph'" v-model="ticketModalExpanded" />
         <button type="button" class="icon-button" title="Clone ticket" aria-label="Clone ticket" @click="emit('clone', ticket)">
           <CopyIcon />
         </button>
+        <ExpandToggle v-if="boardView !== 'graph'" v-model="ticketModalExpanded" />
       </div>
       <input
         class="ticket-title-input"
