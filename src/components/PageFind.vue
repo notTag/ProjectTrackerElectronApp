@@ -19,7 +19,7 @@ let lastSearchForward = true
 let focusLostToFind = false
 let intendedCaret = { start: 0, end: 0 }
 let findInFlight = false
-let pointerIsDown = false
+let blurCausedByPointer = false
 
 function cancelPendingSearch() {
   clearTimeout(searchTimer)
@@ -94,17 +94,17 @@ function step(forward: boolean) {
   search(forward, queryChangedSinceLastSearch)
 }
 function noteInputBlur(event: FocusEvent) {
-  focusLostToFind = event.relatedTarget === null && !pointerIsDown
+  focusLostToFind = event.relatedTarget === null && !blurCausedByPointer
 }
 function forgetLostFocus() {
   focusLostToFind = false
 }
 function notePointerDown() {
-  pointerIsDown = true
   forgetLostFocus()
-}
-function notePointerUp() {
-  pointerIsDown = false
+  blurCausedByPointer = true
+  setTimeout(() => {
+    blurCausedByPointer = false
+  })
 }
 function reclaimKeystroke(event: KeyboardEvent) {
   const hasCommandModifier = event.metaKey || event.ctrlKey || event.altKey
@@ -159,7 +159,6 @@ watch(
 onMounted(() => {
   window.addEventListener('keydown', keydown, true)
   window.addEventListener('pointerdown', notePointerDown, true)
-  window.addEventListener('pointerup', notePointerUp, true)
   unsubscribe = window.projectTracker?.onFindResult?.(showResult)
 })
 onBeforeUnmount(() => {
@@ -167,7 +166,6 @@ onBeforeUnmount(() => {
   cancelPendingSearch()
   window.removeEventListener('keydown', keydown, true)
   window.removeEventListener('pointerdown', notePointerDown, true)
-  window.removeEventListener('pointerup', notePointerUp, true)
   unsubscribe?.()
   void window.projectTracker?.stopFindInPage?.()
 })

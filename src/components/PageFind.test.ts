@@ -138,12 +138,23 @@ describe('PageFind keyboard stepping', () => {
 
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     findInput()!.blur()
-    document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
     pressKey(document.body, 'Enter')
     await settle()
 
     expect(matchCounter()).toBe('1 of 4')
     expect(document.activeElement).toBe(document.body)
+  })
+
+  it('still steps from the body when a press never got its release', async () => {
+    await openAndSearch('git')
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await settle()
+
+    pressKey(findInput()!, 'Enter')
+    expect(document.activeElement).toBe(document.body)
+    pressKey(document.body, 'Enter')
+    await settle()
+    expect(matchCounter()).toBe('3 of 4')
   })
 
   it('restores the caret when a non-Enter key reclaims focus from the body', async () => {
