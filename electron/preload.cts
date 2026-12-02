@@ -59,9 +59,13 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('lane:update', { projectPath, laneId, patch }),
   reorderLanes: (projectPath: string, laneIds: string[]) => invokePlain('lane:reorder', { projectPath, laneIds }),
   deleteLane: (projectPath: string, laneId: string) => invokePlain('lane:delete', { projectPath, laneId }),
-  activateWorkflow: (projectPath: string, workflowId: string) =>
-    invokePlain('workflow:activate', { projectPath, workflowId }),
-  createWorkflow: (projectPath: string, name: string) => invokePlain('workflow:create', { projectPath, name }),
+  activateWorkflow: (projectPath: string, workflowId: string, saveFirst: boolean) =>
+    invokePlain('workflow:activate', { projectPath, workflowId, saveFirst }),
+  createEmptyWorkflow: (projectPath: string, name: string, saveFirst: boolean) =>
+    invokePlain('workflow:createEmpty', { projectPath, name, saveFirst }),
+  saveWorkflow: (projectPath: string) => invokePlain('workflow:save', { projectPath }),
+  cloneWorkflow: (projectPath: string, name: string) => invokePlain('workflow:clone', { projectPath, name }),
+  workflowSummaries: (projectPath: string) => invokePlain('workflow:summaries', { projectPath }),
   listLaneStore: () => invokePlain('lane-store:list'),
   saveLaneToStore: (projectPath: string, laneId: string) => invokePlain('lane-store:save', { projectPath, laneId }),
   deleteLaneStoreEntry: (entryId: string) => invokePlain('lane-store:delete', { entryId }),

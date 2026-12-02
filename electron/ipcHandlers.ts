@@ -384,15 +384,37 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'workflow:activate': (payload, { repository }) => {
-      const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
+      const { projectPath, workflowId, saveFirst } = (payload ?? {}) as {
+        projectPath?: unknown
+        workflowId?: unknown
+        saveFirst?: unknown
+      }
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow activate payload.')
-      return toPlainJson(repository.activateWorkflow(normalizePath(projectPath), workflowId))
+      return toPlainJson(repository.activateWorkflow(normalizePath(projectPath), workflowId, saveFirst === true))
     },
 
-    'workflow:create': (payload, { repository }) => {
-      const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
+    'workflow:createEmpty': (payload, { repository }) => {
+      const { projectPath, name, saveFirst } = (payload ?? {}) as { projectPath?: unknown; name?: unknown; saveFirst?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow create payload.')
-      return toPlainJson(repository.createWorkflow(normalizePath(projectPath), name))
+      return toPlainJson(repository.createEmptyWorkflow(normalizePath(projectPath), name, saveFirst === true))
+    },
+
+    'workflow:save': (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid workflow save payload.')
+      return toPlainJson(repository.saveActiveWorkflow(normalizePath(projectPath)))
+    },
+
+    'workflow:clone': (payload, { repository }) => {
+      const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
+      if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow clone payload.')
+      return toPlainJson(repository.cloneWorkflow(normalizePath(projectPath), name))
+    },
+
+    'workflow:summaries': (payload, { repository }) => {
+      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
+      if (typeof projectPath !== 'string') throw new Error('Invalid workflow summaries payload.')
+      return toPlainJson(repository.workflowSummaries(normalizePath(projectPath)))
     },
 
     'lane-store:list': (_payload, { repository }) => toPlainJson(repository.listLaneStore()),
@@ -514,7 +536,11 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         writeClipboard: (text) => void dependencies.writeClipboard(text),
         commandRunnerFor: (targetId) => (isMac ? COMMAND_RUNNERS[targetId] : undefined),
         openFolder: (appName, projectPath) => (isMac ? openWithApp(appName, projectPath) : dependencies.openPath(projectPath)),
-        remoteCommandFor: (host, command) => sshCommand(assertKnownHost(host, knownSshHosts()), command)
+        remoteCommandFor: (host, command) => {
+          const configuredHosts = knownSshHosts()
+          const validatedHost = assertKnownHost(host, configuredHosts)
+          return sshCommand(validatedHost, command)
+        }
       })
     },
 

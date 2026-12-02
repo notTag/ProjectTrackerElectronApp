@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
 import {
+  activeWorkflow,
+  boardWorkflows,
+  WORKFLOW_SWITCH_BLOCKED_TITLE,
   BOARD_FILTER_CONTROLS,
   toggleCardField,
   toggleFilterControl,
@@ -16,6 +20,9 @@ import { useBoardContext } from './boardContext'
 const emit = defineEmits<{ filterControlHidden: [control: BoardFilterControl] }>()
 
 const {
+  store,
+  projectPath,
+  board,
   laneColumns,
   preferences,
   savePreferences,
@@ -24,6 +31,16 @@ const {
   showsFilterControl,
   laneTicketTotal
 } = useBoardContext()
+
+const workflows = computed(() => boardWorkflows(board.value))
+const activeWorkflowId = computed(() => activeWorkflow(board.value).id)
+const agentsRunning = computed(() => store.boardAgentsRunning(projectPath.value))
+
+const switchWorkflowTo = async (select: HTMLSelectElement) => {
+  const pickedWorkflowId = select.value
+  select.value = activeWorkflowId.value
+  await store.switchWorkflow(projectPath.value, pickedWorkflowId)
+}
 
 // A hidden control can't be undone from the filter bar, so its filter is cleared with it.
 const toggleFilterControlOnBoard = (control: BoardFilterControl) => {
@@ -40,6 +57,22 @@ const toggleLaneFieldOnBoard = (field: LaneModalField) => savePreferences(toggle
 </script>
 
 <template>
+  <label class="display-workflow">
+    <span class="eyebrow">Workflow</span>
+    <select
+      :value="activeWorkflowId"
+      :disabled="agentsRunning"
+      :title="agentsRunning ? WORKFLOW_SWITCH_BLOCKED_TITLE : 'Switch swim lane workflow'"
+      @change="switchWorkflowTo($event.target as HTMLSelectElement)"
+    >
+      <option v-for="workflow in workflows" :key="workflow.id" :value="workflow.id">
+        {{ workflow.name }}{{ workflow.unsaved ? ' •' : '' }}
+      </option>
+    </select>
+  </label>
+
+  <hr />
+
   <span class="label-with-tip">
     <p class="eyebrow">Ticket Dashboard</p>
     <InfoTip text="Show/Hide filter bar controls" />

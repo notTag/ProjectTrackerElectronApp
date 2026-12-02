@@ -41,7 +41,8 @@ const sshHosts = ref<string[]>([])
 const host = ref(LOCAL_MACHINE)
 const remotePath = ref('')
 const isRemote = computed(() => host.value !== LOCAL_MACHINE)
-const canRun = computed(() => !isRemote.value || remotePath.value.trim() !== '')
+const hostsLoaded = ref(false)
+const canRun = computed(() => hostsLoaded.value && (!isRemote.value || remotePath.value.trim() !== ''))
 const usesWorktrees = autoRunUsesWorktrees(props.lane)
 const repositoryName = projectPath.value.split('/').filter(Boolean).pop() ?? ''
 const defaultRemotePath = `~/projects/${repositoryName}`
@@ -56,6 +57,7 @@ onMounted(async () => {
   sshHosts.value = await projectTrackerApi.listSshHosts().catch(() => [])
   const laneHost = props.lane.autoRunHost ?? LOCAL_MACHINE
   if (sshHosts.value.includes(laneHost)) pickHost(laneHost)
+  hostsLoaded.value = true
 })
 
 const placementHint = computed(() => {

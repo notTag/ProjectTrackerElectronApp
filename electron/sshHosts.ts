@@ -3,14 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { homeRelativeRemotePath } from '../src/shared/autoRun.js'
 import { shellQuote } from '../src/shared/projectTypes.js'
-import {
-  ensureRemoteRepository,
-  GIT_TIMEOUT_MS,
-  type MachineRunner,
-  prepareTicketWorktrees,
-  repositoryRootOf
-} from './ticketWorktree.js'
+import { ensureRemoteRepository, GIT_TIMEOUT_MS, type MachineRunner, prepareTicketWorktrees } from './ticketWorktree.js'
 import type { TicketWorktreeRequest } from '../src/shared/projectTypes.js'
 
 const execFileAsync = promisify(execFile)
@@ -22,6 +17,7 @@ const SAFE_HOST_ALIAS = /^[A-Za-z0-9._@-]+$/
 const CONTROL_CHARACTERS = /\p{Cc}/u
 const SSH_CONNECT_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10']
 const TEST_FALSE_EXIT_CODE = 1
+const POSIX_SHELL_NAMES = '*/sh|*/bash|*/zsh|*/ksh|*/dash'
 
 type IncludeReader = (pattern: string) => string[]
 
@@ -93,11 +89,13 @@ const diskIncludeReader = (sshDirectory: string): IncludeReader => (pattern) => 
 
 export const listSshHosts = (sshDirectory = DEFAULT_SSH_DIRECTORY): string[] => {
   const configText = readTextOrEmpty(path.join(sshDirectory, 'config'))
-  return parseSshConfigHosts(configText, diskIncludeReader(sshDirectory))
+  const configHosts = parseSshConfigHosts(configText, diskIncludeReader(sshDirectory))
+  return configHosts.filter(isSafeHostAlias)
 }
 
-export const isSafeHostAlias = (alias: unknown): alias is string =>
-  typeof alias === 'string' && SAFE_HOST_ALIAS.test(alias) && !alias.startsWith('-')
+export function isSafeHostAlias(alias: unknown): alias is string {
+  return typeof alias === 'string' && SAFE_HOST_ALIAS.test(alias) && !alias.startsWith('-')
+}
 
 export const assertKnownHost = (host: unknown, knownHosts: string[] = listSshHosts()): string => {
   if (!isSafeHostAlias(host) || !knownHosts.includes(host)) throw new Error(`Unknown SSH host: ${String(host)}`)
@@ -115,10 +113,17 @@ export const assertRemoteRun = (remote: unknown, knownHosts: string[]): RemoteRu
   return { host: assertKnownHost(host, knownHosts), path: assertRemoteRepoPath(remotePath) }
 }
 
-export const homeRelativeRemotePath = (remotePath: string) => (remotePath.startsWith('~/') ? remotePath.slice(2) || '.' : remotePath)
+export const posixLoginShellCommand = (command: string, shellFlags: '-lc' | '-lic') => {
+  const quotedCommand = shellQuote(command)
+  const loginShellScript = [
+    `case "\${SHELL:-}" in ${POSIX_SHELL_NAMES}) exec "$SHELL" ${shellFlags} ${quotedCommand};; esac`,
+    `exec /bin/sh ${shellFlags} ${quotedCommand}`
+  ].join('; ')
+  return `sh -c ${shellQuote(loginShellScript)}`
+}
 
 export const sshCommand = (host: string, remoteCommand: string): string => {
-  const loginShellCommand = `exec "\${SHELL:-/bin/sh}" -lic ${shellQuote(remoteCommand)}`
+  const loginShellCommand = posixLoginShellCommand(remoteCommand, '-lic')
   return `ssh -t ${shellQuote(host)} ${shellQuote(loginShellCommand)}`
 }
 
@@ -126,7 +131,8 @@ export const sshTabCommand = (host: string, directory: string, command: string):
   sshCommand(host, `cd ${shellQuote(directory)} && ${command}`)
 
 const remoteShell = async (host: string, command: string, timeoutMs = GIT_TIMEOUT_MS) => {
-  const sshArgs = [...SSH_CONNECT_OPTIONS, host, command]
+  const loginShellCommand = posixLoginShellCommand(command, '-lc')
+  const sshArgs = [...SSH_CONNECT_OPTIONS, host, loginShellCommand]
   const { stdout } = await execFileAsync('ssh', sshArgs, { timeout: timeoutMs })
   return stdout
 }
@@ -157,7 +163,7 @@ export const sshRunner = (host: string): MachineRunner => ({
 
 export const assertReachable = async (host: string) => {
   try {
-    await remoteShell(host, 'true')
+    await execFileAsync('ssh', [...SSH_CONNECT_OPTIONS, host, 'true'], { timeout: GIT_TIMEOUT_MS })
   } catch (error) {
     throw new Error(`Cannot reach ${host} over SSH: ${stderrOf(error)}`)
   }
@@ -174,11 +180,12 @@ export const prepareRemoteRun = async (
 ) => {
   await assertReachable(remote.host)
   const runner = runnerFor(remote.host)
-  const remoteRepositoryPath = homeRelativeRemotePath(remote.path)
-  await ensureRemoteRepository(remoteRepositoryPath, runner, readCloneUrl, `${remote.host}:${remote.path}`)
-  const remoteRoot = await repositoryRootOf(remoteRepositoryPath, runner).catch(() => {
-    throw new Error(`${remote.host}:${remote.path} is not a git repository.`)
+  const repositoryPath = homeRelativeRemotePath(remote.path)
+  await ensureRemoteRepository(repositoryPath, runner, readCloneUrl, `${remote.host}:${remote.path}`)
+  const topLevelOutput = await runner.run(['-C', repositoryPath, 'rev-parse', '--show-toplevel']).catch((error: unknown) => {
+    throw new Error(`${remote.host}:${remote.path} is not a git repository: ${stderrOf(error)}`)
   })
+  const remoteRoot = topLevelOutput.trim()
   const worktreePaths = useWorktrees ? await prepareTicketWorktrees(remoteRoot, tickets, runner) : []
   return { remoteRoot, worktreePaths }
 }

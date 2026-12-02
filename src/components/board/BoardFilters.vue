@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   activeWorkflow,
+  activeWorkflowTickets,
   GITHUB_IMPORT_LANE_ID,
   UNASSIGNED_LANE_ID,
   type BoardFilterControl,
@@ -25,7 +26,8 @@ const filterLaneIds = defineModel<string[]>('filterLaneIds', { required: true })
 const { board, laneColumns, projectPath, laneIsHidden, toggleLaneVisibility, showsFilterControl, laneTicketTotal } =
   useBoardContext()
 
-const activeWorkflowName = computed(() => activeWorkflow(board.value).name)
+const activeWorkflowSummary = computed(() => activeWorkflow(board.value))
+const activeWorkflowTicketTotal = computed(() => activeWorkflowTickets(board.value).length)
 const filterQueryInput = ref<HTMLInputElement | null>(null)
 const laneFilterMenuOpen = ref(false)
 
@@ -105,7 +107,8 @@ defineExpose({
 <template>
   <section class="board-filters">
     <button type="button" class="workflow-label" title="Browse, switch and create workflows" @click="emit('openWorkflows')">
-      {{ activeWorkflowName }}
+      {{ activeWorkflowSummary.name }}
+      <span v-if="activeWorkflowSummary.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
     </button>
     <input
       v-if="showsFilterControl('query')"
@@ -159,7 +162,7 @@ defineExpose({
         {{ lane.name }} ({{ laneTicketTotal(lane.id) }})
       </button>
     </template>
-    <span class="filter-count">{{ visibleTicketCount }} of {{ board.tickets.length }}</span>
+    <span class="filter-count">{{ visibleTicketCount }} of {{ activeWorkflowTicketTotal }}</span>
     <button v-if="filtersActive" class="secondary" @click="emit('clear')">Clear</button>
     <div class="board-view-switch" role="group" aria-label="Ticket view" :class="{ 'is-graph': boardView === 'graph' }">
       <span class="view-switch-slider" aria-hidden="true" />

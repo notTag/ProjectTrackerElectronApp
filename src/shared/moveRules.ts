@@ -162,7 +162,8 @@ export const completionMoves = (
     if (ticket.readyLaneId && gateJustFailed(ticket)) ticket = { ...ticket, readyLaneId: undefined }
     if (ticket !== incomingTicket) ticket = { ...ticket, updatedAt: at }
     const currentLane = boardLaneById(nextBoard, ticket.laneId)
-    if (!isJustCompleted(ticket)) return ticket
+    const hiddenByWorkflow = currentLane === undefined
+    if (hiddenByWorkflow || !isJustCompleted(ticket)) return ticket
     if (!ticket.moveOnComplete) {
       if (ticket.readyLaneId === ticket.laneId) return ticket
       return { ...ticket, readyLaneId: ticket.laneId, updatedAt: at }
