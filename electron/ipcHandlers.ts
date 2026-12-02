@@ -56,7 +56,7 @@ import {
   warpLaunchConfigYaml,
   warpTabConfigToml
 } from './terminalLaunch.js'
-import { isWorktreeOf, prepareTicketWorktrees } from './ticketWorktree.js'
+import { isWorktreeOf, prepareTicketWorktrees, readOriginUrl } from './ticketWorktree.js'
 import {
   copyTicketImages,
   removeTicketImage,
@@ -545,7 +545,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const orchestratorTabs = orchestratorLaunch ? [orchestratorLaunch] : []
 
       if (remoteRun) {
-        const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, tickets, useWorktrees === true)
+        const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, tickets, useWorktrees === true, () => readOriginUrl(normalized))
         const remoteTabs = tickets.map((ticket, index) => ({
           command: sshTabCommand(remoteRun.host, worktreePaths[index] ?? remoteRoot, ticket.command),
           title: usableTabTitle(ticket.title)
