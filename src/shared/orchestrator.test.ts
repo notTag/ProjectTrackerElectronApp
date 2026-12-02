@@ -23,7 +23,9 @@ import {
   APP_ORCHESTRATOR_PROMPT_PATCH,
   buildOrchestratorLaunch,
   defaultOrchestratorPrompt,
+  type MachinePlacement,
   ORCHESTRATOR_PROMPT_TOKENS,
+  placementFacts,
   orchestratorPrompt,
   orchestratorPromptMissingTokens,
   orchestratorPromptTemplate,
@@ -99,8 +101,8 @@ describe('Auto Run orchestrator', () => {
       expect(template).toContain('Loop:\n{{poll_step}}\n2.')
       expect(template).not.toContain('In Development')
       expect(template).not.toContain('sleep')
-      const nextLaneTokens: string[] = [ORCHESTRATOR_PROMPT_TOKENS.nextLane, ORCHESTRATOR_PROMPT_TOKENS.nextLaneId]
-      const templateTokens = allTokens.filter((token) => !nextLaneTokens.includes(token))
+      const optionalTokens: string[] = [ORCHESTRATOR_PROMPT_TOKENS.nextLane, ORCHESTRATOR_PROMPT_TOKENS.nextLaneId, ORCHESTRATOR_PROMPT_TOKENS.machine]
+      const templateTokens = allTokens.filter((token) => !optionalTokens.includes(token))
       for (const token of templateTokens) expect(template).toContain(token)
       expect(template).not.toContain('osascript')
     })
@@ -495,6 +497,106 @@ describe('Auto Run orchestrator', () => {
         const corrupted = { ...inDev, orchestratorPollMinutes: badMinutes }
         expect(steppedOrchestratorPoll(corrupted, 1)).toEqual({ orchestratorPollMinutes: 3 })
       }
+    })
+  })
+
+  describe('machine placement', () => {
+    const placements: { name: string; placement: MachinePlacement; facts: string[] }[] = [
+      {
+        name: 'local orchestrator, remote tickets',
+        placement: { ticketHost: 'vps' },
+        facts: ['Orchestrator machine: this Mac', 'Ticket agents machine: vps', "Ticket DB (sqlite at the app's path): reachable", 'Ticket agents can message you: no', 'Tab list/close in Ghostty: reachable', 'Ticket agents can write the ticket DB: no']
+      },
+      {
+        name: 'remote orchestrator, local tickets',
+        placement: { orchestratorHost: 'vps' },
+        facts: ['Orchestrator machine: vps', 'Ticket agents machine: this Mac', "Ticket DB (sqlite at the app's path): not reachable from vps", 'Ticket agents can message you: no', 'Tab list/close in Ghostty: not reachable from vps', 'Ticket agents can write the ticket DB: yes']
+      },
+      {
+        name: 'orchestrator and tickets on the same remote',
+        placement: { orchestratorHost: 'vps', ticketHost: 'vps' },
+        facts: ['Orchestrator machine: vps', 'Ticket agents machine: vps', "Ticket DB (sqlite at the app's path): not reachable from vps", 'Ticket agents can message you: yes', 'Tab list/close in Ghostty: not reachable from vps', 'Ticket agents can write the ticket DB: no']
+      },
+      {
+        name: 'orchestrator and tickets on two remotes',
+        placement: { orchestratorHost: 'box-a', ticketHost: 'box-b' },
+        facts: ['Orchestrator machine: box-a', 'Ticket agents machine: box-b', "Ticket DB (sqlite at the app's path): not reachable from box-a", 'Ticket agents can message you: no', 'Tab list/close in Ghostty: not reachable from box-a', 'Ticket agents can write the ticket DB: no']
+      }
+    ]
+    const placedContext = (placement?: MachinePlacement) => ({ ...context('ghostty', 'Ghostty'), placement })
+    const IMPERATIVE_VERBS = /\b(move|close|stop|kill|write to|report)\b/i
+
+    it('keeps the built-in Local + Local prompt byte-identical', () => {
+      const unplaced = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
+      expect(orchestratorPrompt(inDev, entries, placedContext({}))).toBe(unplaced)
+      expect(orchestratorPrompt(inDev, entries, placedContext({ orchestratorHost: '', ticketHost: '' }))).toBe(unplaced)
+      expect(unplaced).not.toContain('Orchestrator machine:')
+    })
+
+    it('fills {{machine}} with the Local + Local facts when a saved prompt asks for it', () => {
+      const savedLane = { ...inDev, currentAgentOrchestratorPrompt: 'Watch {{tickets}} {{ticket_numbers}}\n{{machine}}' }
+      const prompt = orchestratorPrompt(savedLane, entries, placedContext())
+      expect(prompt).toContain('Orchestrator machine: this Mac\nTicket agents machine: this Mac')
+      expect(prompt).toContain('Ticket agents can message you: yes')
+    })
+
+    it('leaves a saved prompt without {{machine}} untouched on Local + Local', () => {
+      const savedLane = { ...inDev, currentAgentOrchestratorPrompt: 'Watch {{tickets}} {{ticket_numbers}}' }
+      expect(orchestratorPrompt(savedLane, entries, placedContext())).not.toContain('machine:')
+    })
+
+    for (const { name, placement, facts } of placements) {
+      describe(name, () => {
+        const builtInPrompt = orchestratorPrompt(inDev, entries, placedContext(placement))
+
+        it('states each fact as "<fact>: <value>" with no instructions', () => {
+          const factLines = placementFacts(placement, 'Ghostty').split('\n')
+          expect(factLines).toEqual(facts)
+          for (const line of factLines) {
+            expect(line).toMatch(/^[^:]+: \S/)
+            expect(line.split(': ')[1]).not.toMatch(IMPERATIVE_VERBS)
+          }
+        })
+
+        it('puts the facts right after the built-in prompt\'s first line', () => {
+          const [firstLine, factBlock] = builtInPrompt.split('\n\n')
+          expect(firstLine).toMatch(/^You are the Auto Run orchestrator/)
+          expect(factBlock).toBe(facts.join('\n'))
+        })
+
+        it('swaps the ticket query and tab recipes for not-reachable facts only when the orchestrator is remote', () => {
+          if (placement.orchestratorHost) {
+            expect(builtInPrompt).toContain(`Ticket state: not reachable from ${placement.orchestratorHost}`)
+            expect(builtInPrompt).toContain(`Tabs open in Ghostty on the user's Mac: not reachable from ${placement.orchestratorHost}`)
+            expect(builtInPrompt).not.toContain('sqlite3 -readonly')
+            expect(builtInPrompt).not.toContain('osascript')
+          } else {
+            expect(builtInPrompt).toContain('sqlite3 -readonly')
+            expect(builtInPrompt).toContain('osascript')
+          }
+          expect(builtInPrompt).toContain('gh pr list --head <branch>')
+        })
+
+        it('fills {{machine}} in place in a saved prompt', () => {
+          const savedLane = { ...inDev, currentAgentOrchestratorPrompt: 'Top\n{{machine}}\nWatch {{tickets}} {{ticket_numbers}}' }
+          const prompt = orchestratorPrompt(savedLane, entries, placedContext(placement))
+          expect(prompt.startsWith(`Top\n${facts.join('\n')}\nWatch `)).toBe(true)
+        })
+
+        it('appends the facts to a saved prompt without {{machine}}, before the lane file context', () => {
+          const savedLane = { ...inDev, currentAgentOrchestratorPrompt: 'Watch {{tickets}} ({{ticket_numbers}}) in {{lane_name}}' }
+          const additionalContext = { filePath: 'lanes/in-dev.orchestrator.md', content: 'Lane notes' }
+          const prompt = orchestratorPrompt(savedLane, entries, { ...placedContext(placement), additionalContext })
+          const factsAt = prompt.indexOf(facts.join('\n'))
+          expect(factsAt).toBeGreaterThan(prompt.indexOf('in In Development'))
+          expect(factsAt).toBeLessThan(prompt.indexOf('Lane notes'))
+          expect(prompt).not.toMatch(/\{\{\w+\}\}/)
+        })
+      })
+    }
+
+    it('lists {{machine}} in the Variables tip', () => {
+      expect(orchestratorPromptTokenHelp()).toContain('{{machine}}: ')
     })
   })
 })
