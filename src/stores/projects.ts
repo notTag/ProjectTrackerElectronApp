@@ -992,9 +992,10 @@ export const useProjectsStore = defineStore('projects', {
       launches: AutoRunLaunchEntry[],
       useWorktrees: boolean,
       orchestrator?: TerminalTab | Promise<TerminalTab>,
-      remote?: AutoRunRemote
+      remote?: AutoRunRemote,
+      orchestratorRemote?: AutoRunRemote
     ): Promise<boolean> {
-      return agentRuns.autoRunLane(this, path, laneId, targetId, terminalLabel, launches, useWorktrees, orchestrator, remote)
+      return agentRuns.autoRunLane(this, path, laneId, targetId, terminalLabel, launches, useWorktrees, orchestrator, remote, orchestratorRemote)
     },
 
     autoRunLaneHeadless(

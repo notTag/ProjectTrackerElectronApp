@@ -96,8 +96,10 @@ contextBridge.exposeInMainWorld('projectTracker', {
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
-    remote?: AutoRunRemote
-  ) => invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remote }),
+    remote?: AutoRunRemote,
+    orchestratorRemote?: AutoRunRemote
+  ) =>
+    invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote }),
   listSshHosts: () => invokePlain('ssh:hosts'),
   prepareTicketWorktrees: (projectPath: string, tickets: TicketWorktreeRequest[]) =>
     invokePlain('lane:prepare-worktrees', { projectPath, tickets }),

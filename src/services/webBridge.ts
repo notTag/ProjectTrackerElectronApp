@@ -125,8 +125,8 @@ export const webBridge = {
   pickScanDirectory: () => invoke('dialog:pick-scan-directory'),
   openProjectIn: (projectPath, targetId, command, title, host) =>
     invoke('project:open-in', { projectPath, targetId, command, title, host }),
-  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, remote) =>
-    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remote }),
+  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote) =>
+    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote }),
   listSshHosts: () => invoke('ssh:hosts'),
   prepareTicketWorktrees: (projectPath, tickets) => invoke('lane:prepare-worktrees', { projectPath, tickets }),
   runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd) =>

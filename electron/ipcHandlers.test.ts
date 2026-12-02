@@ -211,3 +211,34 @@ describe('remote Auto Run payload (#167)', () => {
     await expect(call('project:open-in', payload)).rejects.toThrow('Unknown SSH host: elsewhere')
   })
 })
+
+describe('remote orchestrator payload (#165)', () => {
+  const ticketLaunch = { number: 1, branchName: 't1-x', command: 'claude', title: '1-Idea' }
+  const orchestrator = { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-IDEA' }
+  const autoRunPayload = (projectPath: string, extra: Record<string, unknown>) => ({
+    projectPath,
+    targetId: 'iterm2',
+    tickets: [ticketLaunch],
+    useWorktrees: false,
+    orchestrator,
+    ...extra
+  })
+
+  it.each([
+    [{ host: 'elsewhere', path: '/srv/repo' }, 'Unknown SSH host: elsewhere'],
+    [{ host: '-oProxyCommand=touch /tmp/x', path: '/srv/repo' }, 'Unknown SSH host'],
+    [{ host: 'box;id', path: '/srv/repo' }, 'Unknown SSH host'],
+    [{ host: 'box', path: 'relative/repo' }, 'Invalid remote repo path.'],
+    [{ host: 'box', path: '' }, 'Invalid remote repo path.'],
+    [null, 'Unknown SSH host']
+  ])('rejects orchestratorRemote %j before opening anything', async (orchestratorRemote, message) => {
+    const { call, sourcePath } = setUp()
+    await expect(call('lane:auto-run', autoRunPayload(sourcePath, { orchestratorRemote }))).rejects.toThrow(message)
+  })
+
+  it('refuses a remote orchestrator without an orchestrator tab', async () => {
+    const { call, sourcePath } = setUp()
+    const payload = autoRunPayload(sourcePath, { orchestrator: undefined, orchestratorRemote: { host: 'box', path: '/srv/repo' } })
+    await expect(call('lane:auto-run', payload)).rejects.toThrow('Invalid Auto Run orchestrator.')
+  })
+})

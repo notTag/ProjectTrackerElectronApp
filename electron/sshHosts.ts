@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { homeRelativeRemotePath } from '../src/shared/autoRun.js'
 import { shellQuote } from '../src/shared/projectTypes.js'
 import { ensureRemoteRepository, GIT_TIMEOUT_MS, type MachineRunner, prepareTicketWorktrees } from './ticketWorktree.js'
-import type { TicketWorktreeRequest } from '../src/shared/projectTypes.js'
+import type { TerminalTab, TicketWorktreeRequest } from '../src/shared/projectTypes.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -130,6 +130,11 @@ export const sshCommand = (host: string, remoteCommand: string): string => {
 export const sshTabCommand = (host: string, directory: string, command: string): string =>
   sshCommand(host, `cd ${shellQuote(directory)} && ${command}`)
 
+export const remoteTab = (tab: TerminalTab, host: string, directory: string): TerminalTab => ({
+  ...tab,
+  command: sshTabCommand(host, directory, tab.command)
+})
+
 const remoteShell = async (host: string, command: string, timeoutMs = GIT_TIMEOUT_MS) => {
   const loginShellCommand = posixLoginShellCommand(command, '-lc')
   const sshArgs = [...SSH_CONNECT_OPTIONS, host, loginShellCommand]
@@ -171,6 +176,19 @@ export const assertReachable = async (host: string) => {
 
 export type RemoteRunRequest = { host: string; path: string }
 
+const repositoryRootOn = async (remote: RemoteRunRequest, runner: MachineRunner) => {
+  const repositoryPath = homeRelativeRemotePath(remote.path)
+  const topLevelOutput = await runner.run(['-C', repositoryPath, 'rev-parse', '--show-toplevel']).catch((error: unknown) => {
+    throw new Error(`${remote.host}:${remote.path} is not a git repository: ${stderrOf(error)}`)
+  })
+  return topLevelOutput.trim()
+}
+
+export const remoteRepositoryRoot = async (remote: RemoteRunRequest, runner = sshRunner(remote.host)) => {
+  await assertReachable(remote.host)
+  return repositoryRootOn(remote, runner)
+}
+
 export const prepareRemoteRun = async (
   remote: RemoteRunRequest,
   tickets: TicketWorktreeRequest[],
@@ -180,12 +198,8 @@ export const prepareRemoteRun = async (
 ) => {
   await assertReachable(remote.host)
   const runner = runnerFor(remote.host)
-  const repositoryPath = homeRelativeRemotePath(remote.path)
-  await ensureRemoteRepository(repositoryPath, runner, readCloneUrl, `${remote.host}:${remote.path}`)
-  const topLevelOutput = await runner.run(['-C', repositoryPath, 'rev-parse', '--show-toplevel']).catch((error: unknown) => {
-    throw new Error(`${remote.host}:${remote.path} is not a git repository: ${stderrOf(error)}`)
-  })
-  const remoteRoot = topLevelOutput.trim()
+  await ensureRemoteRepository(homeRelativeRemotePath(remote.path), runner, readCloneUrl, `${remote.host}:${remote.path}`)
+  const remoteRoot = await repositoryRootOn(remote, runner)
   const worktreePaths = useWorktrees ? await prepareTicketWorktrees(remoteRoot, tickets, runner) : []
   return { remoteRoot, worktreePaths }
 }

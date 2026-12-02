@@ -8,6 +8,8 @@ export type AutoRunPicks = {
   terminalId: string
   host: string
   remotePath: string
+  orchestratorHost: string
+  orchestratorRemotePath: string
 }
 
 export const HEADLESS_AUTO_RUN_ID = 'headless'
@@ -42,21 +44,43 @@ const host = ref(LOCAL_MACHINE)
 const remotePath = ref('')
 const isRemote = computed(() => host.value !== LOCAL_MACHINE)
 const hostsLoaded = ref(false)
-const canRun = computed(() => hostsLoaded.value && (!isRemote.value || remotePath.value.trim() !== ''))
+const orchestratorHost = ref(LOCAL_MACHINE)
+const ownOrchestratorPath = ref('')
+const orchestratorNeedsOwnPath = computed(
+  () => !isHeadless.value && orchestratorHost.value !== LOCAL_MACHINE && orchestratorHost.value !== host.value
+)
+const orchestratorRemotePath = computed(() => {
+  if (isHeadless.value || orchestratorHost.value === LOCAL_MACHINE) return ''
+  return orchestratorNeedsOwnPath.value ? ownOrchestratorPath.value.trim() : remotePath.value.trim()
+})
+const ticketPathReady = computed(() => !isRemote.value || remotePath.value.trim() !== '')
+const orchestratorPathReady = computed(
+  () => isHeadless.value || orchestratorHost.value === LOCAL_MACHINE || orchestratorRemotePath.value !== ''
+)
+const canRun = computed(() => hostsLoaded.value && ticketPathReady.value && orchestratorPathReady.value)
 const usesWorktrees = autoRunUsesWorktrees(props.lane)
 const repositoryName = projectPath.value.split('/').filter(Boolean).pop() ?? ''
 const defaultRemotePath = `~/projects/${repositoryName}`
 
 const pickHost = (pickedHost: string) => {
+  const leavesOrchestratorHost = host.value === orchestratorHost.value && pickedHost !== orchestratorHost.value
+  if (leavesOrchestratorHost && !ownOrchestratorPath.value.trim()) ownOrchestratorPath.value = remotePath.value
   host.value = pickedHost
   remotePath.value = props.lane.autoRunRemotePaths?.[pickedHost] ?? defaultRemotePath
   if (pickedHost !== LOCAL_MACHINE && isHeadless.value) terminalId.value = autoRunTerminal(props.lane).id
+}
+
+const pickOrchestratorHost = (pickedHost: string) => {
+  orchestratorHost.value = pickedHost
+  ownOrchestratorPath.value = props.lane.autoRunRemotePaths?.[pickedHost] ?? ''
 }
 
 onMounted(async () => {
   sshHosts.value = await projectTrackerApi.listSshHosts().catch(() => [])
   const laneHost = props.lane.autoRunHost ?? LOCAL_MACHINE
   if (sshHosts.value.includes(laneHost)) pickHost(laneHost)
+  const laneOrchestratorHost = props.lane.orchestratorHost ?? LOCAL_MACHINE
+  if (sshHosts.value.includes(laneOrchestratorHost)) pickOrchestratorHost(laneOrchestratorHost)
   hostsLoaded.value = true
 })
 
@@ -82,7 +106,9 @@ const confirm = () =>
     orchestratorModel: orchestratorModel.value,
     terminalId: terminalId.value,
     host: host.value,
-    remotePath: remotePath.value.trim()
+    remotePath: remotePath.value.trim(),
+    orchestratorHost: isHeadless.value ? LOCAL_MACHINE : orchestratorHost.value,
+    orchestratorRemotePath: orchestratorRemotePath.value
   })
 </script>
 
@@ -120,6 +146,17 @@ const confirm = () =>
               :agent="findAgent(agents, orchestratorAgentId || agentId)"
               :placeholder="orchestratorAgentId ? 'CLI default' : 'Same as ticket model'"
             />
+          </label>
+          <label>
+            Machine
+            <select :value="orchestratorHost" @change="pickOrchestratorHost(($event.target as HTMLSelectElement).value)">
+              <option :value="LOCAL_MACHINE">Local</option>
+              <option v-for="sshHost in sshHosts" :key="sshHost" :value="sshHost">{{ sshHost }}</option>
+            </select>
+          </label>
+          <label v-if="orchestratorNeedsOwnPath">
+            Remote repo path
+            <input v-model="ownOrchestratorPath" type="text" placeholder="~/code/repo" spellcheck="false" />
           </label>
         </div>
       </section>
