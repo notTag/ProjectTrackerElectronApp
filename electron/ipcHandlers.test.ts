@@ -50,7 +50,8 @@ const setUp = () => {
     databasePath: path.join(root, 'project-tracker.sqlite'),
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
-    openPath: async () => ''
+    openPath: async () => '',
+    listSshHosts: () => ['box']
   })
   const context = { repository } as unknown as CallContext
   const call = (channel: keyof typeof handlers, payload?: unknown) => handlers[channel](payload, context)
@@ -174,5 +175,39 @@ describe('lane markdown files (#175)', () => {
     expect(() => call('lane:read-markdown-context', { kind: 'other', projectPath: sourcePath, laneName: 'x', filePath: '' })).toThrow(
       'Invalid read request.'
     )
+  })
+})
+
+describe('remote Auto Run payload (#167)', () => {
+  const ticketLaunch = { number: 1, branchName: 't1-x', command: 'claude', title: '1-Idea' }
+  const autoRunPayload = (projectPath: string, remote: unknown) => ({
+    projectPath,
+    targetId: 'iterm2',
+    tickets: [ticketLaunch],
+    useWorktrees: true,
+    remote
+  })
+
+  it.each([
+    [{ host: 'elsewhere', path: '/srv/repo' }, 'Unknown SSH host: elsewhere'],
+    [{ host: '-oProxyCommand=touch /tmp/x', path: '/srv/repo' }, 'Unknown SSH host'],
+    [{ host: 'box;id', path: '/srv/repo' }, 'Unknown SSH host'],
+    [{ host: 'box', path: 'relative/repo' }, 'Invalid remote repo path.'],
+    [{ host: 'box', path: '/srv/repo\n; id' }, 'Invalid remote repo path.'],
+    [null, 'Unknown SSH host']
+  ])('rejects %j before opening anything', async (remote, message) => {
+    const { call, sourcePath } = setUp()
+    await expect(call('lane:auto-run', autoRunPayload(sourcePath, remote))).rejects.toThrow(message)
+  })
+
+  it('lists the configured hosts', () => {
+    const { call } = setUp()
+    expect(call('ssh:hosts')).toEqual(['box'])
+  })
+
+  it('refuses to resume over an unknown host', async () => {
+    const { call, sourcePath } = setUp()
+    const payload = { projectPath: sourcePath, targetId: 'iterm2', command: 'claude', host: 'elsewhere' }
+    await expect(call('project:open-in', payload)).rejects.toThrow('Unknown SSH host: elsewhere')
   })
 })

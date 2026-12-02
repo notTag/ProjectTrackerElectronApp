@@ -42,6 +42,7 @@ import {
 } from './launchers.js'
 import { metricWindows, prCounts, runningAgentsByProject } from './metrics.js'
 import { openProjectIn } from './openIn.js'
+import { assertKnownHost, assertRemoteRun, listSshHosts, prepareRemoteRun, sshCommand, sshTabCommand } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
 import type { StateRepository } from './storage/stateRepository.js'
 import {
@@ -110,6 +111,7 @@ export interface HandlerDependencies {
   // Opens a file or folder in its default app: Open In on non-mac, and ticket
   // images. Resolves to an error message, empty on success (shell.openPath's shape).
   openPath: (targetPath: string) => Promise<string>
+  listSshHosts?: () => string[]
 }
 
 // Per call: which repository (the desktop app has one, the web server one per
@@ -173,6 +175,7 @@ const agentRunDirectory = async (repository: StateRepository, projectPath: strin
 let warpLaunchQueue: Promise<unknown> = Promise.resolve()
 
 export const createIpcHandlers = (dependencies: HandlerDependencies): Record<IpcChannel, IpcHandler> => {
+  const knownSshHosts = dependencies.listSshHosts ?? (() => listSshHosts())
   // This executes the command rather than pasting it. What makes that safe is the
   // single-quote wrapping applied in ticketShellCommand: ticket text — which can
   // arrive from a GitHub issue — lands as one literal argument to the agent, never
@@ -510,7 +513,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         assertScannedProjectPath: (projectPath) => assertScannedProjectPath(repository, projectPath),
         writeClipboard: (text) => void dependencies.writeClipboard(text),
         commandRunnerFor: (targetId) => (isMac ? COMMAND_RUNNERS[targetId] : undefined),
-        openFolder: (appName, projectPath) => (isMac ? openWithApp(appName, projectPath) : dependencies.openPath(projectPath))
+        openFolder: (appName, projectPath) => (isMac ? openWithApp(appName, projectPath) : dependencies.openPath(projectPath)),
+        remoteCommandFor: (host, command) => sshCommand(assertKnownHost(host, knownSshHosts()), command)
       })
     },
 
@@ -518,17 +522,19 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // carries its prompt single-quoted by ticketShellCommand. The target is
     // resolved against the runner table, so only a known terminal is launched.
     'lane:auto-run': async (payload, { repository }) => {
-      const { projectPath, targetId, tickets, useWorktrees, orchestrator } = (payload ?? {}) as {
+      const { projectPath, targetId, tickets, useWorktrees, orchestrator, remote } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
         tickets?: unknown
         useWorktrees?: unknown
         orchestrator?: unknown
+        remote?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
+      const remoteRun = remote === undefined ? undefined : assertRemoteRun(remote, knownSshHosts())
       // hasOwn, not a bare index: 'constructor' would otherwise resolve to Object.
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
@@ -537,6 +543,16 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       // Last tab, left in the project root (where every runner starts a tab) even
       // with worktrees on: it watches every ticket rather than working on one.
       const orchestratorTabs = orchestratorLaunch ? [orchestratorLaunch] : []
+
+      if (remoteRun) {
+        const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, tickets, useWorktrees === true)
+        const remoteTabs = tickets.map((ticket, index) => ({
+          command: sshTabCommand(remoteRun.host, worktreePaths[index] ?? remoteRoot, ticket.command),
+          title: usableTabTitle(ticket.title)
+        }))
+        await runCommands(normalized, [...remoteTabs, ...orchestratorTabs])
+        return { worktreePaths, remoteRoot }
+      }
 
       if (useWorktrees !== true) {
         const ticketTabs = tickets.map((ticket) => ({ command: ticket.command, title: usableTabTitle(ticket.title) }))
@@ -591,6 +607,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     'app:started-at': () => dependencies.startedAt,
     'app:database-path': () => dependencies.databasePath,
+
+    'ssh:hosts': () => knownSshHosts(),
 
     // Read-only: lists tab titles, never launches or touches a terminal.
     'terminal:tabs-alive': async (payload) => {

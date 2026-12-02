@@ -23,19 +23,21 @@ const EXCLUDE_ENTRY = `/${TICKET_WORKTREE_DIRECTORY}/`
 
 // A fetch must never sit waiting on a credential prompt nobody can see: with no
 // terminal attached, git fails fast instead, and the timeout covers a dead remote.
-const GIT_TIMEOUT_MS = 60 * 1000
+export const GIT_TIMEOUT_MS = 60 * 1000
 const gitEnvironment = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
 
+export type MachineRunOptions = { timeoutMs?: number }
+
 export type MachineRunner = {
-  run: (args: string[]) => Promise<string>
-  pathExists: (filePath: string) => boolean
-  readText: (filePath: string) => string
-  appendText: (filePath: string, text: string) => void
+  run: (args: string[], options?: MachineRunOptions) => Promise<string>
+  pathExists: (filePath: string) => boolean | Promise<boolean>
+  readText: (filePath: string) => string | Promise<string>
+  appendText: (filePath: string, text: string) => void | Promise<void>
 }
 
 export const localRunner: MachineRunner = {
-  run: async (args) => {
-    const options = { env: gitEnvironment, timeout: GIT_TIMEOUT_MS }
+  run: async (args, { timeoutMs = GIT_TIMEOUT_MS } = {}) => {
+    const options = { env: gitEnvironment, timeout: timeoutMs }
     const { stdout } = await execFileAsync('git', args, options)
     return stdout
   },
@@ -64,11 +66,12 @@ const excludeWorktreeDirectory = async (repositoryRoot: string, runner: MachineR
   const git = gitOn(runner)
   const commonGitDirectory = await git(repositoryRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
   const excludePath = path.join(commonGitDirectory, 'info', 'exclude')
-  const excludeText = runner.pathExists(excludePath) ? runner.readText(excludePath) : ''
+  const excludeExists = await runner.pathExists(excludePath)
+  const excludeText = excludeExists ? await runner.readText(excludePath) : ''
   const alreadyExcluded = excludeText.split('\n').includes(EXCLUDE_ENTRY)
   if (alreadyExcluded) return
   const separator = excludeText === '' || excludeText.endsWith('\n') ? '' : '\n'
-  runner.appendText(excludePath, `${separator}${EXCLUDE_ENTRY}\n`)
+  await runner.appendText(excludePath, `${separator}${EXCLUDE_ENTRY}\n`)
 }
 
 export const repositoryRootOf = async (projectPath: string, runner = localRunner): Promise<string> => {
@@ -125,6 +128,18 @@ const linkedWorktreeHoldingBranch = async (repositoryRoot: string, branchName: s
   return isMainCheckout ? null : holdingPath
 }
 
+const worktreeAddArgs = async (
+  worktreePath: string,
+  branchName: string,
+  baseRef: string,
+  refExists: (ref: string) => Promise<boolean>
+) => {
+  if (await refExists(`refs/heads/${branchName}`)) return ['worktree', 'add', worktreePath, branchName]
+  const remoteBranch = `origin/${branchName}`
+  if (await refExists(`refs/remotes/${remoteBranch}`)) return ['worktree', 'add', '--track', '-b', branchName, worktreePath, remoteBranch]
+  return ['worktree', 'add', '--no-track', '-b', branchName, worktreePath, baseRef]
+}
+
 // Re-running Auto Run on the same ticket reuses its worktree, so an agent picks
 // up where the last one left off instead of failing on "already exists". An
 // existing branch is checked out as-is; only brand-new branches use baseRef.
@@ -144,7 +159,8 @@ export const ensureTicketWorktree = async (
 
   await excludeWorktreeDirectory(repositoryRoot, runner)
   const worktreePath = ticketWorktreePath(repositoryRoot, ticketNumber)
-  if (runner.pathExists(path.join(worktreePath, '.git'))) return worktreePath
+  const worktreeAlreadyExists = await runner.pathExists(path.join(worktreePath, '.git'))
+  if (worktreeAlreadyExists) return worktreePath
 
   // Drops registrations whose directory was deleted by hand; otherwise git
   // still counts their branch as checked out and refuses to add it again.
@@ -152,10 +168,8 @@ export const ensureTicketWorktree = async (
   const existingWorktree = await linkedWorktreeHoldingBranch(repositoryRoot, branchName, runner)
   if (existingWorktree) return existingWorktree
 
-  const branchExists = await gitSucceeds(repositoryRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}`])
-  const addArgs = branchExists
-    ? ['worktree', 'add', worktreePath, branchName]
-    : ['worktree', 'add', '--no-track', '-b', branchName, worktreePath, baseRef]
+  const refExists = (ref: string) => gitSucceeds(repositoryRoot, ['rev-parse', '--verify', '--quiet', ref])
+  const addArgs = await worktreeAddArgs(worktreePath, branchName, baseRef, refExists)
   try {
     await git(repositoryRoot, addArgs)
   } catch (error) {
@@ -166,12 +180,12 @@ export const ensureTicketWorktree = async (
 
 // Fetched once for the whole lane. Worktrees are made one at a time: git
 // locks the repository's worktree list, so parallel adds would trip on it.
-export const prepareTicketWorktrees = async (projectPath: string, tickets: TicketWorktreeRequest[]) => {
-  const repositoryRoot = await repositoryRootOf(projectPath)
-  const baseRef = await freshMainRef(repositoryRoot)
+export const prepareTicketWorktrees = async (projectPath: string, tickets: TicketWorktreeRequest[], runner = localRunner) => {
+  const repositoryRoot = await repositoryRootOf(projectPath, runner)
+  const baseRef = await freshMainRef(repositoryRoot, runner)
   const worktreePaths: string[] = []
   for (const ticket of tickets) {
-    const worktreePath = await ensureTicketWorktree(repositoryRoot, ticket.number, ticket.branchName, baseRef)
+    const worktreePath = await ensureTicketWorktree(repositoryRoot, ticket.number, ticket.branchName, baseRef, runner)
     worktreePaths.push(worktreePath)
   }
   return worktreePaths
