@@ -123,14 +123,21 @@ export const webBridge = {
   onScanProgress: (callback) => subscribe('scan-progress', (progress) => callback(progress as ScanProgress)),
   cancelScan: () => invoke('projects:scan-cancel'),
   pickScanDirectory: () => invoke('dialog:pick-scan-directory'),
-  openProjectIn: (projectPath, targetId, command, title, host) =>
-    invoke('project:open-in', { projectPath, targetId, command, title, host }),
-  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote) =>
-    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote }),
-  listSshHosts: () => invoke('ssh:hosts'),
-  prepareTicketWorktrees: (projectPath, tickets) => invoke('lane:prepare-worktrees', { projectPath, tickets }),
-  runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd) =>
-    invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, cwd }),
+  openProjectIn: (projectPath, targetId, command, title, remote) =>
+    invoke('project:open-in', { projectPath, targetId, command, title, ...remote }),
+  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths) =>
+    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths }),
+  listMachines: () => invoke('machines:list'),
+  saveMachine: (machine) => invoke('machines:save', machine),
+  removeMachine: (machineId) => invoke('machines:remove', machineId),
+  setSshConfigPath: (configPath) => invoke('machines:set-config', configPath),
+  setRemoteRepoPath: (projectPath, machineRef, remotePath) =>
+    invoke('machines:set-remote-path', { projectPath, machineRef, remotePath }),
+  testMachine: (machineRef) => invoke('machines:test', machineRef),
+  prepareTicketWorktrees: (projectPath, tickets, remote) =>
+    invoke('lane:prepare-worktrees', { projectPath, tickets, ...remote }),
+  runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd, remote) =>
+    invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, cwd, ...remote }),
   onAgentRetry: (callback) => subscribe('agent-retry', (notice) => callback(notice as AgentRetryEvent)),
   appStartedAt: () => invoke('app:started-at'),
   getDatabasePath: () => invoke('app:database-path'),

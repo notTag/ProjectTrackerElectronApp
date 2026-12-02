@@ -2,15 +2,18 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createSeedState } from '../src/shared/projectTypes.js'
+import { createSeedState, type MachineSettings } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { StateRepository } from './storage/stateRepository.js'
 
 const createdRoots: string[] = []
+const openedTerminalTabs = vi.fn(async () => undefined)
 
 afterEach(() => {
+  expect(openedTerminalTabs).not.toHaveBeenCalled()
+  openedTerminalTabs.mockClear()
   for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -51,7 +54,8 @@ const setUp = () => {
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
     openPath: async () => '',
-    listSshHosts: () => ['box']
+    listSshConfigHosts: () => ['box'],
+    commandRunners: { iterm2: openedTerminalTabs }
   })
   const context = { repository } as unknown as CallContext
   const call = (channel: keyof typeof handlers, payload?: unknown) => handlers[channel](payload, context)
@@ -178,41 +182,118 @@ describe('lane markdown files (#175)', () => {
   })
 })
 
-describe('remote Auto Run payload (#167)', () => {
+describe('machines (#162)', () => {
   const ticketLaunch = { number: 1, branchName: 't1-x', command: 'claude', title: '1-Idea' }
-  const autoRunPayload = (projectPath: string, remote: unknown) => ({
+  const autoRunPayload = (projectPath: string, machine: unknown, remotePath?: string) => ({
     projectPath,
     targetId: 'iterm2',
-    tickets: [ticketLaunch],
+    tickets: [{ ...ticketLaunch, machine }],
     useWorktrees: true,
-    remote
+    remotePaths: remotePath === undefined ? {} : { [String(machine)]: remotePath }
   })
 
   it.each([
-    [{ host: 'elsewhere', path: '/srv/repo' }, 'Unknown SSH host: elsewhere'],
-    [{ host: '-oProxyCommand=touch /tmp/x', path: '/srv/repo' }, 'Unknown SSH host'],
-    [{ host: 'box;id', path: '/srv/repo' }, 'Unknown SSH host'],
-    [{ host: 'box', path: 'relative/repo' }, 'Invalid remote repo path.'],
-    [{ host: 'box', path: '/srv/repo\n; id' }, 'Invalid remote repo path.'],
-    [null, 'Unknown SSH host']
-  ])('rejects %j before opening anything', async (remote, message) => {
+    ['elsewhere', '/srv/repo', 'Unknown machine: elsewhere'],
+    ['-oProxyCommand=touch /tmp/x', '/srv/repo', 'Unknown machine'],
+    ['box;id', '/srv/repo', 'Unknown machine'],
+    ['saved:removed', '/srv/repo', 'Unknown machine: saved:removed'],
+    ['box', 'relative/repo', 'Invalid remote repo path.'],
+    ['box', '/srv/repo\n; id', 'Invalid remote repo path.'],
+    ['box', undefined, 'Set the remote repo path for box.']
+  ])('rejects machine %j with path %j before opening anything', async (machine, remotePath, message) => {
     const { call, sourcePath } = setUp()
-    await expect(call('lane:auto-run', autoRunPayload(sourcePath, remote))).rejects.toThrow(message)
+    await expect(call('lane:auto-run', autoRunPayload(sourcePath, machine, remotePath))).rejects.toThrow(message)
   })
 
-  it('lists the configured hosts', () => {
+  it('opens no tab and makes no local worktree when one machine in a mixed run is unreachable', async () => {
+    const { call, sourcePath } = setUp()
+    const saved = call('machines:save', { name: 'Closed port', host: '127.0.0.1', port: 1 }) as MachineSettings
+    const machineRef = `saved:${saved.machines[0].id}`
+    const payload = {
+      projectPath: sourcePath,
+      targetId: 'iterm2',
+      tickets: [ticketLaunch, { ...ticketLaunch, number: 2, branchName: 't2-x', machine: machineRef }],
+      useWorktrees: true,
+      remotePaths: { [machineRef]: '/srv/repo' }
+    }
+    await expect(call('lane:auto-run', payload)).rejects.toThrow('Cannot reach Closed port over SSH')
+    expect(existsSync(path.join(sourcePath, '.worktrees'))).toBe(false)
+  })
+
+  it('saves, edits and removes a machine, keeping only the key file path', () => {
     const { call } = setUp()
-    expect(call('ssh:hosts')).toEqual(['box'])
+    const added = call('machines:save', { name: 'Hetzner', host: 'box.example.com', user: 'deploy', port: '2222', keyPath: '~/.ssh/id' }) as MachineSettings
+    const [machine] = added.machines
+    expect(machine).toEqual({ id: machine.id, name: 'Hetzner', host: 'box.example.com', user: 'deploy', port: 2222, keyPath: '~/.ssh/id' })
+    expect(added.configHosts).toEqual(['box'])
+
+    const edited = call('machines:save', { ...machine, name: 'Hetzner 2', port: undefined }) as MachineSettings
+    expect(edited.machines).toEqual([{ id: machine.id, name: 'Hetzner 2', host: 'box.example.com', user: 'deploy', keyPath: '~/.ssh/id' }])
+    expect((call('machines:list') as MachineSettings).machines).toHaveLength(1)
+
+    expect((call('machines:remove', machine.id) as MachineSettings).machines).toEqual([])
   })
 
-  it('refuses to resume over an unknown host', async () => {
+  it.each([
+    [{ name: '', host: 'box' }, 'A machine needs a name'],
+    [{ name: 'A', host: '' }, 'A machine needs a host.'],
+    [{ name: 'A', host: '-oProxyCommand=x' }, 'Invalid machine host'],
+    [{ name: 'A', host: 'a b' }, 'Invalid machine host'],
+    [{ name: 'A', host: 'box', user: '-l' }, 'Invalid machine user'],
+    [{ name: 'A', host: 'box', user: 'me;id' }, 'Invalid machine user'],
+    [{ name: 'A', host: 'box', port: 70000 }, 'Invalid machine port'],
+    [{ name: 'A', host: 'box', port: '22x' }, 'Invalid machine port'],
+    [{ name: 'A', host: 'box', keyPath: '-oProxyCommand=x' }, 'Invalid key file path'],
+    [{ name: 'A', host: 'box', keyPath: 'relative/key' }, 'Invalid key file path']
+  ])('rejects machine %j', (machine, message) => {
+    const { call } = setUp()
+    expect(() => call('machines:save', machine)).toThrow(message)
+  })
+
+  it('refuses a second machine with the same name, ignoring case', () => {
+    const { call } = setUp()
+    call('machines:save', { name: 'Hetzner', host: 'a' })
+    expect(() => call('machines:save', { name: 'hetzner', host: 'b' })).toThrow('A machine named hetzner already exists.')
+  })
+
+  it('sets and clears the ssh config path, refusing a relative or option-like one', () => {
+    const { call } = setUp()
+    expect((call('machines:set-config', '~/work/ssh_config') as MachineSettings).sshConfigPath).toBe('~/work/ssh_config')
+    expect(() => call('machines:set-config', '-F/etc/passwd')).toThrow('Invalid ssh config path')
+    expect(() => call('machines:set-config', 'config')).toThrow('Invalid ssh config path')
+    expect((call('machines:set-config', '') as MachineSettings).sshConfigPath).toBe('')
+  })
+
+  it('remembers the remote repo path per project and machine', () => {
+    const { call, sourcePath, targetPath } = setUp()
+    call('machines:set-remote-path', { projectPath: sourcePath, machineRef: 'box', remotePath: '~/code/source' })
+    const settings = call('machines:set-remote-path', { projectPath: targetPath, machineRef: 'box', remotePath: '/srv/target' }) as MachineSettings
+    expect(settings.remoteRepoPaths).toEqual({ [sourcePath]: { box: '~/code/source' }, [targetPath]: { box: '/srv/target' } })
+    expect(() => call('machines:set-remote-path', { projectPath: sourcePath, machineRef: 'box', remotePath: 'relative' })).toThrow(
+      'Invalid remote repo path.'
+    )
+    expect(() => call('machines:set-remote-path', { projectPath: sourcePath, machineRef: '', remotePath: '/srv' })).toThrow(
+      'Invalid remote repo path request.'
+    )
+  })
+
+  it('refuses to test, open or run on an unknown machine', async () => {
     const { call, sourcePath } = setUp()
-    const payload = { projectPath: sourcePath, targetId: 'iterm2', command: 'claude', host: 'elsewhere' }
-    await expect(call('project:open-in', payload)).rejects.toThrow('Unknown SSH host: elsewhere')
+    await expect(call('machines:test', 'elsewhere')).rejects.toThrow('Unknown machine: elsewhere')
+    const openPayload = { projectPath: sourcePath, targetId: 'iterm2', command: 'claude', machine: 'elsewhere' }
+    await expect(call('project:open-in', openPayload)).rejects.toThrow('Unknown machine: elsewhere')
+    const runPayload = { projectPath: sourcePath, agentId: 'claude-code', prompt: 'go', machine: 'saved:gone', remotePath: '/srv' }
+    await expect(call('ticket:run-agent', runPayload)).rejects.toThrow('Unknown machine: saved:gone')
+  })
+
+  it('refuses a remote run in an editor, which has no shell to run it in', async () => {
+    const { call, sourcePath } = setUp()
+    const payload = { projectPath: sourcePath, targetId: 'zed', command: 'claude', machine: 'box', remotePath: '~/repo' }
+    await expect(call('project:open-in', payload)).rejects.toThrow('A remote run needs a command and a terminal.')
   })
 })
 
-describe('remote orchestrator payload (#165)', () => {
+describe('orchestrator machine payload (#165)', () => {
   const ticketLaunch = { number: 1, branchName: 't1-x', command: 'claude', title: '1-Idea' }
   const orchestrator = { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-IDEA' }
   const autoRunPayload = (projectPath: string, extra: Record<string, unknown>) => ({
@@ -225,20 +306,19 @@ describe('remote orchestrator payload (#165)', () => {
   })
 
   it.each([
-    [{ host: 'elsewhere', path: '/srv/repo' }, 'Unknown SSH host: elsewhere'],
-    [{ host: '-oProxyCommand=touch /tmp/x', path: '/srv/repo' }, 'Unknown SSH host'],
-    [{ host: 'box;id', path: '/srv/repo' }, 'Unknown SSH host'],
-    [{ host: 'box', path: 'relative/repo' }, 'Invalid remote repo path.'],
-    [{ host: 'box', path: '' }, 'Invalid remote repo path.'],
-    [null, 'Unknown SSH host']
-  ])('rejects orchestratorRemote %j before opening anything', async (orchestratorRemote, message) => {
+    ['elsewhere', { elsewhere: '/srv/repo' }, 'Unknown machine: elsewhere'],
+    ['-oProxyCommand=touch /tmp/x', {}, 'Unknown machine'],
+    ['saved:removed', {}, 'Unknown machine: saved:removed'],
+    ['box', { box: 'relative/repo' }, 'Invalid remote repo path.'],
+    [42, {}, 'Invalid Auto Run orchestrator.']
+  ])('rejects orchestratorMachine %j before opening anything', async (orchestratorMachine, remotePaths, message) => {
     const { call, sourcePath } = setUp()
-    await expect(call('lane:auto-run', autoRunPayload(sourcePath, { orchestratorRemote }))).rejects.toThrow(message)
+    await expect(call('lane:auto-run', autoRunPayload(sourcePath, { orchestratorMachine, remotePaths }))).rejects.toThrow(message)
   })
 
   it('refuses a remote orchestrator without an orchestrator tab', async () => {
     const { call, sourcePath } = setUp()
-    const payload = autoRunPayload(sourcePath, { orchestrator: undefined, orchestratorRemote: { host: 'box', path: '/srv/repo' } })
+    const payload = autoRunPayload(sourcePath, { orchestrator: undefined, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
     await expect(call('lane:auto-run', payload)).rejects.toThrow('Invalid Auto Run orchestrator.')
   })
 })

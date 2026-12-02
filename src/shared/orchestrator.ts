@@ -98,6 +98,12 @@ const THIS_MAC = 'this Mac'
 
 const machineName = (host: string | undefined): string => host || THIS_MAC
 
+export const ticketMachinesHost = (remoteHostLabels: (string | undefined)[]): string | undefined => {
+  if (!remoteHostLabels.some(Boolean)) return undefined
+  const machineNames = new Set(remoteHostLabels.map(machineName))
+  return [...machineNames].join(', ')
+}
+
 const orchestratorIsRemote = (placement: MachinePlacement | undefined): boolean => Boolean(placement?.orchestratorHost)
 
 export const isLocalPlacement = (placement: MachinePlacement | undefined): boolean =>

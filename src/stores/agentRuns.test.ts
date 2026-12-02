@@ -6,11 +6,13 @@ import {
   getBoard,
   type ProjectTrackerState
 } from '@/shared/projectTypes'
+import { useMachinesStore } from '@/stores/machines'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import {
   flushLaunches,
   mockEntityWrites,
+  openedInProject,
   PROJECT_PATH,
   stateWithTicketIn
 } from '@/stores/projectsStoreHarness'
@@ -23,7 +25,7 @@ describe('full auto handoff', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.autoRunLane.mockResolvedValue({ worktreePaths: [] })
+    api.autoRunLane.mockImplementation(openedInProject)
     api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
     mockEntityWrites()
   })
@@ -65,7 +67,7 @@ describe('full auto handoff', () => {
   it('launches In Development from ticket data when a ticket skips PRD with no agent run', async () => {
     // Same round trip the preload applies to every IPC result.
     api.refreshProjectState.mockImplementation(async () => toPlainJson(stateWithTicketIn('dev')))
-    api.autoRunLane.mockImplementation(async () => toPlainJson({ worktreePaths: [] }))
+    api.autoRunLane.mockImplementation(async (...args: Parameters<typeof openedInProject>) => toPlainJson(await openedInProject(...args)))
     const store = useProjectsStore()
     store.state = stateWithTicketIn('idea')
 
@@ -143,7 +145,7 @@ describe('full auto handoff', () => {
     store.state = stateWithTicketIn('prd')
     let finishFirstLaunch = () => {}
     api.autoRunLane.mockReturnValueOnce(
-      new Promise((resolve) => (finishFirstLaunch = () => resolve({ worktreePaths: [] })))
+      new Promise((resolve) => (finishFirstLaunch = () => resolve({ runDirectories: [] })))
     )
     void store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false)
     api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
@@ -179,7 +181,7 @@ describe('mid-session failure recovery', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     mockEntityWrites()
-    api.autoRunLane.mockResolvedValue({ worktreePaths: [] })
+    api.autoRunLane.mockImplementation(openedInProject)
   })
   const storedRun = (store: ReturnType<typeof useProjectsStore>) => store.board(PROJECT_PATH).tickets[0].agentRun
 
@@ -208,7 +210,7 @@ describe('mid-session failure recovery', () => {
     let runDuringLaunch: ReturnType<typeof storedRun>
     api.autoRunLane.mockImplementation(async () => {
       runDuringLaunch = storedRun(store)
-      return { worktreePaths: ['/code/app/.worktrees/t7'] }
+      return { runDirectories: ['/code/app/.worktrees/t7'] }
     })
     const launch = { number: 7, branchName: 't7-add', command: 'claude' }
 
@@ -227,7 +229,7 @@ describe('mid-session failure recovery', () => {
     let noticeDuringLaunch: string | null = null
     api.autoRunLane.mockImplementation(async () => {
       noticeDuringLaunch = store.notice
-      return { worktreePaths: [] }
+      return { runDirectories: [] }
     })
 
     await store.autoRunLane(PROJECT_PATH, 'prd', 'warp', 'Warp', [], false)
@@ -348,6 +350,45 @@ describe('autoRunLaneHeadless', () => {
     )
   })
 
+  it("prepares a remote ticket's worktree on its machine and runs it there", async () => {
+    const remoteWorktree = '/home/me/repo/.worktrees/t7'
+    api.listMachines.mockResolvedValue({
+      machines: [],
+      sshConfigPath: '',
+      configHosts: ['box'],
+      remoteRepoPaths: { [PROJECT_PATH]: { box: '~/repo' } }
+    })
+    api.prepareTicketWorktrees.mockResolvedValue({ worktreePaths: [remoteWorktree] })
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    await useMachinesStore().load()
+
+    await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [{ ...entry(), machine: 'box' }], true)
+    await flushLaunches()
+
+    const remote = { machine: 'box', remotePath: '~/repo' }
+    expect(api.prepareTicketWorktrees).toHaveBeenCalledWith(PROJECT_PATH, [{ number: 7, branchName: 't7-add-the-thing' }], remote)
+    const [, , , , , cwd, sentRemote] = api.runTicketAgent.mock.calls[0]
+    expect([cwd, sentRemote]).toStrictEqual([remoteWorktree, remote])
+    expect(storedTicket().worktreePath).toBeUndefined()
+    expect(storedTicket().agentRun).toMatchObject({ host: 'box', cwd: remoteWorktree })
+    expect(store.notice).toBe('Auto Run started 1 headless run on box, one worktree each.')
+  })
+
+  it('starts no headless run when one of its machines cannot be reached', async () => {
+    api.listMachines.mockResolvedValue({ machines: [], sshConfigPath: '', configHosts: ['box'], remoteRepoPaths: {} })
+    api.testMachine.mockResolvedValueOnce({ ok: false, message: 'Cannot reach box over SSH: timed out' })
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    await useMachinesStore().load()
+
+    await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [{ ...entry(), machine: 'box' }], false)
+    await flushLaunches()
+
+    expect(api.runTicketAgent).not.toHaveBeenCalled()
+    expect(store.error).toBe('Cannot reach box over SSH: timed out')
+  })
+
   it('runs each ticket headless in its worktree with the picked model and opens no tabs', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('dev')
@@ -356,7 +397,7 @@ describe('autoRunLaneHeadless', () => {
 
     expect(started).toBe(true)
     expect(api.autoRunLane).not.toHaveBeenCalled()
-    expect(api.prepareTicketWorktrees).toHaveBeenCalledWith(PROJECT_PATH, [{ number: 7, branchName: 't7-add-the-thing' }])
+    expect(api.prepareTicketWorktrees).toHaveBeenCalledWith(PROJECT_PATH, [{ number: 7, branchName: 't7-add-the-thing' }], undefined)
     await flushLaunches()
     const [projectPath, agentId, prompt, model, sessionId, cwd] = api.runTicketAgent.mock.calls[0]
     expect([projectPath, agentId, prompt, model, cwd]).toStrictEqual([PROJECT_PATH, 'claude-code', 'Build it.', 'opus', WORKTREE_PATH])

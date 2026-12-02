@@ -42,6 +42,7 @@ export const TICKET_MODAL_FIELDS = [
   { id: 'agent', label: 'Agent', section: 'agent' },
   { id: 'model', label: 'Model', section: 'agent' },
   { id: 'fullAuto', label: 'Full auto', section: 'agent' },
+  { id: 'machine', label: 'Machine', section: 'agent' },
   { id: 'nextLane', label: 'Next Lane', section: 'agent' },
   { id: 'lastAgentRun', label: 'Last agent run', section: 'agent' }
 ] as const
@@ -64,6 +65,7 @@ export const LANE_MODAL_FIELDS = [
   { id: 'autoRunAgent', label: 'Agent', section: 'autoRun' },
   { id: 'autoRunShell', label: 'Shell', section: 'autoRun' },
   { id: 'autoRunModel', label: 'Model', section: 'autoRun' },
+  { id: 'autoRunMachine', label: 'Machine', section: 'autoRun' },
   { id: 'worktrees', label: 'Worktree and branch per ticket', section: 'autoRun' },
   { id: 'fullAuto', label: 'Full auto', section: 'autoRun' },
   { id: 'nextLane', label: 'Next Lane', section: 'autoRun' },

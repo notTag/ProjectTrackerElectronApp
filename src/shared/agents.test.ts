@@ -259,6 +259,7 @@ describe('ticketShellCommand', () => {
       'autoRunAgent',
       'autoRunShell',
       'autoRunModel',
+      'autoRunMachine',
       'worktrees',
       'fullAuto',
       'nextLane',
@@ -277,7 +278,7 @@ describe('ticketShellCommand', () => {
     expect(fieldIdsIn('git')).toEqual(['branch', 'worktree', 'pullRequest'])
     expect(fieldIdsIn('links')).toEqual(['externalLinks', 'images'])
     expect(fieldIdsIn('checklist')).toEqual(['checklist'])
-    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'fullAuto', 'nextLane', 'lastAgentRun'])
+    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'fullAuto', 'machine', 'nextLane', 'lastAgentRun'])
     const sectionedFieldCount = ['details', 'git', 'links', 'checklist', 'agent'].flatMap(fieldIdsIn).length
     expect(sectionedFieldCount).toBe(TICKET_MODAL_FIELDS.length)
   })

@@ -58,3 +58,7 @@ export const stateWithTicketIn = (laneId: string): ProjectTrackerState => {
 }
 
 export const flushLaunches = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+export const openedInProject = async (_path: string, _targetId: string, launches: unknown[]) => ({
+  runDirectories: launches.map(() => PROJECT_PATH)
+})

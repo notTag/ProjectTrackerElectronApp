@@ -2,12 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 import type {
   AgentRetryEvent,
-  AutoRunRemote,
   AutoRunTicketLaunch,
   TicketWorktreeRequest,
   LaneWritePatch,
   ProjectTrackerState,
   ProjectWritePatch,
+  RemoteTarget,
+  SavedMachine,
   ScanProgress,
   SwimLane,
   TerminalTab,
@@ -88,29 +89,36 @@ contextBridge.exposeInMainWorld('projectTracker', {
   },
   cancelScan: () => invokePlain('projects:scan-cancel'),
   pickScanDirectory: () => invokePlain('dialog:pick-scan-directory'),
-  openProjectIn: (projectPath: string, targetId: string, command?: string, title?: string, host?: string) =>
-    invokePlain('project:open-in', { projectPath, targetId, command, title, host }),
+  openProjectIn: (projectPath: string, targetId: string, command?: string, title?: string, remote?: RemoteTarget) =>
+    invokePlain('project:open-in', { projectPath, targetId, command, title, ...remote }),
   autoRunLane: (
     projectPath: string,
     targetId: string,
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
-    remote?: AutoRunRemote,
-    orchestratorRemote?: AutoRunRemote
+    orchestratorMachine?: string,
+    remotePaths?: Record<string, string>
   ) =>
-    invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote }),
-  listSshHosts: () => invokePlain('ssh:hosts'),
-  prepareTicketWorktrees: (projectPath: string, tickets: TicketWorktreeRequest[]) =>
-    invokePlain('lane:prepare-worktrees', { projectPath, tickets }),
+    invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths }),
+  listMachines: () => invokePlain('machines:list'),
+  saveMachine: (machine: Omit<SavedMachine, 'id'> & { id?: string }) => invokePlain('machines:save', machine),
+  removeMachine: (machineId: string) => invokePlain('machines:remove', machineId),
+  setSshConfigPath: (configPath: string) => invokePlain('machines:set-config', configPath),
+  setRemoteRepoPath: (projectPath: string, machineRef: string, remotePath: string) =>
+    invokePlain('machines:set-remote-path', { projectPath, machineRef, remotePath }),
+  testMachine: (machineRef: string) => invokePlain('machines:test', machineRef),
+  prepareTicketWorktrees: (projectPath: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) =>
+    invokePlain('lane:prepare-worktrees', { projectPath, tickets, ...remote }),
   runTicketAgent: (
     projectPath: string,
     agentId: string,
     prompt: string,
     model?: string,
     sessionId?: string,
-    cwd?: string
-  ) => invokePlain('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, cwd }),
+    cwd?: string,
+    remote?: RemoteTarget
+  ) => invokePlain('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, cwd, ...remote }),
   onAgentRetry: (callback: (notice: AgentRetryEvent) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, notice: AgentRetryEvent) => callback(notice)
     ipcRenderer.on('ticket:agent-retry', listener)

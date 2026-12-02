@@ -19,7 +19,8 @@ export const isAutoRunTicketLaunch = (value: unknown): value is AutoRunTicketLau
     Number.isInteger(candidate.number) &&
     typeof candidate.branchName === 'string' &&
     typeof candidate.command === 'string' &&
-    (candidate.title === undefined || typeof candidate.title === 'string')
+    (candidate.title === undefined || typeof candidate.title === 'string') &&
+    (candidate.machine === undefined || typeof candidate.machine === 'string')
   )
 }
 
@@ -62,7 +63,7 @@ const TICKET_PATCH_FIELDS: Record<keyof TicketWritePatch, true> = {
   assigneeId: true, checklist: true, agentId: true, model: true, agentRun: true, externalId: true,
   externalUrl: true, fullAuto: true, externalLinks: true, moveToLaneId: true, moveOnComplete: true, version: true,
   images: true, moveRules: true, moveRulesPassedLaneId: true, readyLaneId: true,
-  lanePosition: true, lanePositionLaneId: true
+  lanePosition: true, lanePositionLaneId: true, machine: true
 }
 const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
   name: true, agentPrompt: true, agentFilePath: true, outputTarget: true, orchestratorPrompt: true,
@@ -85,6 +86,7 @@ const OPTIONAL_TEXT_KEYS = new Set([
   'defaultAgentOrchestratorPrompt',
   'orchestratorFilePath',
   'autoRunHost',
+  'machine',
   'orchestratorHost'
 ])
 const PROJECT_STATUSES: ProjectStatus[] = ['active', 'ongoing', 'paused', 'completed', 'archived', 'hidden', 'unknown']

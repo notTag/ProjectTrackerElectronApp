@@ -5,9 +5,13 @@ import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
+import MachineSelect from '@/components/machines/MachineSelect.vue'
+import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { TERMINAL_TARGETS } from '@/shared/openInTargets'
+import { useMachinesStore } from '@/stores/machines'
 import {
   addChecklistItem,
   addExternalLink,
@@ -22,7 +26,9 @@ import {
   type WorkflowMoveBlock,
   type WorkflowSummary,
   checklistProgress,
+  effectiveMachine,
   effectiveNextLaneId,
+  isRemoteMachine,
   findAgent,
   formatLabels,
   githubErrorMessage,
@@ -86,6 +92,7 @@ const {
   promptContext
 } = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
+const machines = useMachinesStore()
 
 const githubUrl = computed(() => project.value?.githubUrl)
 
@@ -319,8 +326,30 @@ const openTicketOverrideId = computed(() => {
 })
 
 const showsWhoRunsIt = computed(
-  () => !hidesModalField('agent') || !hidesModalField('model') || !hidesModalField('fullAuto')
+  () => !hidesModalField('agent') || !hidesModalField('model') || !hidesModalField('fullAuto') || !hidesModalField('machine')
 )
+
+const machineOfTicket = (ticket: Ticket) => effectiveMachine(ticket, laneOfTicket(ticket))
+const openTicketMachine = computed(() => machineOfTicket(props.ticket))
+const openTicketLaneMachineLabel = computed(() => {
+  const laneMachine = effectiveMachine({}, laneOfTicket(props.ticket))
+  return `Lane default: ${machines.labelOf(laneMachine)}`
+})
+const openTicketRunBlocker = computed(() => machines.launchBlocker(projectPath.value, openTicketMachine.value))
+const selectedTargetRunsCommands = computed(() =>
+  TERMINAL_TARGETS.some((target) => target.id === openInStore.selectedId)
+)
+const openTicketRunInBlocker = computed(() => {
+  const runsRemotely = isRemoteMachine(openTicketMachine.value)
+  if (runsRemotely && !selectedTargetRunsCommands.value) return 'A remote machine runs in a terminal, not an editor.'
+  return openTicketRunBlocker.value
+})
+
+const remotePromptContext = (ticket: Ticket) => {
+  const machineRef = machineOfTicket(ticket)
+  const remoteHost = isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined
+  return { ...promptContext(ticket), remoteHost }
+}
 const showsMoveRules = computed(() => Boolean(openTicketNextLaneId.value || props.ticket.moveRules))
 const showsWhenItsDone = computed(() => !hidesModalField('nextLane') || showsMoveRules.value)
 
@@ -344,13 +373,14 @@ const setMoveToLane = (ticket: Ticket, laneId: string) => {
 
 const ticketCommand = (ticket: Ticket) => {
   const agent = agentForTicket(ticket, agents.value)
-  return ticketShellCommand(ticket, laneOfTicket(ticket), agent, promptContext(ticket), ticket.model)
+  return ticketShellCommand(ticket, laneOfTicket(ticket), agent, remotePromptContext(ticket), ticket.model)
 }
 
 const openTicketInShell = (ticket: Ticket) => {
   const command = ticketCommand(ticket)
   const tabTitle = ticketTabTitle(ticket, laneOfTicket(ticket))
-  return store.openIn(projectPath.value, openInStore.selectedId, command, tabTitle)
+  const remote = machines.remoteTarget(projectPath.value, machineOfTicket(ticket))
+  return store.openIn(projectPath.value, openInStore.selectedId, command, tabTitle, remote)
 }
 
 // Watching the open ticket (not the card click) also covers opening from the
@@ -420,8 +450,9 @@ const runTicketAgent = async (ticket: Ticket) => {
   const agent = agentForTicket(ticket, agents.value)
   const lane = laneOfTicket(ticket)
   const agentFileContext = await store.readLaneMarkdownContext(projectPath.value, lane, 'agent')
-  const prompt = ticketAgentPrompt(ticket, lane, { ...promptContext(ticket), agentFileContext })
-  void store.runTicketAgent(projectPath.value, ticket, agent.id, prompt)
+  const prompt = ticketAgentPrompt(ticket, lane, { ...remotePromptContext(ticket), agentFileContext })
+  const remote = machines.remoteTarget(projectPath.value, machineOfTicket(ticket))
+  void store.runTicketAgent(projectPath.value, ticket, agent.id, prompt, { remote })
 }
 
 // Like the delete confirm: Escape closes the fields menu, not the modal under it.
@@ -779,7 +810,20 @@ defineExpose({
                 text="Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
               />
             </label>
+            <label v-if="!hidesModalField('machine')">
+              Machine
+              <MachineSelect
+                :model-value="ticket.machine ?? ''"
+                :inherit-label="openTicketLaneMachineLabel"
+                @update:model-value="editTicket(ticket, { machine: $event || undefined })"
+              />
+            </label>
           </div>
+          <RemotePathField
+            v-if="!hidesModalField('machine') && isRemoteMachine(openTicketMachine)"
+            :project-path="projectPath"
+            :machine-ref="openTicketMachine"
+          />
 
           <p v-if="showsWhenItsDone" class="field-group-caption">When it's done</p>
           <div v-if="!hidesModalField('nextLane')" class="field-row">
@@ -840,11 +884,12 @@ defineExpose({
           <pre class="agent-command">{{ ticketCommand(ticket) }}</pre>
           <div class="agent-actions">
             <button
-              :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket)"
+              :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
               :title="
-                !store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
-                  ? 'An agent is already running on this ticket in this lane'
-                  : `Run ${agentForTicket(ticket, agents).name} in the background`
+                openTicketRunBlocker ??
+                  (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
+                    ? 'An agent is already running on this ticket in this lane'
+                    : `Run ${agentForTicket(ticket, agents).name} in the background`)
               "
               @click="runTicketAgent(ticket)"
             >
@@ -861,12 +906,17 @@ defineExpose({
             </button>
             <button
               class="secondary"
-              :title="`Run in ${openInStore.selectedTarget.label} — terminals run it, editors get it on the clipboard`"
+              :disabled="Boolean(openTicketRunInBlocker)"
+              :title="
+                openTicketRunInBlocker ??
+                  `Run in ${openInStore.selectedTarget.label} — terminals run it, editors get it on the clipboard`
+              "
               @click="openTicketInShell(ticket)"
             >
               ⌁ Run in {{ openInStore.selectedTarget.label }}
             </button>
           </div>
+          <p v-if="openTicketRunInBlocker" class="field-hint field-error">{{ openTicketRunInBlocker }}</p>
           <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
             <p class="eyebrow">
               Last agent run · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}

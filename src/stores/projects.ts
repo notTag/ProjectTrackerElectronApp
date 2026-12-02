@@ -9,7 +9,7 @@ import {
   boardLaneById,
   type AgentRetryEvent,
   type AutoRunLaunchEntry,
-  type AutoRunRemote,
+  type RemoteTarget,
   type HeadlessAutoRunEntry,
   type TabLiveness,
   boardWrites,
@@ -960,12 +960,12 @@ export const useProjectsStore = defineStore('projects', {
       })
     },
 
-    async openIn(path: string, targetId: string, command?: string, title?: string, host?: string): Promise<boolean> {
+    async openIn(path: string, targetId: string, command?: string, title?: string, remote?: RemoteTarget): Promise<boolean> {
       // Clear before awaiting so a repeat of the same text still restarts
       // MessageBanners' auto-dismiss timer (its watch skips same-value writes).
       this.notice = null
       try {
-        const result = await projectTrackerApi.openProjectIn(path, targetId, command, title, host)
+        const result = await projectTrackerApi.openProjectIn(path, targetId, command, title, remote)
         if (result.fallbackCommand) {
           this.notice = `${result.appLabel} could not be opened. Copied ${result.fallbackCommand} to the clipboard.`
           return false
@@ -992,10 +992,21 @@ export const useProjectsStore = defineStore('projects', {
       launches: AutoRunLaunchEntry[],
       useWorktrees: boolean,
       orchestrator?: TerminalTab | Promise<TerminalTab>,
-      remote?: AutoRunRemote,
-      orchestratorRemote?: AutoRunRemote
+      orchestratorMachine?: string,
+      remotePaths?: Record<string, string>
     ): Promise<boolean> {
-      return agentRuns.autoRunLane(this, path, laneId, targetId, terminalLabel, launches, useWorktrees, orchestrator, remote, orchestratorRemote)
+      return agentRuns.autoRunLane(
+        this,
+        path,
+        laneId,
+        targetId,
+        terminalLabel,
+        launches,
+        useWorktrees,
+        orchestrator,
+        orchestratorMachine,
+        remotePaths
+      )
     },
 
     autoRunLaneHeadless(
@@ -1009,8 +1020,8 @@ export const useProjectsStore = defineStore('projects', {
       return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees)
     },
 
-    placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[]): Promise<string[]> {
-      return agentRuns.placeInTicketWorktrees(this, path, entries)
+    placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[], remote?: RemoteTarget): Promise<string[]> {
+      return agentRuns.placeInTicketWorktrees(this, path, entries, remote)
     },
 
     startDeferredHandoffs(runKey: string): void {
@@ -1022,9 +1033,9 @@ export const useProjectsStore = defineStore('projects', {
       ticket: Ticket,
       agentId: string,
       prompt: string,
-      { model = ticket.model, cwd }: { model?: string; cwd?: string } = {}
+      { model = ticket.model, cwd, remote }: { model?: string; cwd?: string; remote?: RemoteTarget } = {}
     ): Promise<void> {
-      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd })
+      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote })
     },
 
     noteAgentRetry(retry: AgentRetryEvent): void {

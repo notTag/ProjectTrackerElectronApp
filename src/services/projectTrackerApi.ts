@@ -1,7 +1,6 @@
 import { toPlainJson } from '@/shared/plainJson'
 import type {
   AgentRetryEvent,
-  AutoRunRemote,
   AutoRunTicketLaunch,
   TicketWorktreeRequest,
   Clearable,
@@ -10,6 +9,8 @@ import type {
   ProjectRecord,
   ProjectTrackerState,
   ProjectWritePatch,
+  RemoteTarget,
+  SavedMachine,
   ScanProgress,
   ScanResult,
   SwimLane,
@@ -160,12 +161,32 @@ export const projectTrackerApi = {
     return bridge().ticketImageUrl(imagePath)
   },
 
-  openProjectIn(path: string, targetId: string, command?: string, title?: string, host?: string) {
-    return bridge().openProjectIn(path, targetId, command, title, host)
+  openProjectIn(path: string, targetId: string, command?: string, title?: string, remote?: RemoteTarget) {
+    return bridge().openProjectIn(path, targetId, command, title, remote)
   },
 
-  listSshHosts() {
-    return bridge().listSshHosts()
+  listMachines() {
+    return bridge().listMachines()
+  },
+
+  saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }) {
+    return bridge().saveMachine(toPlainJson(machine))
+  },
+
+  removeMachine(machineId: string) {
+    return bridge().removeMachine(machineId)
+  },
+
+  setSshConfigPath(configPath: string) {
+    return bridge().setSshConfigPath(configPath)
+  },
+
+  setRemoteRepoPath(projectPath: string, machineRef: string, remotePath: string) {
+    return bridge().setRemoteRepoPath(projectPath, machineRef, remotePath)
+  },
+
+  testMachine(machineRef: string) {
+    return bridge().testMachine(machineRef)
   },
 
   autoRunLane(
@@ -174,18 +195,26 @@ export const projectTrackerApi = {
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
-    remote?: AutoRunRemote,
-    orchestratorRemote?: AutoRunRemote
+    orchestratorMachine?: string,
+    remotePaths?: Record<string, string>
   ) {
-    return bridge().autoRunLane(path, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote)
+    return bridge().autoRunLane(path, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths)
   },
 
-  prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[]) {
-    return bridge().prepareTicketWorktrees(path, tickets)
+  prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) {
+    return bridge().prepareTicketWorktrees(path, tickets, remote)
   },
 
-  runTicketAgent(path: string, agentId: string, prompt: string, model?: string, sessionId?: string, cwd?: string) {
-    return bridge().runTicketAgent(path, agentId, prompt, model, sessionId, cwd)
+  runTicketAgent(
+    path: string,
+    agentId: string,
+    prompt: string,
+    model?: string,
+    sessionId?: string,
+    cwd?: string,
+    remote?: RemoteTarget
+  ) {
+    return bridge().runTicketAgent(path, agentId, prompt, model, sessionId, cwd, remote)
   },
 
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void {

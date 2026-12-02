@@ -15,6 +15,7 @@ import {
 } from '@/uiDemo'
 
 import InfoTip from './InfoTip.vue'
+import MachineSettings from './machines/MachineSettings.vue'
 
 type SidebarSection = { id: SettingsSection; icon: string; label: string }
 
@@ -31,6 +32,11 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
     id: 'ui',
     label: 'UI Settings',
     sections: [{ id: 'ui', icon: '🎨', label: 'UI Settings' }]
+  },
+  {
+    id: 'app',
+    label: 'App Settings',
+    sections: [{ id: 'machine', icon: '🖥', label: 'Machine' }]
   }
 ]
 
@@ -174,6 +180,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
       <div class="ui-demo-body">
         <slot v-if="selectedSettingsSection === 'metrics'" name="metrics" />
         <slot v-else-if="selectedSettingsSection === 'display'" name="display" />
+        <MachineSettings v-else-if="selectedSettingsSection === 'machine'" />
         <template v-else>
           <label v-for="control in UI_DEMO_CONTROLS" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>

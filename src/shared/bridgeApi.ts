@@ -1,6 +1,5 @@
 import type {
   AgentRetryEvent,
-  AutoRunRemote,
   AutoRunTicketLaunch,
   TicketWorktreeRequest,
   GithubIssueLists,
@@ -8,12 +7,16 @@ import type {
   LaneWritePatch,
   LaneMarkdownContext,
   LaneMarkdownKind,
+  MachineSettings,
+  MachineTestResult,
   ProjectGithubData,
   ProjectMetrics,
   ProjectRecord,
   ProjectTrackerState,
   ProjectWritePatch,
   PullRequestStatus,
+  RemoteTarget,
+  SavedMachine,
   ScanProgress,
   ScanResult,
   SwimLane,
@@ -59,7 +62,12 @@ export const IPC_CHANNELS = [
   'project:open-in',
   'lane:auto-run',
   'lane:prepare-worktrees',
-  'ssh:hosts',
+  'machines:list',
+  'machines:save',
+  'machines:remove',
+  'machines:set-config',
+  'machines:set-remote-path',
+  'machines:test',
   'ticket:run-agent',
   'app:started-at',
   'app:database-path',
@@ -127,7 +135,7 @@ export interface ProjectTrackerBridge {
     targetId: string,
     command?: string,
     title?: string,
-    host?: string
+    remote?: RemoteTarget
   ): Promise<{
     ok: true
     appLabel: string
@@ -141,18 +149,28 @@ export interface ProjectTrackerBridge {
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
-    remote?: AutoRunRemote,
-    orchestratorRemote?: AutoRunRemote
-  ): Promise<{ worktreePaths: string[]; remoteRoot?: string }>
-  listSshHosts(): Promise<string[]>
-  prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[]): Promise<{ worktreePaths: string[] }>
+    orchestratorMachine?: string,
+    remotePaths?: Record<string, string>
+  ): Promise<{ runDirectories: string[] }>
+  listMachines(): Promise<MachineSettings>
+  saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }): Promise<MachineSettings>
+  removeMachine(machineId: string): Promise<MachineSettings>
+  setSshConfigPath(configPath: string): Promise<MachineSettings>
+  setRemoteRepoPath(projectPath: string, machineRef: string, remotePath: string): Promise<MachineSettings>
+  testMachine(machineRef: string): Promise<MachineTestResult>
+  prepareTicketWorktrees(
+    path: string,
+    tickets: TicketWorktreeRequest[],
+    remote?: RemoteTarget
+  ): Promise<{ worktreePaths: string[] }>
   runTicketAgent(
     path: string,
     agentId: string,
     prompt: string,
     model?: string,
     sessionId?: string,
-    cwd?: string
+    cwd?: string,
+    remote?: RemoteTarget
   ): Promise<{ succeeded: boolean; blocked?: boolean; output: string; attempts?: number }>
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void
   appStartedAt(): Promise<string>

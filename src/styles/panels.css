@@ -447,3 +447,51 @@
   min-width: 32px;
   padding: 4px 0;
 }
+
+.machine-settings h3 {
+  margin: 12px 0 6px;
+  font-size: 0.95rem;
+}
+
+.machine-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.machine-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.machine-row-name {
+  font-weight: 600;
+}
+
+.machine-row-destination {
+  color: var(--color-text-muted);
+}
+
+.machine-test-result {
+  flex-basis: 100%;
+  white-space: pre-wrap;
+}
+
+.machine-form,
+.machine-config-form {
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.machine-form label,
+.machine-config-form label,
+.remote-path-field {
+  display: grid;
+  gap: 2px;
+}

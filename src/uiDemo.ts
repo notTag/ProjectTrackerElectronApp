@@ -125,7 +125,7 @@ const initialStored = readStored()
 export const uiDemoValues = reactive<UiDemoValues>(normalizeUiDemoValues(initialStored.values))
 // Module scope so the panel's open state survives BoardView remounts within a session.
 export const uiDemoPanelOpen = ref(false)
-export type SettingsSection = 'metrics' | 'display' | 'ui'
+export type SettingsSection = 'metrics' | 'display' | 'ui' | 'machine'
 // ponytail: app-session only, never saved; reopening shows the last-picked section.
 export const selectedSettingsSection = ref<SettingsSection>('display')
 

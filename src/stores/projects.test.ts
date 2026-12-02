@@ -10,11 +10,13 @@ import {
   type ProjectTrackerState,
   type ScanProgress
 } from '@/shared/projectTypes'
+import { useMachinesStore } from '@/stores/machines'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import {
   flushLaunches,
   mockEntityWrites,
+  openedInProject,
   PROJECT_PATH,
   REPO_TICKET_NUMBER,
   stateWithTicketIn
@@ -173,7 +175,7 @@ describe('Move to on completion', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.autoRunLane.mockResolvedValue({ worktreePaths: [] })
+    api.autoRunLane.mockImplementation(openedInProject)
     api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
     mockEntityWrites()
   })
@@ -647,14 +649,22 @@ describe('load', () => {
   })
 })
 
-describe('Auto Run on an SSH host', () => {
+describe('Auto Run on a remote machine', () => {
   const SESSION_ID = '0b9c3f9e-7d1a-4c2b-9e5f-1a2b3c4d5e6f'
-  const REMOTE = { host: 'box', path: '~/repo' }
+  const MACHINE = 'saved:vps-1'
+  const REMOTE_PATHS = { [MACHINE]: '~/repo' }
+  const MACHINE_SETTINGS = {
+    machines: [{ id: 'vps-1', name: 'Hetzner box', host: '203.0.113.7' }],
+    sshConfigPath: '',
+    configHosts: ['box'],
+    remoteRepoPaths: { [PROJECT_PATH]: { [MACHINE]: '~/repo' } }
+  }
 
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.listMachines.mockResolvedValue(MACHINE_SETTINGS)
     mockEntityWrites()
   })
 
@@ -662,7 +672,7 @@ describe('Auto Run on an SSH host', () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('dev')
     const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
-    const launch = { number: ticket.number, branchName: 't7-add', command: 'claude', title: '7-In-Development' }
+    const launch = { number: ticket.number, branchName: 't7-add', command: 'claude', title: '7-In-Development', machine: MACHINE }
     const entry = { ticket, launch, agentId: 'claude', sessionId: SESSION_ID }
     return { store, entry }
   }
@@ -671,51 +681,50 @@ describe('Auto Run on an SSH host', () => {
   it('records the remote worktree on the run, never as a local ticket worktree', async () => {
     const { store, entry } = storeWithDevTicket()
     const worktreePath = '/home/me/repo/.worktrees/t7'
-    api.autoRunLane.mockResolvedValue({ worktreePaths: [worktreePath], remoteRoot: '/home/me/repo' })
+    api.autoRunLane.mockResolvedValue({ runDirectories: [worktreePath] })
 
-    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, REMOTE)
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, '', REMOTE_PATHS)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, REMOTE, undefined)
-    expect(storedRun(store)).toMatchObject({ host: 'box', cwd: worktreePath, status: 'running' })
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, '', REMOTE_PATHS)
+    expect(storedRun(store)).toMatchObject({ host: MACHINE, cwd: worktreePath, status: 'running' })
     const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
     expect(ticket.worktreePath).toBeUndefined()
     expect(ticket.branchName).toBe('t7-add')
   })
 
-  it('sends the orchestrator remote to main and names its host in the notice (#165)', async () => {
+  it('sends the orchestrator machine to main and names it in the notice (#165)', async () => {
     const { store, entry } = storeWithDevTicket()
+    await useMachinesStore().load()
     const orchestrator = { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-DEV' }
-    const orchestratorRemote = { host: 'vps', path: '/srv/repo' }
-    api.autoRunLane.mockResolvedValue({ worktreePaths: [] })
+    api.autoRunLane.mockResolvedValue({ runDirectories: [PROJECT_PATH] })
 
-    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, orchestrator, undefined, orchestratorRemote)
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, orchestrator, MACHINE, REMOTE_PATHS)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, undefined, orchestratorRemote)
-    expect(store.notice).toContain('plus an orchestrator tab on vps')
-    expect(storedRun(store)?.host).toBeUndefined()
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, MACHINE, REMOTE_PATHS)
+    expect(store.notice).toContain('plus an orchestrator tab on Hetzner box')
   })
 
   it('runs in the remote repository root when worktrees are off', async () => {
     const { store, entry } = storeWithDevTicket()
-    api.autoRunLane.mockResolvedValue({ worktreePaths: [], remoteRoot: '/home/me/repo' })
+    api.autoRunLane.mockResolvedValue({ runDirectories: ['/home/me/repo'] })
 
-    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, undefined, REMOTE)
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, undefined, '', REMOTE_PATHS)
 
-    expect(storedRun(store)).toMatchObject({ host: 'box', cwd: '/home/me/repo' })
+    expect(storedRun(store)).toMatchObject({ host: MACHINE, cwd: '/home/me/repo' })
     expect(getBoard(store.state, PROJECT_PATH).tickets[0].worktreePath).toBeUndefined()
   })
 
-  it('leaves no ticket running when the host cannot be reached', async () => {
+  it('leaves no ticket running when the machine cannot be reached', async () => {
     const { store, entry } = storeWithDevTicket()
-    api.autoRunLane.mockRejectedValue(new Error('Cannot reach box over SSH: timed out'))
+    api.autoRunLane.mockRejectedValue(new Error('Cannot reach Hetzner box over SSH: timed out'))
 
-    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, REMOTE)
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, '', REMOTE_PATHS)
 
-    expect(storedRun(store)).toMatchObject({ status: 'failed', output: 'Cannot reach box over SSH: timed out' })
-    expect(store.error).toBe('Cannot reach box over SSH: timed out')
+    expect(storedRun(store)).toMatchObject({ status: 'failed', output: 'Cannot reach Hetzner box over SSH: timed out' })
+    expect(store.error).toBe('Cannot reach Hetzner box over SSH: timed out')
   })
 
-  it('resumes a remote run over ssh', async () => {
+  it('resumes a remote run on the machine it ran on', async () => {
     const { store } = storeWithDevTicket()
     const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
     ticket.agentRun = {
@@ -728,14 +737,65 @@ describe('Auto Run on an SSH host', () => {
       cwd: '/home/me/repo',
       agentId: 'claude',
       terminalId: 'iterm2',
-      host: 'box'
+      host: MACHINE
     }
     api.openProjectIn.mockResolvedValue({ ok: true, appLabel: 'iTerm2', ranCommand: 'ssh' })
 
     await store.resumeTicketAgent(PROJECT_PATH, ticket)
 
     const resumeCommand = expect.stringContaining("cd '/home/me/repo' && ")
-    expect(api.openProjectIn).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', resumeCommand, expect.any(String), 'box')
-    expect(storedRun(store)).toMatchObject({ status: 'running', host: 'box' })
+    const remote = { machine: MACHINE }
+    expect(api.openProjectIn).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', resumeCommand, expect.any(String), remote)
+    expect(storedRun(store)).toMatchObject({ status: 'running', host: MACHINE })
+  })
+
+  it('records a remote headless run against its machine and remote repo', async () => {
+    const { store } = storeWithDevTicket()
+    const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
+    api.runTicketAgent.mockResolvedValue({ succeeded: true, output: 'done', attempts: 1 })
+    const remote = { machine: MACHINE, remotePath: '~/repo' }
+
+    await store.runTicketAgent(PROJECT_PATH, ticket, 'claude-code', 'prompt', { remote })
+
+    const [, , , , , cwd, sentRemote] = api.runTicketAgent.mock.calls[0]
+    expect(cwd).toBeUndefined()
+    expect(sentRemote).toEqual(remote)
+    expect(storedRun(store)).toMatchObject({ status: 'succeeded', host: MACHINE, cwd: 'repo', mode: 'headless' })
+  })
+
+  const handOffToRemoteLane = async (laneMachine: string) => {
+    const withRemoteDevLane = (laneId: string) => {
+      const state = stateWithTicketIn(laneId)
+      Object.assign(state.boards![PROJECT_PATH].lanes[2], { autoRunHost: laneMachine })
+      return state
+    }
+    const store = useProjectsStore()
+    store.state = withRemoteDevLane('prd')
+    api.refreshProjectState.mockResolvedValue(withRemoteDevLane('dev'))
+    api.autoRunLane.mockImplementation(openedInProject)
+    await store.refresh()
+    await flushLaunches()
+    return store
+  }
+
+  it("hands off to a remote lane on the lane's machine, with its remembered path", async () => {
+    const store = await handOffToRemoteLane(MACHINE)
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    const [, , launches, , orchestrator, orchestratorMachine, remotePaths] = api.autoRunLane.mock.calls[0]
+    expect(orchestratorMachine).toBe('')
+    expect(launches[0].machine).toBe(MACHINE)
+    expect(launches[0].command).toContain('Running on Hetzner box')
+    expect(remotePaths).toEqual(REMOTE_PATHS)
+    expect(orchestrator).toBeDefined()
+    expect(store.notice).toBe('Full auto: #7 → In Development')
+  })
+
+  it('starts nothing anywhere when the handoff machine is missing', async () => {
+    const store = await handOffToRemoteLane('saved:removed')
+
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+    expect(store.error).toBe('Full auto did not start #7: Unknown machine: saved:removed')
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].agentRun).toBeUndefined()
   })
 })

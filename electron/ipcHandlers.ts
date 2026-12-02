@@ -42,7 +42,27 @@ import {
 } from './launchers.js'
 import { metricWindows, prCounts, runningAgentsByProject } from './metrics.js'
 import { openProjectIn } from './openIn.js'
-import { assertKnownHost, assertRemoteRun, listSshHosts, prepareRemoteRun, remoteRepositoryRoot, remoteTab, sshCommand, sshTabCommand } from './sshHosts.js'
+import {
+  defaultConfigHostLister,
+  readMachineSettings,
+  removeMachine,
+  resolveMachine,
+  resolveRemoteRun,
+  saveMachine,
+  setRemoteRepoPath,
+  setSshConfigPath,
+  type ConfigHostLister
+} from './machines.js'
+import {
+  assertReachable,
+  prepareRemoteRun,
+  remoteRepositoryRoot,
+  remoteRunDirectory,
+  remoteTab,
+  sshCommand,
+  sshTabCommand,
+  testConnection
+} from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
 import type { StateRepository } from './storage/stateRepository.js'
 import {
@@ -68,12 +88,16 @@ import type { IpcChannel } from '../src/shared/bridgeApi.js'
 import { toPlainJson } from '../src/shared/plainJson.js'
 import {
   availableAgents,
+  homeRelativeRemotePath,
   isAppWrittenAgentCopy,
+  isRemoteMachine,
+  LOCAL_MACHINE,
   isUuid,
   pullRequestNumber,
   shellQuote,
   toPullRequestStatus,
   type AgentRetryEvent,
+  type AutoRunTicketLaunch,
   type GithubPullRequest,
   type TerminalTab,
   type SwimLane,
@@ -111,8 +135,11 @@ export interface HandlerDependencies {
   // Opens a file or folder in its default app: Open In on non-mac, and ticket
   // images. Resolves to an error message, empty on success (shell.openPath's shape).
   openPath: (targetPath: string) => Promise<string>
-  listSshHosts?: () => string[]
+  listSshConfigHosts?: ConfigHostLister
+  commandRunners?: Record<string, TerminalCommandRunner>
 }
+
+type TerminalCommandRunner = (projectPath: string, tabs: TerminalTab[]) => Promise<unknown>
 
 // Per call: which repository (the desktop app has one, the web server one per
 // browser tab), where pushes for the caller go, and when the caller's page goes away.
@@ -175,7 +202,8 @@ const agentRunDirectory = async (repository: StateRepository, projectPath: strin
 let warpLaunchQueue: Promise<unknown> = Promise.resolve()
 
 export const createIpcHandlers = (dependencies: HandlerDependencies): Record<IpcChannel, IpcHandler> => {
-  const knownSshHosts = dependencies.listSshHosts ?? (() => listSshHosts())
+  const listConfigHosts = dependencies.listSshConfigHosts ?? defaultConfigHostLister
+  const machineSettingsOf = (repository: StateRepository) => readMachineSettings(repository, listConfigHosts)
   // This executes the command rather than pasting it. What makes that safe is the
   // single-quote wrapping applied in ticketShellCommand: ticket text — which can
   // arrive from a GitHub issue — lands as one literal argument to the agent, never
@@ -241,12 +269,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   // tabs to the focused Warp window, or opens one when none is; Ghostty to the
   // window the app last opened while it is still open; Terminal and iTerm2 open
   // one new window per launch with a tab per command.
-  const COMMAND_RUNNERS: Record<string, (projectPath: string, tabs: TerminalTab[]) => Promise<unknown>> = {
+  const MAC_COMMAND_RUNNERS: Record<string, TerminalCommandRunner> = {
     warp: openWarpWithCommands,
     terminal: openTerminalWithCommands,
     iterm2: openItermWithCommands,
     ghostty: openGhosttyWithCommands
   }
+  const platformCommandRunners = process.platform === 'darwin' ? MAC_COMMAND_RUNNERS : {}
+  const COMMAND_RUNNERS = dependencies.commandRunners ?? platformCommandRunners
 
   const { attachmentsRoot } = dependencies
   // ponytail: one scan app-wide (every web tab included), per-caller controllers if parallel scans ever matter
@@ -536,10 +566,11 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         writeClipboard: (text) => void dependencies.writeClipboard(text),
         commandRunnerFor: (targetId) => (isMac ? COMMAND_RUNNERS[targetId] : undefined),
         openFolder: (appName, projectPath) => (isMac ? openWithApp(appName, projectPath) : dependencies.openPath(projectPath)),
-        remoteCommandFor: (host, command) => {
-          const configuredHosts = knownSshHosts()
-          const validatedHost = assertKnownHost(host, configuredHosts)
-          return sshCommand(validatedHost, command)
+        remoteCommandFor: (machineRef, remotePath, command) => {
+          const settings = machineSettingsOf(repository)
+          if (remotePath === undefined) return sshCommand(resolveMachine(machineRef, settings), command)
+          const remote = resolveRemoteRun(machineRef, remotePath, settings)
+          return sshTabCommand(remote.machine, homeRelativeRemotePath(remote.path), command)
         }
       })
     },
@@ -548,81 +579,120 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // carries its prompt single-quoted by ticketShellCommand. The target is
     // resolved against the runner table, so only a known terminal is launched.
     'lane:auto-run': async (payload, { repository }) => {
-      const { projectPath, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote } = (payload ?? {}) as {
+      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
         tickets?: unknown
         useWorktrees?: unknown
         orchestrator?: unknown
-        remote?: unknown
-        orchestratorRemote?: unknown
+        orchestratorMachine?: unknown
+        remotePaths?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
-      const remoteRun = remote === undefined ? undefined : assertRemoteRun(remote, knownSshHosts())
-      const orchestratorRemoteRun =
-        orchestratorRemote === undefined ? undefined : assertRemoteRun(orchestratorRemote, knownSshHosts())
-      if (orchestratorRemoteRun && !orchestratorLaunch) throw new Error('Invalid Auto Run orchestrator.')
+      const orchestratorMachineRef = orchestratorMachine ?? LOCAL_MACHINE
+      if (typeof orchestratorMachineRef !== 'string') throw new Error('Invalid Auto Run orchestrator.')
+      const isOrchestratorRemote = isRemoteMachine(orchestratorMachineRef)
+      if (isOrchestratorRemote && !orchestratorLaunch) throw new Error('Invalid Auto Run orchestrator.')
       // hasOwn, not a bare index: 'constructor' would otherwise resolve to Object.
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
-      if (!runCommands || process.platform !== 'darwin') throw new Error(`Auto Run cannot use terminal: ${targetId}`)
+      if (!runCommands) throw new Error(`Auto Run cannot use terminal: ${targetId}`)
       const normalized = assertScannedProjectPath(repository, projectPath)
-      const orchestratorSharesTicketHost = orchestratorRemoteRun?.host === remoteRun?.host
+      const prefersWorktrees = useWorktrees === true
+      const remotePathByMachine = (remotePaths ?? {}) as Record<string, unknown>
+      const settings = machineSettingsOf(repository)
+
+      const machineRefOf = (ticket: AutoRunTicketLaunch) =>
+        ticket.machine && isRemoteMachine(ticket.machine) ? ticket.machine : LOCAL_MACHINE
+      const ticketIndexesOn = (machineRef: string) =>
+        tickets.flatMap((ticket, index) => (machineRefOf(ticket) === machineRef ? [index] : []))
+      const ticketMachineRefs = new Set(tickets.map(machineRefOf))
+      const remoteMachineRefs = [...ticketMachineRefs].filter(isRemoteMachine)
+      const remoteRuns = remoteMachineRefs.map((machineRef) => ({
+        machineRef,
+        ...resolveRemoteRun(machineRef, remotePathByMachine[machineRef], settings)
+      }))
+
+      const orchestratorRemoteRun = isOrchestratorRemote
+        ? resolveRemoteRun(orchestratorMachineRef, remotePathByMachine[orchestratorMachineRef], settings)
+        : undefined
+      const orchestratorSharesTicketMachine = remoteMachineRefs.includes(orchestratorMachineRef)
       const ownOrchestratorRoot =
-        orchestratorRemoteRun && !orchestratorSharesTicketHost ? await remoteRepositoryRoot(orchestratorRemoteRun) : undefined
-      const orchestratorTabsBeside = (ticketRemoteRoot?: string) => {
-        if (!orchestratorLaunch) return []
-        if (!orchestratorRemoteRun) return [orchestratorLaunch]
-        const orchestratorRoot = ownOrchestratorRoot ?? ticketRemoteRoot ?? orchestratorRemoteRun.path
-        return [remoteTab(orchestratorLaunch, orchestratorRemoteRun.host, orchestratorRoot)]
+        orchestratorRemoteRun && !orchestratorSharesTicketMachine ? await remoteRepositoryRoot(orchestratorRemoteRun) : undefined
+
+      await Promise.all(remoteRuns.map((remoteRun) => assertReachable(remoteRun.machine)))
+      const readCloneUrl = () => readOriginUrl(normalized)
+      const remoteRootByRef = new Map<string, string>()
+      const runDirectories = tickets.map(() => normalized)
+      for (const remoteRun of remoteRuns) {
+        const ticketIndexes = ticketIndexesOn(remoteRun.machineRef)
+        const machineTickets = ticketIndexes.map((index) => tickets[index])
+        const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, machineTickets, prefersWorktrees, readCloneUrl)
+        remoteRootByRef.set(remoteRun.machineRef, remoteRoot)
+        ticketIndexes.forEach((ticketIndex, position) => {
+          runDirectories[ticketIndex] = worktreePaths[position] ?? remoteRoot
+        })
+      }
+      const localTicketIndexes = ticketIndexesOn(LOCAL_MACHINE)
+      if (prefersWorktrees && localTicketIndexes.length > 0) {
+        const localTickets = localTicketIndexes.map((index) => tickets[index])
+        const worktreePaths = await prepareTicketWorktrees(normalized, localTickets)
+        localTicketIndexes.forEach((ticketIndex, position) => {
+          runDirectories[ticketIndex] = worktreePaths[position]
+        })
       }
 
-      if (remoteRun) {
-        const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, tickets, useWorktrees === true, () => readOriginUrl(normalized))
-        const remoteTabs = tickets.map((ticket, index) => ({
-          command: sshTabCommand(remoteRun.host, worktreePaths[index] ?? remoteRoot, ticket.command),
-          title: usableTabTitle(ticket.title)
-        }))
-        await runCommands(normalized, [...remoteTabs, ...orchestratorTabsBeside(remoteRoot)])
-        return { worktreePaths, remoteRoot }
+      const machineByRef = new Map(remoteRuns.map((remoteRun) => [remoteRun.machineRef, remoteRun.machine]))
+      const tabCommandFor = (ticket: AutoRunTicketLaunch, directory: string) => {
+        const machine = machineByRef.get(machineRefOf(ticket))
+        if (machine) return sshTabCommand(machine, directory, ticket.command)
+        return prefersWorktrees ? `cd ${shellQuote(directory)} && ${ticket.command}` : ticket.command
       }
-
-      if (useWorktrees !== true) {
-        const ticketTabs = tickets.map((ticket) => ({ command: ticket.command, title: usableTabTitle(ticket.title) }))
-        await runCommands(normalized, [...ticketTabs, ...orchestratorTabsBeside()])
-        return { worktreePaths: [] }
-      }
-
-      const worktreePaths = await prepareTicketWorktrees(normalized, tickets)
-      const tabsInWorktrees = tickets.map((ticket, index) => ({
-        command: `cd ${shellQuote(worktreePaths[index])} && ${ticket.command}`,
+      const ticketTabs = tickets.map((ticket, index) => ({
+        command: tabCommandFor(ticket, runDirectories[index]),
         title: usableTabTitle(ticket.title)
       }))
-      await runCommands(normalized, [...tabsInWorktrees, ...orchestratorTabsBeside()])
-      return { worktreePaths }
+      const orchestratorTabs = () => {
+        if (!orchestratorLaunch) return []
+        if (!orchestratorRemoteRun) return [orchestratorLaunch]
+        const orchestratorRoot = ownOrchestratorRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
+        return [remoteTab(orchestratorLaunch, orchestratorRemoteRun.machine, orchestratorRoot)]
+      }
+      await runCommands(normalized, [...ticketTabs, ...orchestratorTabs()])
+      return { runDirectories }
     },
 
     'lane:prepare-worktrees': async (payload, { repository }) => {
-      const { projectPath, tickets } = (payload ?? {}) as { projectPath?: unknown; tickets?: unknown }
+      const { projectPath, tickets, machine, remotePath } = (payload ?? {}) as {
+        projectPath?: unknown
+        tickets?: unknown
+        machine?: unknown
+        remotePath?: unknown
+      }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
       if (!tickets.every(isTicketWorktreeRequest)) throw new Error('Invalid Auto Run ticket.')
       const normalized = assertScannedProjectPath(repository, projectPath)
-      const worktreePaths = await prepareTicketWorktrees(normalized, tickets)
+      const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
+      if (!isRemote) return { worktreePaths: await prepareTicketWorktrees(normalized, tickets) }
+      const remote = resolveRemoteRun(machine, remotePath, machineSettingsOf(repository))
+      const { worktreePaths } = await prepareRemoteRun(remote, tickets, true, () => readOriginUrl(normalized))
       return { worktreePaths }
     },
 
     'ticket:run-agent': async (payload, { repository, onAgentRetry }) => {
-      const { projectPath, agentId, prompt, model, sessionId, cwd } = (payload ?? {}) as {
+      const { projectPath, agentId, prompt, model, sessionId, cwd, machine, remotePath } = (payload ?? {}) as {
         projectPath?: unknown
         agentId?: unknown
         prompt?: unknown
         model?: unknown
         sessionId?: unknown
         cwd?: unknown
+        machine?: unknown
+        remotePath?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (typeof agentId !== 'string') throw new Error('Invalid agent.')
@@ -635,16 +705,35 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const agent = availableAgents(repository.getState()).find((entry) => entry.id === agentId)
       if (!agent) throw new Error(`Unknown agent: ${agentId}`)
       const normalized = assertScannedProjectPath(repository, projectPath)
-      const runDirectory = await agentRunDirectory(repository, normalized, cwd)
       const onRetry = (notice: { attempt: number; of: number; delayMs: number }) => onAgentRetry({ sessionId, ...notice })
-      const options = { model, sessionId, onRetry }
-      return toPlainJson(await runAgentHeadlessWithRetry(agent, prompt, runDirectory, dependencies.homeDirectory, options))
+      const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
+      if (!isRemote) {
+        const runDirectory = await agentRunDirectory(repository, normalized, cwd)
+        const options = { model, sessionId, onRetry }
+        return toPlainJson(await runAgentHeadlessWithRetry(agent, prompt, runDirectory, dependencies.homeDirectory, options))
+      }
+      const remote = resolveRemoteRun(machine, remotePath, machineSettingsOf(repository))
+      const { remoteRoot } = await prepareRemoteRun(remote, [], false, () => readOriginUrl(normalized))
+      const remoteDirectory = remoteRunDirectory(remoteRoot, cwd)
+      const remoteOptions = { model, sessionId, onRetry, remote: remote.machine }
+      const remoteResult = await runAgentHeadlessWithRetry(agent, prompt, remoteDirectory, dependencies.homeDirectory, remoteOptions)
+      return toPlainJson(remoteResult)
     },
 
     'app:started-at': () => dependencies.startedAt,
     'app:database-path': () => dependencies.databasePath,
 
-    'ssh:hosts': () => knownSshHosts(),
+    'machines:list': (_payload, { repository }) => toPlainJson(machineSettingsOf(repository)),
+    'machines:save': (machine, { repository }) => toPlainJson(saveMachine(repository, machine, listConfigHosts)),
+    'machines:remove': (machineId, { repository }) => toPlainJson(removeMachine(repository, machineId, listConfigHosts)),
+    'machines:set-config': (configPath, { repository }) =>
+      toPlainJson(setSshConfigPath(repository, configPath, listConfigHosts)),
+    'machines:set-remote-path': (request, { repository }) =>
+      toPlainJson(setRemoteRepoPath(repository, request, listConfigHosts)),
+    'machines:test': async (machineRef, { repository }) => {
+      const machine = resolveMachine(machineRef, machineSettingsOf(repository))
+      return testConnection(machine)
+    },
 
     // Read-only: lists tab titles, never launches or touches a terminal.
     'terminal:tabs-alive': async (payload) => {

@@ -1,5 +1,6 @@
 import type { SwimLane, Ticket, TicketAgentRun } from './tickets.js'
 import { type Agent, type TicketPromptContext, newAgentSessionId, singleLineText, ticketAgentPrompt, ticketSessionName, ticketShellCommand } from './agents.js'
+import { isRemoteMachine } from './machines.js'
 
 // Long enough for a real terminal run to be well under way; past it, a tab
 // nobody can see is presumed gone.
@@ -97,11 +98,6 @@ export interface TerminalTab {
   command: string
 }
 
-export interface AutoRunRemote {
-  host: string
-  path: string
-}
-
 export const homeRelativeRemotePath = (remotePath: string) => (remotePath.startsWith('~/') ? remotePath.slice(2) || '.' : remotePath)
 
 // One ticket of an Auto Run as it crosses IPC. With worktrees on, main makes
@@ -111,6 +107,7 @@ export interface AutoRunTicketLaunch {
   branchName: string
   command: string
   title?: string
+  machine?: string
 }
 
 export type TicketWorktreeRequest = Pick<AutoRunTicketLaunch, 'number' | 'branchName'>
@@ -119,6 +116,7 @@ export interface HeadlessAutoRunEntry {
   ticket: Ticket
   prompt: string
   branchName: string
+  machine?: string
 }
 
 export interface AutoRunLaunchEntry {
@@ -166,6 +164,9 @@ export const buildAutoRunLaunch = (
   const launch = { number: ticket.number, branchName, command, title }
   return { ticket, launch, agentId: agent.id, sessionId }
 }
+
+export const launchOnMachine = (entry: AutoRunLaunchEntry, machineRef: string): AutoRunLaunchEntry =>
+  isRemoteMachine(machineRef) ? { ...entry, launch: { ...entry.launch, machine: machineRef } } : entry
 
 // A ticket that already has a worktree keeps working in it even when the next
 // lane has worktrees off, so a handoff never loses the previous lane's work.

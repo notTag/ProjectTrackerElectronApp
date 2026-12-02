@@ -15,9 +15,10 @@ const fakeDependencies = (overrides: Partial<OpenInDependencies> = {}) => {
     writeClipboard: (text) => clipboard.push(text),
     commandRunnerFor: () => undefined,
     openFolder: vi.fn(async () => undefined),
-    remoteCommandFor: (host, command) => {
-      if (host !== 'box') throw new Error(`Unknown SSH host: ${String(host)}`)
-      return `ssh box ${command}`
+    remoteCommandFor: (machine, remotePath, command) => {
+      if (machine !== 'box') throw new Error(`Unknown machine: ${String(machine)}`)
+      const changeDirectory = remotePath === undefined ? '' : `cd ${String(remotePath)} && `
+      return `ssh box ${changeDirectory}${command}`
     },
     ...overrides
   }
@@ -101,22 +102,22 @@ describe('project:open-in launch and fallback', () => {
     expect(clipboard).toEqual(['claude', `cd '${PROJECT}'`])
   })
 
-  it('host: runs the command over ssh in a terminal tab', async () => {
+  it('machine: runs the command over ssh in a terminal tab, in the remote repo when given', async () => {
     const runner = vi.fn(async () => undefined)
     const { dependencies, clipboard } = fakeDependencies({ commandRunnerFor: () => runner })
-    const payload = { projectPath: PROJECT, targetId: 'warp', command: 'claude', title: 'T4', host: 'box' }
+    const payload = { projectPath: PROJECT, targetId: 'warp', command: 'claude', title: 'T4', machine: 'box', remotePath: '~/repo' }
     const result = await openProjectIn(payload, dependencies)
-    expect(runner).toHaveBeenCalledWith(PROJECT, [{ command: 'ssh box claude', title: 'T4' }])
-    expect(result.ranCommand).toBe('ssh box claude')
-    expect(clipboard).toEqual(['ssh box claude'])
+    expect(runner).toHaveBeenCalledWith(PROJECT, [{ command: 'ssh box cd ~/repo && claude', title: 'T4' }])
+    expect(result.ranCommand).toBe('ssh box cd ~/repo && claude')
+    expect(clipboard).toEqual(['ssh box cd ~/repo && claude'])
   })
 
-  it('host: an unknown host or a target that cannot run commands opens nothing', async () => {
+  it('machine: an unknown machine or a target that cannot run commands opens nothing', async () => {
     const runner = vi.fn(async () => undefined)
     const { dependencies } = fakeDependencies({ commandRunnerFor: (id) => (id === 'warp' ? runner : undefined) })
-    const unknownHost = { projectPath: PROJECT, targetId: 'warp', command: 'claude', host: 'evil' }
-    await expect(openProjectIn(unknownHost, dependencies)).rejects.toThrow('Unknown SSH host: evil')
-    const editorTarget = { projectPath: PROJECT, targetId: 'zed', command: 'claude', host: 'box' }
+    const unknownMachine = { projectPath: PROJECT, targetId: 'warp', command: 'claude', machine: 'evil' }
+    await expect(openProjectIn(unknownMachine, dependencies)).rejects.toThrow('Unknown machine: evil')
+    const editorTarget = { projectPath: PROJECT, targetId: 'zed', command: 'claude', machine: 'box' }
     await expect(openProjectIn(editorTarget, dependencies)).rejects.toThrow('A remote run needs a command and a terminal.')
     expect(runner).not.toHaveBeenCalled()
     expect(dependencies.openFolder).not.toHaveBeenCalled()

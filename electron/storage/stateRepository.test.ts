@@ -356,6 +356,30 @@ describe('StateRepository', () => {
     expect(reopenedBoard(userDataPath, projectPath).lanes[0]).toMatchObject({ autoRunHost: undefined, orchestratorHost: undefined })
   })
 
+  it("adds the ticket's machine column to an older database, defaulting to the lane's machine, then round-trips it", () => {
+    const { projectPath } = seededRepository(userDataPath)
+    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    olderDatabase.exec('ALTER TABLE tickets DROP COLUMN machine')
+    olderDatabase.close()
+
+    const repository = new StateRepository(userDataPath)
+    const [ticket] = repository.getState().boards![projectPath].tickets
+    expect(ticket.machine).toBeUndefined()
+    repository.updateTicket(ticket.id, { machine: 'saved:m1' })
+    expect(reopenedBoard(userDataPath, projectPath).tickets[0].machine).toBe('saved:m1')
+
+    new StateRepository(userDataPath).updateTicket(ticket.id, { machine: 'local' })
+    expect(reopenedBoard(userDataPath, projectPath).tickets[0].machine).toBe('local')
+  })
+
+  it('keeps machine settings across a reopen and a full state save', () => {
+    seededRepository(userDataPath)
+    const repository = new StateRepository(userDataPath)
+    repository.setSetting('machines', '[{"id":"m1","name":"Box","host":"b"}]')
+    repository.saveState(repository.getState())
+    expect(new StateRepository(userDataPath).readSetting('machines')).toBe('[{"id":"m1","name":"Box","host":"b"}]')
+  })
+
   it('adds the stacking column to a database created before it existed, defaulting every lane to its own column', () => {
     const { projectPath } = seededRepository(userDataPath)
     const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
