@@ -68,7 +68,7 @@ const startDraft = async (action: DraftAction) => {
   nameInputRef.value?.focus()
 }
 
-const saveToStore = async () => {
+const saveActiveWorkflow = async () => {
   if (!active.value.unsaved || agentsRunning.value) return
   await store.saveWorkflow(props.projectPath)
 }
@@ -135,9 +135,9 @@ const submitDraft = async () => {
           class="image-dropzone create-tile"
           :disabled="agentsRunning || !active.unsaved"
           :title="saveTitle"
-          @click="saveToStore"
+          @click="saveActiveWorkflow"
         >
-          Save to Store
+          Save
         </button>
         <button
           type="button"

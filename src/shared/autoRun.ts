@@ -24,23 +24,39 @@ export const runningAgentRuns = (tickets: Ticket[]): Ticket[] =>
 // absence (or age, when it can't be looked for) says the run is over.
 // A tab that died this session is left to the stale threshold: it may still
 // be opening.
+const runIsOver = (
+  ticket: Ticket,
+  livenessByTicketId: Record<string, TabLiveness>,
+  now: number,
+  appStartedAt: number
+): boolean => {
+  const run = ticket.agentRun as TicketAgentRun
+  const startedAt = Date.parse(run.startedAt ?? run.at)
+  const startedBeforeApp = startedAt < appStartedAt
+  const isStale = now - startedAt > STALE_RUN_MS
+  if (run.mode !== 'terminal') return startedBeforeApp
+  const liveness = livenessByTicketId[ticket.id] ?? 'unknown'
+  if (liveness === 'alive') return false
+  if (liveness === 'gone') return startedBeforeApp || isStale
+  return isStale
+}
+
 export const runsToInterrupt = (
   tickets: Ticket[],
   livenessByTicketId: Record<string, TabLiveness>,
   now: number,
   appStartedAt: number
-): Ticket[] =>
-  runningAgentRuns(tickets).filter((ticket) => {
-    const run = ticket.agentRun as TicketAgentRun
-    const startedAt = Date.parse(run.startedAt ?? run.at)
-    const startedBeforeApp = startedAt < appStartedAt
-    const isStale = now - startedAt > STALE_RUN_MS
-    if (run.mode !== 'terminal') return startedBeforeApp
-    const liveness = livenessByTicketId[ticket.id] ?? 'unknown'
-    if (liveness === 'alive') return false
-    if (liveness === 'gone') return startedBeforeApp || isStale
-    return isStale
-  })
+): Ticket[] => runningAgentRuns(tickets).filter((ticket) => runIsOver(ticket, livenessByTicketId, now, appStartedAt))
+
+export const leftLaneAgentRuns = (tickets: Ticket[]): Ticket[] =>
+  tickets.filter((ticket) => ticket.agentRun?.status === 'running' && ticket.agentRun.laneId !== ticket.laneId)
+
+export const runsToCloseOut = (
+  tickets: Ticket[],
+  livenessByTicketId: Record<string, TabLiveness>,
+  now: number,
+  appStartedAt: number
+): Ticket[] => leftLaneAgentRuns(tickets).filter((ticket) => runIsOver(ticket, livenessByTicketId, now, appStartedAt))
 
 // Enough of the title to recognise the ticket; the number already identifies it.
 const BRANCH_SLUG_WORD_COUNT = 3
