@@ -41,5 +41,8 @@ describe('machines store launch blockers', () => {
     api.setRemoteRepoPath.mockRejectedValueOnce(new Error('Invalid remote repo path.'))
     await machines.rememberRemotePath(PROJECT_PATH, MACHINE, 'relative/repo')
     expect(machines.launchBlocker(PROJECT_PATH, MACHINE)).toBe('Invalid remote repo path.')
+
+    await machines.rememberRemotePath(PROJECT_PATH, MACHINE, '~/repo')
+    expect(machines.launchBlocker(PROJECT_PATH, MACHINE)).toBeNull()
   })
 })

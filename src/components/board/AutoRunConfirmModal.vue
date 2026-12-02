@@ -66,6 +66,10 @@ const ticketOverrides = computed(() =>
 const runBlockers = computed(() =>
   remoteMachinesInRun.value.flatMap((machineRef) => machines.launchBlocker(projectPath.value, machineRef) ?? [])
 )
+const pathFieldErrors = computed(() =>
+  remoteMachinesInRun.value.map((machineRef) => machines.remotePathSaveBlocker(projectPath.value, machineRef))
+)
+const blockersOutsidePathFields = computed(() => runBlockers.value.filter((blocker) => !pathFieldErrors.value.includes(blocker)))
 const machinesReady = computed(() => machines.loaded || remoteMachinesInRun.value.length === 0)
 const canRun = computed(() => machinesReady.value && runBlockers.value.length === 0)
 
@@ -164,7 +168,7 @@ const confirm = () =>
       />
       <p class="field-hint">{{ placementHint }}</p>
       <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
-      <p v-for="blocker in runBlockers" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
+      <p v-for="blocker in blockersOutsidePathFields" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
       <div class="modal-actions">
         <button class="secondary" @click="emit('close')">Cancel</button>
         <button :disabled="!canRun" @click="confirm">Run</button>

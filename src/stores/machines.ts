@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 
+import { ipcErrorMessage } from '@/components/board/boardFormat'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
 import {
   isKnownMachine,
@@ -89,14 +90,18 @@ export const useMachinesStore = defineStore('machines', {
 
     async rememberRemotePath(projectPath: string, machineRef: string, remotePath: string) {
       const trimmedPath = remotePath.trim()
-      if (!trimmedPath || this.remotePathFor(projectPath, machineRef) === trimmedPath) return
+      if (!trimmedPath) return
       const saveKey = remotePathKey(projectPath, machineRef)
+      if (this.remotePathFor(projectPath, machineRef) === trimmedPath) {
+        delete this.remotePathSaveBlockers[saveKey]
+        return
+      }
       this.remotePathSaveBlockers[saveKey] = SAVING_REMOTE_PATH
       try {
         this.settings = await projectTrackerApi.setRemoteRepoPath(projectPath, machineRef, trimmedPath)
         delete this.remotePathSaveBlockers[saveKey]
       } catch (error) {
-        this.remotePathSaveBlockers[saveKey] = error instanceof Error ? error.message : String(error)
+        this.remotePathSaveBlockers[saveKey] = ipcErrorMessage(error)
       }
     },
 
