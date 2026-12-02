@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { CLONE_TIMEOUT_MS, ensureRemoteRepository, type MachineRunner, type MachineRunOptions, validateCloneUrl } from './ticketWorktree.js'
+import {
+  CLONE_TIMEOUT_MS,
+  ensureRemoteRepository,
+  type MachineRunner,
+  type MachineRunOptions,
+  readOriginUrl,
+  validateCloneUrl
+} from './ticketWorktree.js'
 
 const REMOTE_PATH = '~/projects/app'
 const ORIGIN_URL = 'git@github.com:owner/app.git'
@@ -56,9 +63,17 @@ describe('ensureRemoteRepository', () => {
   it('reports a failed clone with git stderr and the machine path', async () => {
     const cloneError = Object.assign(new Error('exit 128'), { stderr: 'Host key verification failed.\n' })
     const { runner } = fakeRunner({ cloneError })
-    await expect(ensureRemoteRepository(REMOTE_PATH, runner, countingOriginReader().read, 'devbox')).rejects.toThrow(
+    await expect(ensureRemoteRepository(REMOTE_PATH, runner, countingOriginReader().read, `devbox:${REMOTE_PATH}`)).rejects.toThrow(
       `Could not clone origin into devbox:${REMOTE_PATH} — Host key verification failed.`
     )
+  })
+
+  it('never shows the clone command line when git leaves no stderr', async () => {
+    const cloneError = new Error('Command failed: ssh devbox git clone -- ssh://deploy:hunter2@git.internal/r.git')
+    const { runner } = fakeRunner({ cloneError })
+    const rejection = ensureRemoteRepository(REMOTE_PATH, runner, countingOriginReader().read)
+    await expect(rejection).rejects.toThrow(`timed out or lost the connection. Remove ${REMOTE_PATH}`)
+    await expect(rejection).rejects.not.toThrow('hunter2')
   })
 
   it('sends nothing to the machine when there is no origin', async () => {
@@ -86,7 +101,8 @@ describe('validateCloneUrl', () => {
     ['-uhttps://x', 'starts with "-"'],
     ['https://github.com/o/r\nx', 'control characters'],
     ['https://user:secret-token@github.com/o/r', 'contains credentials'],
-    ['https://secret-token@github.com/o/r', 'contains credentials']
+    ['https://secret-token@github.com/o/r', 'contains credentials'],
+    ['ssh://deploy:hunter2@git.internal/r.git', 'contains credentials']
   ])('rejects %j', (url, reason) => {
     expect(() => validateCloneUrl(url)).toThrow(reason)
   })
@@ -100,5 +116,24 @@ describe('validateCloneUrl', () => {
       }
     })()
     expect(rejection).not.toContain('secret-token')
+  })
+})
+
+describe('readOriginUrl', () => {
+  const runnerFailingWith = (error: unknown): MachineRunner => ({
+    run: async () => Promise.reject(error),
+    pathExists: () => true,
+    readText: () => '',
+    appendText: () => {}
+  })
+
+  it('treats a missing origin remote as no origin', async () => {
+    const noSuchRemote = Object.assign(new Error('exit 2'), { code: 2, stderr: 'error: No such remote' })
+    await expect(readOriginUrl('/repo', runnerFailingWith(noSuchRemote))).resolves.toBe('')
+  })
+
+  it('passes other failures through with git stderr', async () => {
+    const notARepository = Object.assign(new Error('exit 128'), { code: 128, stderr: 'fatal: not a git repository' })
+    await expect(readOriginUrl('/repo', runnerFailingWith(notARepository))).rejects.toThrow('Could not read origin — fatal: not a git repository')
   })
 })

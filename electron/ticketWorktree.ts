@@ -219,11 +219,11 @@ const rejectCloneUrl = (reason: string): never => {
 
 const hasControlCharacter = (text: string) => [...text].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
 
-const httpUrlCarriesCredentials = (url: string) => {
+const carriesCredentials = (url: string) => {
   if (!URL.canParse(url)) return false
   const parsed = new URL(url)
   const isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  return isHttp && (parsed.username !== '' || parsed.password !== '')
+  return parsed.password !== '' || (isHttp && parsed.username !== '')
 }
 
 export const validateCloneUrl = (url: string) => {
@@ -231,23 +231,31 @@ export const validateCloneUrl = (url: string) => {
   if (cloneUrl === '') throw new Error('Auto Run needs an origin remote to clone the repository.')
   if (cloneUrl.startsWith('-')) rejectCloneUrl('starts with "-"')
   if (hasControlCharacter(cloneUrl)) rejectCloneUrl('contains control characters')
-  if (httpUrlCarriesCredentials(cloneUrl)) rejectCloneUrl('contains credentials. Use a credential helper instead')
+  if (carriesCredentials(cloneUrl)) rejectCloneUrl('contains credentials. Use a credential helper instead')
   return cloneUrl
 }
+
+const NO_SUCH_REMOTE_EXIT_CODE = 2
 
 export const readOriginUrl = async (repositoryRoot: string, runner = localRunner) => {
   try {
     return await gitOn(runner)(repositoryRoot, ['remote', 'get-url', 'origin'])
-  } catch {
-    return ''
+  } catch (error) {
+    if ((error as { code?: unknown }).code === NO_SUCH_REMOTE_EXIT_CODE) return ''
+    throw new Error(`Could not read origin — ${gitErrorMessage(error)}`)
   }
+}
+
+const cloneFailureMessage = (error: unknown, displayPath: string) => {
+  const stderr = (error as { stderr?: string }).stderr?.trim()
+  return stderr || `git clone timed out or lost the connection. Remove ${displayPath} if it was left behind`
 }
 
 export const ensureRemoteRepository = async (
   remotePath: string,
   runner: MachineRunner,
   readCloneUrl: () => Promise<string>,
-  machineLabel = 'the remote machine'
+  displayPath = remotePath
 ): Promise<'cloned' | 'existing'> => {
   if (await runner.pathExists(remotePath)) return 'existing'
   const cloneUrl = validateCloneUrl(await readCloneUrl())
@@ -255,7 +263,7 @@ export const ensureRemoteRepository = async (
   try {
     await runner.run(cloneArgs, { timeoutMs: CLONE_TIMEOUT_MS })
   } catch (error) {
-    throw new Error(`Could not clone origin into ${machineLabel}:${remotePath} — ${gitErrorMessage(error)}`)
+    throw new Error(`Could not clone origin into ${displayPath} — ${cloneFailureMessage(error, displayPath)}`)
   }
   return 'cloned'
 }

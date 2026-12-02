@@ -175,7 +175,7 @@ export const prepareRemoteRun = async (
   await assertReachable(remote.host)
   const runner = runnerFor(remote.host)
   const remoteRepositoryPath = homeRelativeRemotePath(remote.path)
-  await ensureRemoteRepository(remoteRepositoryPath, runner, readCloneUrl, remote.host)
+  await ensureRemoteRepository(remoteRepositoryPath, runner, readCloneUrl, `${remote.host}:${remote.path}`)
   const remoteRoot = await repositoryRootOf(remoteRepositoryPath, runner).catch(() => {
     throw new Error(`${remote.host}:${remote.path} is not a git repository.`)
   })
