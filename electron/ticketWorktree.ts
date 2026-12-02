@@ -26,6 +26,8 @@ const EXCLUDE_ENTRY = `/${TICKET_WORKTREE_DIRECTORY}/`
 export const GIT_TIMEOUT_MS = 60 * 1000
 const gitEnvironment = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
 
+export const CLONE_TIMEOUT_MS = 10 * 60 * 1000
+
 export type MachineRunOptions = { timeoutMs?: number }
 
 export type MachineRunner = {
@@ -209,4 +211,51 @@ export const isWorktreeOf = async (
   const worktreePaths = worktreeLines.map((line) => line.slice('worktree '.length))
   const candidate = resolvedPath(candidatePath)
   return worktreePaths.some((worktreePath) => resolvedPath(worktreePath) === candidate)
+}
+
+const rejectCloneUrl = (reason: string): never => {
+  throw new Error(`Refusing to clone: origin URL ${reason}.`)
+}
+
+const hasControlCharacter = (text: string) => [...text].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+
+const httpUrlCarriesCredentials = (url: string) => {
+  if (!URL.canParse(url)) return false
+  const parsed = new URL(url)
+  const isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  return isHttp && (parsed.username !== '' || parsed.password !== '')
+}
+
+export const validateCloneUrl = (url: string) => {
+  const cloneUrl = url.trim()
+  if (cloneUrl === '') throw new Error('Auto Run needs an origin remote to clone the repository.')
+  if (cloneUrl.startsWith('-')) rejectCloneUrl('starts with "-"')
+  if (hasControlCharacter(cloneUrl)) rejectCloneUrl('contains control characters')
+  if (httpUrlCarriesCredentials(cloneUrl)) rejectCloneUrl('contains credentials. Use a credential helper instead')
+  return cloneUrl
+}
+
+export const readOriginUrl = async (repositoryRoot: string, runner = localRunner) => {
+  try {
+    return await gitOn(runner)(repositoryRoot, ['remote', 'get-url', 'origin'])
+  } catch {
+    return ''
+  }
+}
+
+export const ensureRemoteRepository = async (
+  remotePath: string,
+  runner: MachineRunner,
+  readCloneUrl: () => Promise<string>,
+  machineLabel = 'the remote machine'
+): Promise<'cloned' | 'existing'> => {
+  if (await runner.pathExists(remotePath)) return 'existing'
+  const cloneUrl = validateCloneUrl(await readCloneUrl())
+  const cloneArgs = ['clone', '--quiet', '--', cloneUrl, remotePath]
+  try {
+    await runner.run(cloneArgs, { timeoutMs: CLONE_TIMEOUT_MS })
+  } catch (error) {
+    throw new Error(`Could not clone origin into ${machineLabel}:${remotePath} — ${gitErrorMessage(error)}`)
+  }
+  return 'cloned'
 }
