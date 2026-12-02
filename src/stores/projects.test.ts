@@ -675,9 +675,22 @@ describe('Auto Run on an SSH host', () => {
 
     await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, REMOTE)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, REMOTE)
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, REMOTE, undefined)
     expect(storedRun(store)).toMatchObject({ host: 'box', cwd: worktreePath, status: 'running' })
     expect(getBoard(store.state, PROJECT_PATH).tickets[0].worktreePath).toBe(worktreePath)
+  })
+
+  it('sends the orchestrator remote to main and names its host in the notice (#165)', async () => {
+    const { store, entry } = storeWithDevTicket()
+    const orchestrator = { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-DEV' }
+    const orchestratorRemote = { host: 'vps', path: '/srv/repo' }
+    api.autoRunLane.mockResolvedValue({ worktreePaths: [] })
+
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, orchestrator, undefined, orchestratorRemote)
+
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, undefined, orchestratorRemote)
+    expect(store.notice).toContain('plus an orchestrator tab on vps')
+    expect(storedRun(store)?.host).toBeUndefined()
   })
 
   it('runs in the remote repository root when worktrees are off', async () => {

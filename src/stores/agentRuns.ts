@@ -196,7 +196,8 @@ export async function autoRunLane(
   launches: AutoRunLaunchEntry[],
   useWorktrees: boolean,
   orchestrator?: TerminalTab | Promise<TerminalTab>,
-  remote?: AutoRunRemote
+  remote?: AutoRunRemote,
+  orchestratorRemote?: AutoRunRemote
 ): Promise<boolean> {
   const runKey = autoRunKey(path, laneId)
   if (store.autoRunning[runKey]) return false
@@ -235,11 +236,13 @@ export async function autoRunLane(
       ticketLaunches,
       useWorktrees,
       orchestratorLaunch,
-      remote
+      remote,
+      orchestratorRemote
     )
     const tabWord = launches.length === 1 ? 'tab' : 'tabs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
-    const orchestratorNote = orchestratorLaunch ? ' plus an orchestrator tab' : ''
+    const orchestratorHostNote = orchestratorRemote ? ` on ${orchestratorRemote.host}` : ''
+    const orchestratorNote = orchestratorLaunch ? ` plus an orchestrator tab${orchestratorHostNote}` : ''
     const hostNote = remote ? ` on ${remote.host}` : ''
     store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${hostNote}${worktreeNote}.`
     // The session started there, which is where Resume must run.

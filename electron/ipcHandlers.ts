@@ -42,7 +42,7 @@ import {
 } from './launchers.js'
 import { metricWindows, prCounts, runningAgentsByProject } from './metrics.js'
 import { openProjectIn } from './openIn.js'
-import { assertKnownHost, assertRemoteRun, listSshHosts, prepareRemoteRun, sshCommand, sshTabCommand } from './sshHosts.js'
+import { assertKnownHost, assertReachable, assertRemoteRun, listSshHosts, prepareRemoteRun, remoteTab, sshCommand, sshTabCommand } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
 import type { StateRepository } from './storage/stateRepository.js'
 import {
@@ -522,27 +522,35 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // carries its prompt single-quoted by ticketShellCommand. The target is
     // resolved against the runner table, so only a known terminal is launched.
     'lane:auto-run': async (payload, { repository }) => {
-      const { projectPath, targetId, tickets, useWorktrees, orchestrator, remote } = (payload ?? {}) as {
+      const { projectPath, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
         tickets?: unknown
         useWorktrees?: unknown
         orchestrator?: unknown
         remote?: unknown
+        orchestratorRemote?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
       const remoteRun = remote === undefined ? undefined : assertRemoteRun(remote, knownSshHosts())
+      const orchestratorRemoteRun =
+        orchestratorRemote === undefined ? undefined : assertRemoteRun(orchestratorRemote, knownSshHosts())
+      if (orchestratorRemoteRun && !orchestratorLaunch) throw new Error('Invalid Auto Run orchestrator.')
       // hasOwn, not a bare index: 'constructor' would otherwise resolve to Object.
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
       if (!runCommands || process.platform !== 'darwin') throw new Error(`Auto Run cannot use terminal: ${targetId}`)
       const normalized = assertScannedProjectPath(repository, projectPath)
+      const orchestratorSharesTicketHost = orchestratorRemoteRun?.host === remoteRun?.host
+      if (orchestratorRemoteRun && !orchestratorSharesTicketHost) await assertReachable(orchestratorRemoteRun.host)
       // Last tab, left in the project root (where every runner starts a tab) even
       // with worktrees on: it watches every ticket rather than working on one.
-      const orchestratorTabs = orchestratorLaunch ? [orchestratorLaunch] : []
+      const placedOrchestrator =
+        orchestratorLaunch && orchestratorRemoteRun ? remoteTab(orchestratorLaunch, orchestratorRemoteRun) : orchestratorLaunch
+      const orchestratorTabs = placedOrchestrator ? [placedOrchestrator] : []
 
       if (remoteRun) {
         const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, tickets, useWorktrees === true)

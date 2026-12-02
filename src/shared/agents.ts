@@ -136,6 +136,7 @@ export interface TicketPromptContext {
   lanes?: SwimLane[]
   agentFileContext?: LaneMarkdownContext
   remoteHost?: string
+  orchestratorHost?: string
 }
 
 const sessionIdentityInstruction = (context: TicketPromptContext): string => {
@@ -191,6 +192,12 @@ const REMOTE_FULL_AUTO_INSTRUCTION =
 
 const remoteRunInstruction = (host: string) =>
   `Running on ${host}: the tracker database and the orchestrator are not reachable. Ignore any instruction to update or move the ticket or to send messages. Commit and push your branch, then stop.`
+
+const sameHostOrchestratorInstruction = (host: string) =>
+  `Running on ${host}: the tracker database is not reachable. The orchestrator runs on this machine. Ignore any instruction to update or move the ticket. Commit and push your branch, then stop.`
+
+const remoteNoticeFor = (remoteHost: string, orchestratorHost: string | undefined) =>
+  remoteHost === orchestratorHost ? sameHostOrchestratorInstruction(remoteHost) : remoteRunInstruction(remoteHost)
 
 const withoutLocalPaths = (ticket: Ticket): Ticket => ({ ...ticket, worktreePath: undefined, images: undefined })
 
@@ -309,7 +316,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
   const moveRules = isLocal ? moveRulesInstruction(ticket, context) : ''
   const sessionIdentity = isLocal ? sessionIdentityInstruction(context) : ''
-  const remoteNotice = remoteHost ? remoteRunInstruction(remoteHost) : ''
+  const remoteNotice = remoteHost ? remoteNoticeFor(remoteHost, context.orchestratorHost) : ''
   const sections = [
     lanePrompt,
     laneFileContext,

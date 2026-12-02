@@ -13,6 +13,7 @@ import {
   parseSshConfigHosts,
   prepareRemoteRun,
   sshRunner,
+  remoteTab,
   sshTabCommand
 } from './sshHosts.js'
 
@@ -152,5 +153,29 @@ describe('over a fake ssh that runs the remote command locally', () => {
     process.env.FAKE_SSH_EXIT = '255'
     await expect(prepareRemoteRun({ host: 'box', path: '/srv/repo' }, [], false)).rejects.toThrow('Cannot reach box over SSH')
     delete process.env.FAKE_SSH_EXIT
+  })
+})
+
+describe('remoteTab (#165)', () => {
+  const orchestrator = { command: "claude 'watch #1'", title: 'AUTORUN-ORCHESTRATOR-IN-DEV' }
+
+  it('keeps the title and wraps the command in ssh -t, cd into the repo first', () => {
+    const tab = remoteTab(orchestrator, { host: 'box', path: "/srv/it's here" })
+    expect(tab.title).toBe(orchestrator.title)
+    expect(tab.command).toBe(sshTabCommand('box', "/srv/it's here", orchestrator.command))
+    expect(tab.command.startsWith("ssh -t 'box' ")).toBe(true)
+  })
+
+  it('resolves a ~/ path against the login directory, since a quoted ~ never expands', () => {
+    const tab = remoteTab(orchestrator, { host: 'box', path: '~/code/my app' })
+    expect(tab.command).toBe(sshTabCommand('box', 'code/my app', orchestrator.command))
+  })
+
+  it('round-trips through two shells back to the original cd and command', async () => {
+    const { execFileSync } = await import('node:child_process')
+    const tab = remoteTab(orchestrator, { host: 'box', path: "/srv/it's here" })
+    const loginShellCommand = execFileSync('sh', ['-c', `printf %s ${tab.command.replace(/^ssh -t 'box' /, '')}`], { encoding: 'utf8' })
+    const remoteCommand = execFileSync('sh', ['-c', `printf %s ${loginShellCommand.replace(/^exec "\$\{SHELL:-\/bin\/sh\}" -lic /, '')}`], { encoding: 'utf8' })
+    expect(remoteCommand).toBe(`cd '/srv/it'\\''s here' && ${orchestrator.command}`)
   })
 })

@@ -337,20 +337,23 @@ describe('StateRepository', () => {
     const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN auto_run_host')
     olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN auto_run_remote_paths_json')
+    olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN orchestrator_host')
     olderDatabase.close()
 
     const repository = new StateRepository(userDataPath)
     const board = repository.getState().boards![projectPath]
     expect(board.lanes.map((lane) => lane.autoRunHost)).toEqual(board.lanes.map(() => undefined))
+    expect(board.lanes.map((lane) => lane.orchestratorHost)).toEqual(board.lanes.map(() => undefined))
     const laneId = board.lanes[0].id
-    repository.updateSwimLane(projectPath, laneId, { autoRunHost: 'box', autoRunRemotePaths: { box: '~/code/app' } })
+    const machines = { autoRunHost: 'box', orchestratorHost: 'vps', autoRunRemotePaths: { box: '~/code/app', vps: '/srv/app' } }
+    repository.updateSwimLane(projectPath, laneId, machines)
 
     const reopened = reopenedBoard(userDataPath, projectPath)
-    expect(reopened.lanes[0]).toMatchObject({ autoRunHost: 'box', autoRunRemotePaths: { box: '~/code/app' } })
+    expect(reopened.lanes[0]).toMatchObject(machines)
     expect(reopened.lanes[1].autoRunRemotePaths).toBeUndefined()
 
-    new StateRepository(userDataPath).updateSwimLane(projectPath, laneId, { autoRunHost: '' })
-    expect(reopenedBoard(userDataPath, projectPath).lanes[0].autoRunHost).toBeUndefined()
+    new StateRepository(userDataPath).updateSwimLane(projectPath, laneId, { autoRunHost: '', orchestratorHost: '' })
+    expect(reopenedBoard(userDataPath, projectPath).lanes[0]).toMatchObject({ autoRunHost: undefined, orchestratorHost: undefined })
   })
 
   it('adds the stacking column to a database created before it existed, defaulting every lane to its own column', () => {

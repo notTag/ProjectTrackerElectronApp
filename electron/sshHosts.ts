@@ -5,7 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { shellQuote } from '../src/shared/projectTypes.js'
 import { GIT_TIMEOUT_MS, type MachineRunner, prepareTicketWorktrees, repositoryRootOf } from './ticketWorktree.js'
-import type { TicketWorktreeRequest } from '../src/shared/projectTypes.js'
+import type { TerminalTab, TicketWorktreeRequest } from '../src/shared/projectTypes.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -118,6 +118,11 @@ export const sshCommand = (host: string, remoteCommand: string): string => {
 
 export const sshTabCommand = (host: string, directory: string, command: string): string =>
   sshCommand(host, `cd ${shellQuote(directory)} && ${command}`)
+
+export const remoteTab = (tab: TerminalTab, remote: RemoteRunRequest): TerminalTab => ({
+  ...tab,
+  command: sshTabCommand(remote.host, homeRelativeRemotePath(remote.path), tab.command)
+})
 
 const remoteShell = async (host: string, command: string, timeoutMs = GIT_TIMEOUT_MS) => {
   const sshArgs = [...SSH_CONNECT_OPTIONS, host, command]

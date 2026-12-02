@@ -134,7 +134,8 @@ export interface ProjectTrackerBridge {
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
-    remote?: AutoRunRemote
+    remote?: AutoRunRemote,
+    orchestratorRemote?: AutoRunRemote
   ): Promise<{ worktreePaths: string[]; remoteRoot?: string }>
   listSshHosts(): Promise<string[]>
   prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[]): Promise<{ worktreePaths: string[] }>

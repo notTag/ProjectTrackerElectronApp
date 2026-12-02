@@ -161,9 +161,10 @@ export const projectTrackerApi = {
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
-    remote?: AutoRunRemote
+    remote?: AutoRunRemote,
+    orchestratorRemote?: AutoRunRemote
   ) {
-    return bridge().autoRunLane(path, targetId, tickets, useWorktrees, orchestrator, remote)
+    return bridge().autoRunLane(path, targetId, tickets, useWorktrees, orchestrator, remote, orchestratorRemote)
   },
 
   prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[]) {

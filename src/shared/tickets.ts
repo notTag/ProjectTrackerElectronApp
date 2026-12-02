@@ -22,6 +22,7 @@ export interface SwimLane {
   autoRunTerminalId?: string
   autoRunHost?: string
   autoRunRemotePaths?: Record<string, string>
+  orchestratorHost?: string
   // Model handed to the Auto Run agent's CLI. Absent means the CLI's own default.
   autoRunModel?: string
   // Agent and model for the orchestrator tab. Absent agent means the run's
