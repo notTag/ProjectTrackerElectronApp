@@ -697,6 +697,7 @@ describe('Auto Run on an SSH host', () => {
     await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, REMOTE)
 
     expect(storedRun(store)).toMatchObject({ status: 'failed', output: 'Cannot reach box over SSH: timed out' })
+    expect(store.error).toBe('Cannot reach box over SSH: timed out')
   })
 
   it('resumes a remote run over ssh', async () => {

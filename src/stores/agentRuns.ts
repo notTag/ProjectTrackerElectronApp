@@ -276,7 +276,6 @@ export async function autoRunLane(
     return true
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    store.error = message
     // An earlier lane's success line would read as this lane's result.
     store.notice = null
     // No tab ever ran, so there is no session to resume.
@@ -297,6 +296,7 @@ export async function autoRunLane(
         return { ...ticket, agentRun: failedRun }
       })
     }))
+    store.error = message
     return false
   } finally {
     store.autoRunning[runKey] = false
