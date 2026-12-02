@@ -213,7 +213,7 @@ A record of the Project Tracker desktop app (Electron + Vue 3) as it looks today
 | 3.8 | Delete ticket confirm | "Are you sure you want to delete ticket #N?" | `3.8h-ticket-modal-delete-confirm.png` |
 | 3.9 | Lane settings modal | Name; Agent, Orchestrator, Auto Run sections; Delete lane, Save to Store, Done | `3.9-lane-settings-modal.png` |
 | 3.10 | GitHub issue import | ⇣ Pull issues button (disabled without a GitHub repo); no dialog of its own | `3.0-board-full.png` (button) |
-| 3.11 | Auto Run dialog | Inline agent/model question, Orchestrator section, terminal, Machine, Cancel / Run | `3.11-auto-run.png` |
+| 3.11 | Auto Run dialog | Inline agent/model question, Orchestrator section (Agent, Model, Machine), terminal, Ticket agents run on, Cancel / Run | `3.11-auto-run.png` |
 | 3.12 | Graph view | Lane nodes, entry arrow, details sidebar | `3.12a-graph-view.png` |
 | 3.12 | Graph view: lane selected | Sidebar with lane details + prompt rules | `3.12b-graph-view-lane-selected.png` |
 | — | Dark theme swatch | Board in Solarized Dark | `theme-solarized-dark.png` |
