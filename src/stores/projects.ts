@@ -50,7 +50,8 @@ import {
   type SwimLane,
   type Ticket,
   UNASSIGNED_LANE_ID,
-  boardLanesWithUnassigned
+  boardLanesWithUnassigned,
+  runningAgentRuns
 } from '@/shared/projectTypes'
 
 interface ProjectsStoreState {
@@ -399,7 +400,8 @@ export const useProjectsStore = defineStore('projects', {
       )
       if (laneLaunching) return true
       const tickets = getBoard(this.state, projectPath).tickets
-      return tickets.some((ticket) => this.agentRunning[ticket.id] || ticket.agentRun?.status === 'running')
+      const backgroundRunning = tickets.some((ticket) => this.agentRunning[ticket.id])
+      return backgroundRunning || runningAgentRuns(tickets).length > 0
     },
 
     async requestWorkflowChange(projectPath: string, apply: PendingWorkflowChange['apply']) {
