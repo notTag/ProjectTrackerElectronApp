@@ -945,7 +945,7 @@ export class StateRepository {
     })
   }
 
-  private readSetting(key: string): string | undefined {
+  readSetting(key: string): string | undefined {
     const rows = this.select('SELECT value FROM user_settings WHERE user_id = ? AND key = ?', [this.userId, key])
     return asText(rows[0]?.value)
   }
@@ -1129,8 +1129,8 @@ export class StateRepository {
          branch_name, labels_json, checklist_json, agent_run_json, external_id, external_url,
          worktree_path, pull_request_url, pull_request_state, pull_request_merged_at, full_auto, external_links_json, move_to_lane_id, move_on_complete, version,
          agent_id, model, images_json, move_rules, move_rules_passed_lane_id, ready_lane_id,
-         lane_position, lane_position_lane_id, id
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         lane_position, lane_position_lane_id, machine, id
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [...ticketValues(projectPath, ticket), ticket.id]
     )
   }
@@ -1144,7 +1144,7 @@ export class StateRepository {
          agent_run_json = ?, external_id = ?, external_url = ?, worktree_path = ?, pull_request_url = ?,
          pull_request_state = ?, pull_request_merged_at = ?, full_auto = ?, external_links_json = ?, move_to_lane_id = ?, move_on_complete = ?,
          version = ?, agent_id = ?, model = ?, images_json = ?, move_rules = ?,
-         move_rules_passed_lane_id = ?, ready_lane_id = ?, lane_position = ?, lane_position_lane_id = ?
+         move_rules_passed_lane_id = ?, ready_lane_id = ?, lane_position = ?, lane_position_lane_id = ?, machine = ?
        WHERE id = ?`,
       [...ticketValues(projectPath, ticket), ticket.id]
     )

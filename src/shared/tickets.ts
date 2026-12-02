@@ -173,6 +173,7 @@ export interface Ticket {
   // ticket's laneId; anywhere else the ticket is unplaced and sorts by number.
   lanePosition?: number
   lanePositionLaneId?: string
+  machine?: string
 }
 
 export type TicketPatch = Partial<Omit<Ticket, 'id' | 'createdAt' | 'updatedAt'>>

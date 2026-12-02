@@ -5,7 +5,8 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { homeRelativeRemotePath } from '../src/shared/autoRun.js'
 import { shellQuote } from '../src/shared/projectTypes.js'
-import { GIT_TIMEOUT_MS, type MachineRunner, prepareTicketWorktrees } from './ticketWorktree.js'
+import { GIT_TIMEOUT_MS, TICKET_WORKTREE_DIRECTORY, type MachineRunner, prepareTicketWorktrees } from './ticketWorktree.js'
+import type { MachineTestResult } from '../src/shared/machines.js'
 import type { TicketWorktreeRequest } from '../src/shared/projectTypes.js'
 
 const execFileAsync = promisify(execFile)
@@ -16,6 +17,8 @@ const PATTERN_CHARACTERS = /[*?!]/
 const SAFE_HOST_ALIAS = /^[A-Za-z0-9._@-]+$/
 const CONTROL_CHARACTERS = /\p{Cc}/u
 const SSH_CONNECT_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10']
+const SSH_KEEPALIVE_OPTIONS = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3']
+const CONNECTION_TEST_TIMEOUT_MS = 20 * 1000
 const TEST_FALSE_EXIT_CODE = 1
 const POSIX_SHELL_NAMES = '*/sh|*/bash|*/zsh|*/ksh|*/dash'
 
@@ -87,19 +90,18 @@ const diskIncludeReader = (sshDirectory: string): IncludeReader => (pattern) => 
   }
 }
 
-export const listSshHosts = (sshDirectory = DEFAULT_SSH_DIRECTORY): string[] => {
-  const configText = readTextOrEmpty(path.join(sshDirectory, 'config'))
+
+export const listSshConfigHosts = (configPath: string, sshDirectory = DEFAULT_SSH_DIRECTORY): string[] => {
+  const configText = readTextOrEmpty(configPath)
   const configHosts = parseSshConfigHosts(configText, diskIncludeReader(sshDirectory))
   return configHosts.filter(isSafeHostAlias)
 }
 
+export const listSshHosts = (sshDirectory = DEFAULT_SSH_DIRECTORY): string[] =>
+  listSshConfigHosts(path.join(sshDirectory, 'config'), sshDirectory)
+
 export function isSafeHostAlias(alias: unknown): alias is string {
   return typeof alias === 'string' && SAFE_HOST_ALIAS.test(alias) && !alias.startsWith('-')
-}
-
-export const assertKnownHost = (host: unknown, knownHosts: string[] = listSshHosts()): string => {
-  if (!isSafeHostAlias(host) || !knownHosts.includes(host)) throw new Error(`Unknown SSH host: ${String(host)}`)
-  return host
 }
 
 export const assertRemoteRepoPath = (remotePath: unknown): string => {
@@ -108,10 +110,7 @@ export const assertRemoteRepoPath = (remotePath: unknown): string => {
   return remotePath
 }
 
-export const assertRemoteRun = (remote: unknown, knownHosts: string[]): RemoteRunRequest => {
-  const { host, path: remotePath } = (remote ?? {}) as { host?: unknown; path?: unknown }
-  return { host: assertKnownHost(host, knownHosts), path: assertRemoteRepoPath(remotePath) }
-}
+export type SshMachine = { label: string; sshArgs: string[] }
 
 export const posixLoginShellCommand = (command: string, shellFlags: '-lc' | '-lic') => {
   const quotedCommand = shellQuote(command)
@@ -122,17 +121,26 @@ export const posixLoginShellCommand = (command: string, shellFlags: '-lc' | '-li
   return `sh -c ${shellQuote(loginShellScript)}`
 }
 
-export const sshCommand = (host: string, remoteCommand: string): string => {
+const quotedSshArgs = (machine: SshMachine) => machine.sshArgs.map(shellQuote).join(' ')
+
+export const sshCommand = (machine: SshMachine, remoteCommand: string): string => {
   const loginShellCommand = posixLoginShellCommand(remoteCommand, '-lic')
-  return `ssh -t ${shellQuote(host)} ${shellQuote(loginShellCommand)}`
+  return `ssh -t ${quotedSshArgs(machine)} ${shellQuote(loginShellCommand)}`
 }
 
-export const sshTabCommand = (host: string, directory: string, command: string): string =>
-  sshCommand(host, `cd ${shellQuote(directory)} && ${command}`)
+export const sshTabCommand = (machine: SshMachine, directory: string, command: string): string =>
+  sshCommand(machine, `cd ${shellQuote(directory)} && ${command}`)
 
-const remoteShell = async (host: string, command: string, timeoutMs = GIT_TIMEOUT_MS) => {
+export const sshAgentArgs = (machine: SshMachine, directory: string, agentArgv: string[]): string[] => {
+  const agentCommand = agentArgv.map(shellQuote).join(' ')
+  const remoteCommand = `cd ${shellQuote(directory)} && ${agentCommand}`
+  const loginShellCommand = posixLoginShellCommand(remoteCommand, '-lic')
+  return [...SSH_CONNECT_OPTIONS, ...SSH_KEEPALIVE_OPTIONS, ...machine.sshArgs, loginShellCommand]
+}
+
+const remoteShell = async (machine: SshMachine, command: string, timeoutMs = GIT_TIMEOUT_MS) => {
   const loginShellCommand = posixLoginShellCommand(command, '-lc')
-  const sshArgs = [...SSH_CONNECT_OPTIONS, host, loginShellCommand]
+  const sshArgs = [...SSH_CONNECT_OPTIONS, ...machine.sshArgs, loginShellCommand]
   const { stdout } = await execFileAsync('ssh', sshArgs, { timeout: timeoutMs })
   return stdout
 }
@@ -141,49 +149,71 @@ const exitCodeOf = (error: unknown) => (error as { code?: unknown }).code
 
 const stderrOf = (error: unknown) => (error as { stderr?: string }).stderr?.trim() || String(error)
 
-export const sshRunner = (host: string): MachineRunner => ({
+export const sshRunner = (machine: SshMachine): MachineRunner => ({
   run: (args, { timeoutMs } = {}) => {
     const quotedArgs = args.map(shellQuote).join(' ')
-    return remoteShell(host, `GIT_TERMINAL_PROMPT=0 git ${quotedArgs}`, timeoutMs)
+    return remoteShell(machine, `GIT_TERMINAL_PROMPT=0 git ${quotedArgs}`, timeoutMs)
   },
   pathExists: async (filePath) => {
     try {
-      await remoteShell(host, `test -e ${shellQuote(filePath)}`)
+      await remoteShell(machine, `test -e ${shellQuote(filePath)}`)
       return true
     } catch (error) {
       if (exitCodeOf(error) === TEST_FALSE_EXIT_CODE) return false
       throw error
     }
   },
-  readText: (filePath) => remoteShell(host, `cat ${shellQuote(filePath)}`),
+  readText: (filePath) => remoteShell(machine, `cat ${shellQuote(filePath)}`),
   appendText: async (filePath, text) => {
-    await remoteShell(host, `printf %s ${shellQuote(text)} >> ${shellQuote(filePath)}`)
+    await remoteShell(machine, `printf %s ${shellQuote(text)} >> ${shellQuote(filePath)}`)
   }
 })
 
-export const assertReachable = async (host: string) => {
+export const assertReachable = async (machine: SshMachine) => {
   try {
-    await execFileAsync('ssh', [...SSH_CONNECT_OPTIONS, host, 'true'], { timeout: GIT_TIMEOUT_MS })
+    const sshArgs = [...SSH_CONNECT_OPTIONS, ...machine.sshArgs, 'true']
+    await execFileAsync('ssh', sshArgs, { timeout: CONNECTION_TEST_TIMEOUT_MS })
   } catch (error) {
-    throw new Error(`Cannot reach ${host} over SSH: ${stderrOf(error)}`)
+    throw new Error(`Cannot reach ${machine.label} over SSH: ${stderrOf(error)}`)
   }
 }
 
-export type RemoteRunRequest = { host: string; path: string }
+export const testConnection = async (machine: SshMachine): Promise<MachineTestResult> => {
+  try {
+    await assertReachable(machine)
+    return { ok: true, message: `Connected to ${machine.label}.` }
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export type RemoteRunRequest = { machine: SshMachine; path: string }
 
 export const prepareRemoteRun = async (
   remote: RemoteRunRequest,
   tickets: TicketWorktreeRequest[],
   useWorktrees: boolean,
-  runnerFor: (host: string) => MachineRunner = sshRunner
+  runnerFor: (machine: SshMachine) => MachineRunner = sshRunner
 ) => {
-  await assertReachable(remote.host)
-  const runner = runnerFor(remote.host)
+  await assertReachable(remote.machine)
+  const runner = runnerFor(remote.machine)
   const repositoryPath = homeRelativeRemotePath(remote.path)
   const topLevelOutput = await runner.run(['-C', repositoryPath, 'rev-parse', '--show-toplevel']).catch((error: unknown) => {
-    throw new Error(`${remote.host}:${remote.path} is not a git repository: ${stderrOf(error)}`)
+    throw new Error(`${remote.machine.label}:${remote.path} is not a git repository: ${stderrOf(error)}`)
   })
   const remoteRoot = topLevelOutput.trim()
   const worktreePaths = useWorktrees ? await prepareTicketWorktrees(remoteRoot, tickets, runner) : []
   return { remoteRoot, worktreePaths }
+}
+
+export const remoteRunDirectory = (remoteRoot: string, requestedDirectory: unknown): string => {
+  if (requestedDirectory === undefined || requestedDirectory === remoteRoot) return remoteRoot
+  const worktreesPrefix = `${remoteRoot}/${TICKET_WORKTREE_DIRECTORY}/`
+  const isTicketWorktree =
+    typeof requestedDirectory === 'string' &&
+    requestedDirectory.startsWith(worktreesPrefix) &&
+    !requestedDirectory.split('/').includes('..') &&
+    !CONTROL_CHARACTERS.test(requestedDirectory)
+  if (!isTicketWorktree) throw new Error('Agent directory is not a worktree of this project.')
+  return requestedDirectory
 }

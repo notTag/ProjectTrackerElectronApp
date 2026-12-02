@@ -89,7 +89,8 @@ export const ticketFromRow = (row: Row): Ticket => ({
   moveRulesPassedLaneId: asText(row.move_rules_passed_lane_id),
   readyLaneId: asText(row.ready_lane_id),
   lanePosition: row.lane_position == null ? undefined : Number(row.lane_position),
-  lanePositionLaneId: asText(row.lane_position_lane_id)
+  lanePositionLaneId: asText(row.lane_position_lane_id),
+  machine: asNonEmptyText(row.machine)
 })
 
 export const laneFromRow = (row: Row): SwimLane => ({
@@ -170,5 +171,6 @@ export const ticketValues = (projectPath: string, ticket: Ticket): SQLInputValue
   ticket.moveRulesPassedLaneId ?? null,
   ticket.readyLaneId ?? null,
   ticket.lanePosition ?? null,
-  ticket.lanePositionLaneId ?? null
+  ticket.lanePositionLaneId ?? null,
+  ticket.machine ?? ''
 ]

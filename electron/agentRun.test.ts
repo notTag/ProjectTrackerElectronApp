@@ -1,6 +1,10 @@
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import path from 'node:path'
 
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { shellQuote } from '../src/shared/projectTypes.js'
 
 import { CONTINUE_PROMPT, RUN_STATUS_INSTRUCTION, isTransientFailure, runAgentHeadlessWithRetry } from './agentRun.js'
 
@@ -229,5 +233,76 @@ describe('runAgentHeadlessWithRetry', () => {
       sleep: async () => undefined
     })
     expect(result.attempts).toBe(1)
+  })
+})
+
+describe('runAgentHeadlessWithRetry on a remote machine', () => {
+  const SESSION_ID = '3b241101-e2bb-4255-8caf-4136c566a962'
+  const BOX = { label: 'box', sshArgs: ['-F', '/etc/team config', 'box'] }
+  const home = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-remote-')))
+  const workDirectory = path.join(home, "remote 'repo'")
+  const argsFile = path.join(home, 'ssh-args')
+  const originalShell = process.env.SHELL
+
+  beforeAll(() => {
+    mkdirSync(path.join(home, '.local', 'bin'), { recursive: true })
+    mkdirSync(workDirectory)
+    const fakeSsh = path.join(home, '.local', 'bin', 'ssh')
+    const fakeSshScript = [
+      '#!/bin/sh',
+      `printf "%s\\n" "$@" > ${shellQuote(argsFile)}`,
+      '[ -n "$FAKE_SSH_EXIT" ] && { echo "Connection reset by peer" >&2; exit "$FAKE_SSH_EXIT"; }',
+      'while :; do case "$1" in -o|-p|-i|-F) shift 2;; *) break;; esac; done',
+      'shift',
+      'exec sh -c "$1" < /dev/null'
+    ].join('\n')
+    writeFileSync(fakeSsh, fakeSshScript)
+    chmodSync(fakeSsh, 0o755)
+    process.env.SHELL = '/bin/sh'
+  })
+
+  afterAll(() => {
+    process.env.SHELL = originalShell
+    delete process.env.FAKE_SSH_EXIT
+    rmSync(home, { recursive: true, force: true })
+  })
+
+  const printWorkingDirectoryAndPrompt = {
+    ...echoLastArgument,
+    headlessArgs: ['-e', 'console.log(process.cwd() + "|" + process.argv.at(-1))', '--'],
+    sessionArgs: ['--session-id', '{sessionId}'],
+    resumeArgs: ['--resume', '{sessionId}']
+  }
+
+  it('runs the agent over ssh in the remote directory, its prompt arriving literally', async () => {
+    const prompt = `don't $(touch pwned) \`id\` "quoted"`
+    const result = await runAgentHeadlessWithRetry(printWorkingDirectoryAndPrompt, prompt, workDirectory, home, { remote: BOX })
+    expect(result.succeeded).toBe(true)
+    expect(result.output.split('\n').at(0)).toBe(`${workDirectory}|${prompt}`)
+    const sshArgv = readFileSync(argsFile, 'utf8').split('\n')
+    expect(sshArgv.slice(0, 11)).toEqual([
+      '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
+      '-F', '/etc/team config', 'box'
+    ])
+    expect(sshArgv).not.toContain('-t')
+  })
+
+  it('never retries a dropped connection, since the agent may still be running there', async () => {
+    process.env.FAKE_SSH_EXIT = '255'
+    const result = await runAgentHeadlessWithRetry(printWorkingDirectoryAndPrompt, 'go', workDirectory, home, {
+      remote: BOX,
+      sessionId: SESSION_ID,
+      sleep: async () => undefined
+    })
+    delete process.env.FAKE_SSH_EXIT
+    expect(result).toMatchObject({ succeeded: false, attempts: 1 })
+    expect(result.output).toContain('Lost connection to box. The agent may still be running there.')
+  })
+
+  it('names the machine when the agent CLI is missing there', async () => {
+    const missing = { ...echoLastArgument, name: 'Ghost', command: 'definitely-not-an-agent-cli' }
+    const result = await runAgentHeadlessWithRetry(missing, 'go', workDirectory, home, { remote: BOX })
+    expect(result.succeeded).toBe(false)
+    expect(result.output).toContain('Ghost CLI was not found on box.')
   })
 })

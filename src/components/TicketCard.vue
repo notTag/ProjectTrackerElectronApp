@@ -11,6 +11,7 @@ import {
   type Ticket,
   type TicketCardField
 } from '@/shared/projectTypes'
+import { useMachinesStore } from '@/stores/machines'
 
 const props = defineProps<{
   ticket: Ticket
@@ -22,6 +23,13 @@ const props = defineProps<{
   readyLaneName?: string
   assigneeName: string
 }>()
+
+const machines = useMachinesStore()
+const worktreeTitle = computed(() => {
+  const runMachine = props.ticket.agentRun?.host
+  const worktreePath = props.ticket.worktreePath
+  return runMachine ? `${worktreePath} · last run on ${machines.labelOf(runMachine)}` : worktreePath
+})
 
 const emit = defineEmits<{
   open: [ticketId: string]
@@ -136,7 +144,7 @@ const showsField = (field: TicketCardField) => props.cardFields.includes(field)
       <span
         v-if="showsField('worktree') && ticket.worktreePath"
         class="ticket-branch"
-        :title="ticket.agentRun?.host ? `${ticket.agentRun.host}:${ticket.worktreePath}` : ticket.worktreePath"
+        :title="worktreeTitle"
       >
         ⌂ {{ worktreeFolderName(ticket.worktreePath) }}
       </span>

@@ -7,12 +7,15 @@ import InfoTip from '@/components/InfoTip.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import PromptViewToggle from '@/components/PromptViewToggle.vue'
+import MachineSelect from '@/components/machines/MachineSelect.vue'
+import RemotePathField from '@/components/machines/RemotePathField.vue'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import {
   autoRunUsesWorktrees,
   boardLaneById,
   findAgent,
   isContextFilePath,
+  isRemoteMachine,
   orchestratorPollActive,
   orchestratorPollMinutes,
   orchestratorPromptMissingTokens,
@@ -574,6 +577,20 @@ defineExpose({
               @update:model-value="editLane(lane, { autoRunModel: $event || undefined })"
             />
           </label>
+          <template v-if="showsLaneField('autoRunMachine', lane.id)">
+            <label>
+              Machine
+              <MachineSelect
+                :model-value="lane.autoRunHost ?? ''"
+                @update:model-value="editLane(lane, { autoRunHost: $event })"
+              />
+            </label>
+            <RemotePathField
+              v-if="isRemoteMachine(lane.autoRunHost ?? '')"
+              :project-path="projectPath"
+              :machine-ref="lane.autoRunHost ?? ''"
+            />
+          </template>
           <label v-if="showsLaneField('worktrees', lane.id)" class="checkbox-label">
             <input
               type="checkbox"

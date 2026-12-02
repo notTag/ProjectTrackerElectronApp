@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 
-import { GITHUB_UNREACHABLE_MESSAGE, type ScanProgress } from '@/shared/projectTypes'
+import { GITHUB_UNREACHABLE_MESSAGE, type MachineSettings, type ScanProgress } from '@/shared/projectTypes'
 
 export const api = {
   getProjectState: vi.fn(),
@@ -19,7 +19,7 @@ export const api = {
   updateProject: vi.fn(),
   autoRunLane: vi.fn(),
   openProjectIn: vi.fn(),
-  listSshHosts: vi.fn(async () => []),
+  listMachines: vi.fn(async (): Promise<MachineSettings> => ({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })),
   runTicketAgent: vi.fn(),
   prepareTicketWorktrees: vi.fn(),
   fetchProjectGithubIssues: vi.fn(),

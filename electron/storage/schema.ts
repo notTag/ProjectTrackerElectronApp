@@ -130,6 +130,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   model TEXT NOT NULL DEFAULT '',
   lane_position INTEGER,
   lane_position_lane_id TEXT,
+  machine TEXT NOT NULL DEFAULT '',
   UNIQUE (project_path, number)
 );
 
@@ -237,6 +238,7 @@ export const ADDED_COLUMNS = [
   { table: 'tickets', column: 'lane_position_lane_id', definition: 'TEXT' },
   { table: 'swim_lanes', column: 'auto_run_host', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'swim_lanes', column: 'auto_run_remote_paths_json', definition: 'TEXT' },
+  { table: 'tickets', column: 'machine', definition: "TEXT NOT NULL DEFAULT ''" },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' }
 ]
@@ -309,3 +311,6 @@ export const SETTING_UPDATED_AT = 'updated_at'
 // never need to be queried, joined, or migrated alongside the shared board.
 export const SETTING_BOARD_PREFERENCES = 'board_preferences'
 export const SETTING_THEME = 'theme'
+export const SETTING_MACHINES = 'machines'
+export const SETTING_SSH_CONFIG_PATH = 'ssh_config_path'
+export const SETTING_REMOTE_REPO_PATHS = 'remote_repo_paths'

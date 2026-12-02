@@ -1,20 +1,25 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { homeRelativeRemotePath } from '../src/shared/autoRun.js'
 import { shellQuote } from '../src/shared/projectTypes.js'
 import {
-  assertKnownHost,
   assertRemoteRepoPath,
   isSafeHostAlias,
+  listSshConfigHosts,
   listSshHosts,
   parseSshConfigHosts,
   prepareRemoteRun,
+  remoteRunDirectory,
+  sshAgentArgs,
   sshRunner,
-  sshTabCommand
+  sshTabCommand,
+  testConnection
 } from './sshHosts.js'
+
+const BOX = { label: 'box', sshArgs: ['box'] }
 
 const includeReaderOf = (files: Record<string, string>) => (pattern: string) => (pattern in files ? [files[pattern]] : [])
 
@@ -55,17 +60,17 @@ describe('listSshHosts on disk', () => {
     writeFileSync(path.join(sshDirectory, 'config'), configLines.join('\n'))
     expect(listSshHosts(sshDirectory)).toEqual(['main', 'from-glob-a', 'from-glob-b', 'from-relative', 'from-absolute'])
   })
+
+  it('reads a custom config file, resolving its relative includes from the ssh directory', () => {
+    const customConfig = path.join(sshDirectory, 'team config')
+    writeFileSync(customConfig, 'Host team-box\nInclude relative.conf')
+    expect(listSshConfigHosts(customConfig, sshDirectory)).toEqual(['team-box', 'from-relative'])
+  })
 })
 
 describe('host and path validation', () => {
   it.each(['-oProxyCommand=evil', 'a;b', '$(x)', 'a b', '`x`', '', 'a\nb'])('rejects %j', (alias) => {
     expect(isSafeHostAlias(alias)).toBe(false)
-  })
-
-  it('accepts an alias only when it is listed', () => {
-    expect(assertKnownHost('box', ['box'])).toBe('box')
-    expect(() => assertKnownHost('other', ['box'])).toThrow('Unknown SSH host: other')
-    expect(() => assertKnownHost('-oProxyCommand=x', ['-oProxyCommand=x'])).toThrow('Unknown SSH host')
   })
 
   it('takes absolute or home paths without control characters', () => {
@@ -75,6 +80,15 @@ describe('host and path validation', () => {
       expect(() => assertRemoteRepoPath(badPath)).toThrow('Invalid remote repo path.')
     }
     expect(homeRelativeRemotePath('~/code/repo')).toBe('code/repo')
+  })
+
+  it('lets a remote headless run use only the repo root or one of its ticket worktrees', () => {
+    expect(remoteRunDirectory('/srv/repo', undefined)).toBe('/srv/repo')
+    expect(remoteRunDirectory('/srv/repo', '/srv/repo')).toBe('/srv/repo')
+    expect(remoteRunDirectory('/srv/repo', '/srv/repo/.worktrees/t4')).toBe('/srv/repo/.worktrees/t4')
+    for (const outside of ['/srv/other', '/srv/repo/.worktrees/../../etc', '/srv/repo/src', '/srv/repo/.worktrees/t4\nx', 7]) {
+      expect(() => remoteRunDirectory('/srv/repo', outside)).toThrow('Agent directory is not a worktree of this project.')
+    }
   })
 })
 
@@ -89,8 +103,9 @@ describe('over a fake ssh that runs the remote command locally', () => {
     const fakeSsh = path.join(binDirectory, 'ssh')
     const fakeSshScript = [
       '#!/bin/sh',
+      '[ -n "$FAKE_SSH_ARGS_FILE" ] && printf "%s\\n" "$@" > "$FAKE_SSH_ARGS_FILE"',
       '[ -n "$FAKE_SSH_EXIT" ] && exit "$FAKE_SSH_EXIT"',
-      'while [ "$1" = "-o" ] || [ "$1" = "-t" ]; do [ "$1" = "-o" ] && shift; shift; done',
+      'while :; do case "$1" in -o|-p|-i|-F) shift 2;; -t) shift;; *) break;; esac; done',
       'shift',
       'exec sh -c "$1"'
     ].join('\n')
@@ -112,19 +127,19 @@ describe('over a fake ssh that runs the remote command locally', () => {
     mkdirSync(directory)
     const message = "it's `not` $HOME"
     const command = `pwd && printf %s ${shellQuote(message)}`
-    const tabCommand = sshTabCommand('box', directory, command)
+    const tabCommand = sshTabCommand(BOX, directory, command)
     const output = execFileSync('sh', ['-c', tabCommand], { env: { ...process.env, SHELL: '/bin/sh' }, encoding: 'utf8' })
     expect(output.trim().split('\n').slice(-2)).toEqual([directory, message])
   })
 
   it('runs the tab command under /bin/sh when the remote login shell is not POSIX', () => {
-    const tabCommand = sshTabCommand('box', scratch, 'pwd')
+    const tabCommand = sshTabCommand(BOX, scratch, 'pwd')
     const output = execFileSync('sh', ['-c', tabCommand], { env: { ...process.env, SHELL: '/usr/bin/fish' }, encoding: 'utf8' })
     expect(output.trim().split('\n').at(-1)).toBe(scratch)
   })
 
   it('reads a missing file as false and a failed connection as an error', async () => {
-    const runner = sshRunner('box')
+    const runner = sshRunner(BOX)
     await expect(runner.pathExists(path.join(scratch, 'nothing here'))).resolves.toBe(false)
     await expect(runner.pathExists(scratch)).resolves.toBe(true)
     process.env.FAKE_SSH_EXIT = '255'
@@ -133,7 +148,7 @@ describe('over a fake ssh that runs the remote command locally', () => {
   })
 
   it('appends and reads text with quotes', async () => {
-    const runner = sshRunner('box')
+    const runner = sshRunner(BOX)
     const filePath = path.join(scratch, 'notes file')
     await runner.appendText(filePath, "line 'one'\n")
     await runner.appendText(filePath, '$HOME\n')
@@ -147,19 +162,53 @@ describe('over a fake ssh that runs the remote command locally', () => {
     git('init', '-q', '-b', 'main')
     git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
     const tickets = [{ number: 4, branchName: 't4-remote' }]
-    const { remoteRoot, worktreePaths } = await prepareRemoteRun({ host: 'box', path: repository }, tickets, true)
+    const { remoteRoot, worktreePaths } = await prepareRemoteRun({ machine: BOX, path: repository }, tickets, true)
     expect(remoteRoot).toBe(repository)
     expect(worktreePaths).toEqual([path.join(repository, '.worktrees', 't4')])
     expect(git('branch', '--show-current').trim()).toBe('main')
 
     const notGit = path.join(scratch, 'plain')
     mkdirSync(notGit)
-    await expect(prepareRemoteRun({ host: 'box', path: notGit }, tickets, true)).rejects.toThrow(`box:${notGit} is not a git repository: `)
+    await expect(prepareRemoteRun({ machine: BOX, path: notGit }, tickets, true)).rejects.toThrow(`box:${notGit} is not a git repository: `)
   })
 
   it('fails a run on an unreachable host before touching the repository', async () => {
     process.env.FAKE_SSH_EXIT = '255'
-    await expect(prepareRemoteRun({ host: 'box', path: '/srv/repo' }, [], false)).rejects.toThrow('Cannot reach box over SSH')
+    await expect(prepareRemoteRun({ machine: BOX, path: '/srv/repo' }, [], false)).rejects.toThrow('Cannot reach box over SSH')
     delete process.env.FAKE_SSH_EXIT
+  })
+
+  it('passes a saved machine\'s port, key and user, quoted, ahead of the remote command', () => {
+    const argsFile = path.join(scratch, 'ssh-args')
+    const keyPath = path.join(scratch, "my key's file")
+    const savedMachine = { label: 'Hetzner', sshArgs: ['-p', '2222', '-i', keyPath, '-o', 'IdentitiesOnly=yes', 'deploy@203.0.113.7'] }
+    const tabCommand = sshTabCommand(savedMachine, scratch, 'pwd')
+    const env = { ...process.env, SHELL: '/bin/sh', FAKE_SSH_ARGS_FILE: argsFile }
+    const output = execFileSync('sh', ['-c', tabCommand], { env, encoding: 'utf8' })
+    expect(output.trim().split('\n').at(-1)).toBe(scratch)
+    const sshArgv = readFileSync(argsFile, 'utf8').split('\n').slice(0, 8)
+    expect(sshArgv).toEqual(['-t', '-p', '2222', '-i', keyPath, '-o', 'IdentitiesOnly=yes', 'deploy@203.0.113.7'])
+  })
+
+  it('runs an agent argv through a custom ssh config with its prompt arriving literally', () => {
+    const configPath = path.join(scratch, 'team config')
+    const prompt = "Fix it's $(touch /tmp/pwned) `id` \"now\""
+    const configMachine = { label: 'team-box', sshArgs: ['-F', configPath, 'team-box'] }
+    const agentArgs = sshAgentArgs(configMachine, scratch, ['printf', '%s|%s', 'cwd-ok', prompt])
+    expect(agentArgs.slice(0, 11)).toEqual([
+      '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
+      '-F', configPath, 'team-box'
+    ])
+    const output = execFileSync('ssh', agentArgs, { env: { ...process.env, SHELL: '/bin/sh' }, encoding: 'utf8' })
+    expect(output.split('\n').at(-1)).toBe(`cwd-ok|${prompt}`)
+  })
+
+  it('reports a test connection as ok, or with the reason it failed', async () => {
+    await expect(testConnection(BOX)).resolves.toEqual({ ok: true, message: 'Connected to box.' })
+    process.env.FAKE_SSH_EXIT = '255'
+    const failed = await testConnection(BOX)
+    delete process.env.FAKE_SSH_EXIT
+    expect(failed.ok).toBe(false)
+    expect(failed.message).toContain('Cannot reach box over SSH')
   })
 })

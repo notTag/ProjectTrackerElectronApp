@@ -11,11 +11,14 @@ import { execFile, type ExecFileException } from 'node:child_process'
 import path from 'node:path'
 
 import { agentModelWords, agentResumeWords, agentSessionWords, type Agent } from '../src/shared/projectTypes.js'
+import { sshAgentArgs, type SshMachine } from './sshHosts.js'
 
 // ponytail: an agent run is one-shot prelim work, not a session. Half an hour
 // covers it; add a cancel button if runs ever need stopping sooner.
 const AGENT_RUN_TIMEOUT_MS = 30 * 60 * 1000
 const AGENT_RUN_MAX_OUTPUT_BYTES = 10 * 1024 * 1024
+const SSH_CONNECTION_LOST_EXIT_CODE = 255
+const COMMAND_NOT_FOUND_EXIT_CODE = 127
 
 // Packaged apps launched from Finder don't inherit the user's shell PATH, so a
 // CLI installed by Homebrew or a user-local installer won't resolve by name.
@@ -40,6 +43,7 @@ interface AgentAttempt extends AgentRunResult {
   // stdout, whose real work may well mention "network" or "timed out".
   failureReport: string
   error?: ExecFileException
+  retryable: boolean
 }
 
 const lastLine = (text: string): string => text.trim().split('\n').pop() ?? ''
@@ -60,6 +64,25 @@ const reportsBlocked = (stdout: string): boolean => BLOCKED_MARKER_PATTERN.test(
 
 const withRunStatusInstruction = (prompt: string): string => `${prompt}\n\n${RUN_STATUS_INSTRUCTION}`
 
+type ProcessLaunch = { file: string; args: string[]; cwd: string }
+
+const processLaunch = (agent: Agent, args: string[], directory: string, homeDirectory: string, remote?: SshMachine): ProcessLaunch =>
+  remote
+    ? { file: 'ssh', args: sshAgentArgs(remote, directory, [agent.command, ...args]), cwd: homeDirectory }
+    : { file: agent.command, args, cwd: directory }
+
+const failureReasonOf = (agent: Agent, error: ExecFileException, remote?: SshMachine) => {
+  if (remote && error.code === SSH_CONNECTION_LOST_EXIT_CODE) {
+    return `Lost connection to ${remote.label}. The agent may still be running there.`
+  }
+  if (remote && error.code === COMMAND_NOT_FOUND_EXIT_CODE) return `${agent.name} CLI was not found on ${remote.label}.`
+  if (error.code === 'ENOENT') return `${agent.name} CLI (\`${agent.command}\`) was not found. Install it or add it to your PATH.`
+  return error.message
+}
+
+const isRetryableExit = (error: ExecFileException, remote?: SshMachine) =>
+  !remote || (error.code !== SSH_CONNECTION_LOST_EXIT_CODE && error.code !== COMMAND_NOT_FOUND_EXIT_CODE)
+
 // execFile with an argv array, no shell: the prompt — which can carry text from
 // a GitHub issue — reaches the agent as one literal argument, never as code.
 // Resolves even on failure so whatever the agent printed still reaches the
@@ -67,30 +90,30 @@ const withRunStatusInstruction = (prompt: string): string => `${prompt}\n\n${RUN
 const runAgentProcess = (
   agent: Agent,
   args: string[],
-  projectPath: string,
-  homeDirectory: string
+  directory: string,
+  homeDirectory: string,
+  remote?: SshMachine
 ): Promise<AgentAttempt> =>
   new Promise((resolve) => {
+    const launch = processLaunch(agent, args, directory, homeDirectory, remote)
     const options = {
-      cwd: projectPath,
+      cwd: launch.cwd,
       env: { ...process.env, PATH: agentSearchPath(homeDirectory) },
       timeout: AGENT_RUN_TIMEOUT_MS,
       maxBuffer: AGENT_RUN_MAX_OUTPUT_BYTES
     }
-    const child = execFile(agent.command, args, options, (error, stdout, stderr) => {
+    const child = execFile(launch.file, launch.args, options, (error, stdout, stderr) => {
       const printed = [stdout.trim(), stderr.trim()].filter(Boolean).join('\n\n')
       const failureReport = [stderr.trim(), lastLine(stdout)].filter(Boolean).join('\n')
       if (!error) {
         const blocked = reportsBlocked(stdout)
-        return resolve({ succeeded: !blocked, blocked, output: stdout.trim(), failureReport })
+        return resolve({ succeeded: !blocked, blocked, output: stdout.trim(), failureReport, retryable: true })
       }
 
-      const commandMissing = error.code === 'ENOENT'
-      const failureReason = commandMissing
-        ? `${agent.name} CLI (\`${agent.command}\`) was not found. Install it or add it to your PATH.`
-        : error.message
+      const failureReason = failureReasonOf(agent, error, remote)
       const output = [printed, failureReason].filter(Boolean).join('\n\n')
-      resolve({ succeeded: false, blocked: false, output, failureReport, error })
+      const retryable = isRetryableExit(error, remote)
+      resolve({ succeeded: false, blocked: false, output, failureReport, error, retryable })
     })
     // An open stdin pipe reads as "input is coming" to CLIs that accept a piped
     // prompt, and they wait on it forever. There is no input; say so.
@@ -125,6 +148,7 @@ export interface HeadlessRunOptions {
   sessionId?: string
   sleep?: (delayMs: number) => Promise<void>
   onRetry?: (notice: AgentRetryNotice) => void
+  remote?: SshMachine
 }
 
 const sleepFor = (delayMs: number) => new Promise<void>((resolve) => setTimeout(resolve, delayMs))
@@ -135,9 +159,9 @@ const sleepFor = (delayMs: number) => new Promise<void>((resolve) => setTimeout(
 export const runAgentHeadlessWithRetry = async (
   agent: Agent,
   prompt: string,
-  projectPath: string,
+  directory: string,
   homeDirectory: string,
-  { model, sessionId, sleep = sleepFor, onRetry }: HeadlessRunOptions = {}
+  { model, sessionId, sleep = sleepFor, onRetry, remote }: HeadlessRunOptions = {}
 ): Promise<AgentRunResult & { attempts: number }> => {
   const modelWords = agentModelWords(agent, model)
   const sessionWords = agentSessionWords(agent, sessionId)
@@ -148,17 +172,18 @@ export const runAgentHeadlessWithRetry = async (
   const firstArgs = [...agent.headlessArgs, ...modelWords, ...sessionWords, firstPrompt]
   const resumeArgs = [...agent.headlessArgs, ...modelWords, ...resumeWords, resumePrompt]
 
-  let attempt = await runAgentProcess(agent, firstArgs, projectPath, homeDirectory)
+  let attempt = await runAgentProcess(agent, firstArgs, directory, homeDirectory, remote)
   // Every attempt's output is kept: the one that dropped often did the real work.
   const outputs = [attempt.output]
   let attempts = 1
   const retriesLeft = () => attempts <= RETRY_DELAYS_MS.length
-  const droppedMidRun = () => !attempt.succeeded && !attempt.blocked && isTransientFailure(attempt.failureReport, attempt.error)
+  const droppedMidRun = () =>
+    !attempt.succeeded && !attempt.blocked && attempt.retryable && isTransientFailure(attempt.failureReport, attempt.error)
   while (canRetry && retriesLeft() && droppedMidRun()) {
     const delayMs = RETRY_DELAYS_MS[attempts - 1]
     onRetry?.({ attempt: attempts, of: RETRY_DELAYS_MS.length, delayMs })
     await sleep(delayMs)
-    attempt = await runAgentProcess(agent, resumeArgs, projectPath, homeDirectory)
+    attempt = await runAgentProcess(agent, resumeArgs, directory, homeDirectory, remote)
     outputs.push(attempt.output)
     attempts += 1
   }
