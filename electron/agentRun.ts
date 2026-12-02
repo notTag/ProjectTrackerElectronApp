@@ -72,6 +72,7 @@ const processLaunch = (agent: Agent, args: string[], directory: string, homeDire
     : { file: agent.command, args, cwd: directory }
 
 const failureReasonOf = (agent: Agent, error: ExecFileException, remote?: SshMachine) => {
+  if (remote && error.killed) return `${agent.name} timed out on ${remote.label}. The agent may still be running there.`
   if (remote && error.code === SSH_CONNECTION_LOST_EXIT_CODE) {
     return `Lost connection to ${remote.label}. The agent may still be running there.`
   }

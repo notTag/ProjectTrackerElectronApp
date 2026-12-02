@@ -20,6 +20,8 @@ export const api = {
   autoRunLane: vi.fn(),
   openProjectIn: vi.fn(),
   listMachines: vi.fn(async (): Promise<MachineSettings> => ({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })),
+  testMachine: vi.fn(async () => ({ ok: true, message: 'Connected.' })),
+  setRemoteRepoPath: vi.fn(async (): Promise<MachineSettings> => ({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })),
   runTicketAgent: vi.fn(),
   prepareTicketWorktrees: vi.fn(),
   fetchProjectGithubIssues: vi.fn(),

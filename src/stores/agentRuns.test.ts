@@ -375,6 +375,20 @@ describe('autoRunLaneHeadless', () => {
     expect(store.notice).toBe('Auto Run started 1 headless run on box, one worktree each.')
   })
 
+  it('starts no headless run when one of its machines cannot be reached', async () => {
+    api.listMachines.mockResolvedValue({ machines: [], sshConfigPath: '', configHosts: ['box'], remoteRepoPaths: {} })
+    api.testMachine.mockResolvedValueOnce({ ok: false, message: 'Cannot reach box over SSH: timed out' })
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    await useMachinesStore().load()
+
+    await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [{ ...entry(), machine: 'box' }], false)
+    await flushLaunches()
+
+    expect(api.runTicketAgent).not.toHaveBeenCalled()
+    expect(store.error).toBe('Cannot reach box over SSH: timed out')
+  })
+
   it('runs each ticket headless in its worktree with the picked model and opens no tabs', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('dev')

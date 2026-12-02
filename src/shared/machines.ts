@@ -82,7 +82,7 @@ export const defaultRemoteRepoPath = (projectPath: string) => {
 }
 
 export const remoteRepoPathOf = (settings: MachineSettings, projectPath: string, machineRef: string): string =>
-  settings.remoteRepoPaths[projectPath]?.[machineRef] ?? defaultRemoteRepoPath(projectPath)
+  settings.remoteRepoPaths[projectPath]?.[machineRef] ?? ''
 
 export const unknownMachineError = (machineRef: string) => `Unknown machine: ${machineRef}`
 

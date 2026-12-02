@@ -59,6 +59,15 @@ const groupByLaunch = (toLaneHandoffs: FullAutoHandoff[]): FullAutoHandoff[][] =
   return [...groups.values()]
 }
 
+const assertMachinesReachable = async (machineRefs: string[]) => {
+  const machines = useMachinesStore()
+  const remoteRefs = [...new Set(machineRefs.filter(isRemoteMachine))]
+  const connectionTests = remoteRefs.map((machineRef) => machines.testMachine(machineRef))
+  const results = await Promise.all(connectionTests)
+  const failedTest = results.find((result) => !result.ok)
+  if (failedTest) throw new Error(failedTest.message)
+}
+
 const remoteMachinesNote = (machineRefs: string[]) => {
   const machines = useMachinesStore()
   const remoteRefs = [...new Set(machineRefs.filter(isRemoteMachine))]
@@ -373,6 +382,8 @@ export async function autoRunLaneHeadless(
       return false
     }
     const machines = useMachinesStore()
+    const startableMachines = startable.map(({ machine = LOCAL_MACHINE }) => machine)
+    await assertMachinesReachable(startableMachines)
     const cwdByTicketId = new Map<string, string>()
     if (useWorktrees) {
       for (const [machineRef, machineEntries] of groupByMachine(startable)) {

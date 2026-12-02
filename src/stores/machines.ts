@@ -14,12 +14,16 @@ import {
   type SavedMachine
 } from '@/shared/projectTypes'
 
+const remotePathKey = (projectPath: string, machineRef: string) => `${projectPath}\n${machineRef}`
+const SAVING_REMOTE_PATH = 'Saving the remote repo path…'
+
 const EMPTY_SETTINGS: MachineSettings = { machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} }
 
 export const useMachinesStore = defineStore('machines', {
   state: () => ({
     settings: EMPTY_SETTINGS,
-    loaded: false
+    loaded: false,
+    remotePathSaveBlockers: {} as Record<string, string>
   }),
 
   getters: {
@@ -58,9 +62,15 @@ export const useMachinesStore = defineStore('machines', {
       return Object.fromEntries(remoteRefs.map((machineRef) => [machineRef, this.remotePathFor(projectPath, machineRef)]))
     },
 
+    remotePathSaveBlocker(projectPath: string, machineRef: string): string | undefined {
+      return this.remotePathSaveBlockers[remotePathKey(projectPath, machineRef)]
+    },
+
     launchBlocker(projectPath: string, machineRef: string): string | null {
       if (!isRemoteMachine(machineRef)) return null
       if (!this.isKnown(machineRef)) return unknownMachineError(machineRef)
+      const saveBlocker = this.remotePathSaveBlocker(projectPath, machineRef)
+      if (saveBlocker) return saveBlocker
       if (!this.remotePathFor(projectPath, machineRef)) return missingRemotePathError(this.labelOf(machineRef))
       return null
     },
@@ -80,7 +90,14 @@ export const useMachinesStore = defineStore('machines', {
     async rememberRemotePath(projectPath: string, machineRef: string, remotePath: string) {
       const trimmedPath = remotePath.trim()
       if (!trimmedPath || this.remotePathFor(projectPath, machineRef) === trimmedPath) return
-      this.settings = await projectTrackerApi.setRemoteRepoPath(projectPath, machineRef, trimmedPath)
+      const saveKey = remotePathKey(projectPath, machineRef)
+      this.remotePathSaveBlockers[saveKey] = SAVING_REMOTE_PATH
+      try {
+        this.settings = await projectTrackerApi.setRemoteRepoPath(projectPath, machineRef, trimmedPath)
+        delete this.remotePathSaveBlockers[saveKey]
+      } catch (error) {
+        this.remotePathSaveBlockers[saveKey] = error instanceof Error ? error.message : String(error)
+      }
     },
 
     testMachine(machineRef: string) {

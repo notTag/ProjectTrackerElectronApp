@@ -54,6 +54,7 @@ import {
   type ConfigHostLister
 } from './machines.js'
 import {
+  assertReachable,
   prepareRemoteRun,
   remoteRepositoryRoot,
   remoteRunDirectory,
@@ -606,7 +607,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         ticket.machine && isRemoteMachine(ticket.machine) ? ticket.machine : LOCAL_MACHINE
       const ticketIndexesOn = (machineRef: string) =>
         tickets.flatMap((ticket, index) => (machineRefOf(ticket) === machineRef ? [index] : []))
-      const remoteMachineRefs = [...new Set(tickets.map(machineRefOf))].filter(isRemoteMachine)
+      const ticketMachineRefs = new Set(tickets.map(machineRefOf))
+      const remoteMachineRefs = [...ticketMachineRefs].filter(isRemoteMachine)
       const remoteRuns = remoteMachineRefs.map((machineRef) => ({
         machineRef,
         ...resolveRemoteRun(machineRef, remotePathByMachine[machineRef], settings)
@@ -619,6 +621,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const ownOrchestratorRoot =
         orchestratorRemoteRun && !orchestratorSharesTicketMachine ? await remoteRepositoryRoot(orchestratorRemoteRun) : undefined
 
+      await Promise.all(remoteRuns.map((remoteRun) => assertReachable(remoteRun.machine)))
       const readCloneUrl = () => readOriginUrl(normalized)
       const remoteRootByRef = new Map<string, string>()
       const runDirectories = tickets.map(() => normalized)

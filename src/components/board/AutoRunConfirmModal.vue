@@ -53,9 +53,11 @@ const orchestratorMachine = ref(props.lane.orchestratorHost ?? LOCAL_MACHINE)
 const runLane = computed(() => ({ autoRunHost: laneMachine.value }))
 const machineOf = (ticket: Ticket) => effectiveMachine(ticket, runLane.value)
 const orchestratorMachinesInRun = computed(() => (isHeadless.value ? [] : [orchestratorMachine.value]))
-const remoteMachinesInRun = computed(() =>
-  [...new Set([...props.tickets.map(machineOf), ...orchestratorMachinesInRun.value])].filter(isRemoteMachine)
-)
+const remoteMachinesInRun = computed(() => {
+  const ticketMachines = props.tickets.map(machineOf)
+  const machinesInRun = new Set([...ticketMachines, ...orchestratorMachinesInRun.value])
+  return [...machinesInRun].filter(isRemoteMachine)
+})
 const ticketOverrides = computed(() =>
   props.tickets
     .filter((ticket) => machineOf(ticket) !== laneMachine.value)
@@ -64,7 +66,8 @@ const ticketOverrides = computed(() =>
 const runBlockers = computed(() =>
   remoteMachinesInRun.value.flatMap((machineRef) => machines.launchBlocker(projectPath.value, machineRef) ?? [])
 )
-const canRun = computed(() => machines.loaded && runBlockers.value.length === 0)
+const machinesReady = computed(() => machines.loaded || remoteMachinesInRun.value.length === 0)
+const canRun = computed(() => machinesReady.value && runBlockers.value.length === 0)
 
 onMounted(() => void machines.loadOnce().catch(() => undefined))
 
