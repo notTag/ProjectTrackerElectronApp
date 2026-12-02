@@ -668,7 +668,7 @@ describe('Auto Run on an SSH host', () => {
   }
   const storedRun = (store: ReturnType<typeof useProjectsStore>) => getBoard(store.state, PROJECT_PATH).tickets[0].agentRun
 
-  it('sends the remote to main and records the host and the remote worktree', async () => {
+  it('records the remote worktree on the run, never as a local ticket worktree', async () => {
     const { store, entry } = storeWithDevTicket()
     const worktreePath = '/home/me/repo/.worktrees/t7'
     api.autoRunLane.mockResolvedValue({ worktreePaths: [worktreePath], remoteRoot: '/home/me/repo' })
@@ -677,7 +677,9 @@ describe('Auto Run on an SSH host', () => {
 
     expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, REMOTE, undefined)
     expect(storedRun(store)).toMatchObject({ host: 'box', cwd: worktreePath, status: 'running' })
-    expect(getBoard(store.state, PROJECT_PATH).tickets[0].worktreePath).toBe(worktreePath)
+    const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
+    expect(ticket.worktreePath).toBeUndefined()
+    expect(ticket.branchName).toBe('t7-add')
   })
 
   it('sends the orchestrator remote to main and names its host in the notice (#165)', async () => {

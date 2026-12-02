@@ -45,8 +45,8 @@ export const openProjectIn = async (payload: unknown, dependencies: OpenInDepend
   const localCommand = typeof command === 'string' && command.trim() ? command : undefined
   const runCommand = dependencies.commandRunnerFor(target.id)
   const isRemote = host !== undefined
-  if (isRemote && !(localCommand && runCommand)) throw new Error('A remote run needs a command and a terminal.')
   const ticketCommand = isRemote && localCommand ? dependencies.remoteCommandFor(host, localCommand) : localCommand
+  if (isRemote && !(ticketCommand && runCommand)) throw new Error('A remote run needs a command and a terminal.')
   if (ticketCommand) dependencies.writeClipboard(ticketCommand)
 
   try {
@@ -59,7 +59,8 @@ export const openProjectIn = async (payload: unknown, dependencies: OpenInDepend
     await dependencies.openFolder(target.appName, normalized)
     return { ok: true, appLabel: target.label, copiedCommand: ticketCommand }
   } catch {
-    const fallbackCommand = `cd ${shellQuote(normalized)}`
+    const localFallbackCommand = `cd ${shellQuote(normalized)}`
+    const fallbackCommand = isRemote ? (ticketCommand as string) : localFallbackCommand
     dependencies.writeClipboard(fallbackCommand)
     return { ok: true, appLabel: target.label, fallbackCommand }
   }

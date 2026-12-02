@@ -43,6 +43,7 @@ const sshHosts = ref<string[]>([])
 const host = ref(LOCAL_MACHINE)
 const remotePath = ref('')
 const isRemote = computed(() => host.value !== LOCAL_MACHINE)
+const hostsLoaded = ref(false)
 const orchestratorHost = ref(LOCAL_MACHINE)
 const ownOrchestratorPath = ref('')
 const orchestratorNeedsOwnPath = computed(
@@ -56,7 +57,7 @@ const ticketPathReady = computed(() => !isRemote.value || remotePath.value.trim(
 const orchestratorPathReady = computed(
   () => isHeadless.value || orchestratorHost.value === LOCAL_MACHINE || orchestratorRemotePath.value !== ''
 )
-const canRun = computed(() => ticketPathReady.value && orchestratorPathReady.value)
+const canRun = computed(() => hostsLoaded.value && ticketPathReady.value && orchestratorPathReady.value)
 const usesWorktrees = autoRunUsesWorktrees(props.lane)
 
 const pickHost = (pickedHost: string) => {
@@ -78,6 +79,7 @@ onMounted(async () => {
   if (sshHosts.value.includes(laneHost)) pickHost(laneHost)
   const laneOrchestratorHost = props.lane.orchestratorHost ?? LOCAL_MACHINE
   if (sshHosts.value.includes(laneOrchestratorHost)) pickOrchestratorHost(laneOrchestratorHost)
+  hostsLoaded.value = true
 })
 
 const placementHint = computed(() => {

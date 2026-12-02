@@ -12,6 +12,7 @@ import {
   canResume,
   currentLaneOf,
   findAgent,
+  homeRelativeRemotePath,
   finishedRunStatus,
   getBoard,
   isFullAuto,
@@ -208,7 +209,7 @@ export async function autoRunLane(
   const runByTicketId = new Map(
     launches.map(({ ticket, launch, agentId, sessionId }) => {
       const localCwd = useWorktrees ? ticket.worktreePath ?? path : path
-      const cwd = remote ? remote.path : localCwd
+      const cwd = remote ? homeRelativeRemotePath(remote.path) : localCwd
       const agentRun: TicketAgentRun = {
         at: startedAt,
         startedAt,
@@ -245,7 +246,6 @@ export async function autoRunLane(
     const orchestratorNote = orchestratorLaunch ? ` plus an orchestrator tab${orchestratorHostNote}` : ''
     const hostNote = remote ? ` on ${remote.host}` : ''
     store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${hostNote}${worktreeNote}.`
-    // The session started there, which is where Resume must run.
     const withRunIn = (ticket: Ticket, directory: string): Ticket => {
       const launchedRun = runByTicketId.get(ticket.id)
       const runIsOurs = launchedRun !== undefined && isSameRun(ticket, launchedRun)
@@ -261,19 +261,21 @@ export async function autoRunLane(
       return true
     }
     const updatedAt = new Date().toISOString()
-    const placementByTicketId = new Map(
-      launches.map(({ ticket, launch }, index) => [
-        ticket.id,
-        { branchName: launch.branchName, worktreePath: worktreePaths[index] }
-      ])
+    const launchedPlacementByTicketId = new Map(
+      launches.map(({ ticket, launch }, index) => {
+        const runDirectory = worktreePaths[index]
+        const worktreePath = remote ? ticket.worktreePath : runDirectory
+        const placement = { branchName: launch.branchName, worktreePath }
+        return [ticket.id, { placement, runDirectory }]
+      })
     )
     await store.updateBoard(path, (board) => ({
       ...board,
       tickets: board.tickets.map((ticket) => {
-        const placement = placementByTicketId.get(ticket.id)
-        if (!placement) return ticket
-        const placed = withWorktreePlacement(ticket, placement, updatedAt)
-        return withRunIn(placed, placement.worktreePath)
+        const launchedPlacement = launchedPlacementByTicketId.get(ticket.id)
+        if (!launchedPlacement) return ticket
+        const placed = withWorktreePlacement(ticket, launchedPlacement.placement, updatedAt)
+        return withRunIn(placed, launchedPlacement.runDirectory)
       })
     }))
     return true
@@ -283,23 +285,26 @@ export async function autoRunLane(
     store.notice = null
     // No tab ever ran, so there is no session to resume.
     const at = new Date().toISOString()
-    await store.updateBoard(path, (board) => ({
-      ...board,
-      tickets: board.tickets.map((ticket) => {
-        const launchedRun = runByTicketId.get(ticket.id)
-        if (!launchedRun || !isSameRun(ticket, launchedRun)) return ticket
-        const failedRun: TicketAgentRun = {
-          ...launchedRun,
-          at,
-          status: 'failed',
-          succeeded: false,
-          sessionId: undefined,
-          output: message
-        }
-        return { ...ticket, agentRun: failedRun }
-      })
-    }))
-    store.error = message
+    try {
+      await store.updateBoard(path, (board) => ({
+        ...board,
+        tickets: board.tickets.map((ticket) => {
+          const launchedRun = runByTicketId.get(ticket.id)
+          if (!launchedRun || !isSameRun(ticket, launchedRun)) return ticket
+          const failedRun: TicketAgentRun = {
+            ...launchedRun,
+            at,
+            status: 'failed',
+            succeeded: false,
+            sessionId: undefined,
+            output: message
+          }
+          return { ...ticket, agentRun: failedRun }
+        })
+      }))
+    } finally {
+      store.error = message
+    }
     return false
   } finally {
     store.autoRunning[runKey] = false

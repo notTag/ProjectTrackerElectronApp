@@ -102,6 +102,8 @@ export interface AutoRunRemote {
   path: string
 }
 
+export const homeRelativeRemotePath = (remotePath: string) => (remotePath.startsWith('~/') ? remotePath.slice(2) || '.' : remotePath)
+
 // One ticket of an Auto Run as it crosses IPC. With worktrees on, main makes
 // the ticket's worktree on branchName and runs the command inside it.
 export interface AutoRunTicketLaunch {

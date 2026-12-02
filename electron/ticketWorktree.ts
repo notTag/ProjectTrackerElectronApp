@@ -99,7 +99,7 @@ export const freshMainRef = async (repositoryRoot: string, runner = localRunner)
   }
 
   try {
-    await git(repositoryRoot, ['fetch', '--quiet', 'origin'])
+    await git(repositoryRoot, ['fetch', '--quiet', '--prune', 'origin'])
   } catch (error) {
     throw new Error(`Could not fetch origin — ${gitErrorMessage(error)}`)
   }

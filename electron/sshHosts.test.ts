@@ -3,11 +3,11 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { homeRelativeRemotePath } from '../src/shared/autoRun.js'
 import { shellQuote } from '../src/shared/projectTypes.js'
 import {
   assertKnownHost,
   assertRemoteRepoPath,
-  homeRelativeRemotePath,
   isSafeHostAlias,
   listSshHosts,
   parseSshConfigHosts,
@@ -53,7 +53,7 @@ describe('listSshHosts on disk', () => {
     writeFileSync(path.join(sshDirectory, 'config.d', 'b'), 'Host from-glob-b')
     writeFileSync(path.join(sshDirectory, 'relative.conf'), 'Host from-relative')
     writeFileSync(absoluteInclude, 'Host from-absolute')
-    const configLines = ['Host main', 'Include config.d/*', 'Include relative.conf', `Include ${absoluteInclude}`, 'Include missing']
+    const configLines = ['Host main "two words" dev+1', 'Include config.d/*', 'Include relative.conf', `Include ${absoluteInclude}`, 'Include missing']
     writeFileSync(path.join(sshDirectory, 'config'), configLines.join('\n'))
     expect(listSshHosts(sshDirectory)).toEqual(['main', 'from-glob-a', 'from-glob-b', 'from-relative', 'from-absolute'])
   })
@@ -84,6 +84,7 @@ describe('over a fake ssh that runs the remote command locally', () => {
   const scratch = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'ssh-runner-')))
   const binDirectory = path.join(scratch, 'bin')
   const originalPath = process.env.PATH
+  const originalShell = process.env.SHELL
 
   beforeAll(() => {
     mkdirSync(binDirectory)
@@ -98,10 +99,12 @@ describe('over a fake ssh that runs the remote command locally', () => {
     writeFileSync(fakeSsh, fakeSshScript)
     chmodSync(fakeSsh, 0o755)
     process.env.PATH = `${binDirectory}:${originalPath}`
+    process.env.SHELL = '/bin/sh'
   })
 
   afterAll(() => {
     process.env.PATH = originalPath
+    process.env.SHELL = originalShell
     delete process.env.FAKE_SSH_EXIT
     rmSync(scratch, { recursive: true, force: true })
   })
@@ -114,6 +117,12 @@ describe('over a fake ssh that runs the remote command locally', () => {
     const tabCommand = sshTabCommand('box', directory, command)
     const output = execFileSync('sh', ['-c', tabCommand], { env: { ...process.env, SHELL: '/bin/sh' }, encoding: 'utf8' })
     expect(output.trim().split('\n').slice(-2)).toEqual([directory, message])
+  })
+
+  it('runs the tab command under /bin/sh when the remote login shell is not POSIX', () => {
+    const tabCommand = sshTabCommand('box', scratch, 'pwd')
+    const output = execFileSync('sh', ['-c', tabCommand], { env: { ...process.env, SHELL: '/usr/bin/fish' }, encoding: 'utf8' })
+    expect(output.trim().split('\n').at(-1)).toBe(scratch)
   })
 
   it('reads a missing file as false and a failed connection as an error', async () => {
@@ -147,7 +156,7 @@ describe('over a fake ssh that runs the remote command locally', () => {
 
     const notGit = path.join(scratch, 'plain')
     mkdirSync(notGit)
-    await expect(prepareRemoteRun({ host: 'box', path: notGit }, tickets, true)).rejects.toThrow(`box:${notGit} is not a git repository.`)
+    await expect(prepareRemoteRun({ host: 'box', path: notGit }, tickets, true)).rejects.toThrow(`box:${notGit} is not a git repository: `)
   })
 
   it('resolves an orchestrator path inside a repo to its root, and fails a non-git one (#165)', async () => {
@@ -158,7 +167,7 @@ describe('over a fake ssh that runs the remote command locally', () => {
     await expect(remoteRepositoryRoot({ host: 'box', path: subdirectory })).resolves.toBe(repository)
     const notGit = path.join(scratch, 'not a repo')
     mkdirSync(notGit)
-    await expect(remoteRepositoryRoot({ host: 'box', path: notGit })).rejects.toThrow(`box:${notGit} is not a git repository.`)
+    await expect(remoteRepositoryRoot({ host: 'box', path: notGit })).rejects.toThrow(`box:${notGit} is not a git repository: `)
   })
 
   it('fails a run on an unreachable host before touching the repository', async () => {
@@ -176,13 +185,5 @@ describe('remoteTab (#165)', () => {
     expect(tab.title).toBe(orchestrator.title)
     expect(tab.command).toBe(sshTabCommand('box', "/srv/it's here", orchestrator.command))
     expect(tab.command.startsWith("ssh -t 'box' ")).toBe(true)
-  })
-
-  it('round-trips through two shells back to the original cd and command', async () => {
-    const { execFileSync } = await import('node:child_process')
-    const tab = remoteTab(orchestrator, 'box', "/srv/it's here")
-    const loginShellCommand = execFileSync('sh', ['-c', `printf %s ${tab.command.replace(/^ssh -t 'box' /, '')}`], { encoding: 'utf8' })
-    const remoteCommand = execFileSync('sh', ['-c', `printf %s ${loginShellCommand.replace(/^exec "\$\{SHELL:-\/bin\/sh\}" -lic /, '')}`], { encoding: 'utf8' })
-    expect(remoteCommand).toBe(`cd '/srv/it'\\''s here' && ${orchestrator.command}`)
   })
 })

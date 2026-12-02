@@ -514,7 +514,11 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         writeClipboard: (text) => void dependencies.writeClipboard(text),
         commandRunnerFor: (targetId) => (isMac ? COMMAND_RUNNERS[targetId] : undefined),
         openFolder: (appName, projectPath) => (isMac ? openWithApp(appName, projectPath) : dependencies.openPath(projectPath)),
-        remoteCommandFor: (host, command) => sshCommand(assertKnownHost(host, knownSshHosts()), command)
+        remoteCommandFor: (host, command) => {
+          const configuredHosts = knownSshHosts()
+          const validatedHost = assertKnownHost(host, configuredHosts)
+          return sshCommand(validatedHost, command)
+        }
       })
     },
 
