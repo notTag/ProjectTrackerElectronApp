@@ -10,6 +10,7 @@ import {
   type ProjectTrackerState,
   type ScanProgress
 } from '@/shared/projectTypes'
+import { useMachinesStore } from '@/stores/machines'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 import {
@@ -682,20 +683,32 @@ describe('Auto Run on a remote machine', () => {
     const worktreePath = '/home/me/repo/.worktrees/t7'
     api.autoRunLane.mockResolvedValue({ runDirectories: [worktreePath] })
 
-    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, REMOTE_PATHS)
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, '', REMOTE_PATHS)
 
-    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, REMOTE_PATHS)
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, '', REMOTE_PATHS)
     expect(storedRun(store)).toMatchObject({ host: MACHINE, cwd: worktreePath, status: 'running' })
     const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
     expect(ticket.worktreePath).toBeUndefined()
     expect(ticket.branchName).toBe('t7-add')
   })
 
+  it('sends the orchestrator machine to main and names it in the notice (#165)', async () => {
+    const { store, entry } = storeWithDevTicket()
+    await useMachinesStore().load()
+    const orchestrator = { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-DEV' }
+    api.autoRunLane.mockResolvedValue({ runDirectories: [PROJECT_PATH] })
+
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, orchestrator, MACHINE, REMOTE_PATHS)
+
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], false, orchestrator, MACHINE, REMOTE_PATHS)
+    expect(store.notice).toContain('plus an orchestrator tab on Hetzner box')
+  })
+
   it('runs in the remote repository root when worktrees are off', async () => {
     const { store, entry } = storeWithDevTicket()
     api.autoRunLane.mockResolvedValue({ runDirectories: ['/home/me/repo'] })
 
-    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, undefined, REMOTE_PATHS)
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, undefined, '', REMOTE_PATHS)
 
     expect(storedRun(store)).toMatchObject({ host: MACHINE, cwd: '/home/me/repo' })
     expect(getBoard(store.state, PROJECT_PATH).tickets[0].worktreePath).toBeUndefined()
@@ -705,7 +718,7 @@ describe('Auto Run on a remote machine', () => {
     const { store, entry } = storeWithDevTicket()
     api.autoRunLane.mockRejectedValue(new Error('Cannot reach Hetzner box over SSH: timed out'))
 
-    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, REMOTE_PATHS)
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, '', REMOTE_PATHS)
 
     expect(storedRun(store)).toMatchObject({ status: 'failed', output: 'Cannot reach Hetzner box over SSH: timed out' })
     expect(store.error).toBe('Cannot reach Hetzner box over SSH: timed out')
@@ -769,7 +782,8 @@ describe('Auto Run on a remote machine', () => {
     const store = await handOffToRemoteLane(MACHINE)
 
     expect(api.autoRunLane).toHaveBeenCalledTimes(1)
-    const [, , launches, , orchestrator, remotePaths] = api.autoRunLane.mock.calls[0]
+    const [, , launches, , orchestrator, orchestratorMachine, remotePaths] = api.autoRunLane.mock.calls[0]
+    expect(orchestratorMachine).toBe('')
     expect(launches[0].machine).toBe(MACHINE)
     expect(launches[0].command).toContain('Running on Hetzner box')
     expect(remotePaths).toEqual(REMOTE_PATHS)

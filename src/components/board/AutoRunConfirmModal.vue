@@ -7,6 +7,7 @@ export type AutoRunPicks = {
   orchestratorModel: string
   terminalId: string
   machine: string
+  orchestratorMachine: string
 }
 
 export const HEADLESS_AUTO_RUN_ID = 'headless'
@@ -23,6 +24,7 @@ import {
   effectiveMachine,
   findAgent,
   isRemoteMachine,
+  LOCAL_MACHINE,
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
@@ -47,9 +49,13 @@ const isHeadless = computed(() => terminalId.value === HEADLESS_AUTO_RUN_ID)
 const ticketCount = computed(() => props.tickets.length)
 
 const laneMachine = ref(effectiveMachine({}, props.lane))
+const orchestratorMachine = ref(props.lane.orchestratorHost ?? LOCAL_MACHINE)
 const runLane = computed(() => ({ autoRunHost: laneMachine.value }))
 const machineOf = (ticket: Ticket) => effectiveMachine(ticket, runLane.value)
-const remoteMachinesInRun = computed(() => [...new Set(props.tickets.map(machineOf))].filter(isRemoteMachine))
+const orchestratorMachinesInRun = computed(() => (isHeadless.value ? [] : [orchestratorMachine.value]))
+const remoteMachinesInRun = computed(() =>
+  [...new Set([...props.tickets.map(machineOf), ...orchestratorMachinesInRun.value])].filter(isRemoteMachine)
+)
 const ticketOverrides = computed(() =>
   props.tickets
     .filter((ticket) => machineOf(ticket) !== laneMachine.value)
@@ -82,7 +88,8 @@ const confirm = () =>
     orchestratorAgentId: orchestratorAgentId.value,
     orchestratorModel: orchestratorModel.value,
     terminalId: terminalId.value,
-    machine: laneMachine.value
+    machine: laneMachine.value,
+    orchestratorMachine: isHeadless.value ? LOCAL_MACHINE : orchestratorMachine.value
   })
 </script>
 
@@ -121,6 +128,10 @@ const confirm = () =>
               :placeholder="orchestratorAgentId ? 'CLI default' : 'Same as ticket model'"
             />
           </label>
+          <label>
+            Machine
+            <MachineSelect v-model="orchestratorMachine" />
+          </label>
         </div>
       </section>
       <p class="auto-run-question">
@@ -149,6 +160,7 @@ const confirm = () =>
         :machine-ref="machineRef"
       />
       <p class="field-hint">{{ placementHint }}</p>
+      <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
       <p v-for="blocker in runBlockers" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
       <div class="modal-actions">
         <button class="secondary" @click="emit('close')">Cancel</button>

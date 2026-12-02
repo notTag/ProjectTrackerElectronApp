@@ -76,8 +76,13 @@ export const remoteMachineOptions = (settings: MachineSettings): MachineOption[]
   return [...savedOptions, ...configOptions]
 }
 
+export const defaultRemoteRepoPath = (projectPath: string) => {
+  const repositoryName = projectPath.split('/').filter(Boolean).pop() ?? ''
+  return `~/projects/${repositoryName}`
+}
+
 export const remoteRepoPathOf = (settings: MachineSettings, projectPath: string, machineRef: string): string =>
-  settings.remoteRepoPaths[projectPath]?.[machineRef] ?? ''
+  settings.remoteRepoPaths[projectPath]?.[machineRef] ?? defaultRemoteRepoPath(projectPath)
 
 export const unknownMachineError = (machineRef: string) => `Unknown machine: ${machineRef}`
 

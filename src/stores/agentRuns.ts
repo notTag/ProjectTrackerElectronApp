@@ -26,6 +26,7 @@ import {
   newAgentSessionId,
   orchestratorAgentChoice,
   orchestratorPromptContext,
+  ticketMachinesHost,
   RESUME_PROMPT,
   runningAgentRuns,
   runsToInterrupt,
@@ -190,9 +191,11 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
       })
       const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
       const remotePaths = machines.remotePathsFor(projectPath, machineRefs)
-      const runsRemotely = machineRefs.some(isRemoteMachine)
-      const orchestratorLane = runsRemotely ? { ...toLane, orchestratorPollActive: true } : toLane
-      const generatedContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.databasePath)
+      const remoteHostLabels = machineRefs.map((machineRef) => (isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined))
+      const ticketHost = ticketMachinesHost(remoteHostLabels)
+      const orchestratorLane = ticketHost ? { ...toLane, orchestratorPollActive: true } : toLane
+      const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.databasePath)
+      const generatedContext = { ...boardContext, placement: { ticketHost } }
       const orchestratorChoice = orchestratorAgentChoice(toLane, { agent, model: toLane.autoRunModel }, agents)
       const orchestratorFileReads = Promise.all([
         store.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),
@@ -215,6 +218,7 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
         launches,
         useWorktrees,
         orchestrator,
+        LOCAL_MACHINE,
         remotePaths
       )
       void launch.then((launched) => {
@@ -235,6 +239,7 @@ export async function autoRunLane(
   launches: AutoRunLaunchEntry[],
   useWorktrees: boolean,
   orchestrator?: TerminalTab | Promise<TerminalTab>,
+  orchestratorMachine: string = LOCAL_MACHINE,
   remotePaths: Record<string, string> = {}
 ): Promise<boolean> {
   const runKey = autoRunKey(path, laneId)
@@ -276,11 +281,13 @@ export async function autoRunLane(
       ticketLaunches,
       useWorktrees,
       orchestratorLaunch,
+      orchestratorMachine,
       remotePaths
     )
     const tabWord = launches.length === 1 ? 'tab' : 'tabs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
-    const orchestratorNote = orchestratorLaunch ? ' plus an orchestrator tab' : ''
+    const orchestratorOnMachine = remoteMachinesNote([orchestratorMachine])
+    const orchestratorNote = orchestratorLaunch ? ` plus an orchestrator tab${orchestratorOnMachine}` : ''
     const machineNote = remoteMachinesNote(ticketLaunches.map((launch) => launch.machine ?? LOCAL_MACHINE))
     store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${machineNote}${worktreeNote}.`
     // The session started there, which is where Resume must run.

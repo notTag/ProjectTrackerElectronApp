@@ -71,7 +71,7 @@ const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
   autoRunAgentId: true, autoRunTerminalId: true, autoRunModel: true, orchestratorAgentId: true,
   orchestratorModel: true, autoRunWorktrees: true, fullAuto: true, closesTicket: true, agentSetsVersion: true,
   nextLaneId: true, orchestratorPollMinutes: true, orchestratorPollActive: true, orchestratorFilePath: true,
-  graphPosition: true, stacksBelowPrevious: true, autoRunHost: true, autoRunRemotePaths: true
+  graphPosition: true, stacksBelowPrevious: true, autoRunHost: true, autoRunRemotePaths: true, orchestratorHost: true
 }
 export const TICKET_PATCH_KEYS = new Set(Object.keys(TICKET_PATCH_FIELDS))
 export const LANE_PATCH_KEYS = new Set(Object.keys(LANE_PATCH_FIELDS))
@@ -86,7 +86,8 @@ const OPTIONAL_TEXT_KEYS = new Set([
   'defaultAgentOrchestratorPrompt',
   'orchestratorFilePath',
   'autoRunHost',
-  'machine'
+  'machine',
+  'orchestratorHost'
 ])
 const PROJECT_STATUSES: ProjectStatus[] = ['active', 'ongoing', 'paused', 'completed', 'archived', 'hidden', 'unknown']
 const PROJECT_PRIORITIES: ProjectPriority[] = ['high', 'medium', 'low', 'none']

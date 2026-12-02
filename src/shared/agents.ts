@@ -136,6 +136,7 @@ export interface TicketPromptContext {
   lanes?: SwimLane[]
   agentFileContext?: LaneMarkdownContext
   remoteHost?: string
+  orchestratorHost?: string
 }
 
 const sessionIdentityInstruction = (context: TicketPromptContext): string => {
@@ -191,6 +192,18 @@ const REMOTE_FULL_AUTO_INSTRUCTION =
 
 const remoteRunInstruction = (host: string) =>
   `Running on ${host}: the tracker database and the orchestrator are not reachable. Ignore any instruction to update or move the ticket or to send messages. Commit and push your branch, then stop.`
+
+const sameHostOrchestratorInstruction = (host: string) =>
+  `Running on ${host}: the tracker database is not reachable. The orchestrator runs on this machine. Ignore any instruction to update or move the ticket. Commit and push your branch, then stop.`
+
+const remoteOrchestratorInstruction = (orchestratorHost: string) =>
+  `The orchestrator runs on ${orchestratorHost} and cannot get messages from this machine: send it none.`
+
+const placementNotice = (remoteHost: string | undefined, orchestratorHost: string | undefined): string => {
+  if (remoteHost === orchestratorHost) return remoteHost ? sameHostOrchestratorInstruction(remoteHost) : ''
+  if (remoteHost) return remoteRunInstruction(remoteHost)
+  return orchestratorHost ? remoteOrchestratorInstruction(orchestratorHost) : ''
+}
 
 const withoutLocalPaths = (ticket: Ticket): Ticket => ({ ...ticket, worktreePath: undefined, images: undefined })
 
@@ -308,8 +321,9 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const fullAutoInstruction = isLocal ? FULL_AUTO_INSTRUCTION : REMOTE_FULL_AUTO_INSTRUCTION
   const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
   const moveRules = isLocal ? moveRulesInstruction(ticket, context) : ''
-  const sessionIdentity = isLocal ? sessionIdentityInstruction(context) : ''
-  const remoteNotice = remoteHost ? remoteRunInstruction(remoteHost) : ''
+  const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
+  const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(context) : ''
+  const remoteNotice = placementNotice(remoteHost, context.orchestratorHost)
   const sections = [
     lanePrompt,
     laneFileContext,

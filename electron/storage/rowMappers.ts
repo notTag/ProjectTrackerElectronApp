@@ -118,7 +118,8 @@ export const laneFromRow = (row: Row): SwimLane => ({
   orchestratorPollActive: asBool(row.orchestrator_poll_active),
   stacksBelowPrevious: asBool(row.stacks_below_previous),
   autoRunHost: asNonEmptyText(row.auto_run_host),
-  autoRunRemotePaths: parseJson<SwimLane['autoRunRemotePaths']>(row.auto_run_remote_paths_json, undefined)
+  autoRunRemotePaths: parseJson<SwimLane['autoRunRemotePaths']>(row.auto_run_remote_paths_json, undefined),
+  orchestratorHost: asNonEmptyText(row.orchestrator_host)
 })
 
 export const projectFromRow = (row: Row): ProjectRecord => ({

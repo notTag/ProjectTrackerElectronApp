@@ -149,6 +149,7 @@ export interface ProjectTrackerBridge {
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
+    orchestratorMachine?: string,
     remotePaths?: Record<string, string>
   ): Promise<{ runDirectories: string[] }>
   listMachines(): Promise<MachineSettings>

@@ -2,15 +2,18 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, type MachineSettings } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { StateRepository } from './storage/stateRepository.js'
 
 const createdRoots: string[] = []
+const openedTerminalTabs = vi.fn(async () => undefined)
 
 afterEach(() => {
+  expect(openedTerminalTabs).not.toHaveBeenCalled()
+  openedTerminalTabs.mockClear()
   for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -51,7 +54,8 @@ const setUp = () => {
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
     openPath: async () => '',
-    listSshConfigHosts: () => ['box']
+    listSshConfigHosts: () => ['box'],
+    commandRunners: { iterm2: openedTerminalTabs }
   })
   const context = { repository } as unknown as CallContext
   const call = (channel: keyof typeof handlers, payload?: unknown) => handlers[channel](payload, context)
@@ -286,5 +290,35 @@ describe('machines (#162)', () => {
     const { call, sourcePath } = setUp()
     const payload = { projectPath: sourcePath, targetId: 'zed', command: 'claude', machine: 'box', remotePath: '~/repo' }
     await expect(call('project:open-in', payload)).rejects.toThrow('A remote run needs a command and a terminal.')
+  })
+})
+
+describe('orchestrator machine payload (#165)', () => {
+  const ticketLaunch = { number: 1, branchName: 't1-x', command: 'claude', title: '1-Idea' }
+  const orchestrator = { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-IDEA' }
+  const autoRunPayload = (projectPath: string, extra: Record<string, unknown>) => ({
+    projectPath,
+    targetId: 'iterm2',
+    tickets: [ticketLaunch],
+    useWorktrees: false,
+    orchestrator,
+    ...extra
+  })
+
+  it.each([
+    ['elsewhere', { elsewhere: '/srv/repo' }, 'Unknown machine: elsewhere'],
+    ['-oProxyCommand=touch /tmp/x', {}, 'Unknown machine'],
+    ['saved:removed', {}, 'Unknown machine: saved:removed'],
+    ['box', { box: 'relative/repo' }, 'Invalid remote repo path.'],
+    [42, {}, 'Invalid Auto Run orchestrator.']
+  ])('rejects orchestratorMachine %j before opening anything', async (orchestratorMachine, remotePaths, message) => {
+    const { call, sourcePath } = setUp()
+    await expect(call('lane:auto-run', autoRunPayload(sourcePath, { orchestratorMachine, remotePaths }))).rejects.toThrow(message)
+  })
+
+  it('refuses a remote orchestrator without an orchestrator tab', async () => {
+    const { call, sourcePath } = setUp()
+    const payload = autoRunPayload(sourcePath, { orchestrator: undefined, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
+    await expect(call('lane:auto-run', payload)).rejects.toThrow('Invalid Auto Run orchestrator.')
   })
 })

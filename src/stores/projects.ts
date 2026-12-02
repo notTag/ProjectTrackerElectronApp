@@ -992,9 +992,21 @@ export const useProjectsStore = defineStore('projects', {
       launches: AutoRunLaunchEntry[],
       useWorktrees: boolean,
       orchestrator?: TerminalTab | Promise<TerminalTab>,
+      orchestratorMachine?: string,
       remotePaths?: Record<string, string>
     ): Promise<boolean> {
-      return agentRuns.autoRunLane(this, path, laneId, targetId, terminalLabel, launches, useWorktrees, orchestrator, remotePaths)
+      return agentRuns.autoRunLane(
+        this,
+        path,
+        laneId,
+        targetId,
+        terminalLabel,
+        launches,
+        useWorktrees,
+        orchestrator,
+        orchestratorMachine,
+        remotePaths
+      )
     },
 
     autoRunLaneHeadless(

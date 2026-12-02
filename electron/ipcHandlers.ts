@@ -53,7 +53,15 @@ import {
   setSshConfigPath,
   type ConfigHostLister
 } from './machines.js'
-import { prepareRemoteRun, remoteRunDirectory, sshCommand, sshTabCommand, testConnection } from './sshHosts.js'
+import {
+  prepareRemoteRun,
+  remoteRepositoryRoot,
+  remoteRunDirectory,
+  remoteTab,
+  sshCommand,
+  sshTabCommand,
+  testConnection
+} from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
 import type { StateRepository } from './storage/stateRepository.js'
 import {
@@ -67,7 +75,7 @@ import {
   warpLaunchConfigYaml,
   warpTabConfigToml
 } from './terminalLaunch.js'
-import { isWorktreeOf, prepareTicketWorktrees } from './ticketWorktree.js'
+import { isWorktreeOf, prepareTicketWorktrees, readOriginUrl } from './ticketWorktree.js'
 import {
   copyTicketImages,
   removeTicketImage,
@@ -127,7 +135,10 @@ export interface HandlerDependencies {
   // images. Resolves to an error message, empty on success (shell.openPath's shape).
   openPath: (targetPath: string) => Promise<string>
   listSshConfigHosts?: ConfigHostLister
+  commandRunners?: Record<string, TerminalCommandRunner>
 }
+
+type TerminalCommandRunner = (projectPath: string, tabs: TerminalTab[]) => Promise<unknown>
 
 // Per call: which repository (the desktop app has one, the web server one per
 // browser tab), where pushes for the caller go, and when the caller's page goes away.
@@ -257,7 +268,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   // tabs to the focused Warp window, or opens one when none is; Ghostty to the
   // window the app last opened while it is still open; Terminal and iTerm2 open
   // one new window per launch with a tab per command.
-  const COMMAND_RUNNERS: Record<string, (projectPath: string, tabs: TerminalTab[]) => Promise<unknown>> = {
+  const COMMAND_RUNNERS: Record<string, TerminalCommandRunner> = dependencies.commandRunners ?? {
     warp: openWarpWithCommands,
     terminal: openTerminalWithCommands,
     iterm2: openItermWithCommands,
@@ -565,18 +576,23 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // carries its prompt single-quoted by ticketShellCommand. The target is
     // resolved against the runner table, so only a known terminal is launched.
     'lane:auto-run': async (payload, { repository }) => {
-      const { projectPath, targetId, tickets, useWorktrees, orchestrator, remotePaths } = (payload ?? {}) as {
+      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
         tickets?: unknown
         useWorktrees?: unknown
         orchestrator?: unknown
+        orchestratorMachine?: unknown
         remotePaths?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
+      const orchestratorMachineRef = orchestratorMachine ?? LOCAL_MACHINE
+      if (typeof orchestratorMachineRef !== 'string') throw new Error('Invalid Auto Run orchestrator.')
+      const isOrchestratorRemote = isRemoteMachine(orchestratorMachineRef)
+      if (isOrchestratorRemote && !orchestratorLaunch) throw new Error('Invalid Auto Run orchestrator.')
       // hasOwn, not a bare index: 'constructor' would otherwise resolve to Object.
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
@@ -596,11 +612,21 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         ...resolveRemoteRun(machineRef, remotePathByMachine[machineRef], settings)
       }))
 
+      const orchestratorRemoteRun = isOrchestratorRemote
+        ? resolveRemoteRun(orchestratorMachineRef, remotePathByMachine[orchestratorMachineRef], settings)
+        : undefined
+      const orchestratorSharesTicketMachine = remoteMachineRefs.includes(orchestratorMachineRef)
+      const ownOrchestratorRoot =
+        orchestratorRemoteRun && !orchestratorSharesTicketMachine ? await remoteRepositoryRoot(orchestratorRemoteRun) : undefined
+
+      const readCloneUrl = () => readOriginUrl(normalized)
+      const remoteRootByRef = new Map<string, string>()
       const runDirectories = tickets.map(() => normalized)
       for (const remoteRun of remoteRuns) {
         const ticketIndexes = ticketIndexesOn(remoteRun.machineRef)
         const machineTickets = ticketIndexes.map((index) => tickets[index])
-        const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, machineTickets, prefersWorktrees)
+        const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, machineTickets, prefersWorktrees, readCloneUrl)
+        remoteRootByRef.set(remoteRun.machineRef, remoteRoot)
         ticketIndexes.forEach((ticketIndex, position) => {
           runDirectories[ticketIndex] = worktreePaths[position] ?? remoteRoot
         })
@@ -624,10 +650,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         command: tabCommandFor(ticket, runDirectories[index]),
         title: usableTabTitle(ticket.title)
       }))
-      // Last tab, left in the project root (where every runner starts a tab) even
-      // with worktrees on: it watches every ticket rather than working on one.
-      const orchestratorTabs = orchestratorLaunch ? [orchestratorLaunch] : []
-      await runCommands(normalized, [...ticketTabs, ...orchestratorTabs])
+      const orchestratorTabs = () => {
+        if (!orchestratorLaunch) return []
+        if (!orchestratorRemoteRun) return [orchestratorLaunch]
+        const orchestratorRoot = ownOrchestratorRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
+        return [remoteTab(orchestratorLaunch, orchestratorRemoteRun.machine, orchestratorRoot)]
+      }
+      await runCommands(normalized, [...ticketTabs, ...orchestratorTabs()])
       return { runDirectories }
     },
 
@@ -645,7 +674,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
       if (!isRemote) return { worktreePaths: await prepareTicketWorktrees(normalized, tickets) }
       const remote = resolveRemoteRun(machine, remotePath, machineSettingsOf(repository))
-      const { worktreePaths } = await prepareRemoteRun(remote, tickets, true)
+      const { worktreePaths } = await prepareRemoteRun(remote, tickets, true, () => readOriginUrl(normalized))
       return { worktreePaths }
     },
 
@@ -679,7 +708,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         return toPlainJson(await runAgentHeadlessWithRetry(agent, prompt, runDirectory, dependencies.homeDirectory, options))
       }
       const remote = resolveRemoteRun(machine, remotePath, machineSettingsOf(repository))
-      const { remoteRoot } = await prepareRemoteRun(remote, [], false)
+      const { remoteRoot } = await prepareRemoteRun(remote, [], false, () => readOriginUrl(normalized))
       const remoteDirectory = remoteRunDirectory(remoteRoot, cwd)
       const remoteOptions = { model, sessionId, onRetry, remote: remote.machine }
       const remoteResult = await runAgentHeadlessWithRetry(agent, prompt, remoteDirectory, dependencies.homeDirectory, remoteOptions)

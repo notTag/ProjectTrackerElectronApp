@@ -125,8 +125,8 @@ export const webBridge = {
   pickScanDirectory: () => invoke('dialog:pick-scan-directory'),
   openProjectIn: (projectPath, targetId, command, title, remote) =>
     invoke('project:open-in', { projectPath, targetId, command, title, ...remote }),
-  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, remotePaths) =>
-    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remotePaths }),
+  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths) =>
+    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths }),
   listMachines: () => invoke('machines:list'),
   saveMachine: (machine) => invoke('machines:save', machine),
   removeMachine: (machineId) => invoke('machines:remove', machineId),

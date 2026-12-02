@@ -35,6 +35,7 @@ import {
   LOCAL_MACHINE,
   orchestratorAgentChoice,
   skippedRunsNotice,
+  ticketMachinesHost,
   splitRunnable,
   ticketsToRun,
   TICKET_DESCRIPTION_TEMPLATE,
@@ -341,9 +342,15 @@ const autoRunTicketCount = (lane: SwimLane) => runnableCountByLaneId.value.get(l
 const autoRunConfirmLaneId = ref<string | null>(null)
 const autoRunConfirmLane = computed(() => laneColumns.value.find((lane) => lane.id === autoRunConfirmLaneId.value))
 
-const rememberMachine = (lane: SwimLane, picks: AutoRunPicks) => {
-  const machineChanged = (lane.autoRunHost ?? LOCAL_MACHINE) !== picks.machine
-  if (machineChanged) editLane(lane, { autoRunHost: picks.machine })
+const rememberMachines = (lane: SwimLane, picks: AutoRunPicks) => {
+  const ticketMachineChanged = (lane.autoRunHost ?? LOCAL_MACHINE) !== picks.machine
+  const isHeadless = picks.terminalId === HEADLESS_AUTO_RUN_ID
+  const orchestratorMachineChanged = !isHeadless && (lane.orchestratorHost ?? LOCAL_MACHINE) !== picks.orchestratorMachine
+  const patch: Partial<SwimLane> = {
+    ...(ticketMachineChanged && { autoRunHost: picks.machine }),
+    ...(orchestratorMachineChanged && { orchestratorHost: picks.orchestratorMachine })
+  }
+  if (Object.keys(patch).length > 0) editLane(lane, patch)
 }
 
 const machineForRun = (ticket: Ticket, picks: AutoRunPicks) => effectiveMachine(ticket, { autoRunHost: picks.machine })
@@ -354,7 +361,7 @@ const confirmAutoRunLane = async (picks: AutoRunPicks) => {
   const lane = autoRunConfirmLane.value
   autoRunConfirmLaneId.value = null
   if (!lane) return
-  rememberMachine(lane, picks)
+  rememberMachines(lane, picks)
   const agent = findAgent(agents.value, picks.agentId)
   const useWorktrees = autoRunUsesWorktrees(lane)
   const { runnable, skipped } = autoRunSplit(lane)
@@ -405,6 +412,7 @@ const launchTerminalAutoRun = async (
   const terminal = chosenTerminal ?? autoRunTerminal(lane)
   const boardPath = projectPath.value
   const generatedContext = orchestratorContextFor(terminal)
+  const orchestratorHost = remoteHostLabel(picks.orchestratorMachine)
   const [agentFileContext, additionalContext, lanesWithAgentFileText] = await Promise.all([
     store.readLaneMarkdownContext(boardPath, lane, 'agent'),
     store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
@@ -412,20 +420,22 @@ const launchTerminalAutoRun = async (
   ])
   const launches = runnable.map((ticket) => {
     const machine = machineForRun(ticket, picks)
-    const ticketPromptContext = { ...promptContext(ticket), agentFileContext, remoteHost: remoteHostLabel(machine) }
+    const ticketPromptContext = { ...promptContext(ticket), agentFileContext, remoteHost: remoteHostLabel(machine), orchestratorHost }
     const launch = buildAutoRunLaunch(ticket, lane, agent, ticketPromptContext, useWorktrees, model)
     return launchOnMachine(launch, machine)
   })
   const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
-  const remotePaths = machines.remotePathsFor(boardPath, machineRefs)
-  const runsRemotely = machineRefs.some(isRemoteMachine)
-  const orchestratorContext = { ...generatedContext, additionalContext, lanesWithAgentFileText }
+  const remotePaths = machines.remotePathsFor(boardPath, [...machineRefs, picks.orchestratorMachine])
+  const ticketHost = ticketMachinesHost(machineRefs.map(remoteHostLabel))
+  const placement = { orchestratorHost, ticketHost }
+  const orchestratorContext = { ...generatedContext, placement, additionalContext, lanesWithAgentFileText }
   const orchestratorSettings = {
     orchestratorAgentId: picks.orchestratorAgentId || undefined,
     orchestratorModel: picks.orchestratorModel
   }
   const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents.value)
-  const orchestratorLane = runsRemotely ? { ...lane, orchestratorPollActive: true } : lane
+  const leavesThisMac = Boolean(ticketHost || orchestratorHost)
+  const orchestratorLane = leavesThisMac ? { ...lane, orchestratorPollActive: true } : lane
   const orchestrator = buildOrchestratorLaunch(
     orchestratorLane,
     launches,
@@ -433,7 +443,17 @@ const launchTerminalAutoRun = async (
     orchestratorContext,
     orchestratorChoice.model
   )
-  return store.autoRunLane(boardPath, lane.id, terminal.id, terminal.label, launches, useWorktrees, orchestrator, remotePaths)
+  return store.autoRunLane(
+    boardPath,
+    lane.id,
+    terminal.id,
+    terminal.label,
+    launches,
+    useWorktrees,
+    orchestrator,
+    picks.orchestratorMachine,
+    remotePaths
+  )
 }
 </script>
 

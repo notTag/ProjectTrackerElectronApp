@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -12,7 +12,9 @@ import {
   listSshHosts,
   parseSshConfigHosts,
   prepareRemoteRun,
+  remoteRepositoryRoot,
   remoteRunDirectory,
+  remoteTab,
   sshAgentArgs,
   sshRunner,
   sshTabCommand,
@@ -20,6 +22,7 @@ import {
 } from './sshHosts.js'
 
 const BOX = { label: 'box', sshArgs: ['box'] }
+const noOrigin = async () => ''
 
 const includeReaderOf = (files: Record<string, string>) => (pattern: string) => (pattern in files ? [files[pattern]] : [])
 
@@ -162,19 +165,56 @@ describe('over a fake ssh that runs the remote command locally', () => {
     git('init', '-q', '-b', 'main')
     git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
     const tickets = [{ number: 4, branchName: 't4-remote' }]
-    const { remoteRoot, worktreePaths } = await prepareRemoteRun({ machine: BOX, path: repository }, tickets, true)
+    const { remoteRoot, worktreePaths } = await prepareRemoteRun({ machine: BOX, path: repository }, tickets, true, noOrigin)
     expect(remoteRoot).toBe(repository)
     expect(worktreePaths).toEqual([path.join(repository, '.worktrees', 't4')])
     expect(git('branch', '--show-current').trim()).toBe('main')
 
     const notGit = path.join(scratch, 'plain')
     mkdirSync(notGit)
-    await expect(prepareRemoteRun({ machine: BOX, path: notGit }, tickets, true)).rejects.toThrow(`box:${notGit} is not a git repository: `)
+    await expect(prepareRemoteRun({ machine: BOX, path: notGit }, tickets, true, noOrigin)).rejects.toThrow(`box:${notGit} is not a git repository: `)
+  })
+
+  it('clones origin into a missing path, reuses it next run, and leaves a failed clone nothing', async () => {
+    const origin = path.join(scratch, 'origin repo')
+    mkdirSync(origin)
+    const gitIn = (repository: string, ...args: string[]) => execFileSync('git', ['-C', repository, ...args], { encoding: 'utf8' })
+    gitIn(origin, 'init', '-q', '-b', 'main')
+    gitIn(origin, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+    const clonePath = path.join(scratch, 'projects', 'cloned app')
+    const tickets = [{ number: 5, branchName: 't5-clone' }]
+    const originReads: string[] = []
+    const readOrigin = async () => (originReads.push(origin), origin)
+
+    const firstRun = await prepareRemoteRun({ machine: BOX, path: clonePath }, tickets, true, readOrigin)
+    expect(firstRun.worktreePaths).toEqual([path.join(clonePath, '.worktrees', 't5')])
+    expect(gitIn(clonePath, 'remote', 'get-url', 'origin').trim()).toBe(origin)
+
+    await prepareRemoteRun({ machine: BOX, path: clonePath }, tickets, true, readOrigin)
+    expect(originReads).toHaveLength(1)
+
+    const failedPath = path.join(scratch, 'projects', 'failed clone')
+    const missingOrigin = async () => path.join(scratch, 'no such origin')
+    await expect(prepareRemoteRun({ machine: BOX, path: failedPath }, tickets, true, missingOrigin)).rejects.toThrow(
+      `Could not clone origin into box:${failedPath}`
+    )
+    expect(existsSync(failedPath)).toBe(false)
+  })
+
+  it('resolves an orchestrator path inside a repo to its root, and fails a non-git one (#165)', async () => {
+    const repository = path.join(scratch, 'orchestrator repo')
+    const subdirectory = path.join(repository, 'packages')
+    mkdirSync(subdirectory, { recursive: true })
+    execFileSync('git', ['-C', repository, 'init', '-q'])
+    await expect(remoteRepositoryRoot({ machine: BOX, path: subdirectory })).resolves.toBe(repository)
+    const notGit = path.join(scratch, 'not a repo')
+    mkdirSync(notGit)
+    await expect(remoteRepositoryRoot({ machine: BOX, path: notGit })).rejects.toThrow(`box:${notGit} is not a git repository: `)
   })
 
   it('fails a run on an unreachable host before touching the repository', async () => {
     process.env.FAKE_SSH_EXIT = '255'
-    await expect(prepareRemoteRun({ machine: BOX, path: '/srv/repo' }, [], false)).rejects.toThrow('Cannot reach box over SSH')
+    await expect(prepareRemoteRun({ machine: BOX, path: '/srv/repo' }, [], false, noOrigin)).rejects.toThrow('Cannot reach box over SSH')
     delete process.env.FAKE_SSH_EXIT
   })
 
@@ -210,5 +250,16 @@ describe('over a fake ssh that runs the remote command locally', () => {
     delete process.env.FAKE_SSH_EXIT
     expect(failed.ok).toBe(false)
     expect(failed.message).toContain('Cannot reach box over SSH')
+  })
+})
+
+describe('remoteTab (#165)', () => {
+  const orchestrator = { command: "claude 'watch #1'", title: 'AUTORUN-ORCHESTRATOR-IN-DEV' }
+
+  it('keeps the title and wraps the command in ssh -t, cd into the repo first', () => {
+    const tab = remoteTab(orchestrator, BOX, "/srv/it's here")
+    expect(tab.title).toBe(orchestrator.title)
+    expect(tab.command).toBe(sshTabCommand(BOX, "/srv/it's here", orchestrator.command))
+    expect(tab.command.startsWith("ssh -t 'box' ")).toBe(true)
   })
 })

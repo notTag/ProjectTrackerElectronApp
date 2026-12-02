@@ -97,8 +97,10 @@ contextBridge.exposeInMainWorld('projectTracker', {
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
+    orchestratorMachine?: string,
     remotePaths?: Record<string, string>
-  ) => invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remotePaths }),
+  ) =>
+    invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths }),
   listMachines: () => invokePlain('machines:list'),
   saveMachine: (machine: Omit<SavedMachine, 'id'> & { id?: string }) => invokePlain('machines:save', machine),
   removeMachine: (machineId: string) => invokePlain('machines:remove', machineId),

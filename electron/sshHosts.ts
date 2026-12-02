@@ -5,9 +5,15 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { homeRelativeRemotePath } from '../src/shared/autoRun.js'
 import { shellQuote } from '../src/shared/projectTypes.js'
-import { GIT_TIMEOUT_MS, TICKET_WORKTREE_DIRECTORY, type MachineRunner, prepareTicketWorktrees } from './ticketWorktree.js'
+import {
+  ensureRemoteRepository,
+  GIT_TIMEOUT_MS,
+  TICKET_WORKTREE_DIRECTORY,
+  type MachineRunner,
+  prepareTicketWorktrees
+} from './ticketWorktree.js'
 import type { MachineTestResult } from '../src/shared/machines.js'
-import type { TicketWorktreeRequest } from '../src/shared/projectTypes.js'
+import type { TerminalTab, TicketWorktreeRequest } from '../src/shared/projectTypes.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -131,6 +137,11 @@ export const sshCommand = (machine: SshMachine, remoteCommand: string): string =
 export const sshTabCommand = (machine: SshMachine, directory: string, command: string): string =>
   sshCommand(machine, `cd ${shellQuote(directory)} && ${command}`)
 
+export const remoteTab = (tab: TerminalTab, machine: SshMachine, directory: string): TerminalTab => ({
+  ...tab,
+  command: sshTabCommand(machine, directory, tab.command)
+})
+
 export const sshAgentArgs = (machine: SshMachine, directory: string, agentArgv: string[]): string[] => {
   const agentCommand = agentArgv.map(shellQuote).join(' ')
   const remoteCommand = `cd ${shellQuote(directory)} && ${agentCommand}`
@@ -189,19 +200,31 @@ export const testConnection = async (machine: SshMachine): Promise<MachineTestRe
 
 export type RemoteRunRequest = { machine: SshMachine; path: string }
 
-export const prepareRemoteRun = async (
-  remote: RemoteRunRequest,
-  tickets: TicketWorktreeRequest[],
-  useWorktrees: boolean,
-  runnerFor: (machine: SshMachine) => MachineRunner = sshRunner
-) => {
-  await assertReachable(remote.machine)
-  const runner = runnerFor(remote.machine)
+const repositoryRootOn = async (remote: RemoteRunRequest, runner: MachineRunner) => {
   const repositoryPath = homeRelativeRemotePath(remote.path)
   const topLevelOutput = await runner.run(['-C', repositoryPath, 'rev-parse', '--show-toplevel']).catch((error: unknown) => {
     throw new Error(`${remote.machine.label}:${remote.path} is not a git repository: ${stderrOf(error)}`)
   })
-  const remoteRoot = topLevelOutput.trim()
+  return topLevelOutput.trim()
+}
+
+export const remoteRepositoryRoot = async (remote: RemoteRunRequest, runner = sshRunner(remote.machine)) => {
+  await assertReachable(remote.machine)
+  return repositoryRootOn(remote, runner)
+}
+
+export const prepareRemoteRun = async (
+  remote: RemoteRunRequest,
+  tickets: TicketWorktreeRequest[],
+  useWorktrees: boolean,
+  readCloneUrl: () => Promise<string>,
+  runnerFor: (machine: SshMachine) => MachineRunner = sshRunner
+) => {
+  await assertReachable(remote.machine)
+  const runner = runnerFor(remote.machine)
+  const remoteLabel = `${remote.machine.label}:${remote.path}`
+  await ensureRemoteRepository(homeRelativeRemotePath(remote.path), runner, readCloneUrl, remoteLabel)
+  const remoteRoot = await repositoryRootOn(remote, runner)
   const worktreePaths = useWorktrees ? await prepareTicketWorktrees(remoteRoot, tickets, runner) : []
   return { remoteRoot, worktreePaths }
 }
