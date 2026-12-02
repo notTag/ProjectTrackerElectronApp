@@ -502,12 +502,14 @@ describe('row-level writes', () => {
     const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
     const laneRows = () => database.prepare('SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY id').all(projectPath)
     const ticketLanes = () => database.prepare('SELECT id, lane_id FROM tickets WHERE project_path = ? ORDER BY id').all(projectPath)
+    repository.updateSwimLane(projectPath, 'unassigned', { agentPrompt: 'Triage it.' })
     const defaultLanes = laneRows()
     const ticketsBefore = ticketLanes()
 
     const created = repository.createEmptyWorkflow(projectPath, 'Blank')
     const blankBoard = created.boards?.[projectPath]
     expect(blankBoard?.lanes).toEqual([])
+    expect(blankBoard?.unassignedLane?.agentPrompt).toBe('Triage it.')
     expect(blankBoard?.workflows?.find((workflow) => workflow.name === 'Blank')).toMatchObject({ lanes: [], unsaved: false })
     expect(ticketLanes()).toEqual(ticketsBefore)
     expect(() => repository.createEmptyWorkflow(projectPath, ' blank ')).toThrow('already exists')

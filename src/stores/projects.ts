@@ -402,6 +402,8 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async requestWorkflowChange(projectPath: string, apply: PendingWorkflowChange['apply']) {
+      await saveQueue.catch(() => undefined)
+      await this.refreshWorkflowSummaries(projectPath)
       const active = activeWorkflow(this.board(projectPath))
       if (!active.unsaved) return apply(false)
       this.pendingWorkflowChange = { projectPath, workflowName: active.name, apply }

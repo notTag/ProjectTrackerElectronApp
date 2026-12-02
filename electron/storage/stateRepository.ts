@@ -119,7 +119,6 @@ const settingsOf = (state: ProjectTrackerState): Record<string, string | undefin
   [SETTING_THEME]: state.themeId
 })
 
-const EMPTY_LANES_JSON = '[]'
 
 const requiredWorkflowName = (name: string): string => {
   const trimmedName = name.trim()
@@ -141,12 +140,14 @@ const workflowLanesOf = (laneRows: Row[]): WorkflowLane[] =>
     .sort(byPositionThenId)
     .map((row) => ({ id: String(row.id), name: String(row.name) }))
 
+const COLUMNS_OUTSIDE_WORKFLOW_EDITS = new Set(['project_path', 'agent_file_path', 'orchestrator_file_path'])
+
 const sameLaneRows = (liveRows: Row[], storedRows: Row[]): boolean => {
   if (liveRows.length !== storedRows.length) return false
   const live = [...liveRows].sort(byPositionThenId)
   const stored = [...storedRows].sort(byPositionThenId)
   return stored.every((storedRow, index) => {
-    const storedColumns = Object.keys(storedRow).filter((column) => column !== 'project_path')
+    const storedColumns = Object.keys(storedRow).filter((column) => !COLUMNS_OUTSIDE_WORKFLOW_EDITS.has(column))
     return storedColumns.every((column) => storedRow[column] === live[index][column])
   })
 }
@@ -534,8 +535,9 @@ export class StateRepository {
       this.assertWorkflowNameFree(projectPath, trimmedName)
       if (saveFirst) this.snapshotLanesInto(projectPath, activeId)
       const workflowId = randomUUID()
-      this.insertWorkflowRow(projectPath, workflowId, trimmedName, EMPTY_LANES_JSON)
-      this.replaceLiveLanes(projectPath, workflowId, EMPTY_LANES_JSON)
+      const noStatusOnlyJson = this.unassignedLaneRowJson(projectPath)
+      this.insertWorkflowRow(projectPath, workflowId, trimmedName, noStatusOnlyJson)
+      this.replaceLiveLanes(projectPath, workflowId, noStatusOnlyJson)
     })
     return this.getState()
   }
@@ -628,6 +630,11 @@ export class StateRepository {
 
   private laneRowsJson(projectPath: string): string {
     const rows = this.select('SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position, id', [projectPath])
+    return JSON.stringify(rows)
+  }
+
+  private unassignedLaneRowJson(projectPath: string): string {
+    const rows = this.select('SELECT * FROM swim_lanes WHERE project_path = ? AND is_unassigned = 1', [projectPath])
     return JSON.stringify(rows)
   }
 
