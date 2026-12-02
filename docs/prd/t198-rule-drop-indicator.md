@@ -30,7 +30,7 @@ CSS only, `src/styles/ticket-modal.css`. No Vue/TS change expected.
    - `drop-after` → `bottom: -4px` (inside next row's padding-top; last row → space above `.graph-rule-add`, which has `margin-top: 8px`)
 5. Horizontal — text column only:
    - `left` = handle width + 6px gap, `right` = delete width + 6px gap
-   - Handle/delete widths are content-sized today (`padding: 2px 6px` / `2px 8px`, single glyph) → give both a fixed width via CSS custom props on `.graph-rule` (e.g. `--rule-handle-w`, `--rule-delete-w`) and reuse those props in `left`/`right` calc, so inset can't drift from the buttons
+   - Handle/delete widths are content-sized today (`padding: 2px 6px` / `2px 8px`, single glyph) → give both a fixed width via CSS custom props on `.graph-rule` (e.g. `--rule-handle-width`, `--rule-delete-width`, plus `--rule-gap`) and reuse those props in `left`/`right` calc, so inset can't drift from the buttons
    - Alternative if fixed widths change the look: measure in devtools, hard-code insets with a `ponytail:` comment naming the coupling
 
 ## Acceptance criteria

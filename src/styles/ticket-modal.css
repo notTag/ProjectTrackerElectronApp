@@ -675,8 +675,8 @@ span.ticket-image-thumb {
   padding-top: var(--rule-gap);
 }
 .graph-rule textarea { flex: 1; min-height: 0; resize: none; field-sizing: content; }
-.graph-rule-delete { width: var(--rule-delete-width); padding: 2px 0; }
-.graph-rule-handle { width: var(--rule-handle-width); padding: 2px 0; cursor: grab; }
+.graph-rule-delete { width: var(--rule-delete-width); flex-shrink: 0; padding: 2px 0; }
+.graph-rule-handle { width: var(--rule-handle-width); flex-shrink: 0; padding: 2px 0; cursor: grab; }
 .graph-rule-handle:active { cursor: grabbing; }
 .graph-rule.drop-before::before, .graph-rule.drop-after::after {
   content: '';
