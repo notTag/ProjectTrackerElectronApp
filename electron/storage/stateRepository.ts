@@ -31,7 +31,9 @@ import {
   type LaneStoreEntry,
   type LaneWritePatch,
   type ProjectWritePatch,
-  type User
+  type User,
+  type WorkflowLane,
+  type WorkflowSummary
 } from '../../src/shared/projectTypes.js'
 import {
   asBool,
@@ -116,6 +118,38 @@ const settingsOf = (state: ProjectTrackerState): Record<string, string | undefin
   [SETTING_SCANNED_AT]: state.snapshot.scannedAt,
   [SETTING_THEME]: state.themeId
 })
+
+const EMPTY_LANES_JSON = '[]'
+
+const requiredWorkflowName = (name: string): string => {
+  const trimmedName = name.trim()
+  if (!trimmedName) throw new Error('A workflow needs a name.')
+  return trimmedName
+}
+
+const parseLaneRows = (lanesJson: string): Row[] => {
+  const rows = parseJson<unknown>(lanesJson, [])
+  return Array.isArray(rows) ? (rows as Row[]) : []
+}
+
+const byPositionThenId = (first: Row, second: Row) =>
+  Number(first.position) - Number(second.position) || String(first.id).localeCompare(String(second.id))
+
+const workflowLanesOf = (laneRows: Row[]): WorkflowLane[] =>
+  laneRows
+    .filter((row) => !asBool(row.is_unassigned))
+    .sort(byPositionThenId)
+    .map((row) => ({ id: String(row.id), name: String(row.name) }))
+
+const sameLaneRows = (liveRows: Row[], storedRows: Row[]): boolean => {
+  if (liveRows.length !== storedRows.length) return false
+  const live = [...liveRows].sort(byPositionThenId)
+  const stored = [...storedRows].sort(byPositionThenId)
+  return stored.every((storedRow, index) => {
+    const storedColumns = Object.keys(storedRow).filter((column) => column !== 'project_path')
+    return storedColumns.every((column) => storedRow[column] === live[index][column])
+  })
+}
 
 const listChanges = (next: string[], previous: string[]) => ({
   added: next.filter((entry) => !previous.includes(entry)),
@@ -473,11 +507,12 @@ export class StateRepository {
     }))
   }
 
-  // One transaction: snapshot the live lanes into the active workflow, replace
-  // them with the target's, then switch. Tickets are never touched (R5): one
-  // whose lane the target lacks shows in No status until it swaps back.
+  // Live swim_lanes rows are the active workflow's working copy; its lanes_json
+  // is the stored copy, written only by saveFirst or saveActiveWorkflow. A
+  // swap without saveFirst discards the working copy's edits. Tickets are never
+  // touched: one whose lane the target lacks is hidden until it swaps back.
   // The insert trigger only fills a NULL closed_at, so swaps never re-date one.
-  activateWorkflow(projectPath: string, workflowId: string): ProjectTrackerState {
+  activateWorkflow(projectPath: string, workflowId: string, saveFirst = false): ProjectTrackerState {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
       if (workflowId === activeId) return
@@ -486,40 +521,85 @@ export class StateRepository {
         workflowId
       ])
       if (!target) throw new Error(`Workflow ${workflowId} does not exist.`)
+      if (saveFirst) this.snapshotLanesInto(projectPath, activeId)
+      this.replaceLiveLanes(projectPath, workflowId, String(target.lanes_json))
+    })
+    return this.getState()
+  }
+
+  createEmptyWorkflow(projectPath: string, name: string, saveFirst = false): ProjectTrackerState {
+    const trimmedName = requiredWorkflowName(name)
+    this.transaction(() => {
+      const activeId = this.ensureActiveWorkflow(projectPath)
+      this.assertWorkflowNameFree(projectPath, trimmedName)
+      if (saveFirst) this.snapshotLanesInto(projectPath, activeId)
+      const workflowId = randomUUID()
+      this.insertWorkflowRow(projectPath, workflowId, trimmedName, EMPTY_LANES_JSON)
+      this.replaceLiveLanes(projectPath, workflowId, EMPTY_LANES_JSON)
+    })
+    return this.getState()
+  }
+
+  saveActiveWorkflow(projectPath: string): ProjectTrackerState {
+    this.transaction(() => {
+      const activeId = this.ensureActiveWorkflow(projectPath)
       this.snapshotLanesInto(projectPath, activeId)
-      this.run('DELETE FROM swim_lanes WHERE project_path = ?', [projectPath])
-      this.insertLaneRows(projectPath, String(target.lanes_json))
-      // The insert trigger closes tickets in the target's closing lanes; this
-      // is the unflag half, matching swim_lanes_closed_at_on_flag.
-      this.run(
-        `UPDATE tickets SET closed_at = NULL
-         WHERE project_path = ? AND closed_at IS NOT NULL
-           AND lane_id IN (SELECT id FROM swim_lanes WHERE project_path = ? AND closes_ticket = 0)`,
-        [projectPath, projectPath]
-      )
+    })
+    return this.getState()
+  }
+
+  cloneWorkflow(projectPath: string, name: string): ProjectTrackerState {
+    const trimmedName = requiredWorkflowName(name)
+    this.transaction(() => {
+      this.ensureActiveWorkflow(projectPath)
+      this.assertWorkflowNameFree(projectPath, trimmedName)
+      const workflowId = randomUUID()
+      this.insertWorkflowRow(projectPath, workflowId, trimmedName, this.laneRowsJson(projectPath))
       this.run('UPDATE projects SET active_workflow_id = ? WHERE path = ?', [workflowId, projectPath])
     })
     return this.getState()
   }
 
-  // A copy of the active workflow under the same lane ids, so every ticket
-  // stays in its lane. The live rows don't change; only the active id does.
-  createWorkflow(projectPath: string, name: string): ProjectTrackerState {
-    const trimmedName = name.trim()
-    if (!trimmedName) throw new Error('A workflow needs a name.')
-    this.transaction(() => {
-      const activeId = this.ensureActiveWorkflow(projectPath)
-      const nameTaken = this.select('SELECT 1 FROM workflows WHERE project_path = ? AND lower(name) = lower(?)', [
-        projectPath,
-        trimmedName
-      ])
-      if (nameTaken.length > 0) throw new Error(`A workflow named "${trimmedName}" already exists on this board.`)
-      const lanesJson = this.snapshotLanesInto(projectPath, activeId)
-      const workflowId = randomUUID()
-      this.insertWorkflowRow(projectPath, workflowId, trimmedName, lanesJson)
-      this.run('UPDATE projects SET active_workflow_id = ? WHERE path = ?', [workflowId, projectPath])
+  workflowSummaries(projectPath: string): WorkflowSummary[] {
+    const workflowRows = this.select('SELECT id, name, lanes_json FROM workflows WHERE project_path = ? ORDER BY position', [
+      projectPath
+    ])
+    if (workflowRows.length === 0) return []
+    const [project] = this.select('SELECT active_workflow_id FROM projects WHERE path = ?', [projectPath])
+    const activeId = asText(project?.active_workflow_id)
+    const liveRows = this.select('SELECT * FROM swim_lanes WHERE project_path = ?', [projectPath])
+    return workflowRows.map((row) => {
+      const storedRows = parseLaneRows(String(row.lanes_json))
+      const isActive = String(row.id) === activeId
+      return {
+        id: String(row.id),
+        name: String(row.name),
+        lanes: workflowLanesOf(isActive ? liveRows : storedRows),
+        unsaved: isActive && !sameLaneRows(liveRows, storedRows)
+      }
     })
-    return this.getState()
+  }
+
+  private replaceLiveLanes(projectPath: string, workflowId: string, lanesJson: string) {
+    this.run('DELETE FROM swim_lanes WHERE project_path = ?', [projectPath])
+    this.insertLaneRows(projectPath, lanesJson)
+    // The insert trigger closes tickets in the target's closing lanes; this
+    // is the unflag half, matching swim_lanes_closed_at_on_flag.
+    this.run(
+      `UPDATE tickets SET closed_at = NULL
+       WHERE project_path = ? AND closed_at IS NOT NULL
+         AND lane_id IN (SELECT id FROM swim_lanes WHERE project_path = ? AND closes_ticket = 0)`,
+      [projectPath, projectPath]
+    )
+    this.run('UPDATE projects SET active_workflow_id = ? WHERE path = ?', [workflowId, projectPath])
+  }
+
+  private assertWorkflowNameFree(projectPath: string, name: string) {
+    const nameTaken = this.select('SELECT 1 FROM workflows WHERE project_path = ? AND lower(name) = lower(?)', [
+      projectPath,
+      name
+    ])
+    if (nameTaken.length > 0) throw new Error(`A workflow named "${name}" already exists on this board.`)
   }
 
   // Stores the virtual Default on first use, and recreates the active row if an
@@ -905,14 +985,13 @@ export class StateRepository {
 
     for (const row of ticketRows) boardFor(String(row.project_path)).tickets.push(ticketFromRow(row))
 
-    const workflowRows = this.select(
-      `SELECT project_path, id, name FROM workflows WHERE project_path IN (${visibleProjects}) ORDER BY project_path, position`,
+    const projectsWithWorkflows = this.select(
+      `SELECT DISTINCT project_path FROM workflows WHERE project_path IN (${visibleProjects})`,
       [this.userId]
     )
-    for (const row of workflowRows) {
-      const board = boardFor(String(row.project_path))
-      board.workflows ??= []
-      board.workflows.push({ id: String(row.id), name: String(row.name) })
+    for (const row of projectsWithWorkflows) {
+      const projectPath = String(row.project_path)
+      boardFor(projectPath).workflows = this.workflowSummaries(projectPath)
     }
     const activeRows = this.select(
       `SELECT path, active_workflow_id FROM projects WHERE active_workflow_id IS NOT NULL AND path IN (${visibleProjects})`,

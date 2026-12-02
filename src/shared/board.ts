@@ -33,9 +33,16 @@ export interface ProjectBoard {
   activeWorkflowId?: string
 }
 
+export interface WorkflowLane {
+  id: string
+  name: string
+}
+
 export interface WorkflowSummary {
   id: string
   name: string
+  lanes: WorkflowLane[]
+  unsaved: boolean
 }
 
 export interface LaneStoreEntry {
@@ -53,7 +60,10 @@ export const DEFAULT_WORKFLOW_ID = 'default'
 
 export const DEFAULT_WORKFLOW_NAME = 'Development Workflow'
 
-export const workflowNameProblem = (name: string, existing: WorkflowSummary[]): string => {
+export const WORKFLOW_SWITCH_BLOCKED_TITLE =
+  'An agent or orchestrator is running on this board. Workflows can be switched once it finishes.'
+
+export const workflowNameProblem = (name: string, existing: Pick<WorkflowSummary, 'name'>[]): string => {
   const trimmedName = name.trim()
   if (!trimmedName) return 'Name the workflow.'
   const lowerName = trimmedName.toLowerCase()
@@ -62,13 +72,61 @@ export const workflowNameProblem = (name: string, existing: WorkflowSummary[]): 
   return ''
 }
 
-export const boardWorkflows = (board: ProjectBoard): WorkflowSummary[] =>
-  board.workflows?.length ? board.workflows : [{ id: DEFAULT_WORKFLOW_ID, name: DEFAULT_WORKFLOW_NAME }]
+const liveWorkflowLanes = (board: ProjectBoard): WorkflowLane[] =>
+  board.lanes.map((lane) => ({ id: lane.id, name: lane.name }))
+
+export const boardWorkflows = (board: ProjectBoard): WorkflowSummary[] => {
+  if (board.workflows?.length) return board.workflows
+  return [{ id: DEFAULT_WORKFLOW_ID, name: DEFAULT_WORKFLOW_NAME, lanes: liveWorkflowLanes(board), unsaved: false }]
+}
 
 export const activeWorkflow = (board: ProjectBoard): WorkflowSummary => {
   const workflows = boardWorkflows(board)
   const activeId = board.activeWorkflowId ?? DEFAULT_WORKFLOW_ID
   return workflows.find((workflow) => workflow.id === activeId) ?? workflows[0]
+}
+
+export const workflowLanes = (board: ProjectBoard, workflow: WorkflowSummary): WorkflowLane[] =>
+  workflow.id === activeWorkflow(board).id ? liveWorkflowLanes(board) : workflow.lanes
+
+const workflowHasLane = (board: ProjectBoard, workflow: WorkflowSummary, laneId: string) =>
+  workflowLanes(board, workflow).some((lane) => lane.id === laneId)
+
+const lanesOnlyInInactiveWorkflows = (board: ProjectBoard): Set<string> => {
+  const activeId = activeWorkflow(board).id
+  const inactiveWorkflows = boardWorkflows(board).filter((workflow) => workflow.id !== activeId)
+  const inactiveLaneIds = inactiveWorkflows.flatMap((workflow) => workflow.lanes.map((lane) => lane.id))
+  const liveLaneIds = new Set(board.lanes.map((lane) => lane.id))
+  return new Set(inactiveLaneIds.filter((laneId) => !liveLaneIds.has(laneId)))
+}
+
+export const isTicketOnActiveWorkflow = (board: ProjectBoard, ticket: Pick<Ticket, 'laneId'>): boolean =>
+  ticket.laneId === UNASSIGNED_LANE_ID || board.lanes.some((lane) => lane.id === ticket.laneId)
+
+export const activeWorkflowTickets = (board: ProjectBoard): Ticket[] =>
+  board.tickets.filter((ticket) => isTicketOnActiveWorkflow(board, ticket))
+
+export const workflowTicketCount = (board: ProjectBoard, workflow: WorkflowSummary): number => {
+  const laneIds = new Set(workflowLanes(board, workflow).map((lane) => lane.id))
+  return board.tickets.filter((ticket) => laneIds.has(ticket.laneId)).length
+}
+
+export const workflowOfTicket = (board: ProjectBoard, ticket: Pick<Ticket, 'laneId'>): WorkflowSummary | undefined => {
+  const active = activeWorkflow(board)
+  if (workflowHasLane(board, active, ticket.laneId)) return active
+  return boardWorkflows(board).find((workflow) => workflowHasLane(board, workflow, ticket.laneId))
+}
+
+export type WorkflowMoveBlock = 'holdsTicketLane' | 'hasNoLanes' | undefined
+
+export const workflowMoveBlock = (
+  board: ProjectBoard,
+  workflow: WorkflowSummary,
+  ticket: Pick<Ticket, 'laneId'>
+): WorkflowMoveBlock => {
+  if (workflowHasLane(board, workflow, ticket.laneId)) return 'holdsTicketLane'
+  if (workflowLanes(board, workflow).length === 0) return 'hasNoLanes'
+  return undefined
 }
 
 const DEFAULT_LANE_NAMES = ['Idea', 'PRD', 'In Development', 'In PR', 'In Dev', 'In QA', 'In Production']
@@ -229,12 +287,15 @@ const highestTicketNumber = (tickets: Ticket[]) =>
 
 export const nextTicketNumber = (board: ProjectBoard) => highestTicketNumber(board.tickets) + 1
 
-// Repairs a board on read: tickets whose lane no longer exists fall back to the
+// Repairs a board on read: tickets whose lane is in no workflow fall back to the
 // unassigned column rather than rendering nowhere, and tickets saved before
-// numbers existed are backfilled. Saving afterwards persists the number repair;
-// the lane fallback is display-only (see keepParkedLaneIds).
+// numbers existed are backfilled. A ticket whose lane only an inactive workflow
+// holds keeps its lane and so renders in no column: it is hidden, not orphaned.
+// Saving afterwards persists the number repair; the lane fallback is
+// display-only (see keepParkedLaneIds).
 export const normalizeBoard = (board: ProjectBoard): ProjectBoard => {
   const knownLaneIds = new Set([...board.lanes.map((lane) => lane.id), UNASSIGNED_LANE_ID])
+  for (const hiddenLaneId of lanesOnlyInInactiveWorkflows(board)) knownLaneIds.add(hiddenLaneId)
   const hasOrphans = board.tickets.some((ticket) => !knownLaneIds.has(ticket.laneId))
   const hasUnnumbered = board.tickets.some((ticket) => !(ticket.number > 0))
   if (!hasOrphans && !hasUnnumbered) return board
@@ -249,10 +310,10 @@ export const normalizeBoard = (board: ProjectBoard): ProjectBoard => {
   return { ...board, tickets }
 }
 
-// A ticket whose lane belongs to another workflow is parked: it shows in No
-// status, but keeps its stored lane so swapping back puts it where it was.
-// Undoes normalizeBoard's fallback on an edited board before it is written,
-// for every ticket the edit itself left in No status.
+// A ticket whose lane is in no stored workflow is parked: it shows in No status,
+// but keeps its stored lane so a later swap or save that brings the lane back
+// puts it where it was. Undoes normalizeBoard's fallback on an edited board
+// before it is written, for every ticket the edit itself left in No status.
 export const keepParkedLaneIds = (stored: ProjectBoard | undefined, edited: ProjectBoard): ProjectBoard => {
   if (!stored) return edited
   const storedLaneIds = new Set([...stored.lanes.map((lane) => lane.id), UNASSIGNED_LANE_ID])

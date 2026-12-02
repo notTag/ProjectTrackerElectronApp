@@ -13,7 +13,14 @@ import {
   addExternalLink,
   agentForTicket,
   boardLaneById,
+  boardWorkflows,
   canResume,
+  isTicketOnActiveWorkflow,
+  workflowLanes,
+  workflowMoveBlock,
+  workflowOfTicket,
+  type WorkflowMoveBlock,
+  type WorkflowSummary,
   checklistProgress,
   effectiveNextLaneId,
   findAgent,
@@ -370,6 +377,45 @@ const resumeTicketAgent = (ticket: Ticket) => void store.resumeTicketAgent(proje
 
 const hasLiveAgentInLane = (ticket: Ticket) => runningAgentRuns([ticket]).length > 0
 
+const WORKFLOW_MOVE_BLOCK_LABELS: Record<NonNullable<WorkflowMoveBlock>, string> = {
+  holdsTicketLane: 'Already in this workflow',
+  hasNoLanes: 'Has no lanes'
+}
+
+const ticketWorkflowId = computed(() => workflowOfTicket(board.value, props.ticket)?.id ?? '')
+const workflowOptions = computed(() =>
+  boardWorkflows(board.value).map((workflow) => ({
+    workflow,
+    block: workflowMoveBlock(board.value, workflow, props.ticket)
+  }))
+)
+const ticketAgentRunning = computed(
+  () => Boolean(store.agentRunning[props.ticket.id]) || hasLiveAgentInLane(props.ticket)
+)
+
+const workflowMove = ref<{ workflow: WorkflowSummary; laneId: string } | null>(null)
+watch(() => props.ticket.id, () => {
+  workflowMove.value = null
+})
+
+const startWorkflowMove = (select: HTMLSelectElement) => {
+  const pickedWorkflow = boardWorkflows(board.value).find((workflow) => workflow.id === select.value)
+  select.value = ticketWorkflowId.value
+  if (!pickedWorkflow) return
+  const [firstLane] = workflowLanes(board.value, pickedWorkflow)
+  if (!firstLane) return
+  workflowMove.value = { workflow: pickedWorkflow, laneId: firstLane.id }
+}
+
+const confirmWorkflowMove = () => {
+  const move = workflowMove.value
+  workflowMove.value = null
+  if (!move) return
+  editTicket(props.ticket, { laneId: move.laneId })
+  const staysOnBoard = isTicketOnActiveWorkflow(board.value, { laneId: move.laneId })
+  if (!staysOnBoard) emit('close')
+}
+
 const runTicketAgent = async (ticket: Ticket) => {
   const agent = agentForTicket(ticket, agents.value)
   const lane = laneOfTicket(ticket)
@@ -382,6 +428,10 @@ const runTicketAgent = async (ticket: Ticket) => {
 // BoardView's single Escape handler calls this at its place in the order.
 defineExpose({
   closeMenuOnEscape: () => {
+    if (workflowMove.value) {
+      workflowMove.value = null
+      return true
+    }
     if (!modalFieldsMenuOpen.value) return false
     modalFieldsMenuOpen.value = false
     return true
@@ -461,6 +511,26 @@ defineExpose({
             >
               <option :value="UNASSIGNED_LANE_ID">{{ UNASSIGNED_LANE_NAME }}</option>
               <option v-for="lane in board.lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
+            </select>
+          </label>
+
+          <label>
+            Workflow
+            <select
+              :value="ticketWorkflowId"
+              :disabled="ticketAgentRunning"
+              :title="ticketAgentRunning ? 'An agent is running on this ticket.' : 'Move this ticket to another workflow'"
+              @change="startWorkflowMove($event.target as HTMLSelectElement)"
+            >
+              <option v-if="!ticketWorkflowId" value="" disabled>None</option>
+              <option
+                v-for="option in workflowOptions"
+                :key="option.workflow.id"
+                :value="option.workflow.id"
+                :disabled="Boolean(option.block)"
+              >
+                {{ option.workflow.name }}{{ option.block ? ` (${WORKFLOW_MOVE_BLOCK_LABELS[option.block]})` : '' }}
+              </option>
             </select>
           </label>
 
@@ -826,5 +896,22 @@ defineExpose({
         <button @click="emit('close')">Done</button>
       </div>
     </section>
+    <div v-if="workflowMove" class="modal-backdrop" @click.self="workflowMove = null">
+      <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="workflow-move-title">
+        <h2 id="workflow-move-title">Move #{{ ticket.number }} to {{ workflowMove.workflow.name }}?</h2>
+        <label>
+          Lane
+          <select v-model="workflowMove.laneId">
+            <option v-for="lane in workflowLanes(board, workflowMove.workflow)" :key="lane.id" :value="lane.id">
+              {{ lane.name }}
+            </option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="secondary" @click="workflowMove = null">Cancel</button>
+          <button type="button" @click="confirmWorkflowMove">Move</button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
