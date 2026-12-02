@@ -6,7 +6,7 @@ const REPOSITORY_ROOT = '/repo'
 const WORKTREE_PATH = '/repo/.worktrees/t3'
 const MAIN_ONLY_PORCELAIN = 'worktree /repo\nHEAD abc\nbranch refs/heads/main'
 
-const fakeRunner = (options: { existingBranch?: boolean; existingPaths?: string[] } = {}) => {
+const fakeRunner = (options: { existingBranch?: boolean; existingRemoteBranch?: boolean; existingPaths?: string[] } = {}) => {
   const gitCalls: string[][] = []
   const existingPaths = new Set(options.existingPaths ?? [])
   const stdoutFor = (gitArgs: string[]) => {
@@ -16,6 +16,9 @@ const fakeRunner = (options: { existingBranch?: boolean; existingPaths?: string[
     if (command === 'rev-parse --verify --quiet refs/heads/ticket-3' && !options.existingBranch) {
       throw new Error('no such branch')
     }
+    if (command === 'rev-parse --verify --quiet refs/remotes/origin/ticket-3' && !options.existingRemoteBranch) {
+      throw new Error('no such remote branch')
+    }
     return ''
   }
   const runner: MachineRunner = {
@@ -24,9 +27,9 @@ const fakeRunner = (options: { existingBranch?: boolean; existingPaths?: string[
       gitCalls.push(gitArgs)
       return stdoutFor(gitArgs)
     },
-    pathExists: (filePath) => existingPaths.has(filePath),
-    readText: () => '',
-    appendText: () => {}
+    pathExists: async (filePath) => existingPaths.has(filePath),
+    readText: async () => '',
+    appendText: async () => {}
   }
   return { runner, gitCalls }
 }
@@ -40,6 +43,7 @@ const LOOKUP_CALLS = [
   ['worktree', 'list', '--porcelain'],
   ['rev-parse', '--verify', '--quiet', 'refs/heads/ticket-3']
 ]
+const REMOTE_BRANCH_LOOKUP = ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/ticket-3']
 
 describe('ensureTicketWorktree on an injected runner', () => {
   it('creates a new branch from the base ref', async () => {
@@ -48,8 +52,15 @@ describe('ensureTicketWorktree on an injected runner', () => {
     expect(gitCalls).toEqual([
       ...SHARED_PREFIX,
       ...LOOKUP_CALLS,
+      REMOTE_BRANCH_LOOKUP,
       ['worktree', 'add', '--no-track', '-b', 'ticket-3', WORKTREE_PATH, 'origin/main']
     ])
+  })
+
+  it('continues a branch that exists only on origin', async () => {
+    const { runner, gitCalls } = fakeRunner({ existingRemoteBranch: true })
+    await ensureTicketWorktree(REPOSITORY_ROOT, 3, 'ticket-3', 'origin/main', runner)
+    expect(gitCalls.at(-1)).toEqual(['worktree', 'add', '--track', '-b', 'ticket-3', WORKTREE_PATH, 'origin/ticket-3'])
   })
 
   it('checks out an existing branch as-is', async () => {

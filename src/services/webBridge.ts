@@ -123,10 +123,11 @@ export const webBridge = {
   onScanProgress: (callback) => subscribe('scan-progress', (progress) => callback(progress as ScanProgress)),
   cancelScan: () => invoke('projects:scan-cancel'),
   pickScanDirectory: () => invoke('dialog:pick-scan-directory'),
-  openProjectIn: (projectPath, targetId, command, title) =>
-    invoke('project:open-in', { projectPath, targetId, command, title }),
-  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator) =>
-    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator }),
+  openProjectIn: (projectPath, targetId, command, title, host) =>
+    invoke('project:open-in', { projectPath, targetId, command, title, host }),
+  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, remote) =>
+    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remote }),
+  listSshHosts: () => invoke('ssh:hosts'),
   prepareTicketWorktrees: (projectPath, tickets) => invoke('lane:prepare-worktrees', { projectPath, tickets }),
   runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd) =>
     invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, cwd }),

@@ -6,14 +6,18 @@ export type AutoRunPicks = {
   orchestratorAgentId: string
   orchestratorModel: string
   terminalId: string
+  host: string
+  remotePath: string
 }
 
 export const HEADLESS_AUTO_RUN_ID = 'headless'
+export const LOCAL_MACHINE = ''
 </script>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import ModelField from '@/components/ModelField.vue'
+import { projectTrackerApi } from '@/services/projectTrackerApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { autoRunUsesWorktrees, findAgent, type SwimLane } from '@/shared/projectTypes'
 import { useBoardContext } from './boardContext'
@@ -33,6 +37,35 @@ const orchestratorModel = ref(props.lane.orchestratorModel ?? '')
 const terminalId = ref(autoRunTerminal(props.lane).id)
 const isHeadless = computed(() => terminalId.value === HEADLESS_AUTO_RUN_ID)
 
+const sshHosts = ref<string[]>([])
+const host = ref(LOCAL_MACHINE)
+const remotePath = ref('')
+const isRemote = computed(() => host.value !== LOCAL_MACHINE)
+const hostsLoaded = ref(false)
+const canRun = computed(() => hostsLoaded.value && (!isRemote.value || remotePath.value.trim() !== ''))
+const usesWorktrees = autoRunUsesWorktrees(props.lane)
+
+const pickHost = (pickedHost: string) => {
+  host.value = pickedHost
+  remotePath.value = props.lane.autoRunRemotePaths?.[pickedHost] ?? ''
+  if (pickedHost !== LOCAL_MACHINE && isHeadless.value) terminalId.value = autoRunTerminal(props.lane).id
+}
+
+onMounted(async () => {
+  sshHosts.value = await projectTrackerApi.listSshHosts().catch(() => [])
+  const laneHost = props.lane.autoRunHost ?? LOCAL_MACHINE
+  if (sshHosts.value.includes(laneHost)) pickHost(laneHost)
+  hostsLoaded.value = true
+})
+
+const placementHint = computed(() => {
+  const remoteDirectory = `${host.value}:${remotePath.value.trim() || '<path>'}`
+  if (isRemote.value && usesWorktrees) return `Runs on ${remoteDirectory}/.worktrees/tN, each on its own branch cut from freshly fetched main.`
+  if (isRemote.value) return `All run on ${remoteDirectory}, on whatever branch it has checked out.`
+  if (usesWorktrees) return 'Each runs in .worktrees/tN on its own branch, cut from freshly fetched main.'
+  return 'All run in the project directory, on whatever branch it has checked out.'
+})
+
 const changeAgent = () => {
   const agent = findAgent(agents.value, agentId.value)
   model.value = agent.defaultModel ?? ''
@@ -45,7 +78,9 @@ const confirm = () =>
     model: model.value,
     orchestratorAgentId: orchestratorAgentId.value,
     orchestratorModel: orchestratorModel.value,
-    terminalId: terminalId.value
+    terminalId: terminalId.value,
+    host: host.value,
+    remotePath: remotePath.value.trim()
   })
 </script>
 
@@ -92,28 +127,27 @@ const confirm = () =>
           <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
             {{ terminal.label }}
           </option>
-          <option :value="HEADLESS_AUTO_RUN_ID">Headless</option>
+          <option v-if="!isRemote" :value="HEADLESS_AUTO_RUN_ID">Headless</option>
         </select>
         {{ isHeadless ? 'in the background.' : 'tab.' }}
       </p>
       <p class="auto-run-question">
         <label>
           Machine
-          <select>
-            <option value="local">Local</option>
+          <select :value="host" @change="pickHost(($event.target as HTMLSelectElement).value)">
+            <option :value="LOCAL_MACHINE">Local</option>
+            <option v-for="sshHost in sshHosts" :key="sshHost" :value="sshHost">{{ sshHost }}</option>
           </select>
         </label>
+        <label v-if="isRemote">
+          Remote repo path
+          <input v-model="remotePath" type="text" placeholder="~/code/repo" spellcheck="false" />
+        </label>
       </p>
-      <p class="field-hint">
-        {{
-          autoRunUsesWorktrees(lane)
-            ? 'Each runs in .worktrees/tN on its own branch, cut from freshly fetched main.'
-            : 'All run in the project directory, on whatever branch it has checked out.'
-        }}
-      </p>
+      <p class="field-hint">{{ placementHint }}</p>
       <div class="modal-actions">
         <button class="secondary" @click="emit('close')">Cancel</button>
-        <button @click="confirm">Run</button>
+        <button :disabled="!canRun" @click="confirm">Run</button>
       </div>
     </section>
   </div>

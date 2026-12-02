@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 import type {
   AgentRetryEvent,
+  AutoRunRemote,
   AutoRunTicketLaunch,
   TicketWorktreeRequest,
   LaneWritePatch,
@@ -87,15 +88,17 @@ contextBridge.exposeInMainWorld('projectTracker', {
   },
   cancelScan: () => invokePlain('projects:scan-cancel'),
   pickScanDirectory: () => invokePlain('dialog:pick-scan-directory'),
-  openProjectIn: (projectPath: string, targetId: string, command?: string, title?: string) =>
-    invokePlain('project:open-in', { projectPath, targetId, command, title }),
+  openProjectIn: (projectPath: string, targetId: string, command?: string, title?: string, host?: string) =>
+    invokePlain('project:open-in', { projectPath, targetId, command, title, host }),
   autoRunLane: (
     projectPath: string,
     targetId: string,
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
-    orchestrator?: TerminalTab
-  ) => invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator }),
+    orchestrator?: TerminalTab,
+    remote?: AutoRunRemote
+  ) => invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, remote }),
+  listSshHosts: () => invokePlain('ssh:hosts'),
   prepareTicketWorktrees: (projectPath: string, tickets: TicketWorktreeRequest[]) =>
     invokePlain('lane:prepare-worktrees', { projectPath, tickets }),
   runTicketAgent: (

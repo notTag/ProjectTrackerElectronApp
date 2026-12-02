@@ -9,6 +9,7 @@ import {
   boardLaneById,
   type AgentRetryEvent,
   type AutoRunLaunchEntry,
+  type AutoRunRemote,
   type HeadlessAutoRunEntry,
   type TabLiveness,
   boardWrites,
@@ -959,12 +960,12 @@ export const useProjectsStore = defineStore('projects', {
       })
     },
 
-    async openIn(path: string, targetId: string, command?: string, title?: string): Promise<boolean> {
+    async openIn(path: string, targetId: string, command?: string, title?: string, host?: string): Promise<boolean> {
       // Clear before awaiting so a repeat of the same text still restarts
       // MessageBanners' auto-dismiss timer (its watch skips same-value writes).
       this.notice = null
       try {
-        const result = await projectTrackerApi.openProjectIn(path, targetId, command, title)
+        const result = await projectTrackerApi.openProjectIn(path, targetId, command, title, host)
         if (result.fallbackCommand) {
           this.notice = `${result.appLabel} could not be opened. Copied ${result.fallbackCommand} to the clipboard.`
           return false
@@ -990,9 +991,10 @@ export const useProjectsStore = defineStore('projects', {
       terminalLabel: string,
       launches: AutoRunLaunchEntry[],
       useWorktrees: boolean,
-      orchestrator?: TerminalTab | Promise<TerminalTab>
+      orchestrator?: TerminalTab | Promise<TerminalTab>,
+      remote?: AutoRunRemote
     ): Promise<boolean> {
-      return agentRuns.autoRunLane(this, path, laneId, targetId, terminalLabel, launches, useWorktrees, orchestrator)
+      return agentRuns.autoRunLane(this, path, laneId, targetId, terminalLabel, launches, useWorktrees, orchestrator, remote)
     },
 
     autoRunLaneHeadless(

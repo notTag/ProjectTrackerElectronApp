@@ -136,7 +136,7 @@ const showsField = (field: TicketCardField) => props.cardFields.includes(field)
       <span
         v-if="showsField('worktree') && ticket.worktreePath"
         class="ticket-branch"
-        :title="ticket.worktreePath"
+        :title="ticket.agentRun?.host ? `${ticket.agentRun.host}:${ticket.worktreePath}` : ticket.worktreePath"
       >
         ⌂ {{ worktreeFolderName(ticket.worktreePath) }}
       </span>

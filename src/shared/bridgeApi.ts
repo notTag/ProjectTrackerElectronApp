@@ -1,5 +1,6 @@
 import type {
   AgentRetryEvent,
+  AutoRunRemote,
   AutoRunTicketLaunch,
   TicketWorktreeRequest,
   GithubIssueLists,
@@ -58,6 +59,7 @@ export const IPC_CHANNELS = [
   'project:open-in',
   'lane:auto-run',
   'lane:prepare-worktrees',
+  'ssh:hosts',
   'ticket:run-agent',
   'app:started-at',
   'app:database-path',
@@ -124,7 +126,8 @@ export interface ProjectTrackerBridge {
     path: string,
     targetId: string,
     command?: string,
-    title?: string
+    title?: string,
+    host?: string
   ): Promise<{
     ok: true
     appLabel: string
@@ -137,8 +140,10 @@ export interface ProjectTrackerBridge {
     targetId: string,
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
-    orchestrator?: TerminalTab
-  ): Promise<{ worktreePaths: string[] }>
+    orchestrator?: TerminalTab,
+    remote?: AutoRunRemote
+  ): Promise<{ worktreePaths: string[]; remoteRoot?: string }>
+  listSshHosts(): Promise<string[]>
   prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[]): Promise<{ worktreePaths: string[] }>
   runTicketAgent(
     path: string,
