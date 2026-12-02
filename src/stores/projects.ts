@@ -400,8 +400,6 @@ export const useProjectsStore = defineStore('projects', {
       )
       if (laneLaunching) return true
       const tickets = getBoard(this.state, projectPath).tickets
-      // A terminal run's status stays 'running' after its tab is gone; only a
-      // run still in the ticket's lane counts as live (same rule as Run).
       const backgroundRunning = tickets.some((ticket) => this.agentRunning[ticket.id])
       return backgroundRunning || runningAgentRuns(tickets).length > 0
     },

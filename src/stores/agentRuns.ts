@@ -589,8 +589,7 @@ export async function tabLivenessFor(board: ProjectBoard, candidates: Ticket[]):
 // On app start, then on a timer: a run still marked running whose process
 // or tab is gone becomes interrupted. Full auto needs nothing else to
 // pause — a dead agent never moves its ticket, so no handoff fires — only
-// the notice saying why the chain stopped. A run whose ticket already left
-// its lane is closed out as succeeded instead (runsToCloseOut).
+// the notice saying why the chain stopped.
 export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
   const startedAt = await appStartedAt()
   for (const projectPath of Object.keys(store.state.boards ?? {})) {

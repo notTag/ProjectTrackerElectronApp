@@ -48,13 +48,9 @@ export const runsToInterrupt = (
   appStartedAt: number
 ): Ticket[] => runningAgentRuns(tickets).filter((ticket) => runIsOver(ticket, livenessByTicketId, now, appStartedAt))
 
-// Still marked running, but the ticket has left the lane the run was for.
 export const leftLaneAgentRuns = (tickets: Ticket[]): Ticket[] =>
   tickets.filter((ticket) => ticket.agentRun?.status === 'running' && ticket.agentRun.laneId !== ticket.laneId)
 
-// #106: a ticket that left its run's lane was moved on (by its agent or a
-// person), so the run is closed out as succeeded once over, never
-// interrupted: that would flag a finished handoff and pause full auto.
 export const runsToCloseOut = (
   tickets: Ticket[],
   livenessByTicketId: Record<string, TabLiveness>,
