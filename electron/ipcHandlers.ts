@@ -42,7 +42,7 @@ import {
 } from './launchers.js'
 import { metricWindows, prCounts, runningAgentsByProject } from './metrics.js'
 import { openProjectIn } from './openIn.js'
-import { assertKnownHost, assertReachable, assertRemoteRun, listSshHosts, prepareRemoteRun, remoteTab, sshCommand, sshTabCommand } from './sshHosts.js'
+import { assertKnownHost, assertRemoteRun, listSshHosts, prepareRemoteRun, remoteRepositoryRoot, remoteTab, sshCommand, sshTabCommand } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
 import type { StateRepository } from './storage/stateRepository.js'
 import {
@@ -545,12 +545,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (!runCommands || process.platform !== 'darwin') throw new Error(`Auto Run cannot use terminal: ${targetId}`)
       const normalized = assertScannedProjectPath(repository, projectPath)
       const orchestratorSharesTicketHost = orchestratorRemoteRun?.host === remoteRun?.host
-      if (orchestratorRemoteRun && !orchestratorSharesTicketHost) await assertReachable(orchestratorRemoteRun.host)
-      // Last tab, left in the project root (where every runner starts a tab) even
-      // with worktrees on: it watches every ticket rather than working on one.
-      const placedOrchestrator =
-        orchestratorLaunch && orchestratorRemoteRun ? remoteTab(orchestratorLaunch, orchestratorRemoteRun) : orchestratorLaunch
-      const orchestratorTabs = placedOrchestrator ? [placedOrchestrator] : []
+      const ownOrchestratorRoot =
+        orchestratorRemoteRun && !orchestratorSharesTicketHost ? await remoteRepositoryRoot(orchestratorRemoteRun) : undefined
+      const orchestratorTabsBeside = (ticketRemoteRoot?: string) => {
+        if (!orchestratorLaunch) return []
+        if (!orchestratorRemoteRun) return [orchestratorLaunch]
+        const orchestratorRoot = ownOrchestratorRoot ?? ticketRemoteRoot ?? orchestratorRemoteRun.path
+        return [remoteTab(orchestratorLaunch, orchestratorRemoteRun.host, orchestratorRoot)]
+      }
 
       if (remoteRun) {
         const { remoteRoot, worktreePaths } = await prepareRemoteRun(remoteRun, tickets, useWorktrees === true)
@@ -558,13 +560,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
           command: sshTabCommand(remoteRun.host, worktreePaths[index] ?? remoteRoot, ticket.command),
           title: usableTabTitle(ticket.title)
         }))
-        await runCommands(normalized, [...remoteTabs, ...orchestratorTabs])
+        await runCommands(normalized, [...remoteTabs, ...orchestratorTabsBeside(remoteRoot)])
         return { worktreePaths, remoteRoot }
       }
 
       if (useWorktrees !== true) {
         const ticketTabs = tickets.map((ticket) => ({ command: ticket.command, title: usableTabTitle(ticket.title) }))
-        await runCommands(normalized, [...ticketTabs, ...orchestratorTabs])
+        await runCommands(normalized, [...ticketTabs, ...orchestratorTabsBeside()])
         return { worktreePaths: [] }
       }
 
@@ -573,7 +575,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         command: `cd ${shellQuote(worktreePaths[index])} && ${ticket.command}`,
         title: usableTabTitle(ticket.title)
       }))
-      await runCommands(normalized, [...tabsInWorktrees, ...orchestratorTabs])
+      await runCommands(normalized, [...tabsInWorktrees, ...orchestratorTabsBeside()])
       return { worktreePaths }
     },
 

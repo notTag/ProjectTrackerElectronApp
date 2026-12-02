@@ -196,8 +196,14 @@ const remoteRunInstruction = (host: string) =>
 const sameHostOrchestratorInstruction = (host: string) =>
   `Running on ${host}: the tracker database is not reachable. The orchestrator runs on this machine. Ignore any instruction to update or move the ticket. Commit and push your branch, then stop.`
 
-const remoteNoticeFor = (remoteHost: string, orchestratorHost: string | undefined) =>
-  remoteHost === orchestratorHost ? sameHostOrchestratorInstruction(remoteHost) : remoteRunInstruction(remoteHost)
+const remoteOrchestratorInstruction = (orchestratorHost: string) =>
+  `The orchestrator runs on ${orchestratorHost} and cannot get messages from this machine: send it none.`
+
+const placementNotice = (remoteHost: string | undefined, orchestratorHost: string | undefined): string => {
+  if (remoteHost === orchestratorHost) return remoteHost ? sameHostOrchestratorInstruction(remoteHost) : ''
+  if (remoteHost) return remoteRunInstruction(remoteHost)
+  return orchestratorHost ? remoteOrchestratorInstruction(orchestratorHost) : ''
+}
 
 const withoutLocalPaths = (ticket: Ticket): Ticket => ({ ...ticket, worktreePath: undefined, images: undefined })
 
@@ -315,8 +321,9 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const fullAutoInstruction = isLocal ? FULL_AUTO_INSTRUCTION : REMOTE_FULL_AUTO_INSTRUCTION
   const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
   const moveRules = isLocal ? moveRulesInstruction(ticket, context) : ''
-  const sessionIdentity = isLocal ? sessionIdentityInstruction(context) : ''
-  const remoteNotice = remoteHost ? remoteNoticeFor(remoteHost, context.orchestratorHost) : ''
+  const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
+  const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(context) : ''
+  const remoteNotice = placementNotice(remoteHost, context.orchestratorHost)
   const sections = [
     lanePrompt,
     laneFileContext,

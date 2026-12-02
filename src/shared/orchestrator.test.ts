@@ -12,6 +12,7 @@ import {
 import {
   DEFAULT_AGENT,
   shellQuote,
+  quotedTrackerDatabasePath,
   ticketAgentPrompt,
   TRACKER_DATABASE_PATH
 } from './agents'
@@ -591,6 +592,18 @@ describe('Auto Run orchestrator', () => {
           expect(factsAt).toBeGreaterThan(prompt.indexOf('in In Development'))
           expect(factsAt).toBeLessThan(prompt.indexOf('Lane notes'))
           expect(prompt).not.toMatch(/\{\{\w+\}\}/)
+        })
+
+        it("never hands a remote orchestrator this Mac's database path in a saved prompt", () => {
+          const savedLane = { ...inDev, currentAgentOrchestratorPrompt: 'sqlite3 -readonly {{database_path}} {{ticket_numbers}}' }
+          const prompt = orchestratorPrompt(savedLane, entries, placedContext(placement))
+          const quotedDatabasePath = quotedTrackerDatabasePath()
+          if (placement.orchestratorHost) {
+            expect(prompt).toContain(`sqlite3 -readonly <ticket DB not reachable from ${placement.orchestratorHost}>`)
+            expect(prompt).not.toContain(quotedDatabasePath)
+          } else {
+            expect(prompt).toContain(quotedDatabasePath)
+          }
         })
       })
     }

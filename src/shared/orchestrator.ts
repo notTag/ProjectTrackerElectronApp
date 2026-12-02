@@ -356,7 +356,9 @@ const orchestratorPromptParts = (
     laneName: lane.name,
     laneId: lane.id,
     pollStep: orchestratorPollStep(lane),
-    databasePath: quotedTrackerDatabasePath(context.databasePath),
+    databasePath: orchestratorIsRemote(context.placement)
+      ? `<ticket DB ${reachableFromOrchestrator(context.placement)}>`
+      : quotedTrackerDatabasePath(context.databasePath),
     machine: placementFacts(context.placement, context.terminalLabel),
     ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
   }

@@ -60,6 +60,8 @@ const canRun = computed(() => ticketPathReady.value && orchestratorPathReady.val
 const usesWorktrees = autoRunUsesWorktrees(props.lane)
 
 const pickHost = (pickedHost: string) => {
+  const leavesOrchestratorHost = host.value === orchestratorHost.value && pickedHost !== orchestratorHost.value
+  if (leavesOrchestratorHost && !ownOrchestratorPath.value.trim()) ownOrchestratorPath.value = remotePath.value
   host.value = pickedHost
   remotePath.value = props.lane.autoRunRemotePaths?.[pickedHost] ?? ''
   if (pickedHost !== LOCAL_MACHINE && isHeadless.value) terminalId.value = autoRunTerminal(props.lane).id

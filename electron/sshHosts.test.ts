@@ -12,6 +12,7 @@ import {
   listSshHosts,
   parseSshConfigHosts,
   prepareRemoteRun,
+  remoteRepositoryRoot,
   sshRunner,
   remoteTab,
   sshTabCommand
@@ -149,6 +150,17 @@ describe('over a fake ssh that runs the remote command locally', () => {
     await expect(prepareRemoteRun({ host: 'box', path: notGit }, tickets, true)).rejects.toThrow(`box:${notGit} is not a git repository.`)
   })
 
+  it('resolves an orchestrator path inside a repo to its root, and fails a non-git one (#165)', async () => {
+    const repository = path.join(scratch, 'orchestrator repo')
+    const subdirectory = path.join(repository, 'packages')
+    mkdirSync(subdirectory, { recursive: true })
+    execFileSync('git', ['-C', repository, 'init', '-q'])
+    await expect(remoteRepositoryRoot({ host: 'box', path: subdirectory })).resolves.toBe(repository)
+    const notGit = path.join(scratch, 'not a repo')
+    mkdirSync(notGit)
+    await expect(remoteRepositoryRoot({ host: 'box', path: notGit })).rejects.toThrow(`box:${notGit} is not a git repository.`)
+  })
+
   it('fails a run on an unreachable host before touching the repository', async () => {
     process.env.FAKE_SSH_EXIT = '255'
     await expect(prepareRemoteRun({ host: 'box', path: '/srv/repo' }, [], false)).rejects.toThrow('Cannot reach box over SSH')
@@ -160,20 +172,15 @@ describe('remoteTab (#165)', () => {
   const orchestrator = { command: "claude 'watch #1'", title: 'AUTORUN-ORCHESTRATOR-IN-DEV' }
 
   it('keeps the title and wraps the command in ssh -t, cd into the repo first', () => {
-    const tab = remoteTab(orchestrator, { host: 'box', path: "/srv/it's here" })
+    const tab = remoteTab(orchestrator, 'box', "/srv/it's here")
     expect(tab.title).toBe(orchestrator.title)
     expect(tab.command).toBe(sshTabCommand('box', "/srv/it's here", orchestrator.command))
     expect(tab.command.startsWith("ssh -t 'box' ")).toBe(true)
   })
 
-  it('resolves a ~/ path against the login directory, since a quoted ~ never expands', () => {
-    const tab = remoteTab(orchestrator, { host: 'box', path: '~/code/my app' })
-    expect(tab.command).toBe(sshTabCommand('box', 'code/my app', orchestrator.command))
-  })
-
   it('round-trips through two shells back to the original cd and command', async () => {
     const { execFileSync } = await import('node:child_process')
-    const tab = remoteTab(orchestrator, { host: 'box', path: "/srv/it's here" })
+    const tab = remoteTab(orchestrator, 'box', "/srv/it's here")
     const loginShellCommand = execFileSync('sh', ['-c', `printf %s ${tab.command.replace(/^ssh -t 'box' /, '')}`], { encoding: 'utf8' })
     const remoteCommand = execFileSync('sh', ['-c', `printf %s ${loginShellCommand.replace(/^exec "\$\{SHELL:-\/bin\/sh\}" -lic /, '')}`], { encoding: 'utf8' })
     expect(remoteCommand).toBe(`cd '/srv/it'\\''s here' && ${orchestrator.command}`)

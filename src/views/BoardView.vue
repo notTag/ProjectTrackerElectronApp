@@ -342,7 +342,9 @@ const changedRemotePaths = (lane: SwimLane, picks: AutoRunPicks): SwimLane['auto
   ]
   const remotePickedPaths = pickedPaths.filter(([host]) => host !== LOCAL_MACHINE)
   const pathChanged = remotePickedPaths.some(([host, remotePath]) => lane.autoRunRemotePaths?.[host] !== remotePath)
-  return pathChanged ? { ...lane.autoRunRemotePaths, ...Object.fromEntries(remotePickedPaths) } : undefined
+  if (!pathChanged) return undefined
+  const pickedPathByHost = Object.fromEntries(remotePickedPaths)
+  return { ...lane.autoRunRemotePaths, ...pickedPathByHost }
 }
 
 const rememberMachines = (lane: SwimLane, picks: AutoRunPicks) => {
@@ -440,7 +442,8 @@ const launchTerminalAutoRun = async (
     orchestratorModel: picks.orchestratorModel
   }
   const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents.value)
-  const orchestratorLane = remote ? { ...lane, orchestratorPollActive: true } : lane
+  const leavesThisMac = Boolean(remote || orchestratorRemote)
+  const orchestratorLane = leavesThisMac ? { ...lane, orchestratorPollActive: true } : lane
   const orchestrator = buildOrchestratorLaunch(
     orchestratorLane,
     launches,

@@ -601,6 +601,14 @@ describe('remote run prompt (#167)', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, remoteHost: 'box', orchestratorHost: 'box' })
     expect(prompt).toContain('Running on box: the tracker database is not reachable. The orchestrator runs on this machine.')
     expect(prompt).not.toContain('the orchestrator are not reachable')
+    expect(prompt).toContain('Include both in every message to the orchestrator.')
+  })
+
+  it('tells local ticket agents the remote orchestrator cannot get their messages (#165)', () => {
+    const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, orchestratorHost: 'box' })
+    expect(prompt).toContain('The orchestrator runs on box and cannot get messages from this machine: send it none.')
+    expect(prompt).not.toContain('Include both in every message to the orchestrator.')
+    expect(prompt).toContain('sqlite3')
   })
 
   it('keeps the not-reachable wording when the orchestrator is elsewhere (#165)', () => {

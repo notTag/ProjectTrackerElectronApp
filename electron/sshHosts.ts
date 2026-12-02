@@ -119,9 +119,9 @@ export const sshCommand = (host: string, remoteCommand: string): string => {
 export const sshTabCommand = (host: string, directory: string, command: string): string =>
   sshCommand(host, `cd ${shellQuote(directory)} && ${command}`)
 
-export const remoteTab = (tab: TerminalTab, remote: RemoteRunRequest): TerminalTab => ({
+export const remoteTab = (tab: TerminalTab, host: string, directory: string): TerminalTab => ({
   ...tab,
-  command: sshTabCommand(remote.host, homeRelativeRemotePath(remote.path), tab.command)
+  command: sshTabCommand(host, directory, tab.command)
 })
 
 const remoteShell = async (host: string, command: string, timeoutMs = GIT_TIMEOUT_MS) => {
@@ -164,17 +164,21 @@ export const assertReachable = async (host: string) => {
 
 export type RemoteRunRequest = { host: string; path: string }
 
+export const remoteRepositoryRoot = async (remote: RemoteRunRequest, runner = sshRunner(remote.host)) => {
+  await assertReachable(remote.host)
+  return repositoryRootOf(homeRelativeRemotePath(remote.path), runner).catch(() => {
+    throw new Error(`${remote.host}:${remote.path} is not a git repository.`)
+  })
+}
+
 export const prepareRemoteRun = async (
   remote: RemoteRunRequest,
   tickets: TicketWorktreeRequest[],
   useWorktrees: boolean,
   runnerFor: (host: string) => MachineRunner = sshRunner
 ) => {
-  await assertReachable(remote.host)
   const runner = runnerFor(remote.host)
-  const remoteRoot = await repositoryRootOf(homeRelativeRemotePath(remote.path), runner).catch(() => {
-    throw new Error(`${remote.host}:${remote.path} is not a git repository.`)
-  })
+  const remoteRoot = await remoteRepositoryRoot(remote, runner)
   const worktreePaths = useWorktrees ? await prepareTicketWorktrees(remoteRoot, tickets, runner) : []
   return { remoteRoot, worktreePaths }
 }
