@@ -153,7 +153,7 @@ const confirm = () =>
       </p>
       <p class="auto-run-question">
         <label>
-          Machine
+          Ticket agents run on
           <MachineSelect v-model="laneMachine" />
         </label>
       </p>
