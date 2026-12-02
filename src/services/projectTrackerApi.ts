@@ -14,7 +14,8 @@ import type {
   ScanResult,
   SwimLane,
   TerminalTab,
-  Ticket
+  Ticket,
+  WorkflowSummary
 } from '@/shared/projectTypes'
 
 // JSON drops undefined keys, so a cleared field has to cross IPC as null.
@@ -71,12 +72,24 @@ export const projectTrackerApi = {
     return bridge().deleteLane(projectPath, laneId)
   },
 
-  activateWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
-    return bridge().activateWorkflow(projectPath, workflowId)
+  activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState> {
+    return bridge().activateWorkflow(projectPath, workflowId, saveFirst)
   },
 
-  createWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState> {
-    return bridge().createWorkflow(projectPath, name)
+  createEmptyWorkflow(projectPath: string, name: string, saveFirst: boolean): Promise<ProjectTrackerState> {
+    return bridge().createEmptyWorkflow(projectPath, name, saveFirst)
+  },
+
+  saveWorkflow(projectPath: string): Promise<ProjectTrackerState> {
+    return bridge().saveWorkflow(projectPath)
+  },
+
+  cloneWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState> {
+    return bridge().cloneWorkflow(projectPath, name)
+  },
+
+  workflowSummaries(projectPath: string): Promise<WorkflowSummary[]> {
+    return bridge().workflowSummaries(projectPath)
   },
 
   listLaneStore(): Promise<LaneStoreEntry[]> {

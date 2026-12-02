@@ -20,7 +20,8 @@ import type {
   TabLiveness,
   TerminalTab,
   Ticket,
-  TicketWritePatch
+  TicketWritePatch,
+  WorkflowSummary
 } from './projectTypes.js'
 
 // Channels both transports carry: Electron IPC (preload.cts) and the local web
@@ -43,7 +44,10 @@ export const IPC_CHANNELS = [
   'lane:reorder',
   'lane:delete',
   'workflow:activate',
-  'workflow:create',
+  'workflow:createEmpty',
+  'workflow:save',
+  'workflow:clone',
+  'workflow:summaries',
   'lane-store:list',
   'lane-store:save',
   'lane-store:delete',
@@ -103,8 +107,11 @@ export interface ProjectTrackerBridge {
   reorderLanes(projectPath: string, laneIds: string[]): Promise<void>
   deleteLane(projectPath: string, laneId: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
-  activateWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
-  createWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
+  activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState>
+  createEmptyWorkflow(projectPath: string, name: string, saveFirst: boolean): Promise<ProjectTrackerState>
+  saveWorkflow(projectPath: string): Promise<ProjectTrackerState>
+  cloneWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
+  workflowSummaries(projectPath: string): Promise<WorkflowSummary[]>
   listLaneStore(): Promise<LaneStoreEntry[]>
   saveLaneToStore(projectPath: string, laneId: string): Promise<LaneStoreEntry>
   deleteLaneStoreEntry(entryId: string): Promise<void>

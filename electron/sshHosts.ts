@@ -5,7 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { homeRelativeRemotePath } from '../src/shared/autoRun.js'
 import { shellQuote } from '../src/shared/projectTypes.js'
-import { GIT_TIMEOUT_MS, type MachineRunner, prepareTicketWorktrees } from './ticketWorktree.js'
+import { ensureRemoteRepository, GIT_TIMEOUT_MS, type MachineRunner, prepareTicketWorktrees } from './ticketWorktree.js'
 import type { TerminalTab, TicketWorktreeRequest } from '../src/shared/projectTypes.js'
 
 const execFileAsync = promisify(execFile)
@@ -176,8 +176,7 @@ export const assertReachable = async (host: string) => {
 
 export type RemoteRunRequest = { host: string; path: string }
 
-export const remoteRepositoryRoot = async (remote: RemoteRunRequest, runner = sshRunner(remote.host)) => {
-  await assertReachable(remote.host)
+const repositoryRootOn = async (remote: RemoteRunRequest, runner: MachineRunner) => {
   const repositoryPath = homeRelativeRemotePath(remote.path)
   const topLevelOutput = await runner.run(['-C', repositoryPath, 'rev-parse', '--show-toplevel']).catch((error: unknown) => {
     throw new Error(`${remote.host}:${remote.path} is not a git repository: ${stderrOf(error)}`)
@@ -185,14 +184,22 @@ export const remoteRepositoryRoot = async (remote: RemoteRunRequest, runner = ss
   return topLevelOutput.trim()
 }
 
+export const remoteRepositoryRoot = async (remote: RemoteRunRequest, runner = sshRunner(remote.host)) => {
+  await assertReachable(remote.host)
+  return repositoryRootOn(remote, runner)
+}
+
 export const prepareRemoteRun = async (
   remote: RemoteRunRequest,
   tickets: TicketWorktreeRequest[],
   useWorktrees: boolean,
+  readCloneUrl: () => Promise<string>,
   runnerFor: (host: string) => MachineRunner = sshRunner
 ) => {
+  await assertReachable(remote.host)
   const runner = runnerFor(remote.host)
-  const remoteRoot = await remoteRepositoryRoot(remote, runner)
+  await ensureRemoteRepository(homeRelativeRemotePath(remote.path), runner, readCloneUrl, `${remote.host}:${remote.path}`)
+  const remoteRoot = await repositoryRootOn(remote, runner)
   const worktreePaths = useWorktrees ? await prepareTicketWorktrees(remoteRoot, tickets, runner) : []
   return { remoteRoot, worktreePaths }
 }

@@ -497,17 +497,17 @@ describe('row-level writes', () => {
     const ticketsBefore = ticketLanes()
     expect(defaultLanes).toContainEqual(expect.objectContaining({ id: 'prd', stacks_below_previous: 1 }))
 
-    const created = repository.createWorkflow(projectPath, 'Hotfix')
+    const created = repository.cloneWorkflow(projectPath, 'Hotfix')
     const createdBoard = created.boards?.[projectPath]
     const hotfixId = createdBoard?.activeWorkflowId ?? ''
     expect(createdBoard?.workflows?.map((workflow) => workflow.name)).toEqual(['Development Workflow', 'Hotfix'])
-    expect(() => repository.createWorkflow(projectPath, ' hotfix ')).toThrow('already exists')
+    expect(() => repository.cloneWorkflow(projectPath, ' hotfix ')).toThrow('already exists')
     repository.updateSwimLane(projectPath, 'prd', { name: 'Spec', agentPrompt: 'Write the spec.' })
     repository.deleteSwimLane(projectPath, 'idea')
     repository.createSwimLane(projectPath, { id: 'triage', name: 'Triage', agentPrompt: '', agentFilePath: '' })
     const hotfixLanes = laneRows()
 
-    const backToDefault = repository.activateWorkflow(projectPath, 'default')
+    const backToDefault = repository.activateWorkflow(projectPath, 'default', true)
     expect(laneRows()).toEqual(defaultLanes)
     expect(backToDefault.boards?.[projectPath].activeWorkflowId).toBe('default')
     repository.activateWorkflow(projectPath, hotfixId)
@@ -520,10 +520,99 @@ describe('row-level writes', () => {
     expect(reopenedBoard(userDataPath, projectPath).activeWorkflowId).toBe('default')
   })
 
+  it('creates an empty workflow without touching tickets, and swapping back restores the lanes', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const laneRows = () => database.prepare('SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY id').all(projectPath)
+    const ticketLanes = () => database.prepare('SELECT id, lane_id FROM tickets WHERE project_path = ? ORDER BY id').all(projectPath)
+    repository.updateSwimLane(projectPath, 'unassigned', { agentPrompt: 'Triage it.' })
+    const defaultLanes = laneRows()
+    const ticketsBefore = ticketLanes()
+
+    const created = repository.createEmptyWorkflow(projectPath, 'Blank')
+    const blankBoard = created.boards?.[projectPath]
+    expect(blankBoard?.lanes).toEqual([])
+    expect(blankBoard?.unassignedLane?.agentPrompt).toBe('Triage it.')
+    expect(blankBoard?.workflows?.find((workflow) => workflow.name === 'Blank')).toMatchObject({ lanes: [], unsaved: false })
+    expect(ticketLanes()).toEqual(ticketsBefore)
+    expect(() => repository.createEmptyWorkflow(projectPath, ' blank ')).toThrow('already exists')
+
+    repository.activateWorkflow(projectPath, 'default')
+    expect(laneRows()).toEqual(defaultLanes)
+    expect(ticketLanes()).toEqual(ticketsBefore)
+    database.close()
+  })
+
+  it('keeps lane edits out of the stored workflow until Save to Store, and discards them on a plain swap', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const blankId = repository.createEmptyWorkflow(projectPath, 'Blank').boards?.[projectPath]?.activeWorkflowId ?? ''
+    repository.activateWorkflow(projectPath, 'default')
+    const activeSummary = () => reopenedBoard(userDataPath, projectPath).workflows?.find((workflow) => workflow.id === 'default')
+
+    repository.updateSwimLane(projectPath, 'idea', { name: 'Ideas' })
+    expect(activeSummary()?.unsaved).toBe(true)
+    repository.activateWorkflow(projectPath, blankId)
+    repository.activateWorkflow(projectPath, 'default')
+    expect(reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')?.name).toBe('Idea')
+    expect(activeSummary()?.unsaved).toBe(false)
+
+    repository.updateSwimLane(projectPath, 'idea', { name: 'Ideas' })
+    repository.activateWorkflow(projectPath, blankId, true)
+    repository.activateWorkflow(projectPath, 'default')
+    expect(reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')?.name).toBe('Ideas')
+
+    repository.updateSwimLane(projectPath, 'prd', { agentPrompt: 'Write the spec.' })
+    const saved = repository.saveActiveWorkflow(projectPath)
+    expect(saved.boards?.[projectPath]?.workflows?.find((workflow) => workflow.id === 'default')?.unsaved).toBe(false)
+    repository.activateWorkflow(projectPath, blankId)
+    repository.activateWorkflow(projectPath, 'default')
+    expect(reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'prd')?.agentPrompt).toBe('Write the spec.')
+  })
+
+  it('clones the working copy, unsaved edits included, without changing the source workflow', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    repository.saveActiveWorkflow(projectPath)
+    repository.updateSwimLane(projectPath, 'idea', { name: 'Ideas', nextLaneId: 'prd' })
+
+    const cloneId = repository.cloneWorkflow(projectPath, 'Copy').boards?.[projectPath]?.activeWorkflowId ?? ''
+    const cloneSummary = reopenedBoard(userDataPath, projectPath).workflows?.find((workflow) => workflow.id === cloneId)
+    expect(cloneSummary?.unsaved).toBe(false)
+
+    repository.activateWorkflow(projectPath, 'default')
+    expect(reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')?.name).toBe('Idea')
+    repository.activateWorkflow(projectPath, cloneId)
+    const cloneIdea = reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')
+    expect(cloneIdea).toMatchObject({ name: 'Ideas', nextLaneId: 'prd' })
+  })
+
+  it('moves a ticket into another workflow’s lane by changing only its lane id', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    repository.cloneWorkflow(projectPath, 'Ops')
+    repository.createSwimLane(projectPath, { id: 'ops-queue', name: 'Ops queue', agentPrompt: '', agentFilePath: '' })
+    repository.saveActiveWorkflow(projectPath)
+    repository.activateWorkflow(projectPath, 'default')
+    const before = reopenedBoard(userDataPath, projectPath).tickets[0]
+
+    repository.updateTicket(before.id, { laneId: 'ops-queue' })
+    const after = reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === before.id)
+    const { laneId: _laneBefore, updatedAt: _updatedBefore, ...restBefore } = before
+    const { laneId, updatedAt: _updatedAfter, ...restAfter } = after!
+    expect(laneId).toBe('ops-queue')
+    expect(restAfter).toEqual(restBefore)
+    expect(reopenedBoard(userDataPath, projectPath).workflows?.find((workflow) => workflow.name === 'Ops')?.lanes).toContainEqual({
+      id: 'ops-queue',
+      name: 'Ops queue'
+    })
+  })
+
   it('renames a stored built-in "Default" workflow on open unless the new name is taken', () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = seededRepository(userDataPath)
-    const created = repository.createWorkflow(projectPath, 'Hotfix')
+    const created = repository.cloneWorkflow(projectPath, 'Hotfix')
     const hotfixId = created.boards?.[projectPath]?.activeWorkflowId ?? ''
     const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
     const renameWorkflow = (workflowId: string, name: string) =>
@@ -545,13 +634,13 @@ describe('row-level writes', () => {
     const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
     const closedCount = () =>
       database.prepare('SELECT COUNT(*) AS n FROM tickets WHERE project_path = ? AND closed_at IS NOT NULL').get(projectPath)?.n
-    const created = repository.createWorkflow(projectPath, 'Closing')
+    const created = repository.cloneWorkflow(projectPath, 'Closing')
     const closingId = created.boards?.[projectPath]?.activeWorkflowId ?? ''
     repository.updateSwimLane(projectPath, 'idea', { closesTicket: true })
     const closedInClosing = closedCount()
     expect(closedInClosing).toBeGreaterThan(0)
 
-    repository.activateWorkflow(projectPath, 'default')
+    repository.activateWorkflow(projectPath, 'default', true)
     expect(closedCount()).toBe(0)
     repository.activateWorkflow(projectPath, closingId)
     expect(closedCount()).toBe(closedInClosing)

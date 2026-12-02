@@ -98,6 +98,40 @@ button.workflow-label:focus-visible {
   gap: 6px;
 }
 
+.workflow-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.workflow-actions .create-tile {
+  min-height: 72px;
+  justify-content: center;
+  font-weight: 600;
+}
+
+.workflow-actions .create-tile:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.unsaved-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  vertical-align: middle;
+}
+
+.workflow-ticket-count {
+  margin-left: auto;
+  padding: 0 8px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .workflow-create input {
   flex: 1;
   min-width: 0;

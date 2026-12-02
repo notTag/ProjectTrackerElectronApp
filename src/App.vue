@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { onBeforeUnmount, watch } from 'vue'
 
 import PageFind from '@/components/PageFind.vue'
+import UnsavedWorkflowPrompt from '@/components/UnsavedWorkflowPrompt.vue'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
 import { useProjectsStore } from '@/stores/projects'
 import { useThemePersistence, useThemeStore } from '@/stores/theme'
@@ -74,4 +75,5 @@ watch(
 <template>
   <PageFind v-if="hasPageFind" />
   <RouterView />
+  <UnsavedWorkflowPrompt />
 </template>
