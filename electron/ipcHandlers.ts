@@ -269,12 +269,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   // tabs to the focused Warp window, or opens one when none is; Ghostty to the
   // window the app last opened while it is still open; Terminal and iTerm2 open
   // one new window per launch with a tab per command.
-  const COMMAND_RUNNERS: Record<string, TerminalCommandRunner> = dependencies.commandRunners ?? {
+  const MAC_COMMAND_RUNNERS: Record<string, TerminalCommandRunner> = {
     warp: openWarpWithCommands,
     terminal: openTerminalWithCommands,
     iterm2: openItermWithCommands,
     ghostty: openGhosttyWithCommands
   }
+  const platformCommandRunners = process.platform === 'darwin' ? MAC_COMMAND_RUNNERS : {}
+  const COMMAND_RUNNERS = dependencies.commandRunners ?? platformCommandRunners
 
   const { attachmentsRoot } = dependencies
   // ponytail: one scan app-wide (every web tab included), per-caller controllers if parallel scans ever matter
@@ -597,7 +599,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       // hasOwn, not a bare index: 'constructor' would otherwise resolve to Object.
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
-      if (!runCommands || process.platform !== 'darwin') throw new Error(`Auto Run cannot use terminal: ${targetId}`)
+      if (!runCommands) throw new Error(`Auto Run cannot use terminal: ${targetId}`)
       const normalized = assertScannedProjectPath(repository, projectPath)
       const prefersWorktrees = useWorktrees === true
       const remotePathByMachine = (remotePaths ?? {}) as Record<string, unknown>
