@@ -133,6 +133,45 @@ describe('PageFind keyboard stepping', () => {
     expect(document.activeElement).toBe(findInput())
   })
 
+  it('leaves page keystrokes alone after the user clicks away from the bar', async () => {
+    await openAndSearch('git')
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    findInput()!.blur()
+    document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    pressKey(document.body, 'Enter')
+    await settle()
+
+    expect(matchCounter()).toBe('1 of 4')
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('restores the caret when a non-Enter key reclaims focus from the body', async () => {
+    await openAndSearch('git')
+
+    pressKey(findInput()!, 'Enter')
+    collapseOwnInputCaret()
+    pressKey(document.body, 'Backspace')
+
+    expect(document.activeElement).toBe(findInput())
+    expect([findInput()!.selectionStart, findInput()!.selectionEnd]).toEqual([3, 3])
+  })
+
+  it('treats a find as running until its final update', async () => {
+    pressKey(window, 'f', { metaKey: true })
+    await settle()
+    const field = findInput()!
+    window.projectTracker!.findInPage = vi.fn(async () => {
+      deliverFakeResult({ activeMatchOrdinal: 1, matches: 2, finalUpdate: false })
+    })
+    typeInto(field, 'work')
+    await vi.advanceTimersByTimeAsync(101)
+
+    field.dispatchEvent(new KeyboardEvent('keypress', { key: 'f', bubbles: true, cancelable: true }))
+
+    expect(field.value).toBe('workf')
+  })
+
   it('puts the caret back after a find collapses it, even when the result is for an older query', async () => {
     pressKey(window, 'f', { metaKey: true })
     await settle()

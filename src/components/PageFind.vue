@@ -19,6 +19,7 @@ let lastSearchForward = true
 let focusLostToFind = false
 let intendedCaret = { start: 0, end: 0 }
 let findInFlight = false
+let pointerIsDown = false
 
 function cancelPendingSearch() {
   clearTimeout(searchTimer)
@@ -66,7 +67,7 @@ function insertTypedCharacter(event: KeyboardEvent) {
   field.dispatchEvent(new Event('input', { bubbles: true }))
 }
 function showResult({ activeMatchOrdinal, matches, finalUpdate }: PageFindResult) {
-  findInFlight = false
+  if (finalUpdate) findInFlight = false
   if (!visible.value) return
   reviveCaret()
   const newerQueryPending = searchTimer !== undefined
@@ -93,10 +94,17 @@ function step(forward: boolean) {
   search(forward, queryChangedSinceLastSearch)
 }
 function noteInputBlur(event: FocusEvent) {
-  focusLostToFind = event.relatedTarget === null
+  focusLostToFind = event.relatedTarget === null && !pointerIsDown
 }
 function forgetLostFocus() {
   focusLostToFind = false
+}
+function notePointerDown() {
+  pointerIsDown = true
+  forgetLostFocus()
+}
+function notePointerUp() {
+  pointerIsDown = false
 }
 function reclaimKeystroke(event: KeyboardEvent) {
   const hasCommandModifier = event.metaKey || event.ctrlKey || event.altKey
@@ -107,7 +115,7 @@ function reclaimKeystroke(event: KeyboardEvent) {
     step(!event.shiftKey)
     return
   }
-  input.value?.focus({ preventScroll: true })
+  reviveCaret()
 }
 function close() {
   cancelPendingSearch()
@@ -150,14 +158,16 @@ watch(
 )
 onMounted(() => {
   window.addEventListener('keydown', keydown, true)
-  window.addEventListener('pointerdown', forgetLostFocus, true)
+  window.addEventListener('pointerdown', notePointerDown, true)
+  window.addEventListener('pointerup', notePointerUp, true)
   unsubscribe = window.projectTracker?.onFindResult?.(showResult)
 })
 onBeforeUnmount(() => {
   pageFindActive.value = false
   cancelPendingSearch()
   window.removeEventListener('keydown', keydown, true)
-  window.removeEventListener('pointerdown', forgetLostFocus, true)
+  window.removeEventListener('pointerdown', notePointerDown, true)
+  window.removeEventListener('pointerup', notePointerUp, true)
   unsubscribe?.()
   void window.projectTracker?.stopFindInPage?.()
 })
