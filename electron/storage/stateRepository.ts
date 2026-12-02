@@ -594,7 +594,7 @@ export class StateRepository {
     const entryId = this.transaction(() => {
       const [laneRow] = this.select('SELECT * FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, laneId])
       if (!laneRow) throw new Error(`Lane ${laneId} does not exist.`)
-      const { project_path: _projectPath, position: _position, graph_position_json: _graphPosition, stacks_below_previous: _stacksBelowPrevious, ...portableRow } = laneRow
+      const { project_path: _projectPath, position: _position, graph_position_json: _graphPosition, stacks_below_previous: _stacksBelowPrevious, auto_run_host: _autoRunHost, auto_run_remote_paths_json: _autoRunRemotePaths, ...portableRow } = laneRow
       const laneJson = JSON.stringify(portableRow)
       const name = String(laneRow.name)
       const now = new Date().toISOString()
@@ -660,7 +660,9 @@ export class StateRepository {
         next_lane_id: nextLaneOnBoard ? nextLaneId : null,
         agent_file_path: '',
         orchestrator_file_path: '',
-        graph_position_json: null
+        graph_position_json: null,
+        auto_run_host: '',
+        auto_run_remote_paths_json: null
       })
       const prompts = {
         laneName,
@@ -745,8 +747,9 @@ export class StateRepository {
          current_agent_orchestrator_prompt, default_agent_orchestrator_prompt,
          auto_run_agent_id, auto_run_terminal_id, auto_run_worktrees, full_auto, agent_sets_version, closes_ticket, position, is_unassigned,
          auto_run_model, orchestrator_agent_id, orchestrator_model, next_lane_id,
-         orchestrator_poll_minutes, orchestrator_poll_active, orchestrator_file_path, graph_position_json, stacks_below_previous
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         orchestrator_poll_minutes, orchestrator_poll_active, orchestrator_file_path, graph_position_json, stacks_below_previous,
+         auto_run_host, auto_run_remote_paths_json
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(project_path, id) DO UPDATE SET
          name = excluded.name, agent_prompt = excluded.agent_prompt,
          agent_file_path = excluded.agent_file_path, output_target = excluded.output_target,
@@ -760,7 +763,8 @@ export class StateRepository {
          orchestrator_model = excluded.orchestrator_model, next_lane_id = excluded.next_lane_id,
          orchestrator_poll_minutes = excluded.orchestrator_poll_minutes, orchestrator_poll_active = excluded.orchestrator_poll_active,
          orchestrator_file_path = excluded.orchestrator_file_path, graph_position_json = excluded.graph_position_json,
-         stacks_below_previous = excluded.stacks_below_previous`,
+         stacks_below_previous = excluded.stacks_below_previous,
+         auto_run_host = excluded.auto_run_host, auto_run_remote_paths_json = excluded.auto_run_remote_paths_json`,
       [
         lane.id,
         projectPath,
@@ -787,7 +791,9 @@ export class StateRepository {
         orchestratorPollActive(lane) ? 1 : 0,
         lane.orchestratorFilePath ?? '',
         lane.graphPosition ? JSON.stringify(lane.graphPosition) : null,
-        lane.stacksBelowPrevious ? 1 : 0
+        lane.stacksBelowPrevious ? 1 : 0,
+        lane.autoRunHost ?? '',
+        lane.autoRunRemotePaths ? JSON.stringify(lane.autoRunRemotePaths) : null
       ]
     )
   }

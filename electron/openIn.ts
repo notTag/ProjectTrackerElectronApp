@@ -11,6 +11,7 @@ export interface OpenInDependencies {
   // undefined when the target can't run commands (an editor, or not on macOS).
   commandRunnerFor: (targetId: string) => CommandRunner | undefined
   openFolder: (appName: string, projectPath: string) => Promise<unknown>
+  remoteCommandFor: (host: unknown, command: string) => string
 }
 
 export interface OpenInResult {
@@ -27,11 +28,12 @@ export interface OpenInResult {
 // the hand-off there. Copy either way: a launch that never reaches the shell
 // still leaves something to paste.
 export const openProjectIn = async (payload: unknown, dependencies: OpenInDependencies): Promise<OpenInResult> => {
-  const { projectPath, targetId, command, title } = (payload ?? {}) as {
+  const { projectPath, targetId, command, title, host } = (payload ?? {}) as {
     projectPath?: unknown
     targetId?: unknown
     command?: unknown
     title?: unknown
+    host?: unknown
   }
   if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
   if (typeof targetId !== 'string') throw new Error('Invalid open-in target.')
@@ -40,9 +42,12 @@ export const openProjectIn = async (payload: unknown, dependencies: OpenInDepend
   if (!target) throw new Error(`Unknown open-in target: ${targetId}`)
   const normalized = dependencies.assertScannedProjectPath(projectPath)
 
-  const ticketCommand = typeof command === 'string' && command.trim() ? command : undefined
-  if (ticketCommand) dependencies.writeClipboard(ticketCommand)
+  const localCommand = typeof command === 'string' && command.trim() ? command : undefined
   const runCommand = dependencies.commandRunnerFor(target.id)
+  const isRemote = host !== undefined
+  if (isRemote && !(localCommand && runCommand)) throw new Error('A remote run needs a command and a terminal.')
+  const ticketCommand = isRemote && localCommand ? dependencies.remoteCommandFor(host, localCommand) : localCommand
+  if (ticketCommand) dependencies.writeClipboard(ticketCommand)
 
   try {
     if (ticketCommand && runCommand) {

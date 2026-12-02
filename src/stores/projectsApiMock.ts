@@ -18,6 +18,8 @@ export const api = {
   deleteLane: vi.fn(),
   updateProject: vi.fn(),
   autoRunLane: vi.fn(),
+  openProjectIn: vi.fn(),
+  listSshHosts: vi.fn(async () => []),
   runTicketAgent: vi.fn(),
   prepareTicketWorktrees: vi.fn(),
   fetchProjectGithubIssues: vi.fn(),

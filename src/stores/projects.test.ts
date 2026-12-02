@@ -646,3 +646,80 @@ describe('load', () => {
     expect(store.databasePath).toBeUndefined()
   })
 })
+
+describe('Auto Run on an SSH host', () => {
+  const SESSION_ID = '0b9c3f9e-7d1a-4c2b-9e5f-1a2b3c4d5e6f'
+  const REMOTE = { host: 'box', path: '~/repo' }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    mockEntityWrites()
+  })
+
+  const storeWithDevTicket = () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
+    const launch = { number: ticket.number, branchName: 't7-add', command: 'claude', title: '7-In-Development' }
+    const entry = { ticket, launch, agentId: 'claude', sessionId: SESSION_ID }
+    return { store, entry }
+  }
+  const storedRun = (store: ReturnType<typeof useProjectsStore>) => getBoard(store.state, PROJECT_PATH).tickets[0].agentRun
+
+  it('sends the remote to main and records the host and the remote worktree', async () => {
+    const { store, entry } = storeWithDevTicket()
+    const worktreePath = '/home/me/repo/.worktrees/t7'
+    api.autoRunLane.mockResolvedValue({ worktreePaths: [worktreePath], remoteRoot: '/home/me/repo' })
+
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, REMOTE)
+
+    expect(api.autoRunLane).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', [entry.launch], true, undefined, REMOTE)
+    expect(storedRun(store)).toMatchObject({ host: 'box', cwd: worktreePath, status: 'running' })
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].worktreePath).toBe(worktreePath)
+  })
+
+  it('runs in the remote repository root when worktrees are off', async () => {
+    const { store, entry } = storeWithDevTicket()
+    api.autoRunLane.mockResolvedValue({ worktreePaths: [], remoteRoot: '/home/me/repo' })
+
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], false, undefined, REMOTE)
+
+    expect(storedRun(store)).toMatchObject({ host: 'box', cwd: '/home/me/repo' })
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].worktreePath).toBeUndefined()
+  })
+
+  it('leaves no ticket running when the host cannot be reached', async () => {
+    const { store, entry } = storeWithDevTicket()
+    api.autoRunLane.mockRejectedValue(new Error('Cannot reach box over SSH: timed out'))
+
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [entry], true, undefined, REMOTE)
+
+    expect(storedRun(store)).toMatchObject({ status: 'failed', output: 'Cannot reach box over SSH: timed out' })
+  })
+
+  it('resumes a remote run over ssh', async () => {
+    const { store } = storeWithDevTicket()
+    const ticket = getBoard(store.state, PROJECT_PATH).tickets[0]
+    ticket.agentRun = {
+      at: '2026-01-01T00:00:00.000Z',
+      laneId: 'dev',
+      output: '',
+      status: 'interrupted',
+      mode: 'terminal',
+      sessionId: SESSION_ID,
+      cwd: '/home/me/repo',
+      agentId: 'claude',
+      terminalId: 'iterm2',
+      host: 'box'
+    }
+    api.openProjectIn.mockResolvedValue({ ok: true, appLabel: 'iTerm2', ranCommand: 'ssh' })
+
+    await store.resumeTicketAgent(PROJECT_PATH, ticket)
+
+    const resumeCommand = expect.stringContaining("cd '/home/me/repo' && ")
+    expect(api.openProjectIn).toHaveBeenCalledWith(PROJECT_PATH, 'iterm2', resumeCommand, expect.any(String), 'box')
+    expect(storedRun(store)).toMatchObject({ status: 'running', host: 'box' })
+  })
+})

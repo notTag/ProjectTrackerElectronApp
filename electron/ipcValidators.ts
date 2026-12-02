@@ -70,7 +70,7 @@ const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
   autoRunAgentId: true, autoRunTerminalId: true, autoRunModel: true, orchestratorAgentId: true,
   orchestratorModel: true, autoRunWorktrees: true, fullAuto: true, closesTicket: true, agentSetsVersion: true,
   nextLaneId: true, orchestratorPollMinutes: true, orchestratorPollActive: true, orchestratorFilePath: true,
-  graphPosition: true, stacksBelowPrevious: true
+  graphPosition: true, stacksBelowPrevious: true, autoRunHost: true, autoRunRemotePaths: true
 }
 export const TICKET_PATCH_KEYS = new Set(Object.keys(TICKET_PATCH_FIELDS))
 export const LANE_PATCH_KEYS = new Set(Object.keys(LANE_PATCH_FIELDS))
@@ -83,7 +83,8 @@ const OPTIONAL_TEXT_KEYS = new Set([
   'orchestratorPrompt',
   'currentAgentOrchestratorPrompt',
   'defaultAgentOrchestratorPrompt',
-  'orchestratorFilePath'
+  'orchestratorFilePath',
+  'autoRunHost'
 ])
 const PROJECT_STATUSES: ProjectStatus[] = ['active', 'ongoing', 'paused', 'completed', 'archived', 'hidden', 'unknown']
 const PROJECT_PRIORITIES: ProjectPriority[] = ['high', 'medium', 'low', 'none']
@@ -91,12 +92,16 @@ const PROJECT_PRIORITIES: ProjectPriority[] = ['high', 'medium', 'low', 'none']
 const isGraphPosition = (value: unknown): boolean =>
   isPlainObject(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
 
+const isTextRecord = (value: unknown): boolean =>
+  isPlainObject(value) && Object.values(value).every((entry) => typeof entry === 'string')
+
 const isPatchFieldValid = (allowedKeys: Set<string>, key: string, fieldValue: unknown): boolean => {
   if (!allowedKeys.has(key)) return false
   const isString = typeof fieldValue === 'string'
   if (REQUIRED_TEXT_KEYS.has(key)) return isString
   if (OPTIONAL_TEXT_KEYS.has(key)) return isString || fieldValue == null
   if (key === 'graphPosition') return fieldValue == null || isGraphPosition(fieldValue)
+  if (key === 'autoRunRemotePaths') return fieldValue == null || isTextRecord(fieldValue)
   return true
 }
 

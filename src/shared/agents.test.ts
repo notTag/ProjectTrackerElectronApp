@@ -552,3 +552,48 @@ describe('isContextFilePath', () => {
     expect(isContextFilePath('~/.zshrc')).toBe(false)
   })
 })
+
+describe('remote run prompt (#167)', () => {
+  const remoteLane: SwimLane = {
+    id: 'dev',
+    name: 'In Development',
+    agentPrompt: 'Build it.',
+    agentFilePath: '',
+    agentSetsVersion: true,
+    fullAuto: true
+  }
+  const remoteTicket: Ticket = {
+    id: 'ticket-7',
+    number: 7,
+    laneId: 'dev',
+    title: 'Add the thing',
+    description: 'Make it work.',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    worktreePath: '/Users/me/code/app/.worktrees/t7',
+    images: ['/Users/me/attachments/shot.png'],
+    moveRules: 'tests pass'
+  }
+  const sessionContext = { projectPath: '/code/app', sessionId: 'abc', tabTitle: '7-In-Development' }
+
+  it('drops every instruction that needs this Mac and says why', () => {
+    const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, remoteHost: 'box' })
+    expect(prompt).not.toContain('sqlite3')
+    expect(prompt).not.toContain('message to the orchestrator')
+    expect(prompt).not.toContain('Move rules')
+    expect(prompt).not.toContain('Full auto is on')
+    expect(prompt).not.toContain('Worktree:')
+    expect(prompt).not.toContain('shot.png')
+    expect(prompt).not.toContain('Semantic version')
+    expect(prompt).toContain('Running on box: the tracker database and the orchestrator are not reachable.')
+    expect(prompt).toContain('Exit only when nothing waits on you')
+  })
+
+  it('leaves the local prompt as it was', () => {
+    const prompt = ticketAgentPrompt(remoteTicket, remoteLane, sessionContext)
+    expect(prompt).toContain('sqlite3')
+    expect(prompt).toContain('Include both in every message to the orchestrator.')
+    expect(prompt).toContain('Worktree: /Users/me/code/app/.worktrees/t7')
+    expect(prompt).toContain('/Users/me/attachments/shot.png')
+    expect(prompt).not.toContain('Running on')
+  })
+})

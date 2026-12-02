@@ -20,6 +20,8 @@ export interface SwimLane {
   // which terminal hosts the tabs. Absent means the defaults.
   autoRunAgentId?: string
   autoRunTerminalId?: string
+  autoRunHost?: string
+  autoRunRemotePaths?: Record<string, string>
   // Model handed to the Auto Run agent's CLI. Absent means the CLI's own default.
   autoRunModel?: string
   // Agent and model for the orchestrator tab. Absent agent means the run's
@@ -85,6 +87,7 @@ export interface TicketAgentRun {
   terminalId?: string
   // The title that tab opened with, looked for as-is even if the ticket is renamed.
   tabTitle?: string
+  host?: string
 }
 
 export const finishedRunStatus = ({ succeeded, blocked }: { succeeded: boolean; blocked?: boolean }): AgentRunStatus => {

@@ -15,6 +15,10 @@ const fakeDependencies = (overrides: Partial<OpenInDependencies> = {}) => {
     writeClipboard: (text) => clipboard.push(text),
     commandRunnerFor: () => undefined,
     openFolder: vi.fn(async () => undefined),
+    remoteCommandFor: (host, command) => {
+      if (host !== 'box') throw new Error(`Unknown SSH host: ${String(host)}`)
+      return `ssh box ${command}`
+    },
     ...overrides
   }
   return { dependencies, clipboard }
@@ -95,5 +99,26 @@ describe('project:open-in launch and fallback', () => {
     const result = await openProjectIn({ projectPath: PROJECT, targetId: 'warp', command: 'claude' }, dependencies)
     expect(result.fallbackCommand).toBe(`cd '${PROJECT}'`)
     expect(clipboard).toEqual(['claude', `cd '${PROJECT}'`])
+  })
+
+  it('host: runs the command over ssh in a terminal tab', async () => {
+    const runner = vi.fn(async () => undefined)
+    const { dependencies, clipboard } = fakeDependencies({ commandRunnerFor: () => runner })
+    const payload = { projectPath: PROJECT, targetId: 'warp', command: 'claude', title: 'T4', host: 'box' }
+    const result = await openProjectIn(payload, dependencies)
+    expect(runner).toHaveBeenCalledWith(PROJECT, [{ command: 'ssh box claude', title: 'T4' }])
+    expect(result.ranCommand).toBe('ssh box claude')
+    expect(clipboard).toEqual(['ssh box claude'])
+  })
+
+  it('host: an unknown host or a target that cannot run commands opens nothing', async () => {
+    const runner = vi.fn(async () => undefined)
+    const { dependencies } = fakeDependencies({ commandRunnerFor: (id) => (id === 'warp' ? runner : undefined) })
+    const unknownHost = { projectPath: PROJECT, targetId: 'warp', command: 'claude', host: 'evil' }
+    await expect(openProjectIn(unknownHost, dependencies)).rejects.toThrow('Unknown SSH host: evil')
+    const editorTarget = { projectPath: PROJECT, targetId: 'zed', command: 'claude', host: 'box' }
+    await expect(openProjectIn(editorTarget, dependencies)).rejects.toThrow('A remote run needs a command and a terminal.')
+    expect(runner).not.toHaveBeenCalled()
+    expect(dependencies.openFolder).not.toHaveBeenCalled()
   })
 })

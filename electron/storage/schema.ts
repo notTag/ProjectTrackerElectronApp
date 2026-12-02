@@ -86,6 +86,8 @@ CREATE TABLE IF NOT EXISTS swim_lanes (
   -- Where the lane's node sits in the graph view, as {x, y}. NULL means the default row slot.
   graph_position_json TEXT,
   stacks_below_previous INTEGER NOT NULL DEFAULT 0,
+  auto_run_host TEXT NOT NULL DEFAULT '',
+  auto_run_remote_paths_json TEXT,
   PRIMARY KEY (project_path, id)
 );
 
@@ -166,8 +168,9 @@ CREATE TABLE IF NOT EXISTS workflows (
 );
 
 -- Global lane presets (#146), not tied to a board. lane_json holds a
--- swim_lanes row minus project_path, position, graph_position_json and
--- stacks_below_previous; the prompts travel as content because file paths are
+-- swim_lanes row minus project_path, position, graph_position_json,
+-- stacks_below_previous and the machine-specific auto_run_host and
+-- auto_run_remote_paths_json; the prompts travel as content because file paths are
 -- project-relative.
 CREATE TABLE IF NOT EXISTS lane_store (
   id TEXT PRIMARY KEY,
@@ -232,6 +235,8 @@ export const ADDED_COLUMNS = [
   { table: 'swim_lanes', column: 'stacks_below_previous', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'tickets', column: 'lane_position', definition: 'INTEGER' },
   { table: 'tickets', column: 'lane_position_lane_id', definition: 'TEXT' },
+  { table: 'swim_lanes', column: 'auto_run_host', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'swim_lanes', column: 'auto_run_remote_paths_json', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' }
 ]

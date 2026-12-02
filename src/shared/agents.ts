@@ -135,6 +135,7 @@ export interface TicketPromptContext {
   tabTitle?: string
   lanes?: SwimLane[]
   agentFileContext?: LaneMarkdownContext
+  remoteHost?: string
 }
 
 const sessionIdentityInstruction = (context: TicketPromptContext): string => {
@@ -184,6 +185,14 @@ const guardAgainstOptionParsing = (prompt: string): string =>
 
 const FULL_AUTO_INSTRUCTION =
   "Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
+
+const REMOTE_FULL_AUTO_INSTRUCTION =
+  'Work without stopping to ask for confirmation. Exit only when nothing waits on you; otherwise leave open questions as the last thing on screen.'
+
+const remoteRunInstruction = (host: string) =>
+  `Running on ${host}: the tracker database and the orchestrator are not reachable. Ignore any instruction to update or move the ticket or to send messages. Commit and push your branch, then stop.`
+
+const withoutLocalPaths = (ticket: Ticket): Ticket => ({ ...ticket, worktreePath: undefined, images: undefined })
 
 // The official SemVer 2.0 pattern (semver.org), unchanged.
 const SEMANTIC_VERSION_PATTERN =
@@ -288,14 +297,19 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
   const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues)
   const laneFileContext = isOldAgentCopy ? '' : additionalContextBlock(filledAgentFileContext)
-  const ticketMetadata = ticketMetadataLines(ticket, lane, context)
+  const remoteHost = context.remoteHost
+  const isLocal = !remoteHost
+  const metadataTicket = isLocal ? ticket : withoutLocalPaths(ticket)
+  const ticketMetadata = ticketMetadataLines(metadataTicket, lane, context)
   const ticketDescription = ticket.description.trim()
   const outputTarget = lane.outputTarget?.trim() ?? ''
   const output = outputTarget ? outputInstruction(outputTarget) : ''
-  const versionSection = lane.agentSetsVersion ? versionInstruction(ticket, context) : ''
-  const fullAuto = isFullAuto(ticket, lane) ? FULL_AUTO_INSTRUCTION : ''
-  const moveRules = moveRulesInstruction(ticket, context)
-  const sessionIdentity = sessionIdentityInstruction(context)
+  const versionSection = lane.agentSetsVersion && isLocal ? versionInstruction(ticket, context) : ''
+  const fullAutoInstruction = isLocal ? FULL_AUTO_INSTRUCTION : REMOTE_FULL_AUTO_INSTRUCTION
+  const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
+  const moveRules = isLocal ? moveRulesInstruction(ticket, context) : ''
+  const sessionIdentity = isLocal ? sessionIdentityInstruction(context) : ''
+  const remoteNotice = remoteHost ? remoteRunInstruction(remoteHost) : ''
   const sections = [
     lanePrompt,
     laneFileContext,
@@ -305,6 +319,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
     moveRules,
     versionSection,
     fullAuto,
+    remoteNotice,
     output
   ]
   const prompt = sections.filter(Boolean).join('\n\n')

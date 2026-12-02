@@ -1,6 +1,7 @@
 import { toPlainJson } from '@/shared/plainJson'
 import type {
   AgentRetryEvent,
+  AutoRunRemote,
   AutoRunTicketLaunch,
   TicketWorktreeRequest,
   Clearable,
@@ -146,8 +147,12 @@ export const projectTrackerApi = {
     return bridge().ticketImageUrl(imagePath)
   },
 
-  openProjectIn(path: string, targetId: string, command?: string, title?: string) {
-    return bridge().openProjectIn(path, targetId, command, title)
+  openProjectIn(path: string, targetId: string, command?: string, title?: string, host?: string) {
+    return bridge().openProjectIn(path, targetId, command, title, host)
+  },
+
+  listSshHosts() {
+    return bridge().listSshHosts()
   },
 
   autoRunLane(
@@ -155,9 +160,10 @@ export const projectTrackerApi = {
     targetId: string,
     tickets: AutoRunTicketLaunch[],
     useWorktrees: boolean,
-    orchestrator?: TerminalTab
+    orchestrator?: TerminalTab,
+    remote?: AutoRunRemote
   ) {
-    return bridge().autoRunLane(path, targetId, tickets, useWorktrees, orchestrator)
+    return bridge().autoRunLane(path, targetId, tickets, useWorktrees, orchestrator, remote)
   },
 
   prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[]) {

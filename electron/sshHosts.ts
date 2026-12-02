@@ -104,13 +104,20 @@ export const assertRemoteRepoPath = (remotePath: unknown): string => {
   return remotePath
 }
 
+export const assertRemoteRun = (remote: unknown, knownHosts: string[]): RemoteRunRequest => {
+  const { host, path: remotePath } = (remote ?? {}) as { host?: unknown; path?: unknown }
+  return { host: assertKnownHost(host, knownHosts), path: assertRemoteRepoPath(remotePath) }
+}
+
 export const homeRelativeRemotePath = (remotePath: string) => (remotePath.startsWith('~/') ? remotePath.slice(2) || '.' : remotePath)
 
-export const sshTabCommand = (host: string, directory: string, command: string): string => {
-  const commandInDirectory = `cd ${shellQuote(directory)} && ${command}`
-  const loginShellCommand = `exec "\${SHELL:-/bin/sh}" -lic ${shellQuote(commandInDirectory)}`
+export const sshCommand = (host: string, remoteCommand: string): string => {
+  const loginShellCommand = `exec "\${SHELL:-/bin/sh}" -lic ${shellQuote(remoteCommand)}`
   return `ssh -t ${shellQuote(host)} ${shellQuote(loginShellCommand)}`
 }
+
+export const sshTabCommand = (host: string, directory: string, command: string): string =>
+  sshCommand(host, `cd ${shellQuote(directory)} && ${command}`)
 
 const remoteShell = async (host: string, command: string, timeoutMs = GIT_TIMEOUT_MS) => {
   const sshArgs = [...SSH_CONNECT_OPTIONS, host, command]

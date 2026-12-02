@@ -332,6 +332,27 @@ describe('StateRepository', () => {
     expect(reopenedBoard(userDataPath, projectPath).lanes[0].graphPosition).toBeUndefined()
   })
 
+  it('adds the Auto Run machine columns to an older database, defaulting to Local, then round-trips them', () => {
+    const { projectPath } = seededRepository(userDataPath)
+    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN auto_run_host')
+    olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN auto_run_remote_paths_json')
+    olderDatabase.close()
+
+    const repository = new StateRepository(userDataPath)
+    const board = repository.getState().boards![projectPath]
+    expect(board.lanes.map((lane) => lane.autoRunHost)).toEqual(board.lanes.map(() => undefined))
+    const laneId = board.lanes[0].id
+    repository.updateSwimLane(projectPath, laneId, { autoRunHost: 'box', autoRunRemotePaths: { box: '~/code/app' } })
+
+    const reopened = reopenedBoard(userDataPath, projectPath)
+    expect(reopened.lanes[0]).toMatchObject({ autoRunHost: 'box', autoRunRemotePaths: { box: '~/code/app' } })
+    expect(reopened.lanes[1].autoRunRemotePaths).toBeUndefined()
+
+    new StateRepository(userDataPath).updateSwimLane(projectPath, laneId, { autoRunHost: '' })
+    expect(reopenedBoard(userDataPath, projectPath).lanes[0].autoRunHost).toBeUndefined()
+  })
+
   it('adds the stacking column to a database created before it existed, defaulting every lane to its own column', () => {
     const { projectPath } = seededRepository(userDataPath)
     const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
