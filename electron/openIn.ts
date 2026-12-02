@@ -59,7 +59,8 @@ export const openProjectIn = async (payload: unknown, dependencies: OpenInDepend
     await dependencies.openFolder(target.appName, normalized)
     return { ok: true, appLabel: target.label, copiedCommand: ticketCommand }
   } catch {
-    const fallbackCommand = `cd ${shellQuote(normalized)}`
+    const localFallbackCommand = `cd ${shellQuote(normalized)}`
+    const fallbackCommand = isRemote ? (ticketCommand as string) : localFallbackCommand
     dependencies.writeClipboard(fallbackCommand)
     return { ok: true, appLabel: target.label, fallbackCommand }
   }
