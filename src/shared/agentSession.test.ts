@@ -10,6 +10,7 @@ import {
   canResume,
   hasUnseenAgentResult,
   isUuid,
+  runsToCloseOut,
   runsToInterrupt,
   type Agent,
   type SwimLane,
@@ -173,5 +174,24 @@ describe('runsToInterrupt', () => {
   // #106: the orchestrator closes a finished agent's tab after the ticket moved on.
   it('never interrupts a terminal run whose ticket left its lane, even with the tab gone and stale', () => {
     expect(interrupts({ mode: 'terminal', startedAt: BEFORE_APP, laneId: 'prd' }, 'gone', stale)).toBe(false)
+  })
+})
+
+describe('runsToCloseOut', () => {
+  const APP_STARTED_AT = Date.parse('2026-01-02T12:00:00.000Z')
+  const BEFORE_APP = '2026-01-02T11:59:00.000Z'
+
+  const closesOut = (run: Partial<TicketAgentRun>, liveness: 'alive' | 'gone') => {
+    const ticket = ticketWithRun({ status: 'running', startedAt: BEFORE_APP, mode: 'terminal', ...run })
+    return runsToCloseOut([ticket], { [ticket.id]: liveness }, APP_STARTED_AT, APP_STARTED_AT).length === 1
+  }
+
+  it('closes out a run whose ticket left its lane once the tab is gone', () => {
+    expect(closesOut({ laneId: 'prd' }, 'gone')).toBe(true)
+  })
+
+  it('leaves a left-lane run whose tab is still open, and never touches a run in its own lane', () => {
+    expect(closesOut({ laneId: 'prd' }, 'alive')).toBe(false)
+    expect(closesOut({}, 'gone')).toBe(false)
   })
 })

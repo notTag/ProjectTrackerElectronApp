@@ -28,7 +28,9 @@ import {
   orchestratorPromptContext,
   ticketMachinesHost,
   RESUME_PROMPT,
+  leftLaneAgentRuns,
   runningAgentRuns,
+  runsToCloseOut,
   runsToInterrupt,
   skippedRunsNotice,
   splitRunnable,
@@ -135,6 +137,13 @@ const interruptedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
   succeeded: false,
   seenAt: undefined,
   output: run.output || INTERRUPTED_OUTPUT
+})
+
+const closedOutRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
+  ...run,
+  at,
+  status: 'succeeded',
+  succeeded: true
 })
 
 // Fetched once: main's start time never changes while the renderer lives.
@@ -580,25 +589,34 @@ export async function tabLivenessFor(board: ProjectBoard, candidates: Ticket[]):
 // On app start, then on a timer: a run still marked running whose process
 // or tab is gone becomes interrupted. Full auto needs nothing else to
 // pause — a dead agent never moves its ticket, so no handoff fires — only
-// the notice saying why the chain stopped.
+// the notice saying why the chain stopped. A run whose ticket already left
+// its lane is closed out as succeeded instead (runsToCloseOut).
 export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
   const startedAt = await appStartedAt()
   for (const projectPath of Object.keys(store.state.boards ?? {})) {
     const board = getBoard(store.state, projectPath)
-    const candidates = runningAgentRuns(board.tickets).filter((ticket) => !store.agentRunning[ticket.id])
+    const markedRunning = [...runningAgentRuns(board.tickets), ...leftLaneAgentRuns(board.tickets)]
+    const candidates = markedRunning.filter((ticket) => !store.agentRunning[ticket.id])
     if (candidates.length === 0) continue
     const livenessByTicketId = await store.tabLivenessFor(board, candidates)
-    const toInterrupt = runsToInterrupt(candidates, livenessByTicketId, Date.now(), startedAt)
-    if (toInterrupt.length === 0) continue
+    const now = Date.now()
+    const toInterrupt = runsToInterrupt(candidates, livenessByTicketId, now, startedAt)
+    const toCloseOut = runsToCloseOut(candidates, livenessByTicketId, now, startedAt)
+    if (toInterrupt.length === 0 && toCloseOut.length === 0) continue
 
     const at = new Date().toISOString()
-    const seenRunByTicketId = new Map(toInterrupt.map((ticket) => [ticket.id, ticket.agentRun as TicketAgentRun]))
+    const endRunByTicketId = new Map<string, (run: TicketAgentRun) => TicketAgentRun>()
+    for (const ticket of toInterrupt) endRunByTicketId.set(ticket.id, (run) => interruptedRun(run, at))
+    for (const ticket of toCloseOut) endRunByTicketId.set(ticket.id, (run) => closedOutRun(run, at))
+    const seenRunByTicketId = new Map(candidates.map((ticket) => [ticket.id, ticket.agentRun as TicketAgentRun]))
     await store.updateBoard(projectPath, (currentBoard) => ({
       ...currentBoard,
       tickets: currentBoard.tickets.map((ticket) => {
+        const endRun = endRunByTicketId.get(ticket.id)
         const seenRun = seenRunByTicketId.get(ticket.id)
-        const stillRunning = seenRun && isSameRun(ticket, seenRun) && ticket.agentRun?.status === 'running'
-        return stillRunning ? { ...ticket, agentRun: interruptedRun(seenRun, at) } : ticket
+        if (!endRun || !seenRun) return ticket
+        const stillRunning = isSameRun(ticket, seenRun) && ticket.agentRun?.status === 'running'
+        return stillRunning ? { ...ticket, agentRun: endRun(seenRun) } : ticket
       })
     }))
     const pausedNumbers = toInterrupt
