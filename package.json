@@ -32,10 +32,12 @@
   "devDependencies": {
     "@types/dompurify": "^3.2.0",
     "@types/node": "^22.15.29",
+    "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.7.0",
     "concurrently": "^9.1.2",
     "electron": "^35.4.0",
     "electron-builder": "^26.0.12",
+    "happy-dom": "^21.0.4",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
     "vitest": "^3.2.2",
