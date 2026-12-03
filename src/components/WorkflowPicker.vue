@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { activeWorkflow, boardWorkflows, WORKFLOW_SWITCH_BLOCKED_TITLE, workflowNameProblem } from '@/shared/projectTypes'
+import { activeWorkflow, boardWorkflows, workflowBlockedTitle, workflowNameProblem } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ projectPath: string }>()
@@ -24,7 +24,7 @@ const draftNameTaken = computed(() => Boolean(trimmedDraftName.value) && Boolean
 
 const triggerTitle = computed(() =>
   agentsRunning.value
-    ? WORKFLOW_SWITCH_BLOCKED_TITLE
+    ? workflowBlockedTitle('Switching workflows', store.boardRunningItems(props.projectPath))
     : 'Switch swim lane workflow'
 )
 

@@ -60,8 +60,24 @@ export const DEFAULT_WORKFLOW_ID = 'default'
 
 export const DEFAULT_WORKFLOW_NAME = 'Development Workflow'
 
-export const WORKFLOW_SWITCH_BLOCKED_TITLE =
-  'An agent or orchestrator is running on this board. Workflows can be switched once it finishes.'
+export type WorkflowAction = 'Create' | 'Save' | 'Clone' | 'Switching workflows'
+
+const LISTED_RUNNING_ITEMS_LIMIT = 5
+
+const listRunningItems = (runningItems: string[]): string => {
+  const listedItems = runningItems.slice(0, LISTED_RUNNING_ITEMS_LIMIT).join(', ')
+  const unlistedCount = runningItems.length - LISTED_RUNNING_ITEMS_LIMIT
+  if (unlistedCount <= 0) return listedItems
+  return `${listedItems}, and ${unlistedCount} more`
+}
+
+export const workflowBlockedTitle = (action: WorkflowAction, runningItems: string[]): string => {
+  const runningSummary = runningItems.length > 0 ? `: ${listRunningItems(runningItems)}` : ''
+  return (
+    `${action} is unavailable while agents are running on this board${runningSummary}. ` +
+    'Changing workflows now would move lanes out from under them. Try again once they finish.'
+  )
+}
 
 export const workflowNameProblem = (name: string, existing: Pick<WorkflowSummary, 'name'>[]): string => {
   const trimmedName = name.trim()
