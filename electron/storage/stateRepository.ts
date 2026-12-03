@@ -93,7 +93,7 @@ export type PromptsByLaneId = Record<string, LanePrompts>
 
 export interface WorkflowPromptFiles {
   read: (lanes: SwimLane[]) => PromptsByLaneId
-  write: (lanes: SwimLane[], prompts: PromptsByLaneId) => void
+  write: (lanes: SwimLane[], prompts: PromptsByLaneId, replacedLanes: SwimLane[]) => void
 }
 
 export interface ClosedTicketMetrics {
@@ -166,6 +166,7 @@ const sameLaneRows = (liveRows: Row[], storedRows: Row[]): boolean => {
 }
 
 const MACHINE_LANE_COLUMNS = ['auto_run_host', 'auto_run_remote_paths_json', 'orchestrator_host']
+const BOARD_LANE_COLUMNS = [...MACHINE_LANE_COLUMNS, 'agent_file_path', 'orchestrator_file_path']
 
 const withoutColumns = (row: Row, columns: string[]): Row =>
   Object.fromEntries(Object.entries(row).filter(([column]) => !columns.includes(column)))
@@ -881,7 +882,7 @@ export class StateRepository {
       const noStatusRows = parseLaneRows(this.unassignedLaneRowJson(projectPath))
       const lanesJson = this.boardLanesJson(projectPath, entry, noStatusRows)
       this.insertWorkflowRow(projectPath, workflowId, name, lanesJson)
-      this.syncPromptsFromEntry(projectPath, workflowId, entry, lanesJson, promptFiles)
+      this.syncPromptsFromEntry(projectPath, workflowId, entry, lanesJson, [], promptFiles)
     })
     return this.getState()
   }
@@ -996,7 +997,8 @@ export class StateRepository {
     const lanesJson = this.boardLanesJson(projectPath, entry, currentRows)
     this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [lanesJson, projectPath, workflowId])
     if (isActive) this.replaceLiveLanes(projectPath, workflowId, lanesJson)
-    this.syncPromptsFromEntry(projectPath, workflowId, entry, lanesJson, promptFiles)
+    const replacedLanes = this.promptLanesOf(projectPath, currentRows)
+    this.syncPromptsFromEntry(projectPath, workflowId, entry, lanesJson, replacedLanes, promptFiles)
   }
 
   private boardLanesJson(projectPath: string, entry: Row, currentRows: Row[]): string {
@@ -1004,7 +1006,7 @@ export class StateRepository {
     const sharedLanes = parseLaneRows(String(entry.lanes_json))
     const boardLanes = sharedLanes.map((row) => ({
       ...row,
-      ...onlyColumns(currentById.get(String(row.id)), MACHINE_LANE_COLUMNS),
+      ...onlyColumns(currentById.get(String(row.id)), BOARD_LANE_COLUMNS),
       project_path: projectPath
     }))
     const noStatusRows = currentRows.filter((row) => asBool(row.is_unassigned))
@@ -1016,12 +1018,13 @@ export class StateRepository {
     workflowId: string,
     entry: Row,
     lanesJson: string,
+    replacedLanes: SwimLane[],
     promptFiles: WorkflowPromptFiles
   ) {
     const laneRows = parseLaneRows(lanesJson)
     const promptLanes = this.promptLanesOf(projectPath, laneRows)
     const publishedPrompts = parseJson<PromptsByLaneId>(String(entry.prompts_json), {})
-    promptFiles.write(promptLanes, publishedPrompts)
+    promptFiles.write(promptLanes, publishedPrompts, replacedLanes)
     const writtenPrompts = promptFiles.read(promptLanes)
     const fingerprint = workflowFingerprint(sharedWorkflowLanes(laneRows), writtenPrompts)
     this.markWorkflowSynced(projectPath, workflowId, String(entry.id), String(entry.updated_at), fingerprint)

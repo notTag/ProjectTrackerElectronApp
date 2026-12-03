@@ -105,7 +105,9 @@ import {
   type LaneWritePatch,
   type ScanProgress,
   type LaneMarkdownKind,
-  laneFolderName
+  type WorkflowAction,
+  laneFolderName,
+  workflowBlockedTitle
 } from '../src/shared/projectTypes.js'
 
 const realPathOrSelf = (directory: string) => {
@@ -194,34 +196,42 @@ const readLanePrompts = (scanDirectories: string[], projectPath: string, lane: S
   }
 }
 
-type PromptWriteMode = 'keepDifferentPrompts' | 'overwrite'
-
-const workflowPromptFiles = (repository: StateRepository, projectPath: string, mode: PromptWriteMode) => {
+const workflowPromptFiles = (repository: StateRepository, projectPath: string) => {
   const scanDirectories = scanDirectoriesOf(repository)
   const contentBeforeWrite = new Map<string, string | null>()
+  const createdFolders: string[] = []
 
-  const writePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string) => {
+  const writePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string, ownedFolders: Set<string>) => {
     const filePath = kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
     const promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath })
     if (!isInsideAny(promptPath, scanDirectories)) throw new Error('Prompt file is outside configured scan directories.')
-    const existingContent = existsSync(promptPath) ? readFileSync(promptPath, 'utf8') : null
-    if (existingContent === content) return
-    const holdsDifferentPrompt = Boolean(existingContent?.trim())
-    if (mode === 'keepDifferentPrompts' && holdsDifferentPrompt) {
-      throw new Error(`Another lane here already has a different prompt in the "${laneFolderName(lane.name)}" folder.`)
+    const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
+    if (currentPrompt === content) return
+    const folder = laneFolderName(lane.name)
+    const takesOverAnotherPrompt = Boolean(currentPrompt.trim()) && !ownedFolders.has(folder)
+    if (takesOverAnotherPrompt) {
+      throw new Error(`Another lane here already has a different prompt in the "${folder}" folder.`)
     }
+    const existingContent = existsSync(promptPath) ? readFileSync(promptPath, 'utf8') : null
     if (!contentBeforeWrite.has(promptPath)) contentBeforeWrite.set(promptPath, existingContent)
-    mkdirSync(path.dirname(promptPath), { recursive: true })
+    const createdFolder = mkdirSync(path.dirname(promptPath), { recursive: true })
+    if (createdFolder) createdFolders.push(createdFolder)
     writeFileSync(promptPath, content, 'utf8')
   }
 
+  const readPrompts = (lanes: SwimLane[]) => {
+    const promptsByLane = lanes.map((lane): [string, LanePrompts] => [lane.id, readLanePrompts(scanDirectories, projectPath, lane)])
+    return Object.fromEntries(promptsByLane)
+  }
+
   const promptFiles: WorkflowPromptFiles = {
-    read: (lanes) => Object.fromEntries(lanes.map((lane) => [lane.id, readLanePrompts(scanDirectories, projectPath, lane)])),
-    write: (lanes, prompts) => {
+    read: readPrompts,
+    write: (lanes, prompts, replacedLanes) => {
+      const ownedFolders = new Set(replacedLanes.map((lane) => laneFolderName(lane.name)))
       for (const lane of lanes) {
         const published = prompts[lane.id] ?? { agent: '', orchestrator: '' }
-        writePrompt(lane, 'agent', published.agent)
-        writePrompt(lane, 'orchestrator', published.orchestrator)
+        writePrompt(lane, 'agent', published.agent, ownedFolders)
+        writePrompt(lane, 'orchestrator', published.orchestrator, ownedFolders)
       }
     }
   }
@@ -231,6 +241,7 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string, m
       if (previousContent === null) rmSync(promptPath, { force: true })
       else writeFileSync(promptPath, previousContent, 'utf8')
     }
+    for (const folder of createdFolders) rmSync(folder, { recursive: true, force: true })
   }
 
   return { promptFiles, restore }
@@ -239,16 +250,20 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string, m
 const withPromptFiles = <Result>(
   repository: StateRepository,
   projectPath: string,
-  mode: PromptWriteMode,
   apply: (promptFiles: WorkflowPromptFiles) => Result
 ): Result => {
-  const { promptFiles, restore } = workflowPromptFiles(repository, projectPath, mode)
+  const { promptFiles, restore } = workflowPromptFiles(repository, projectPath)
   try {
     return apply(promptFiles)
   } catch (error) {
     restore()
     throw error
   }
+}
+
+const assertNoAgentsRunning = async (projectPath: string, action: WorkflowAction) => {
+  const runningAgents = await runningAgentsByProject([projectPath])
+  if (runningAgents[projectPath]) throw new Error(workflowBlockedTitle(action, []))
 }
 
 const pullSharedWorkflowUpdates = async (repository: StateRepository, projectPaths: string[]) => {
@@ -260,9 +275,7 @@ const pullSharedWorkflowUpdates = async (repository: StateRepository, projectPat
   const idlePaths = scannedPaths.filter((projectPath) => !runningAgents[projectPath])
   for (const projectPath of idlePaths) {
     try {
-      withPromptFiles(repository, projectPath, 'overwrite', (promptFiles) =>
-        repository.pullWorkflowUpdates(projectPath, promptFiles)
-      )
+      withPromptFiles(repository, projectPath, (promptFiles) => repository.pullWorkflowUpdates(projectPath, promptFiles))
     } catch {
       continue
     }
@@ -595,7 +608,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow publish payload.')
       const normalized = assertScannedProjectPath(repository, projectPath)
-      const { promptFiles } = workflowPromptFiles(repository, normalized, 'overwrite')
+      const { promptFiles } = workflowPromptFiles(repository, normalized)
       return toPlainJson(repository.publishWorkflow(normalized, workflowId, promptFiles))
     },
 
@@ -605,23 +618,25 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(repository.deleteWorkflowStoreEntry(entryId))
     },
 
-    'workflow-store:add': (payload, { repository }) => {
+    'workflow-store:add': async (payload, { repository }) => {
       const { projectPath, entryId } = (payload ?? {}) as { projectPath?: unknown; entryId?: unknown }
       if (typeof projectPath !== 'string' || typeof entryId !== 'string') throw new Error('Invalid workflow store add payload.')
       const normalized = assertScannedProjectPath(repository, projectPath)
+      await assertNoAgentsRunning(normalized, 'Adding a workflow')
       return toPlainJson(
-        withPromptFiles(repository, normalized, 'keepDifferentPrompts', (promptFiles) =>
+        withPromptFiles(repository, normalized, (promptFiles) =>
           repository.addWorkflowFromStore(normalized, entryId, promptFiles)
         )
       )
     },
 
-    'workflow-store:get-update': (payload, { repository }) => {
+    'workflow-store:get-update': async (payload, { repository }) => {
       const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow update payload.')
       const normalized = assertScannedProjectPath(repository, projectPath)
+      await assertNoAgentsRunning(normalized, 'Get update')
       return toPlainJson(
-        withPromptFiles(repository, normalized, 'overwrite', (promptFiles) =>
+        withPromptFiles(repository, normalized, (promptFiles) =>
           repository.forceWorkflowUpdate(normalized, workflowId, promptFiles)
         )
       )

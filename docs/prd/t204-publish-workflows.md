@@ -60,10 +60,10 @@ Publish a workflow from one board into a global Workflow Store; any project can 
 ## Sync (pull on load / switch)
 Runs in the main process when a board's state loads and before `switchWorkflow` activates a linked workflow. For each linked workflow on the board where `entry.updatedAt > workflow.synced_at`:
 1. Skip, and leave it pending, if agents are running on the board or the workflow is active and `unsaved`.
-2. Local-edit check: for each lane, hash the current prompt files and compare them with `workflow.prompt_hashes_json` (written at the last sync or publish). Any mismatch means unpublished local prompt edits: do **not** apply. The row shows `Get update` (UX above). Never overwrite unpublished edits silently.
-3. Otherwise apply: replace `lanes_json` (and live `swim_lanes` if active, same path as switch), overwrite the lanes' prompt files with the store markdown, and set `synced_at = entry.updatedAt` and new `prompt_hashes_json`.
+2. Local-edit check: for each lane, fingerprint the workflow's shared lane rows plus current prompt files and compare with `workflow.synced_fingerprint` (written at the last sync or publish). Any mismatch means unpublished local prompt edits: do **not** apply. The row shows `Get update` (UX above). Never overwrite unpublished edits silently.
+3. Otherwise apply: replace `lanes_json` (and live `swim_lanes` if active, same path as switch), overwrite the lanes' prompt files with the store markdown, and set `synced_at = entry.updatedAt` and a new `synced_fingerprint`.
 - Lanes removed upstream: tickets in a removed lane follow the existing rule for deleting a lane or switching workflows (check what `switchWorkflow` does with tickets whose lane is missing, and reuse it).
-- Publish and Republish also set `synced_at` and `prompt_hashes_json` on the publishing board.
+- Publish and Republish also set `synced_at` and `synced_fingerprint` on the publishing board.
 
 ## Data
 
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS workflow_store (
 - New `workflows` columns (add via the existing added-columns list, `schema.ts` ~line 232):
   - `store_entry_id TEXT` — link; NULL = not published.
   - `synced_at TEXT` — store `updated_at` this board last applied/published.
-  - `prompt_hashes_json TEXT NOT NULL DEFAULT '{}'` — lane id → `{agent, orchestrator}` sha256 at last sync.
+  - `synced_fingerprint TEXT` — sha256 of shared lane rows + prompts at last sync.
 - Lane stripping: always drop machine-specific `auto_run_host`, `auto_run_remote_paths_json`, `orchestrator_host`. Keep lane order and `graph_position_json` (a whole workflow has a meaningful graph layout, unlike a single store lane). Factor the field-drop out of `saveLaneToStore` into one helper both use.
 
 ### Shared type (`src/shared/projectTypes` / board types)

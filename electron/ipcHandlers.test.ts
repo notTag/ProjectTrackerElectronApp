@@ -82,21 +82,23 @@ describe('workflow-store:* handlers (#204)', () => {
   const reviewFlowOf = (state: State, projectPath: string) =>
     state.boards?.[projectPath].workflows?.find((workflow) => workflow.name === 'Review Flow')
 
-  it('rejects malformed payloads and projects outside the scan directories', () => {
+  it('rejects malformed payloads and projects outside the scan directories', async () => {
     const { call } = setUp()
     expect(() => call('workflow-store:publish', { projectPath: 1 })).toThrow('Invalid workflow publish payload.')
     expect(() => call('workflow-store:delete', {})).toThrow('Invalid workflow store delete payload.')
-    expect(() => call('workflow-store:add', { projectPath: '/x' })).toThrow('Invalid workflow store add payload.')
-    expect(() => call('workflow-store:get-update', null)).toThrow('Invalid workflow update payload.')
-    expect(() => call('workflow-store:add', { projectPath: '/etc', entryId: 'e' })).toThrow('outside configured scan directories')
+    await expect(call('workflow-store:add', { projectPath: '/x' })).rejects.toThrow('Invalid workflow store add payload.')
+    await expect(call('workflow-store:get-update', null)).rejects.toThrow('Invalid workflow update payload.')
+    await expect(call('workflow-store:add', { projectPath: '/etc', entryId: 'e' })).rejects.toThrow(
+      'outside configured scan directories'
+    )
   })
 
-  it('publishes a workflow with its prompts and adds it to another board, writing the prompt files', () => {
+  it('publishes a workflow with its prompts and adds it to another board, writing the prompt files', async () => {
     const { call, sourcePath, targetPath } = setUp()
     const { entry } = publishedReviewFlow(call, sourcePath)
     expect(entry.laneCount).toBe(1)
 
-    const state = call('workflow-store:add', { projectPath: targetPath, entryId: entry.id }) as State
+    const state = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
 
     expect(reviewFlowOf(state, targetPath)?.storeEntryId).toBe(entry.id)
     expect(state.boards?.[targetPath].activeWorkflowId).toBe('default')
@@ -104,13 +106,13 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('# Review orchestrator')
   })
 
-  it('blocks adding over a different prompt, leaving every file and workflow as it was', () => {
+  it('blocks adding over a different prompt, leaving every file and workflow as it was', async () => {
     const { call, repository, sourcePath, targetPath } = setUp()
     const { entry } = publishedReviewFlow(call, sourcePath)
     mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'hand-written', 'utf8')
 
-    expect(() => call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })).toThrow(
+    await expect(call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })).rejects.toThrow(
       'different prompt in the "In-Review" folder'
     )
     expect(existsSync(laneFile(targetPath, 'AgentPrompt.md'))).toBe(false)
@@ -118,20 +120,20 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(repository.workflowSummaries(targetPath)).toEqual([])
   })
 
-  it('allows adding over an identical prompt', () => {
+  it('allows adding over an identical prompt', async () => {
     const { call, sourcePath, targetPath } = setUp()
     const { entry } = publishedReviewFlow(call, sourcePath)
     mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
     writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), '# Review agent', 'utf8')
 
-    const state = call('workflow-store:add', { projectPath: targetPath, entryId: entry.id }) as State
+    const state = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
     expect(reviewFlowOf(state, targetPath)?.storeEntryId).toBe(entry.id)
   })
 
   it('pulls a republish into the other board on load, and Get update overwrites local edits', async () => {
     const { call, sourcePath, targetPath } = setUp()
     const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
-    call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
+    await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
 
     writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
     await new Promise((resolve) => setTimeout(resolve, 2))
@@ -150,9 +152,38 @@ describe('workflow-store:* handlers (#204)', () => {
     const targetFlow = reviewFlowOf(kept, targetPath)
     expect(targetFlow?.updatePending).toBe(true)
 
-    const updated = call('workflow-store:get-update', { projectPath: targetPath, workflowId: targetFlow?.id }) as State
+    const updated = (await call('workflow-store:get-update', { projectPath: targetPath, workflowId: targetFlow?.id })) as State
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v3')
     expect(reviewFlowOf(updated, targetPath)?.updatePending).toBe(false)
+  })
+
+  it('adds over a prompt file that is only the lane\'s app-written copy', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    const { entry } = publishedReviewFlow(call, sourcePath)
+    mkdirSync(path.dirname(laneFile(targetPath, 'AgentPrompt.md')), { recursive: true })
+    writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'Review it.', 'utf8')
+
+    const state = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+    expect(reviewFlowOf(state, targetPath)?.storeEntryId).toBe(entry.id)
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+  })
+
+  it('leaves an update pending when a renamed lane would take over another lane\'s prompt folder', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
+    const ideaPrompt = path.join(targetPath, 'SwimlaneAgentPrompt', 'Idea', 'AgentPrompt.md')
+    mkdirSync(path.dirname(ideaPrompt), { recursive: true })
+    writeFileSync(ideaPrompt, '# Target idea agent', 'utf8')
+
+    call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Idea' } })
+    call('workflow:save', { projectPath: sourcePath })
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    const loaded = (await call('project-state:get')) as State
+
+    expect(readFileSync(ideaPrompt, 'utf8')).toBe('# Target idea agent')
+    expect(reviewFlowOf(loaded, targetPath)?.lanes.map((lane) => lane.name)).toContain('In Review')
   })
 
   it('deletes an entry and unlinks the boards', () => {

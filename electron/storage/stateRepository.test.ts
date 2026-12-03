@@ -1781,7 +1781,10 @@ describe('workflow store (#204)', () => {
   const blankPrompts: LanePrompts = { agent: '', orchestrator: '' }
 
   const memoryPromptFiles = (promptsByLaneName: Map<string, LanePrompts>): WorkflowPromptFiles => ({
-    read: (lanes) => Object.fromEntries(lanes.map((lane) => [lane.id, promptsByLaneName.get(lane.name) ?? blankPrompts])),
+    read: (lanes) => {
+      const promptsByLaneId = lanes.map((lane) => [lane.id, promptsByLaneName.get(lane.name) ?? blankPrompts])
+      return Object.fromEntries(promptsByLaneId)
+    },
     write: (lanes, prompts) => {
       for (const lane of lanes) promptsByLaneName.set(lane.name, prompts[lane.id] ?? blankPrompts)
     }
