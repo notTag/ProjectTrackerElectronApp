@@ -25,6 +25,7 @@ import {
   UNASSIGNED_LANE_ID,
   updateLaneInBoard,
   activeWorkflowTickets,
+  workflowBlockedTitle,
   workflowMoveBlock,
   workflowNameProblem,
   workflowOfTicket,
@@ -576,5 +577,26 @@ describe('currentLaneOf', () => {
     const board = { lanes: [{ id: 'prd', name: 'PRD' }], tickets: [] } as unknown as ProjectBoard
     expect(currentLaneOf(board, { laneId: 'prd' }).name).toBe('PRD')
     expect(currentLaneOf(board, { laneId: 'gone' }).id).toBe(UNASSIGNED_LANE_ID)
+  })
+})
+
+describe('workflowBlockedTitle', () => {
+  const reason = 'Changing workflows now would move lanes out from under them. Try again once they finish.'
+
+  it('explains the block without a list when nothing is named', () => {
+    expect(workflowBlockedTitle('Save', [])).toBe(`Save is unavailable while agents are running on this board. ${reason}`)
+  })
+
+  it('names a single running item', () => {
+    expect(workflowBlockedTitle('Create', ['#12 Fix login'])).toBe(
+      `Create is unavailable while agents are running on this board: #12 Fix login. ${reason}`
+    )
+  })
+
+  it('lists the first five running items and counts the rest', () => {
+    const runningItems = ['#1 A', '#2 B', '#3 C', '#4 D', '#5 E', '#6 F']
+    expect(workflowBlockedTitle('Switching workflows', runningItems)).toBe(
+      `Switching workflows is unavailable while agents are running on this board: #1 A, #2 B, #3 C, #4 D, #5 E, and 1 more. ${reason}`
+    )
   })
 })
