@@ -82,8 +82,20 @@ button.workflow-label:focus-visible {
   list-style: none;
 }
 
+.workflow-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .workflows-list .theme-option {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+
+.workflow-row-button {
+  flex: none;
+  padding: 4px 10px;
 }
 
 .workflow-divider {

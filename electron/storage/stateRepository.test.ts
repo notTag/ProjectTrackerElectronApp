@@ -18,7 +18,7 @@ import {
   SNAPSHOT_RETENTION_COUNT,
   SNAPSHOTS_DIRECTORY_NAME
 } from './snapshots.js'
-import { DATABASE_FILE_NAME, StateRepository } from './stateRepository.js'
+import { DATABASE_FILE_NAME, StateRepository, type LanePrompts, type WorkflowPromptFiles } from './stateRepository.js'
 
 const createdUserDataPaths: string[] = []
 
@@ -1774,5 +1774,268 @@ describe('StateRepository on a bad database file', () => {
       chmodSync(databasePath, 0o644)
     }
     expect(new StateRepository(userDataPath).getState().scanDirectories).toEqual(['/Users/example/Projects'])
+  })
+})
+
+describe('workflow store (#204)', () => {
+  const blankPrompts: LanePrompts = { agent: '', orchestrator: '' }
+
+  const memoryPromptFiles = (promptsByLaneName: Map<string, LanePrompts>): WorkflowPromptFiles => ({
+    read: (lanes) => {
+      const promptsByLaneId = lanes.map((lane) => [lane.id, promptsByLaneName.get(lane.name) ?? blankPrompts])
+      return Object.fromEntries(promptsByLaneId)
+    },
+    write: (lanes, prompts) => {
+      for (const lane of lanes) promptsByLaneName.set(lane.name, prompts[lane.id] ?? blankPrompts)
+    }
+  })
+
+  const sharedBoards = (userDataPath: string) => {
+    const state = stateWithBoard()
+    const sourceProject = state.snapshot.projects[0]
+    const otherProject = { ...sourceProject, path: `${sourceProject.path}-other`, name: 'Other' }
+    const otherBoard = { lanes: [{ id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '' }], tickets: [] }
+    new StateRepository(userDataPath).saveState({
+      ...state,
+      snapshot: { ...state.snapshot, projects: [sourceProject, otherProject] },
+      boards: { ...state.boards, [otherProject.path]: otherBoard }
+    })
+    const repository = new StateRepository(userDataPath)
+    const sourcePath = sourceProject.path
+    const otherPath = otherProject.path
+    const sourcePrompts = new Map<string, LanePrompts>([['PRD', { agent: '# PRD agent', orchestrator: '# PRD orchestrator' }]])
+    const otherPrompts = new Map<string, LanePrompts>()
+    const releaseState = repository.cloneWorkflow(sourcePath, 'Release Flow')
+    const releaseId = releaseState.boards?.[sourcePath].activeWorkflowId ?? ''
+    return {
+      repository,
+      sourcePath,
+      otherPath,
+      releaseId,
+      sourcePrompts,
+      otherPrompts,
+      sourceFiles: memoryPromptFiles(sourcePrompts),
+      otherFiles: memoryPromptFiles(otherPrompts)
+    }
+  }
+
+  const storeRows = (userDataPath: string) => {
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const rows = database.prepare('SELECT * FROM workflow_store').all()
+    database.close()
+    return rows
+  }
+
+  const summaryOf = (state: ProjectTrackerState, projectPath: string, name: string) =>
+    state.boards?.[projectPath].workflows?.find((workflow) => workflow.name === name)
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('publishes stored lanes and prompts, then republishes into the same entry', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, releaseId, sourcePrompts, sourceFiles } = sharedBoards(userDataPath)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+
+    const published = repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '' })
+    vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+    const republished = repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+
+    const rows = storeRows(userDataPath)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      workflow_id: releaseId,
+      origin_project_path: sourcePath,
+      name: 'Release Flow',
+      created_at: '2026-12-01T00:00:00.000Z',
+      updated_at: '2026-12-02T00:00:00.000Z'
+    })
+    const lanes = JSON.parse(String(rows[0].lanes_json))
+    expect(lanes.map((lane: { id: string }) => lane.id)).toEqual(['idea', 'prd'])
+    expect(lanes[1]).toMatchObject({ output_target: 'docs/prd/', agent_file_path: '', orchestrator_file_path: '' })
+    expect(lanes[1]).not.toHaveProperty('project_path')
+    expect(lanes[1]).not.toHaveProperty('auto_run_host')
+    expect(JSON.parse(String(rows[0].prompts_json)).prd).toEqual({ agent: '# PRD agent v2', orchestrator: '' })
+    expect(summaryOf(published, sourcePath, 'Release Flow')?.storeEntryId).toBe(rows[0].id)
+    expect(summaryOf(republished, sourcePath, 'Release Flow')).toMatchObject({
+      storeEntryId: rows[0].id,
+      publishedAt: '2026-12-02T00:00:00.000Z',
+      updatePending: false
+    })
+    expect(repository.listWorkflowStore()).toEqual([
+      expect.objectContaining({ id: rows[0].id, name: 'Release Flow', laneCount: 2, originProjectPath: sourcePath })
+    ])
+  })
+
+  it('refuses an unsaved, empty or unknown workflow', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, releaseId, sourceFiles } = sharedBoards(userDataPath)
+
+    repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/spec/' })
+    expect(() => repository.publishWorkflow(sourcePath, releaseId, sourceFiles)).toThrow('Save this workflow')
+
+    const blank = repository.createEmptyWorkflow(sourcePath, 'Blank', true)
+    const blankId = blank.boards?.[sourcePath].activeWorkflowId ?? ''
+    expect(() => repository.publishWorkflow(sourcePath, blankId, sourceFiles)).toThrow('Add lanes')
+    expect(() => repository.publishWorkflow(sourcePath, 'ghost', sourceFiles)).toThrow('does not exist')
+    expect(storeRows(userDataPath)).toEqual([])
+  })
+
+  it('adds a published workflow to another board with its lanes and prompts, keeping the active workflow', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherPrompts, otherFiles } = sharedBoards(userDataPath)
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = repository.listWorkflowStore()
+
+    const added = repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+
+    const otherBoard = added.boards?.[otherPath]
+    expect(otherBoard?.activeWorkflowId).toBe('default')
+    expect(otherBoard?.lanes.map((lane) => lane.id)).toEqual(['idea'])
+    expect(summaryOf(added, otherPath, 'Release Flow')).toMatchObject({
+      lanes: [
+        { id: 'idea', name: 'Idea' },
+        { id: 'prd', name: 'PRD' }
+      ],
+      storeEntryId: entry.id,
+      updatePending: false
+    })
+    expect(otherPrompts.get('PRD')).toEqual({ agent: '# PRD agent', orchestrator: '# PRD orchestrator' })
+    expect(() => repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)).toThrow('already on this board')
+  })
+
+  it('refuses a name already on the board, and rolls back when prompts fail to write', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourceFiles } = sharedBoards(userDataPath)
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = repository.listWorkflowStore()
+    const failingFiles: WorkflowPromptFiles = {
+      read: sourceFiles.read,
+      write: () => {
+        throw new Error('disk full')
+      }
+    }
+
+    expect(() => repository.addWorkflowFromStore(otherPath, entry.id, failingFiles)).toThrow('disk full')
+    expect(repository.workflowSummaries(otherPath).map((workflow) => workflow.name)).toEqual([])
+    repository.cloneWorkflow(otherPath, 'release flow')
+    expect(() => repository.addWorkflowFromStore(otherPath, entry.id, sourceFiles)).toThrow('already exists')
+  })
+
+  it('deletes an entry and unlinks every board, keeping their lanes', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = sharedBoards(userDataPath)
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = repository.listWorkflowStore()
+    repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+
+    const afterDelete = repository.deleteWorkflowStoreEntry(entry.id)
+
+    expect(repository.listWorkflowStore()).toEqual([])
+    for (const projectPath of [sourcePath, otherPath]) {
+      const release = summaryOf(afterDelete, projectPath, 'Release Flow')
+      expect(release?.storeEntryId).toBeUndefined()
+      expect(release?.lanes.map((lane) => lane.id)).toEqual(['idea', 'prd'])
+    }
+  })
+
+  it('pulls a republish into a linked board, and only after a republish', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourcePrompts, sourceFiles, otherPrompts, otherFiles } =
+      sharedBoards(userDataPath)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = repository.listWorkflowStore()
+    repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+
+    sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '# PRD orchestrator' })
+    repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/spec/' })
+    repository.saveActiveWorkflow(sourcePath)
+    expect(repository.boardsWithWorkflowUpdates()).toEqual([])
+    repository.pullWorkflowUpdates(otherPath, otherFiles)
+    expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent')
+
+    vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    expect(repository.boardsWithWorkflowUpdates()).toEqual([otherPath])
+    repository.pullWorkflowUpdates(otherPath, otherFiles)
+
+    expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent v2')
+    expect(repository.boardsWithWorkflowUpdates()).toEqual([])
+    const otherReleaseId = summaryOf(repository.getState(), otherPath, 'Release Flow')?.id ?? ''
+    const switched = repository.activateWorkflow(otherPath, otherReleaseId)
+    expect(switched.boards?.[otherPath].lanes.find((lane) => lane.id === 'prd')?.outputTarget).toBe('docs/spec/')
+    expect(summaryOf(switched, otherPath, 'Release Flow')?.unsaved).toBe(false)
+  })
+
+  it('never overwrites unpublished local edits on pull, and Get update replaces them', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourcePrompts, sourceFiles, otherPrompts, otherFiles } =
+      sharedBoards(userDataPath)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = repository.listWorkflowStore()
+    repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+    const otherReleaseId = summaryOf(repository.getState(), otherPath, 'Release Flow')?.id ?? ''
+
+    otherPrompts.set('PRD', { agent: '# Local edit', orchestrator: '' })
+    sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '' })
+    vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    repository.pullWorkflowUpdates(otherPath, otherFiles)
+
+    expect(otherPrompts.get('PRD')?.agent).toBe('# Local edit')
+    expect(summaryOf(repository.getState(), otherPath, 'Release Flow')?.updatePending).toBe(true)
+    expect(() => repository.publishWorkflow(otherPath, otherReleaseId, otherFiles)).toThrow('Get the update first')
+
+    const updated = repository.forceWorkflowUpdate(otherPath, otherReleaseId, otherFiles)
+    expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent v2')
+    expect(summaryOf(updated, otherPath, 'Release Flow')?.updatePending).toBe(false)
+  })
+
+  it('lets any linked board republish the same entry, and the publisher pulls it into its active workflow', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourcePrompts, sourceFiles, otherPrompts, otherFiles } =
+      sharedBoards(userDataPath)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = repository.listWorkflowStore()
+    repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+    const otherReleaseId = summaryOf(repository.getState(), otherPath, 'Release Flow')?.id ?? ''
+
+    otherPrompts.set('Idea', { agent: '# Idea from other', orchestrator: '' })
+    vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+    repository.publishWorkflow(otherPath, otherReleaseId, otherFiles)
+    repository.pullWorkflowUpdates(sourcePath, sourceFiles)
+
+    expect(storeRows(userDataPath)).toHaveLength(1)
+    expect(sourcePrompts.get('Idea')?.agent).toBe('# Idea from other')
+    const sourceState = repository.getState()
+    expect(sourceState.boards?.[sourcePath].activeWorkflowId).toBe(releaseId)
+    expect(summaryOf(sourceState, sourcePath, 'Release Flow')).toMatchObject({ unsaved: false, updatePending: false })
+  })
+
+  it('leaves a pull pending while the active workflow has unsaved lane edits', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = sharedBoards(userDataPath)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = repository.listWorkflowStore()
+    repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+    const otherReleaseId = summaryOf(repository.getState(), otherPath, 'Release Flow')?.id ?? ''
+    vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+    repository.publishWorkflow(otherPath, otherReleaseId, otherFiles)
+
+    repository.updateSwimLane(sourcePath, 'idea', { outputTarget: 'notes/' })
+    repository.pullWorkflowUpdates(sourcePath, sourceFiles)
+
+    expect(summaryOf(repository.getState(), sourcePath, 'Release Flow')).toMatchObject({ unsaved: true, updatePending: true })
   })
 })

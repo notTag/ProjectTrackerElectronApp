@@ -64,7 +64,7 @@ import {
   testConnection
 } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
-import type { StateRepository } from './storage/stateRepository.js'
+import type { LanePrompts, StateRepository, WorkflowPromptFiles } from './storage/stateRepository.js'
 import {
   WARP_LAUNCH_CONFIG_PREFIX,
   WARP_TAB_CONFIG_PREFIX,
@@ -104,7 +104,10 @@ import {
   type TicketWritePatch,
   type LaneWritePatch,
   type ScanProgress,
-  type LaneMarkdownKind
+  type LaneMarkdownKind,
+  type WorkflowAction,
+  laneFolderName,
+  workflowBlockedTitle
 } from '../src/shared/projectTypes.js'
 
 const realPathOrSelf = (directory: string) => {
@@ -170,6 +173,113 @@ export const assertScannedProjectPath = (repository: StateRepository, projectPat
     throw new Error('Project path is outside configured scan directories.')
   }
   return normalized
+}
+
+const readLanePrompts = (scanDirectories: string[], projectPath: string, lane: SwimLane): LanePrompts => {
+  const readMarkdown = (kind: LaneMarkdownKind, filePath: string) => {
+    const markdownTarget = { kind, projectPath, laneName: lane.name, filePath }
+    let resolvedPath: string
+    try {
+      resolvedPath = resolveAgentMarkdownPath(markdownTarget)
+    } catch {
+      return ''
+    }
+    const readable = isInsideAny(resolvedPath, scanDirectories)
+    if (!readable) return ''
+    if (kind === 'orchestrator') return readLaneMarkdownContext(kind, resolvedPath)
+    const agentMarkdown = readLaneMarkdown(markdownTarget)
+    return isAppWrittenAgentCopy(agentMarkdown, lane) ? '' : agentMarkdown
+  }
+  return {
+    agent: readMarkdown('agent', lane.agentFilePath),
+    orchestrator: readMarkdown('orchestrator', lane.orchestratorFilePath ?? '')
+  }
+}
+
+const workflowPromptFiles = (repository: StateRepository, projectPath: string) => {
+  const scanDirectories = scanDirectoriesOf(repository)
+  const contentBeforeWrite = new Map<string, string | null>()
+  const createdFolders: string[] = []
+
+  const writePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string, ownedFolders: Set<string>) => {
+    const filePath = kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
+    const promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath })
+    if (!isInsideAny(promptPath, scanDirectories)) throw new Error('Prompt file is outside configured scan directories.')
+    const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
+    if (currentPrompt === content) return
+    const folder = laneFolderName(lane.name)
+    const takesOverAnotherPrompt = Boolean(currentPrompt.trim()) && !ownedFolders.has(folder)
+    if (takesOverAnotherPrompt) {
+      throw new Error(`Another lane here already has a different prompt in the "${folder}" folder.`)
+    }
+    const existingContent = existsSync(promptPath) ? readFileSync(promptPath, 'utf8') : null
+    if (!contentBeforeWrite.has(promptPath)) contentBeforeWrite.set(promptPath, existingContent)
+    const createdFolder = mkdirSync(path.dirname(promptPath), { recursive: true })
+    if (createdFolder) createdFolders.push(createdFolder)
+    writeFileSync(promptPath, content, 'utf8')
+  }
+
+  const readPrompts = (lanes: SwimLane[]) => {
+    const promptsByLane = lanes.map((lane): [string, LanePrompts] => [lane.id, readLanePrompts(scanDirectories, projectPath, lane)])
+    return Object.fromEntries(promptsByLane)
+  }
+
+  const promptFiles: WorkflowPromptFiles = {
+    read: readPrompts,
+    write: (lanes, prompts, replacedLanes) => {
+      const ownedFolders = new Set(replacedLanes.map((lane) => laneFolderName(lane.name)))
+      for (const lane of lanes) {
+        const published = prompts[lane.id] ?? { agent: '', orchestrator: '' }
+        writePrompt(lane, 'agent', published.agent, ownedFolders)
+        writePrompt(lane, 'orchestrator', published.orchestrator, ownedFolders)
+      }
+    }
+  }
+
+  const restore = () => {
+    for (const [promptPath, previousContent] of contentBeforeWrite) {
+      if (previousContent === null) rmSync(promptPath, { force: true })
+      else writeFileSync(promptPath, previousContent, 'utf8')
+    }
+    for (const folder of createdFolders) rmSync(folder, { recursive: true, force: true })
+  }
+
+  return { promptFiles, restore }
+}
+
+const withPromptFiles = <Result>(
+  repository: StateRepository,
+  projectPath: string,
+  apply: (promptFiles: WorkflowPromptFiles) => Result
+): Result => {
+  const { promptFiles, restore } = workflowPromptFiles(repository, projectPath)
+  try {
+    return apply(promptFiles)
+  } catch (error) {
+    restore()
+    throw error
+  }
+}
+
+const assertNoAgentsRunning = async (projectPath: string, action: WorkflowAction) => {
+  const runningAgents = await runningAgentsByProject([projectPath])
+  if (runningAgents[projectPath]) throw new Error(workflowBlockedTitle(action, []))
+}
+
+const pullSharedWorkflowUpdates = async (repository: StateRepository, projectPaths: string[]) => {
+  const scanDirectories = scanDirectoriesOf(repository)
+  const scannedPaths = projectPaths.filter((projectPath) => isInsideAny(projectPath, scanDirectories))
+  if (scannedPaths.length === 0) return
+  const runningAgents = await runningAgentsByProject(scannedPaths).catch(() => undefined)
+  if (!runningAgents) return
+  const idlePaths = scannedPaths.filter((projectPath) => !runningAgents[projectPath])
+  for (const projectPath of idlePaths) {
+    try {
+      withPromptFiles(repository, projectPath, (promptFiles) => repository.pullWorkflowUpdates(projectPath, promptFiles))
+    } catch {
+      continue
+    }
+  }
 }
 
 const withDefaultLaneMarkdownFiles = (repository: StateRepository, projectPath: string, lane: SwimLane): SwimLane => {
@@ -283,7 +393,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   let activeScan: AbortController | null = null
 
   return {
-    'project-state:get': (_payload, { repository }) => toPlainJson(repository.getState()),
+    'project-state:get': async (_payload, { repository }) => {
+      await pullSharedWorkflowUpdates(repository, repository.boardsWithWorkflowUpdates())
+      return toPlainJson(repository.getState())
+    },
 
     // Null when nothing outside this caller wrote since its last read, so the
     // renderer can call this freely without re-reading the whole database.
@@ -413,14 +526,17 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       repository.deleteSwimLane(normalizePath(projectPath), laneId)
     },
 
-    'workflow:activate': (payload, { repository }) => {
+    'workflow:activate': async (payload, { repository }) => {
       const { projectPath, workflowId, saveFirst } = (payload ?? {}) as {
         projectPath?: unknown
         workflowId?: unknown
         saveFirst?: unknown
       }
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow activate payload.')
-      return toPlainJson(repository.activateWorkflow(normalizePath(projectPath), workflowId, saveFirst === true))
+      const normalized = normalizePath(projectPath)
+      const boardHasUpdates = repository.boardsWithWorkflowUpdates().includes(normalized)
+      if (boardHasUpdates) await pullSharedWorkflowUpdates(repository, [normalized])
+      return toPlainJson(repository.activateWorkflow(normalized, workflowId, saveFirst === true))
     },
 
     'workflow:createEmpty': (payload, { repository }) => {
@@ -455,25 +571,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const normalized = assertScannedProjectPath(repository, projectPath)
       const lane = repository.lane(normalized, laneId)
       if (!lane) throw new Error(`Lane ${laneId} does not exist.`)
-      const scanDirectories = scanDirectoriesOf(repository)
-      const readMarkdown = (kind: LaneMarkdownKind, filePath: string) => {
-        const markdownTarget = { kind, projectPath: normalized, laneName: lane.name, filePath }
-        let resolvedPath: string
-        try {
-          resolvedPath = resolveAgentMarkdownPath(markdownTarget)
-        } catch {
-          return ''
-        }
-        const readable = isInsideAny(resolvedPath, scanDirectories)
-        if (!readable) return ''
-        if (kind === 'orchestrator') return readLaneMarkdownContext(kind, resolvedPath)
-        const agentMarkdown = readLaneMarkdown(markdownTarget)
-        return isAppWrittenAgentCopy(agentMarkdown, lane) ? '' : agentMarkdown
-      }
-      const markdown = {
-        agent: readMarkdown('agent', lane.agentFilePath),
-        orchestrator: readMarkdown('orchestrator', lane.orchestratorFilePath ?? '')
-      }
+      const markdown = readLanePrompts(scanDirectoriesOf(repository), normalized, lane)
       return toPlainJson(repository.saveLaneToStore(normalized, laneId, markdown))
     },
 
@@ -502,6 +600,46 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         throw error
       }
       return toPlainJson(repository.getState())
+    },
+
+    'workflow-store:list': (_payload, { repository }) => toPlainJson(repository.listWorkflowStore()),
+
+    'workflow-store:publish': (payload, { repository }) => {
+      const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
+      if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow publish payload.')
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      const { promptFiles } = workflowPromptFiles(repository, normalized)
+      return toPlainJson(repository.publishWorkflow(normalized, workflowId, promptFiles))
+    },
+
+    'workflow-store:delete': (payload, { repository }) => {
+      const { entryId } = (payload ?? {}) as { entryId?: unknown }
+      if (typeof entryId !== 'string') throw new Error('Invalid workflow store delete payload.')
+      return toPlainJson(repository.deleteWorkflowStoreEntry(entryId))
+    },
+
+    'workflow-store:add': async (payload, { repository }) => {
+      const { projectPath, entryId } = (payload ?? {}) as { projectPath?: unknown; entryId?: unknown }
+      if (typeof projectPath !== 'string' || typeof entryId !== 'string') throw new Error('Invalid workflow store add payload.')
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      await assertNoAgentsRunning(normalized, 'Adding a workflow')
+      return toPlainJson(
+        withPromptFiles(repository, normalized, (promptFiles) =>
+          repository.addWorkflowFromStore(normalized, entryId, promptFiles)
+        )
+      )
+    },
+
+    'workflow-store:get-update': async (payload, { repository }) => {
+      const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
+      if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow update payload.')
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      await assertNoAgentsRunning(normalized, 'Get update')
+      return toPlainJson(
+        withPromptFiles(repository, normalized, (promptFiles) =>
+          repository.forceWorkflowUpdate(normalized, workflowId, promptFiles)
+        )
+      )
     },
 
     'project:update': (payload, { repository }) => {

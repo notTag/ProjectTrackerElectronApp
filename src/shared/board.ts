@@ -43,6 +43,19 @@ export interface WorkflowSummary {
   name: string
   lanes: WorkflowLane[]
   unsaved: boolean
+  storeEntryId?: string
+  publishedAt?: string
+  updatePending?: boolean
+}
+
+export interface WorkflowStoreEntry {
+  id: string
+  workflowId: string
+  originProjectPath: string
+  name: string
+  laneCount: number
+  createdAt: string
+  updatedAt: string
 }
 
 export interface LaneStoreEntry {
@@ -60,7 +73,7 @@ export const DEFAULT_WORKFLOW_ID = 'default'
 
 export const DEFAULT_WORKFLOW_NAME = 'Development Workflow'
 
-export type WorkflowAction = 'Create' | 'Save' | 'Clone' | 'Switching workflows'
+export type WorkflowAction = 'Create' | 'Save' | 'Clone' | 'Switching workflows' | 'Get update' | 'Adding a workflow'
 
 const LISTED_RUNNING_ITEMS_LIMIT = 5
 

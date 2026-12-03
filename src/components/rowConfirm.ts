@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-export type RowAction = 'delete' | 'add'
+export type RowAction = 'delete' | 'add' | 'update'
 
 export const useRowConfirm = () => {
   const pending = ref<{ rowId: string; action: RowAction } | null>(null)
