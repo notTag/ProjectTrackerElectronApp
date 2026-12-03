@@ -18,19 +18,34 @@ export const compileSucceeded = (tscLine) => {
 const runElectronWithMainReload = () => {
   let electronApp = null
   let isRestarting = false
+  let isShuttingDown = false
 
   const tsc = spawn('tsc', TSC_ARGS, { stdio: ['ignore', 'pipe', 'inherit'] })
 
+  const shutDown = (exitCode) => {
+    if (isShuttingDown) return
+    isShuttingDown = true
+    process.exitCode = exitCode
+    tsc.kill()
+    electronApp?.kill()
+  }
+
+  const failToSpawn = (commandName) => (spawnError) => {
+    console.error(`Could not start ${commandName}: ${spawnError.message}`)
+    shutDown(1)
+  }
+
   const launchElectron = () => {
     electronApp = spawn(electronBinary, ['.'], { stdio: 'inherit' })
-    electronApp.on('exit', (exitCode) => {
-      if (isRestarting) {
+    electronApp.on('error', failToSpawn('Electron'))
+    electronApp.on('exit', (exitCode, signal) => {
+      if (isRestarting && !isShuttingDown) {
         isRestarting = false
         launchElectron()
         return
       }
-      tsc.kill()
-      process.exitCode = exitCode ?? 0
+      const crashedBySignal = signal !== null
+      shutDown(crashedBySignal ? 1 : exitCode)
     })
   }
 
@@ -44,24 +59,25 @@ const runElectronWithMainReload = () => {
   const onTscLine = (tscLine) => {
     console.log(tscLine)
     const succeeded = compileSucceeded(tscLine)
-    if (!succeeded) return
+    if (!succeeded || isShuttingDown) return
     if (electronApp) relaunchElectron()
     else launchElectron()
   }
 
   createInterface({ input: tsc.stdout }).on('line', onTscLine)
-  tsc.on('exit', (exitCode) => {
-    if (exitCode === null) return
-    electronApp?.kill()
-    process.exitCode = exitCode
-  })
+  tsc.on('error', failToSpawn('tsc'))
+  tsc.on('exit', (exitCode) => shutDown(exitCode || 1))
 }
 
 const entryScriptUrl = () => {
   const entryScriptPath = process.argv[1]
   if (!entryScriptPath) return null
-  const resolvedEntryPath = realpathSync(entryScriptPath)
-  return pathToFileURL(resolvedEntryPath).href
+  try {
+    const resolvedEntryPath = realpathSync(entryScriptPath)
+    return pathToFileURL(resolvedEntryPath).href
+  } catch {
+    return null
+  }
 }
 const isRunDirectly = import.meta.url === entryScriptUrl()
 

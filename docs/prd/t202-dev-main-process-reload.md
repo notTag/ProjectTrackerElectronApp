@@ -24,15 +24,15 @@
 ## Requirements
 
 1. Watch-compile main: `tsc -p tsconfig.electron.json --watch --preserveWatchOutput` replaces the one-shot `tsc`
-2. Restart Electron when compiled output under `out/main/` changes
-   - Debounce (~300 ms) — one tsc pass writes many files
+2. Restart Electron after each watch compile
+   - Signal: tsc's `Found N errors. Watching for file changes.` summary — one line per pass, so no debounce
    - Restart only after a successful compile; tsc error → keep old app running, errors visible in the `electron` log
    - First launch waits for the first successful compile (keep the existing `wait-on` for vite)
 3. Restart must not end the dev session
    - Today `concurrently` uses `killOthersOn: ['failure','success']` → an Electron exit kills vite
    - The restart loop lives inside the long-lived command (wrapper process owns the Electron child); a user quitting Electron (Cmd+Q, not a restart) still ends `bun run dev` as today
 4. Per-worktree dev port (#88) and `VITE_DEV_SERVER_URL` behaviour unchanged
-5. No new dependency — `fs.watch(..., { recursive: true })` (macOS supported) + `child_process.spawn` in `scripts/dev.mjs` (or a sibling script it calls). Reach for `electronmon` only if that proves flaky
+5. No new dependency — `child_process.spawn` in `scripts/dev-electron.mjs`, called from `scripts/dev.mjs`
 
 ## Out of scope
 
@@ -53,7 +53,7 @@
 
 ## Test
 
-- Pure helper for "should restart" (debounce / compile-success gate) exported from the dev script, one small vitest beside existing dev-script tests if present
+- Pure helper for the compile-success gate (parses the tsc summary line), one small vitest beside the dev script
 - Manual: CDP-driven run on an isolated DB copy — touch `electron/ipcHandlers.ts`, confirm relaunch, run Auto Run on a throwaway project
 
 ## Workaround until shipped
