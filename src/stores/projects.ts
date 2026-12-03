@@ -258,7 +258,10 @@ const applyTicketWritesInPlace = (
   return true
 }
 
-const withoutTrailingPeriods = (text: string) => text.trim().replace(/\.+$/, '')
+const withoutTrailingPeriods = (text: string) => {
+  const trimmedText = text.trim()
+  return trimmedText.replace(/\.+$/, '') || trimmedText
+}
 
 export const useProjectsStore = defineStore('projects', {
   state: (): ProjectsStoreState => ({
@@ -393,9 +396,6 @@ export const useProjectsStore = defineStore('projects', {
       await this.updateBoard(projectPath, (board) => removeLaneFromBoard(board, laneId))
     },
 
-    // True while anything launched from this board is still running: a lane
-    // mid-launch, or a ticket agent (which an orchestrator dispatches). A swap
-    // then would pull lanes out from under it.
     boardRunningItems(projectPath: string): string[] {
       const board = getBoard(this.state, projectPath)
       const runKeyPrefix = `${projectPath}\n`
@@ -410,7 +410,7 @@ export const useProjectsStore = defineStore('projects', {
       const ticketLabels = board.tickets
         .filter((ticket) => this.agentRunning[ticket.id] || agentRunTicketIds.has(ticket.id))
         .map((ticket) => `#${ticket.number} ${withoutTrailingPeriods(ticket.title)}`)
-      return [...ticketLabels, ...laneLabels]
+      return [...laneLabels, ...ticketLabels]
     },
 
     boardAgentsRunning(projectPath: string): boolean {

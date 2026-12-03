@@ -119,7 +119,7 @@ const submitDraft = async () => {
           placeholder="Workflow name"
           :aria-invalid="draftNameTaken"
         />
-        <button type="submit" :disabled="Boolean(draftProblem) || agentsRunning" :title="draftProblem || actionTitle(draftAction)">
+        <button type="submit" :disabled="Boolean(draftProblem) || agentsRunning" :title="agentsRunning ? actionTitle(draftAction) : draftProblem || actionTitle(draftAction)">
           {{ draftAction === 'create' ? 'Create' : 'Clone' }}
         </button>
         <button type="button" class="secondary" @click="draftAction = null">Cancel</button>

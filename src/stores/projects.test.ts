@@ -845,4 +845,12 @@ describe('boardRunningItems', () => {
     store.autoRunning = { [`${PROJECT_PATH}\nprd`]: true, '/code/other\ndev': true, [`${PROJECT_PATH}\ndev`]: false }
     expect(store.boardRunningItems(PROJECT_PATH)).toStrictEqual(['PRD lane (starting)'])
   })
+
+  it('names launching lanes before running tickets', () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    store.agentRunning = { 'ticket-1': true }
+    store.autoRunning = { [`${PROJECT_PATH}\nprd`]: true }
+    expect(store.boardRunningItems(PROJECT_PATH)).toStrictEqual(['PRD lane (starting)', '#7 Add the thing'])
+  })
 })
