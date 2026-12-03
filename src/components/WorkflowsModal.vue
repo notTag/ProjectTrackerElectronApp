@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 
+import { formatDateTime } from '@/components/board/boardFormat'
+import InfoTip from '@/components/InfoTip.vue'
+import { useRowConfirm } from '@/components/rowConfirm'
 import SwimlaneStoreSection from '@/components/SwimlaneStoreSection.vue'
+import WorkflowStoreSection from '@/components/WorkflowStoreSection.vue'
 import {
   activeWorkflow,
   boardWorkflows,
   WORKFLOW_SWITCH_BLOCKED_TITLE,
   workflowNameProblem,
-  workflowTicketCount
+  workflowTicketCount,
+  type WorkflowSummary
 } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -21,6 +26,10 @@ const board = computed(() => store.board(props.projectPath))
 const workflows = computed(() => boardWorkflows(board.value))
 const active = computed(() => activeWorkflow(board.value))
 const agentsRunning = computed(() => store.boardAgentsRunning(props.projectPath))
+
+const WORKFLOWS_INFO =
+  'A workflow is a named set of swimlanes (with their agent prompts) for this board. Switch between them to change how tickets flow. ' +
+  'Publish shares a workflow with every project. Any project that has it can Republish its edits, and the others pick them up the next time they open it.'
 
 const ACTION_TITLES: Record<DraftAction, string> = {
   create: 'Make a new workflow with no lanes',
@@ -55,6 +64,45 @@ const ticketCounts = computed(
 )
 const ticketCountOf = (workflowId: string) => ticketCounts.value.get(workflowId) ?? 0
 
+const publishLabel = (workflow: WorkflowSummary) => (workflow.storeEntryId ? 'Republish' : 'Publish')
+
+const publishBlockedReason = (workflow: WorkflowSummary): string => {
+  if (workflow.unsaved) return "Save this workflow's lane edits first"
+  if (workflow.lanes.length === 0) return 'Add lanes before publishing'
+  if (workflow.updatePending) {
+    return `The store has a newer version (${formatDateTime(workflow.publishedAt ?? '')}). Get the update first.`
+  }
+  return ''
+}
+
+const publishTitle = (workflow: WorkflowSummary) => {
+  const blockedReason = publishBlockedReason(workflow)
+  if (blockedReason) return blockedReason
+  if (!workflow.publishedAt) return 'Copy this workflow to the Workflow Store'
+  return `Published ${formatDateTime(workflow.publishedAt)}. Publish again to update the store copy.`
+}
+
+const publish = async (workflow: WorkflowSummary) => {
+  if (publishBlockedReason(workflow)) return
+  await store.publishWorkflow(props.projectPath, workflow.id)
+}
+
+const GET_UPDATE_TITLE = "Replace this board's lanes and prompts with the store version. Local edits to this workflow are lost."
+const { start: startUpdateConfirm, cancel: cancelUpdateConfirm, pendingActionOf } = useRowConfirm()
+const updateConfirmRef = ref<HTMLButtonElement[]>([])
+
+const askToGetUpdate = async (workflow: WorkflowSummary) => {
+  startUpdateConfirm(workflow.id, 'update')
+  await nextTick()
+  updateConfirmRef.value[0]?.focus()
+}
+
+const getUpdate = async (workflow: WorkflowSummary) => {
+  cancelUpdateConfirm()
+  if (agentsRunning.value) return
+  await store.getWorkflowUpdate(props.projectPath, workflow.id)
+}
+
 const select = async (workflowId: string) => {
   if (workflowId === active.value.id || agentsRunning.value) return
   emit('close')
@@ -86,9 +134,9 @@ const submitDraft = async () => {
 <template>
   <div class="modal-backdrop" @click.self="emit('close')">
     <section class="modal workflows-modal" role="dialog" aria-modal="true" aria-labelledby="workflows-modal-title">
-      <h2 id="workflows-modal-title">Workflows</h2>
+      <h2 id="workflows-modal-title">Workflows <InfoTip :text="WORKFLOWS_INFO" /></h2>
       <ul ref="listRef" class="workflows-list" aria-label="Workflows">
-        <li v-for="workflow in workflows" :key="workflow.id">
+        <li v-for="workflow in workflows" :key="workflow.id" class="workflow-row">
           <button
             type="button"
             class="theme-option"
@@ -104,6 +152,43 @@ const submitDraft = async () => {
             </span>
             <span v-if="ticketCountOf(workflow.id) > 0" class="workflow-ticket-count">{{ ticketCountOf(workflow.id) }}</span>
             <span v-if="workflow.id === active.id" class="theme-check">✓</span>
+          </button>
+          <template v-if="workflow.updatePending">
+            <button
+              v-if="pendingActionOf(workflow.id) === 'update'"
+              ref="updateConfirmRef"
+              type="button"
+              class="secondary danger workflow-row-button"
+              :aria-label="`Confirm get update for ${workflow.name}`"
+              :title="agentsRunning ? WORKFLOW_SWITCH_BLOCKED_TITLE : GET_UPDATE_TITLE"
+              :disabled="agentsRunning"
+              @click="getUpdate(workflow)"
+              @blur="cancelUpdateConfirm"
+              @keydown.escape.stop="cancelUpdateConfirm"
+            >
+              ✓
+            </button>
+            <button
+              v-else
+              type="button"
+              class="secondary danger workflow-row-button"
+              :aria-label="`Get update for ${workflow.name}`"
+              :title="agentsRunning ? WORKFLOW_SWITCH_BLOCKED_TITLE : GET_UPDATE_TITLE"
+              :disabled="agentsRunning"
+              @click="askToGetUpdate(workflow)"
+            >
+              Get update
+            </button>
+          </template>
+          <button
+            type="button"
+            class="secondary workflow-row-button"
+            :aria-label="`${publishLabel(workflow)} ${workflow.name}`"
+            :title="publishTitle(workflow)"
+            :disabled="Boolean(publishBlockedReason(workflow))"
+            @click="publish(workflow)"
+          >
+            {{ publishLabel(workflow) }}
           </button>
         </li>
       </ul>
@@ -149,6 +234,7 @@ const submitDraft = async () => {
           Clone
         </button>
       </div>
+      <WorkflowStoreSection :project-path="projectPath" />
       <SwimlaneStoreSection :project-path="projectPath" />
       <div class="modal-actions">
         <button type="button" @click="emit('close')">Close</button>

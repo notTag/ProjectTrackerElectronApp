@@ -16,6 +16,7 @@ import type {
   SwimLane,
   TerminalTab,
   Ticket,
+  WorkflowStoreEntry,
   WorkflowSummary
 } from '@/shared/projectTypes'
 
@@ -120,6 +121,26 @@ export const projectTrackerApi = {
 
   addLaneFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState> {
     return bridge().addLaneFromStore(projectPath, entryId)
+  },
+
+  listWorkflowStore(): Promise<WorkflowStoreEntry[]> {
+    return bridge().listWorkflowStore()
+  },
+
+  publishWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
+    return bridge().publishWorkflow(projectPath, workflowId)
+  },
+
+  deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState> {
+    return bridge().deleteWorkflowStoreEntry(entryId)
+  },
+
+  addWorkflowFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState> {
+    return bridge().addWorkflowFromStore(projectPath, entryId)
+  },
+
+  getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
+    return bridge().getWorkflowUpdate(projectPath, workflowId)
   },
 
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord> {

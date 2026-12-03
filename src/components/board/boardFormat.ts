@@ -10,6 +10,8 @@ export const formatDateTime = (value: string) => {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
+export const projectFolderName = (projectPath: string) => projectPath.split(/[\\/]/).filter(Boolean).pop() ?? ''
+
 // Electron prefixes errors thrown in main with "Error invoking remote method '<channel>': Error: ".
 export const ipcErrorMessage = (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error)

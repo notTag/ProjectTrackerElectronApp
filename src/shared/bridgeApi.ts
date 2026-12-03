@@ -24,6 +24,7 @@ import type {
   TerminalTab,
   Ticket,
   TicketWritePatch,
+  WorkflowStoreEntry,
   WorkflowSummary
 } from './projectTypes.js'
 
@@ -55,6 +56,11 @@ export const IPC_CHANNELS = [
   'lane-store:save',
   'lane-store:delete',
   'lane-store:add',
+  'workflow-store:list',
+  'workflow-store:publish',
+  'workflow-store:delete',
+  'workflow-store:add',
+  'workflow-store:get-update',
   'project:update',
   'projects:scan',
   'projects:scan-cancel',
@@ -123,6 +129,11 @@ export interface ProjectTrackerBridge {
   listLaneStore(): Promise<LaneStoreEntry[]>
   saveLaneToStore(projectPath: string, laneId: string): Promise<LaneStoreEntry>
   deleteLaneStoreEntry(entryId: string): Promise<void>
+  listWorkflowStore(): Promise<WorkflowStoreEntry[]>
+  publishWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
+  deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState>
+  addWorkflowFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
+  getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   addLaneFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>
   onExternalChange(callback: () => void): () => void

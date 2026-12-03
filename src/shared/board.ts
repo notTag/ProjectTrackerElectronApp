@@ -43,6 +43,19 @@ export interface WorkflowSummary {
   name: string
   lanes: WorkflowLane[]
   unsaved: boolean
+  storeEntryId?: string
+  publishedAt?: string
+  updatePending?: boolean
+}
+
+export interface WorkflowStoreEntry {
+  id: string
+  workflowId: string
+  originProjectPath: string
+  name: string
+  laneCount: number
+  createdAt: string
+  updatedAt: string
 }
 
 export interface LaneStoreEntry {

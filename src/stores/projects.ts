@@ -46,6 +46,7 @@ import {
   type ProjectStatus,
   type ProjectTrackerState,
   type LaneStoreEntry,
+  type WorkflowStoreEntry,
   type ScanProgress,
   type SwimLane,
   type Ticket,
@@ -74,6 +75,7 @@ interface ProjectsStoreState {
   // Keyed by lane id: a lane mid-launch can't be launched again by a second click.
   autoRunning: Record<string, boolean>
   laneStoreEntries: LaneStoreEntry[]
+  workflowStoreEntries: WorkflowStoreEntry[]
   databasePath?: string
   pendingWorkflowChange: PendingWorkflowChange | null
 }
@@ -274,6 +276,7 @@ export const useProjectsStore = defineStore('projects', {
     agentRunning: {},
     autoRunning: {},
     laneStoreEntries: [],
+    workflowStoreEntries: [],
     pendingWorkflowChange: null
   }),
 
@@ -478,6 +481,30 @@ export const useProjectsStore = defineStore('projects', {
 
     async addLaneFromStore(projectPath: string, entryId: string) {
       return this.writeWorkflow(projectPath, () => projectTrackerApi.addLaneFromStore(projectPath, entryId))
+    },
+
+    async loadWorkflowStore() {
+      this.workflowStoreEntries = await projectTrackerApi.listWorkflowStore()
+    },
+
+    async publishWorkflow(projectPath: string, workflowId: string) {
+      const published = await this.writeWorkflow(projectPath, () => projectTrackerApi.publishWorkflow(projectPath, workflowId))
+      await this.loadWorkflowStore()
+      return published
+    },
+
+    async deleteWorkflowStoreEntry(projectPath: string, entryId: string) {
+      const deleted = await this.writeWorkflow(projectPath, () => projectTrackerApi.deleteWorkflowStoreEntry(entryId))
+      await this.loadWorkflowStore()
+      return deleted
+    },
+
+    async addWorkflowFromStore(projectPath: string, entryId: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.addWorkflowFromStore(projectPath, entryId))
+    },
+
+    async getWorkflowUpdate(projectPath: string, workflowId: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.getWorkflowUpdate(projectPath, workflowId))
     },
 
     // The identity board write first stores a never-saved board's default

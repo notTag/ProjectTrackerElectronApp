@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
-import { formatDate, formatDateTime } from '@/components/board/boardFormat'
+import { formatDate, formatDateTime, projectFolderName } from '@/components/board/boardFormat'
 import { useRowConfirm, type RowAction } from '@/components/rowConfirm'
 import { laneFolderName, type LaneStoreEntry } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
@@ -32,10 +32,8 @@ const askToConfirm = async (entry: LaneStoreEntry, action: RowAction) => {
   confirmButtonRef.value[0]?.focus()
 }
 
-const folderName = (projectPath: string) => projectPath.split(/[\\/]/).filter(Boolean).pop() ?? ''
-
 const entryDetails = (entry: LaneStoreEntry) => ({
-  summary: [folderName(entry.originProjectPath), `updated ${formatDate(entry.updatedAt)}`].filter(Boolean).join(' · '),
+  summary: [projectFolderName(entry.originProjectPath), `updated ${formatDate(entry.updatedAt)}`].filter(Boolean).join(' · '),
   tooltip: [
     `Swimlane id: ${entry.id}`,
     `From: ${entry.originProjectPath || 'unknown board'}`,

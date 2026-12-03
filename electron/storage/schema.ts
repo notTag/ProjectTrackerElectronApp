@@ -166,6 +166,9 @@ CREATE TABLE IF NOT EXISTS workflows (
   name TEXT NOT NULL,
   position INTEGER NOT NULL,
   lanes_json TEXT NOT NULL,
+  store_entry_id TEXT,
+  synced_at TEXT,
+  synced_fingerprint TEXT,
   PRIMARY KEY (project_path, id)
 );
 
@@ -182,6 +185,17 @@ CREATE TABLE IF NOT EXISTS lane_store (
   lane_json TEXT NOT NULL,
   agent_markdown TEXT NOT NULL DEFAULT '',
   orchestrator_markdown TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workflow_store (
+  id TEXT PRIMARY KEY,
+  workflow_id TEXT NOT NULL,
+  origin_project_path TEXT NOT NULL,
+  name TEXT NOT NULL,
+  lanes_json TEXT NOT NULL,
+  prompts_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -242,7 +256,10 @@ export const ADDED_COLUMNS = [
   { table: 'tickets', column: 'machine', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'swim_lanes', column: 'orchestrator_host', definition: "TEXT NOT NULL DEFAULT ''" },
   // NULL until the board's first workflow swap or create materializes "Default".
-  { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' }
+  { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
+  { table: 'workflows', column: 'store_entry_id', definition: 'TEXT' },
+  { table: 'workflows', column: 'synced_at', definition: 'TEXT' },
+  { table: 'workflows', column: 'synced_fingerprint', definition: 'TEXT' }
 ]
 
 // closed_at lives in triggers, not app code, because agents move tickets by

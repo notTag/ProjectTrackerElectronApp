@@ -116,6 +116,11 @@ export const webBridge = {
   saveLaneToStore: (projectPath, laneId) => invoke('lane-store:save', { projectPath, laneId }),
   deleteLaneStoreEntry: (entryId) => invoke('lane-store:delete', { entryId }),
   addLaneFromStore: (projectPath, entryId) => invoke('lane-store:add', { projectPath, entryId }),
+  listWorkflowStore: () => invoke('workflow-store:list'),
+  publishWorkflow: (projectPath, workflowId) => invoke('workflow-store:publish', { projectPath, workflowId }),
+  deleteWorkflowStoreEntry: (entryId) => invoke('workflow-store:delete', { entryId }),
+  addWorkflowFromStore: (projectPath, entryId) => invoke('workflow-store:add', { projectPath, entryId }),
+  getWorkflowUpdate: (projectPath, workflowId) => invoke('workflow-store:get-update', { projectPath, workflowId }),
   updateProject: (path, patch) => invoke('project:update', { path, patch }),
   onExternalChange: (callback) => subscribe('external-change', () => callback()),
   scanProjectDirectories: (scanDirectories, hiddenPaths, thirdPartyPaths) =>
