@@ -94,7 +94,7 @@ const runDevServer = async () => {
   }
   const electronCommand = {
     name: 'electron',
-    command: `wait-on tcp:${DEV_HOST}:${port} && tsc -p tsconfig.electron.json && electron .`,
+    command: `wait-on tcp:${DEV_HOST}:${port} && node scripts/dev-electron.mjs`,
     env: { VITE_DEV_SERVER_URL: devServerUrl }
   }
   // 'first': quitting Electron exits 0 even though vite then dies by SIGTERM.
