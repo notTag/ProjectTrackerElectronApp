@@ -49,7 +49,7 @@ Publish a workflow from one board into a global Workflow Store; any project can 
 - Buttons `−` (delete from store) and `+` (add to this board), both through `useRowConfirm` + ✓ confirm, identical to Swimlane Store.
 - Add blocked (disabled + title) when:
   1. `workflowNameProblem(entry.name, boardWorkflows(board))` non-empty → that message.
-  2. `agentsRunning` → `WORKFLOW_SWITCH_BLOCKED_TITLE`.
+  2. `agentsRunning` → `workflowBlockedTitle`.
   3. A workflow on this board is already linked to the entry → "Already on this board as <name>".
   4. Prompt folder clash (see Decisions) → `Another lane here already has a different prompt in the "<folder>" folder`. The renderer can't read files, so the list call returns per-board clash info, or the add call fails with that message. Implementer picks one; the main process check is required either way.
 - Delete from store: linked workflows on every board are unlinked (`store_entry_id = NULL`), keeping their lanes and prompts. Confirm title: "Delete from the store. Boards using it keep their copy."
@@ -130,7 +130,7 @@ List returns metadata only (no lanes/prompts) — renderer never needs the paylo
 2. Publish copies stored lanes + each lane's agent/orchestrator markdown into `workflow_store`.
 3. "Published Workflows" section lists all entries in every project's Workflows modal.
 4. Add creates a new workflow on the target board with same lanes + prompts; active workflow unchanged.
-5. Add disabled with reason on name collision (`workflowNameProblem`) or running agent (`WORKFLOW_SWITCH_BLOCKED_TITLE`); main process re-checks name.
+5. Add disabled with reason on name collision (`workflowNameProblem`) or running agent (`workflowBlockedTitle`); main process re-checks name.
 6. Republish from same board updates the entry (no duplicate row).
 7. Publish disabled while workflow unsaved; title says Save first.
 8. Entries deletable via row confirm.

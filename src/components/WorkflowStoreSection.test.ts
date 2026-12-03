@@ -67,7 +67,7 @@ describe('WorkflowStoreSection', () => {
 
   it('disables + while an agent runs on the board', async () => {
     const html = await renderWith(WorkflowStoreSection, { entries: [storeEntry('Release Flow')], agentRunning: true })
-    expect(html).toMatch(/aria-label="Add Release Flow to this board" title="An agent or orchestrator is running[^"]*" disabled/)
+    expect(html).toMatch(/aria-label="Add Release Flow to this board" title="Adding a workflow is unavailable while agents are running on this board: #1 T.[^"]*" disabled/)
   })
 
   it('disables + when a workflow here is already linked to the entry', async () => {

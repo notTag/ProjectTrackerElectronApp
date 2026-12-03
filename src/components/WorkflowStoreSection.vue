@@ -5,7 +5,7 @@ import { formatDate, formatDateTime, ipcErrorMessage, projectFolderName } from '
 import { useRowConfirm, type RowAction } from '@/components/rowConfirm'
 import {
   boardWorkflows,
-  WORKFLOW_SWITCH_BLOCKED_TITLE,
+  workflowBlockedTitle,
   workflowNameProblem,
   type WorkflowStoreEntry
 } from '@/shared/projectTypes'
@@ -16,7 +16,7 @@ const props = defineProps<{ projectPath: string }>()
 const store = useProjectsStore()
 const entries = computed(() => store.workflowStoreEntries)
 const workflows = computed(() => boardWorkflows(store.board(props.projectPath)))
-const agentsRunning = computed(() => store.boardAgentsRunning(props.projectPath))
+const runningItems = computed(() => store.boardRunningItems(props.projectPath))
 const { start, cancel, pendingActionOf } = useRowConfirm()
 const confirmButtonRef = ref<HTMLButtonElement[]>([])
 const loadError = ref('')
@@ -26,7 +26,7 @@ const addBlockedReason = (entry: WorkflowStoreEntry): string => {
   if (linkedWorkflow) return `Already on this board as ${linkedWorkflow.name}`
   const nameProblem = workflowNameProblem(entry.name, workflows.value)
   if (nameProblem) return nameProblem
-  if (agentsRunning.value) return WORKFLOW_SWITCH_BLOCKED_TITLE
+  if (runningItems.value.length > 0) return workflowBlockedTitle('Adding a workflow', runningItems.value)
   return ''
 }
 

@@ -91,7 +91,11 @@ const publish = async (workflow: WorkflowSummary) => {
   await store.publishWorkflow(props.projectPath, workflow.id)
 }
 
-const GET_UPDATE_TITLE = "Replace this board's lanes and prompts with the store version. Local edits to this workflow are lost."
+const getUpdateTitle = computed(() =>
+  agentsRunning.value
+    ? workflowBlockedTitle('Get update', runningItems.value)
+    : "Replace this board's lanes and prompts with the store version. Local edits to this workflow are lost."
+)
 const { start: startUpdateConfirm, cancel: cancelUpdateConfirm, pendingActionOf } = useRowConfirm()
 const updateConfirmRef = ref<HTMLButtonElement[]>([])
 
@@ -164,7 +168,7 @@ const submitDraft = async () => {
               type="button"
               class="secondary danger workflow-row-button"
               :aria-label="`Confirm get update for ${workflow.name}`"
-              :title="agentsRunning ? WORKFLOW_SWITCH_BLOCKED_TITLE : GET_UPDATE_TITLE"
+              :title="getUpdateTitle"
               :disabled="agentsRunning"
               @click="getUpdate(workflow)"
               @blur="cancelUpdateConfirm"
@@ -177,7 +181,7 @@ const submitDraft = async () => {
               type="button"
               class="secondary danger workflow-row-button"
               :aria-label="`Get update for ${workflow.name}`"
-              :title="agentsRunning ? WORKFLOW_SWITCH_BLOCKED_TITLE : GET_UPDATE_TITLE"
+              :title="getUpdateTitle"
               :disabled="agentsRunning"
               @click="askToGetUpdate(workflow)"
             >
