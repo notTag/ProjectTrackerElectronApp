@@ -28,10 +28,23 @@ const withNullClears = <T extends object>(patch: T): Clearable<T> => {
 type TicketPatch = Partial<Omit<Ticket, 'id' | 'number' | 'createdAt'>>
 type LanePatch = Partial<Omit<SwimLane, 'id'>>
 
+const outdatedBridgeError = (method: string) =>
+  new Error(`App bridge is out of date (missing "${method}") — restart Project Tracker.`)
+
+const failOnMissingMethods = <Bridge extends object>(installedBridge: Bridge): Bridge =>
+  new Proxy(installedBridge, {
+    get(target, key, receiver) {
+      const value = Reflect.get(target, key, receiver)
+      const isMethodLookup = typeof key === 'string' && key !== 'then'
+      if (value === undefined && isMethodLookup) throw outdatedBridgeError(key)
+      return value
+    }
+  })
+
 // Installed by the Electron preload, or by src/main.ts in the web build.
 const bridge = () => {
   if (!window.projectTracker) throw new Error('Project Tracker bridge is not installed.')
-  return window.projectTracker
+  return failOnMissingMethods(window.projectTracker)
 }
 
 export const projectTrackerApi = {
