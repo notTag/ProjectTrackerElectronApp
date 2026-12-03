@@ -260,6 +260,11 @@ const applyTicketWritesInPlace = (
   return true
 }
 
+const withoutTrailingPeriods = (text: string) => {
+  const trimmedText = text.trim()
+  return trimmedText.replace(/\.+$/, '') || trimmedText
+}
+
 export const useProjectsStore = defineStore('projects', {
   state: (): ProjectsStoreState => ({
     state: createSeedState(),
@@ -394,17 +399,25 @@ export const useProjectsStore = defineStore('projects', {
       await this.updateBoard(projectPath, (board) => removeLaneFromBoard(board, laneId))
     },
 
-    // True while anything launched from this board is still running: a lane
-    // mid-launch, or a ticket agent (which an orchestrator dispatches). A swap
-    // then would pull lanes out from under it.
+    boardRunningItems(projectPath: string): string[] {
+      const board = getBoard(this.state, projectPath)
+      const runKeyPrefix = `${projectPath}\n`
+      const launchingLaneIds = Object.entries(this.autoRunning)
+        .filter(([runKey, running]) => running && runKey.startsWith(runKeyPrefix))
+        .map(([runKey]) => runKey.slice(runKeyPrefix.length))
+      const laneLabels = launchingLaneIds.map((laneId) => {
+        const laneName = board.lanes.find((lane) => lane.id === laneId)?.name ?? laneId
+        return `${laneName} lane (starting)`
+      })
+      const agentRunTicketIds = new Set(runningAgentRuns(board.tickets).map((ticket) => ticket.id))
+      const ticketLabels = board.tickets
+        .filter((ticket) => this.agentRunning[ticket.id] || agentRunTicketIds.has(ticket.id))
+        .map((ticket) => `#${ticket.number} ${withoutTrailingPeriods(ticket.title)}`)
+      return [...laneLabels, ...ticketLabels]
+    },
+
     boardAgentsRunning(projectPath: string): boolean {
-      const laneLaunching = Object.entries(this.autoRunning).some(
-        ([runKey, running]) => running && runKey.startsWith(`${projectPath}\n`)
-      )
-      if (laneLaunching) return true
-      const tickets = getBoard(this.state, projectPath).tickets
-      const backgroundRunning = tickets.some((ticket) => this.agentRunning[ticket.id])
-      return backgroundRunning || runningAgentRuns(tickets).length > 0
+      return this.boardRunningItems(projectPath).length > 0
     },
 
     async requestWorkflowChange(projectPath: string, apply: PendingWorkflowChange['apply']) {

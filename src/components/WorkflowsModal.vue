@@ -9,7 +9,7 @@ import WorkflowStoreSection from '@/components/WorkflowStoreSection.vue'
 import {
   activeWorkflow,
   boardWorkflows,
-  WORKFLOW_SWITCH_BLOCKED_TITLE,
+  workflowBlockedTitle,
   workflowNameProblem,
   workflowTicketCount,
   type WorkflowSummary
@@ -25,7 +25,10 @@ const store = useProjectsStore()
 const board = computed(() => store.board(props.projectPath))
 const workflows = computed(() => boardWorkflows(board.value))
 const active = computed(() => activeWorkflow(board.value))
-const agentsRunning = computed(() => store.boardAgentsRunning(props.projectPath))
+const runningItems = computed(() => store.boardRunningItems(props.projectPath))
+const agentsRunning = computed(() => runningItems.value.length > 0)
+
+const ACTION_NAMES = { create: 'Create', clone: 'Clone' } as const
 
 const WORKFLOWS_INFO =
   'A workflow is a named set of swimlanes (with their agent prompts) for this board. Switch between them to change how tickets flow. ' +
@@ -45,17 +48,18 @@ const draftName = ref('')
 const draftProblem = computed(() => workflowNameProblem(draftName.value, workflows.value))
 const draftNameTaken = computed(() => Boolean(draftName.value.trim()) && Boolean(draftProblem.value))
 
-const actionTitle = (action: DraftAction) => (agentsRunning.value ? WORKFLOW_SWITCH_BLOCKED_TITLE : ACTION_TITLES[action])
+const actionTitle = (action: DraftAction) =>
+  agentsRunning.value ? workflowBlockedTitle(ACTION_NAMES[action], runningItems.value) : ACTION_TITLES[action]
 
 const saveTitle = computed(() => {
-  if (agentsRunning.value) return WORKFLOW_SWITCH_BLOCKED_TITLE
-  if (!active.value.unsaved) return 'No unsaved lane edits'
+  if (agentsRunning.value) return workflowBlockedTitle('Save', runningItems.value)
+  if (!active.value.unsaved) return 'No unsaved changes to save'
   return `Save the current lanes into ${active.value.name}`
 })
 
 const workflowTitle = (workflowId: string) => {
   if (workflowId === active.value.id) return 'Active workflow'
-  if (agentsRunning.value) return WORKFLOW_SWITCH_BLOCKED_TITLE
+  if (agentsRunning.value) return workflowBlockedTitle('Switching workflows', runningItems.value)
   return 'Switch to this workflow'
 }
 
@@ -200,7 +204,7 @@ const submitDraft = async () => {
           placeholder="Workflow name"
           :aria-invalid="draftNameTaken"
         />
-        <button type="submit" :disabled="Boolean(draftProblem) || agentsRunning" :title="draftProblem || actionTitle(draftAction)">
+        <button type="submit" :disabled="Boolean(draftProblem) || agentsRunning" :title="agentsRunning ? actionTitle(draftAction) : draftProblem || actionTitle(draftAction)">
           {{ draftAction === 'create' ? 'Create' : 'Clone' }}
         </button>
         <button type="button" class="secondary" @click="draftAction = null">Cancel</button>

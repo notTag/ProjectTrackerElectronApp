@@ -4,7 +4,7 @@ import InfoTip from '@/components/InfoTip.vue'
 import {
   activeWorkflow,
   boardWorkflows,
-  WORKFLOW_SWITCH_BLOCKED_TITLE,
+  workflowBlockedTitle,
   BOARD_FILTER_CONTROLS,
   toggleCardField,
   toggleFilterControl,
@@ -34,7 +34,11 @@ const {
 
 const workflows = computed(() => boardWorkflows(board.value))
 const activeWorkflowId = computed(() => activeWorkflow(board.value).id)
-const agentsRunning = computed(() => store.boardAgentsRunning(projectPath.value))
+const runningItems = computed(() => store.boardRunningItems(projectPath.value))
+const agentsRunning = computed(() => runningItems.value.length > 0)
+const workflowSelectTitle = computed(() =>
+  agentsRunning.value ? workflowBlockedTitle('Switching workflows', runningItems.value) : 'Switch swim lane workflow'
+)
 
 const switchWorkflowTo = async (select: HTMLSelectElement) => {
   const pickedWorkflowId = select.value
@@ -62,7 +66,7 @@ const toggleLaneFieldOnBoard = (field: LaneModalField) => savePreferences(toggle
     <select
       :value="activeWorkflowId"
       :disabled="agentsRunning"
-      :title="agentsRunning ? WORKFLOW_SWITCH_BLOCKED_TITLE : 'Switch swim lane workflow'"
+      :title="workflowSelectTitle"
       @change="switchWorkflowTo($event.target as HTMLSelectElement)"
     >
       <option v-for="workflow in workflows" :key="workflow.id" :value="workflow.id">

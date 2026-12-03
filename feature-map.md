@@ -268,7 +268,7 @@ See 1.7. Board notices include:
 
 From left to right:
 
-- The active workflow's name (3.1 Workflow picker), as a bold label. Clicking it opens the **Workflows** modal: a scrollable list of the board's workflows (active one ✓; click another to switch, disabled while an agent or orchestrator runs) and a row of three equal solid-bordered buttons (#110), all disabled with the agents-running tooltip while an agent or orchestrator runs:
+- The active workflow's name (3.1 Workflow picker), as a bold label. Clicking it opens the **Workflows** modal: a scrollable list of the board's workflows (active one ✓; click another to switch, disabled while an agent or orchestrator runs) and a row of three equal solid-bordered buttons (#110), all disabled with the agents-running tooltip while an agent or orchestrator runs. That tooltip (#203) names the action and lists what is running (ticket agents as `#<number> <title>`, launching lanes as `<lane> lane (starting)`; first 5, then "and N more"), and says why it is blocked:
   - Each workflow row shows a dot when it has unsaved lane edits and, when ≥1 of the project's tickets sit in its lanes, that count (a ticket in a lane several workflows share counts in each; No status is not counted).
   - **Create** asks for a unique name and makes a new active workflow with no lanes (the board then shows "No swim lanes yet."). Swapping back restores the previous lanes.
   - **Save** writes the live lanes into the active workflow's stored copy (`workflows.lanes_json`), notice "Saved workflow <name>." Enabled only while there are unsaved lane edits.
@@ -343,7 +343,7 @@ From left to right:
 
 ### 3.5 Display settings (⚙ Settings → Display)
 
-- **Workflow** (first): a dropdown of the board's workflows, the active one selected (• marks unsaved lane edits). Changing it switches the active workflow through the same path as the Workflows modal, unsaved-edits prompt included. Disabled with the agents-running tooltip while an agent or orchestrator runs. Board data, shared by all members.
+- **Workflow** (first): a dropdown of the board's workflows, the active one selected (• marks unsaved lane edits). Changing it switches the active workflow through the same path as the Workflows modal, unsaved-edits prompt included. Disabled with the agents-running tooltip (lists what is running, #203) while an agent or orchestrator runs. Board data, shared by all members.
 - **Ticket Dashboard** (first): a checkbox per filter bar control (Ticket filter box, Swim lane filter, Assigned to me, No status toggle, GitHub Issues toggle). All on by default; unchecking hides it from the filter bar (3.3). Saved per user in `BoardPreferences.hiddenFilterControls` (`BOARD_FILTER_CONTROLS` in `preferences.ts`). The GitHub Issues row shows even before issues are imported.
 - **Ticket Card**: first row is **Title**, checked and disabled because the title always shows (a static row, not a `TICKET_CARD_FIELDS` entry, so nothing is saved for it). Below it, a checkbox per optional card field (Ticket number, Description, Assignee, Labels, Checklist progress, Branch, Worktree, GitHub PR, Semantic version). All are on by default.
 - **Swim lane settings fields**: a checkbox per Lane settings modal field (flat list, in the modal's order: Agent, then Orchestrator, then Auto Run fields). Hides it in every lane's settings; saved per user in `BoardPreferences.hiddenLaneModalFields`. Display-only: the agent still gets the value.

@@ -799,3 +799,58 @@ describe('Auto Run on a remote machine', () => {
     expect(getBoard(store.state, PROJECT_PATH).tickets[0].agentRun).toBeUndefined()
   })
 })
+
+describe('boardRunningItems', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('names nothing while the board is idle', () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    expect(store.boardRunningItems(PROJECT_PATH)).toStrictEqual([])
+    expect(store.boardAgentsRunning(PROJECT_PATH)).toBe(false)
+  })
+
+  it('names a ticket whose agent is running', () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    store.agentRunning = { 'ticket-1': true }
+    expect(store.boardRunningItems(PROJECT_PATH)).toStrictEqual(['#7 Add the thing'])
+    expect(store.boardAgentsRunning(PROJECT_PATH)).toBe(true)
+  })
+
+  it('drops a trailing period from a ticket title so the list reads cleanly', () => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('dev')
+    getBoard(state, PROJECT_PATH).tickets[0].title = 'Add the thing.'
+    store.state = state
+    store.agentRunning = { 'ticket-1': true }
+    expect(store.boardRunningItems(PROJECT_PATH)).toStrictEqual(['#7 Add the thing'])
+  })
+
+  it('names a ticket once when both run sources report it', () => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('dev')
+    const [ticket] = getBoard(state, PROJECT_PATH).tickets
+    ticket.agentRun = { at: '2026-01-01T00:00:00.000Z', laneId: 'dev', output: '', succeeded: false, status: 'running' }
+    store.state = state
+    store.agentRunning = { 'ticket-1': true }
+    expect(store.boardRunningItems(PROJECT_PATH)).toStrictEqual(['#7 Add the thing'])
+  })
+
+  it('names a lane that is launching on this board only', () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('idea')
+    store.autoRunning = { [`${PROJECT_PATH}\nprd`]: true, '/code/other\ndev': true, [`${PROJECT_PATH}\ndev`]: false }
+    expect(store.boardRunningItems(PROJECT_PATH)).toStrictEqual(['PRD lane (starting)'])
+  })
+
+  it('names launching lanes before running tickets', () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    store.agentRunning = { 'ticket-1': true }
+    store.autoRunning = { [`${PROJECT_PATH}\nprd`]: true }
+    expect(store.boardRunningItems(PROJECT_PATH)).toStrictEqual(['PRD lane (starting)', '#7 Add the thing'])
+  })
+})
