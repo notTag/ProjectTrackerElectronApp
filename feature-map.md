@@ -709,6 +709,7 @@ If the prompt starts with `-`, it's prefixed with "Instructions:" so the CLI doe
 
 - `bun run web` builds `src/` with `vite build --mode web` into `out/web/` and starts a Node server on `http://127.0.0.1:5174` (`PROJECT_TRACKER_WEB_PORT` to change it).
 - `src/main.ts` installs `webBridge` as `window.projectTracker` before mount. Each method posts the preload's payload to `POST /api/invoke/<channel>`. Both the preload and the web bridge `satisfies ProjectTrackerBridge` (`src/shared/bridgeApi.ts`), so neither can drift from the interface.
+- Every renderer call goes through `bridge()` in `src/services/projectTrackerApi.ts`. A method missing from `window.projectTracker` (renderer hot-reloaded past a preload compiled at `bun run dev` launch) throws `App bridge is out of date (missing "<method>") — restart Project Tracker.` instead of `... is not a function`.
 - The server runs the same `createIpcHandlers` as `electron/main.ts`. The channel list is `IPC_CHANNELS` in `src/shared/bridgeApi.ts`.
 - One `StateRepository` per browser tab, keyed by a random client id, so each tab has its own diff baseline and sees other tabs' writes as outside changes. Closed 30 s after the tab's event stream drops.
 - Outside changes, agent retries and scan progress arrive over Server-Sent Events, `GET /api/events?client=<id>`. Outside changes come from the same 10 s `data_version` poll. A scan running when the tab's last event stream drops is aborted, like a reload in Electron.

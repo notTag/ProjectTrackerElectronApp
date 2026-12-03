@@ -35,8 +35,8 @@ const failOnMissingMethods = <Bridge extends object>(installedBridge: Bridge): B
   new Proxy(installedBridge, {
     get(target, key, receiver) {
       const value = Reflect.get(target, key, receiver)
-      const isMethodLookup = typeof key === 'string' && key !== 'then'
-      if (value === undefined && isMethodLookup) throw outdatedBridgeError(key)
+      const isGuardedKey = typeof key === 'string' && key !== 'then'
+      if (value === undefined && isGuardedKey) throw outdatedBridgeError(key)
       return value
     }
   })

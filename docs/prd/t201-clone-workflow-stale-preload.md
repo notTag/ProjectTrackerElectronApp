@@ -64,4 +64,3 @@ Not needed — error text only, shown through the existing error display.
 ## Work location
 
 - Branch: `t201-bug-cloning-a`
-- Worktree: `/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t201`
