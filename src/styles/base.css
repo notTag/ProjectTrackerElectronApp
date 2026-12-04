@@ -403,7 +403,7 @@ button.secondary:not(:disabled):hover,
   line-height: 1;
 }
 
-.filter-trigger span::after {
+.filter-trigger span:not(.unsaved-dot)::after {
   content: ":";
 }
 
