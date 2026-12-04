@@ -866,6 +866,10 @@ const memoryPromptFiles = (promptsByLaneName: Map<string, LanePrompts>): Workflo
   }
 })
 
+const pullLaneUpdates = (repository: StateRepository, projectPath: string, promptFiles: WorkflowPromptFiles) => {
+  for (const laneId of repository.outdatedLinkedLaneIds(projectPath)) repository.pullLaneUpdate(projectPath, laneId, promptFiles)
+}
+
 describe('swimlane store (#146, #206)', () => {
   const twoBoardRepository = (userDataPath: string) => {
     const state = stateWithBoard()
@@ -1063,7 +1067,7 @@ describe('swimlane store (#146, #206)', () => {
     repository.publishLane(sourcePath, 'prd', sourceFiles)
     expect(repository.boardsWithLaneUpdates()).toEqual([otherPath])
 
-    repository.pullLaneUpdates(otherPath, otherFiles)
+    pullLaneUpdates(repository, otherPath, otherFiles)
 
     expect(repository.boardsWithLaneUpdates()).toEqual([])
     expect(repository.lane(otherPath, 'prd')).toMatchObject({ outputTarget: 'docs/v2/', autoRunHost: 'mini' })
@@ -1081,7 +1085,7 @@ describe('swimlane store (#146, #206)', () => {
     advanceClock()
     repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/v2/' })
     repository.publishLane(sourcePath, 'prd', sourceFiles)
-    repository.pullLaneUpdates(otherPath, otherFiles)
+    pullLaneUpdates(repository, otherPath, otherFiles)
 
     expect(repository.lane(otherPath, 'prd')?.outputTarget).toBe('docs/prd/')
     expect(otherPrompts.get('PRD')?.agent).toBe('# Local edit')
@@ -1104,7 +1108,7 @@ describe('swimlane store (#146, #206)', () => {
     advanceClock()
     repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/v2/' })
     repository.publishLane(sourcePath, 'prd', sourceFiles)
-    repository.pullLaneUpdates(otherPath, otherFiles)
+    pullLaneUpdates(repository, otherPath, otherFiles)
     const firstVersion = repository.laneStoreHistory(entry.id)[1]
 
     advanceClock()
@@ -1114,8 +1118,8 @@ describe('swimlane store (#146, #206)', () => {
     expect(history).toHaveLength(3)
     expect(history[0]).toMatchObject({ publishedByProjectPath: otherPath, isCurrent: true })
     expect(onlyEntry(repository).updatedAt).toBe(history[0].publishedAt)
-    repository.pullLaneUpdates(otherPath, otherFiles)
-    repository.pullLaneUpdates(sourcePath, sourceFiles)
+    pullLaneUpdates(repository, otherPath, otherFiles)
+    pullLaneUpdates(repository, sourcePath, sourceFiles)
     expect(repository.lane(otherPath, 'prd')?.outputTarget).toBe('docs/prd/')
     expect(repository.lane(sourcePath, 'prd')?.outputTarget).toBe('docs/prd/')
   })
@@ -1172,6 +1176,48 @@ describe('swimlane store (#146, #206)', () => {
     expect(otherState.boards?.[sourcePath]?.laneStoreLinks).toBeUndefined()
     const backState = repository.activateWorkflow(sourcePath, defaultId)
     expect(backState.boards?.[sourcePath]?.laneStoreLinks?.prd?.storeEntryId).toBe(onlyEntry(repository).id)
+  })
+
+  it('copies a pulled lane into the unchanged saved workflow, so a switch away and back keeps it', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    repository.addLaneFromStore(otherPath, onlyEntry(repository).id, otherFiles)
+    repository.saveActiveWorkflow(otherPath)
+    const defaultId = repository.workflowSummaries(otherPath)[0].id
+
+    advanceClock()
+    repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/v2/' })
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    pullLaneUpdates(repository, otherPath, otherFiles)
+    repository.createEmptyWorkflow(otherPath, 'Empty')
+    const backState = repository.activateWorkflow(otherPath, defaultId)
+
+    expect(repository.lane(otherPath, 'prd')?.outputTarget).toBe('docs/v2/')
+    expect(backState.boards?.[otherPath]?.laneStoreLinks?.prd?.updatePending).toBe(false)
+  })
+
+  it('refuses a store lane whose prompt folder another lane here already uses', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    repository.createSwimLane(otherPath, { id: 'local-prd', name: 'PRD', agentPrompt: '', agentFilePath: '' })
+
+    expect(() => repository.addLaneFromStore(otherPath, onlyEntry(repository).id, otherFiles)).toThrow('prompt folder')
+  })
+
+  it('republishes a lane saved before linking into its existing entry', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, sourceFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    database.exec('UPDATE swim_lanes SET store_entry_id = NULL, synced_at = NULL, synced_fingerprint = NULL')
+    database.close()
+
+    advanceClock()
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+
+    expect(repository.laneStoreHistory(onlyEntry(repository).id)).toHaveLength(2)
   })
 
   it('backfills one version per pre-history entry, once', () => {

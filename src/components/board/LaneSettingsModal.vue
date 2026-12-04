@@ -218,7 +218,6 @@ const runLaneStoreAction = async (lane: SwimLane, action: () => Promise<boolean>
 
 const publishLane = (lane: SwimLane) => {
   const doneMessage = laneStoreLink.value ? 'Republished' : 'Published'
-  commitTypedPrompts()
   return runLaneStoreAction(lane, () => store.publishLane(projectPath.value, lane.id), doneMessage)
 }
 

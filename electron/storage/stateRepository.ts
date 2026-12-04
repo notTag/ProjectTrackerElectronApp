@@ -184,10 +184,17 @@ const sharedWorkflowLanes = (laneRows: Row[]): Row[] =>
   laneRows
     .filter((row) => !asBool(row.is_unassigned))
     .sort(byPositionThenId)
-    .map((row) => withBlankPromptPaths(withoutColumns(row, ['project_path', ...MACHINE_LANE_COLUMNS, ...LANE_STORE_LINK_COLUMNS])))
+    .map((row) => {
+      const portableRow = withoutColumns(row, ['project_path', ...MACHINE_LANE_COLUMNS, ...LANE_STORE_LINK_COLUMNS])
+      return withBlankPromptPaths(portableRow)
+    })
 
-const sharedLaneRow = (laneRow: Row): Row =>
-  withBlankPromptPaths(withoutColumns(laneRow, [...BOARD_LAYOUT_COLUMNS, ...MACHINE_LANE_COLUMNS, ...LANE_STORE_LINK_COLUMNS]))
+const sharedLaneRow = (laneRow: Row): Row => {
+  const portableRow = withoutColumns(laneRow, [...BOARD_LAYOUT_COLUMNS, ...MACHINE_LANE_COLUMNS, ...LANE_STORE_LINK_COLUMNS])
+  return withBlankPromptPaths(portableRow)
+}
+
+const WORKFLOW_ROW_PATH_COLUMNS = ['project_path', 'agent_file_path', 'orchestrator_file_path']
 
 const withSortedKeys = (row: Row): Row =>
   Object.fromEntries(Object.entries(row).sort(([first], [second]) => first.localeCompare(second)))
@@ -853,6 +860,8 @@ export class StateRepository {
       const taken = this.select('SELECT 1 FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, laneId])
       if (taken.length > 0) throw new Error('A lane with that id is already in this workflow.')
       const storedRow = JSON.parse(String(payload.lane_json)) as Row
+      const laneName = storedRow.name ?? entry.name
+      this.assertPromptFolderFree(projectPath, String(laneName))
       const [positionRow] = this.select(
         'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM swim_lanes WHERE project_path = ? AND is_unassigned = 0',
         [projectPath]
@@ -860,7 +869,7 @@ export class StateRepository {
       this.insertLaneRow({
         ...withoutColumns(storedRow, LANE_STORE_LINK_COLUMNS),
         id: laneId,
-        name: storedRow.name ?? entry.name,
+        name: laneName,
         project_path: projectPath,
         position: Number(positionRow.next),
         is_unassigned: 0,
@@ -923,17 +932,21 @@ export class StateRepository {
     return rows.map((row) => String(row.project_path))
   }
 
-  pullLaneUpdates(projectPath: string, promptFiles: WorkflowPromptFiles) {
+  outdatedLinkedLaneIds(projectPath: string): string[] {
+    const outdatedLanes = this.select(
+      `SELECT lane.id FROM swim_lanes lane JOIN lane_store entry ON entry.id = lane.store_entry_id
+       WHERE lane.project_path = ? AND (lane.synced_at IS NULL OR entry.updated_at > lane.synced_at)`,
+      [projectPath]
+    )
+    return outdatedLanes.map((row) => String(row.id))
+  }
+
+  pullLaneUpdate(projectPath: string, laneId: string, promptFiles: WorkflowPromptFiles) {
     this.transaction(() => {
-      const outdatedLanes = this.select(
-        `SELECT lane.* FROM swim_lanes lane JOIN lane_store entry ON entry.id = lane.store_entry_id
-         WHERE lane.project_path = ? AND (lane.synced_at IS NULL OR entry.updated_at > lane.synced_at)`,
-        [projectPath]
-      )
-      for (const laneRow of outdatedLanes) {
-        if (this.hasUnpublishedLaneEdits(laneRow, promptFiles)) continue
-        this.applyLaneStoreEntry(projectPath, laneRow, promptFiles)
-      }
+      const laneRow = this.liveLaneRow(projectPath, laneId)
+      if (!this.laneStoreLinkOf(laneRow)?.updatePending) return
+      if (this.hasUnpublishedLaneEdits(laneRow, promptFiles)) return
+      this.applyLaneStoreEntry(projectPath, laneRow, promptFiles)
     })
   }
 
@@ -972,6 +985,13 @@ export class StateRepository {
     if (linked) throw new Error(`This lane is already on this board as "${String(linked.name)}".`)
   }
 
+  private assertPromptFolderFree(projectPath: string, laneName: string) {
+    const promptFolder = laneFolderName(laneName)
+    const boardLanes = this.select('SELECT name FROM swim_lanes WHERE project_path = ? AND is_unassigned = 0', [projectPath])
+    const promptFolderTaken = boardLanes.some((row) => laneFolderName(String(row.name)) === promptFolder)
+    if (promptFolderTaken) throw new Error(`Another lane on this board already uses the "${promptFolder}" prompt folder.`)
+  }
+
   private nextLaneOnBoard(projectPath: string, storedNextLaneId: unknown, boardNextLaneId: unknown): unknown {
     const nextLaneId = asText(storedNextLaneId)
     if (nextLaneId === UNASSIGNED_LANE_ID) return nextLaneId
@@ -1004,12 +1024,10 @@ export class StateRepository {
 
   private upsertLaneStoreEntry(projectPath: string, laneRow: Row, prompts: LanePrompts, publishedAt: string): string {
     const laneJson = JSON.stringify(sharedLaneRow(laneRow))
-    const linkedEntryId = asText(laneRow.store_entry_id)
-    const linkedEntryExists =
-      linkedEntryId !== undefined && this.select('SELECT 1 FROM lane_store WHERE id = ?', [linkedEntryId]).length > 0
-    if (linkedEntryExists) {
-      this.writeLaneStorePayload(linkedEntryId, laneJson, prompts, publishedAt)
-      return linkedEntryId
+    const existingEntryId = this.publishTargetEntryId(projectPath, laneRow)
+    if (existingEntryId) {
+      this.writeLaneStorePayload(existingEntryId, laneJson, prompts, publishedAt)
+      return existingEntryId
     }
     const entryId = randomUUID()
     this.run(
@@ -1018,6 +1036,17 @@ export class StateRepository {
       [entryId, String(laneRow.id), projectPath, String(laneRow.name), laneJson, prompts.agent, prompts.orchestrator, publishedAt, publishedAt]
     )
     return entryId
+  }
+
+  private publishTargetEntryId(projectPath: string, laneRow: Row): string | undefined {
+    const linkedEntryId = asText(laneRow.store_entry_id)
+    const [linkedEntry] = this.select('SELECT id FROM lane_store WHERE id = ?', [linkedEntryId ?? null])
+    if (linkedEntry) return String(linkedEntry.id)
+    const [savedBeforeLinking] = this.select('SELECT id FROM lane_store WHERE origin_project_path = ? AND lane_id = ?', [
+      projectPath,
+      String(laneRow.id)
+    ])
+    return savedBeforeLinking ? String(savedBeforeLinking.id) : undefined
   }
 
   private writeLaneStorePayload(entryId: string, laneJson: string, prompts: LanePrompts, updatedAt: string) {
@@ -1040,7 +1069,8 @@ export class StateRepository {
   private markLaneSynced(
     projectPath: string,
     laneId: string,
-    link: { entryId: string; syncedAt: string; fingerprint: string } | undefined
+    link: { entryId: string; syncedAt: string; fingerprint: string } | undefined,
+    rowBeforeChange: Row = this.liveLaneRow(projectPath, laneId)
   ) {
     const linkColumns: Row = {
       store_entry_id: link?.entryId ?? null,
@@ -1051,10 +1081,11 @@ export class StateRepository {
       'UPDATE swim_lanes SET store_entry_id = ?, synced_at = ?, synced_fingerprint = ? WHERE project_path = ? AND id = ?',
       [linkColumns.store_entry_id, linkColumns.synced_at, linkColumns.synced_fingerprint, projectPath, laneId] as SQLInputValue[]
     )
-    this.patchActiveWorkflowLane(projectPath, laneId, linkColumns)
+    this.copyLaneIntoUnchangedActiveWorkflow(projectPath, rowBeforeChange)
   }
 
-  private patchActiveWorkflowLane(projectPath: string, laneId: string, linkColumns: Row) {
+  private copyLaneIntoUnchangedActiveWorkflow(projectPath: string, rowBeforeChange: Row) {
+    const laneId = String(rowBeforeChange.id)
     const [workflow] = this.select(
       `SELECT workflow.id, workflow.lanes_json FROM workflows workflow
        JOIN projects project ON project.path = workflow.project_path AND project.active_workflow_id = workflow.id
@@ -1063,8 +1094,10 @@ export class StateRepository {
     )
     if (!workflow) return
     const storedRows = parseLaneRows(String(workflow.lanes_json))
-    if (!storedRows.some((row) => String(row.id) === laneId)) return
-    const patchedRows = storedRows.map((row) => (String(row.id) === laneId ? { ...row, ...linkColumns } : row))
+    const storedRow = storedRows.find((row) => String(row.id) === laneId)
+    if (!storedRow || !sameLaneRows([rowBeforeChange], [storedRow])) return
+    const liveColumns = withoutColumns(this.liveLaneRow(projectPath, laneId), WORKFLOW_ROW_PATH_COLUMNS)
+    const patchedRows = storedRows.map((row) => (row === storedRow ? { ...row, ...liveColumns } : row))
     this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [
       JSON.stringify(patchedRows),
       projectPath,
@@ -1105,7 +1138,8 @@ export class StateRepository {
     const appliedRow = this.liveLaneRow(projectPath, laneId)
     const replacedLanes = [laneFromRow(laneRow)]
     const fingerprint = this.writeStorePrompts(projectPath, appliedRow, entry, replacedLanes, promptFiles)
-    this.markLaneSynced(projectPath, laneId, { entryId: String(entry.id), syncedAt: String(entry.updated_at), fingerprint })
+    const link = { entryId: String(entry.id), syncedAt: String(entry.updated_at), fingerprint }
+    this.markLaneSynced(projectPath, laneId, link, laneRow)
   }
 
   private writeStorePrompts(
@@ -1313,11 +1347,13 @@ export class StateRepository {
   private boardLanesJson(projectPath: string, entry: Row, currentRows: Row[]): string {
     const currentById = new Map(currentRows.map((row) => [String(row.id), row]))
     const sharedLanes = parseLaneRows(String(entry.lanes_json))
-    const boardLanes = sharedLanes.map((row) => ({
-      ...row,
-      ...onlyColumns(currentById.get(String(row.id)), BOARD_LANE_COLUMNS),
-      project_path: projectPath
-    }))
+    const publishedPrompts = parseJson<PromptsByLaneId>(String(entry.prompts_json), {})
+    const boardLanes = sharedLanes.map((row) => {
+      const boardRow: Row = { ...row, ...onlyColumns(currentById.get(String(row.id)), BOARD_LANE_COLUMNS), project_path: projectPath }
+      if (!asText(boardRow.store_entry_id)) return boardRow
+      const lanePrompts = publishedPrompts[String(row.id)] ?? { agent: '', orchestrator: '' }
+      return { ...boardRow, synced_fingerprint: laneFingerprint(boardRow, lanePrompts) }
+    })
     const noStatusRows = currentRows.filter((row) => asBool(row.is_unassigned))
     return JSON.stringify([...noStatusRows, ...boardLanes])
   }

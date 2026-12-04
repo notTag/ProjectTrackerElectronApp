@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
 import { formatDate, formatDateTime, ipcErrorMessage, projectFolderName } from '@/components/board/boardFormat'
 import { useRowConfirm, type RowAction } from '@/components/rowConfirm'
-import { workflowBlockedTitle, type LaneStoreEntry, type LaneStoreVersion } from '@/shared/projectTypes'
+import { laneFolderName, workflowBlockedTitle, type LaneStoreEntry, type LaneStoreVersion } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ projectPath: string }>()
@@ -19,6 +19,7 @@ const store = useProjectsStore()
 const entries = computed(() => store.laneStoreEntries)
 const board = computed(() => store.board(props.projectPath))
 const boardLaneIds = computed(() => new Set(board.value.lanes.map((lane) => lane.id)))
+const boardLaneFolders = computed(() => new Set(board.value.lanes.map((lane) => laneFolderName(lane.name))))
 const runningItems = computed(() => store.boardRunningItems(props.projectPath))
 const { start, cancel, pendingActionOf } = useRowConfirm()
 const confirmButtonRef = ref<HTMLButtonElement[]>([])
@@ -38,7 +39,9 @@ const agentsBlockedReason = (action: 'Adding a lane' | 'Restore'): string =>
 const copyBlockedReason = (entry: LaneStoreEntry): string => {
   const agentsBlocked = agentsBlockedReason('Adding a lane')
   if (agentsBlocked) return agentsBlocked
-  return boardLaneIds.value.has(entry.laneId) ? 'Already in this workflow' : ''
+  if (boardLaneIds.value.has(entry.laneId)) return 'Already in this workflow'
+  const promptFolder = laneFolderName(entry.name)
+  return boardLaneFolders.value.has(promptFolder) ? `Another lane here already uses the "${promptFolder}" prompt folder` : ''
 }
 
 const addBlockedReason = (entry: LaneStoreEntry): string => {
@@ -95,8 +98,13 @@ const toggleHistory = async (entry: LaneStoreEntry) => {
   }
   historyEntryId.value = entry.id
   history.value = []
+  await loadHistory(entry.id)
+}
+
+const loadHistory = async (entryId: string) => {
   try {
-    history.value = await store.laneStoreHistory(entry.id)
+    const versions = await store.laneStoreHistory(entryId)
+    if (historyEntryId.value === entryId) history.value = versions
   } catch (failure) {
     loadError.value = ipcErrorMessage(failure)
   }
@@ -109,7 +117,7 @@ const reloadOpenHistory = async () => {
     historyEntryId.value = null
     return
   }
-  history.value = await store.laneStoreHistory(historyEntryId.value)
+  await loadHistory(historyEntryId.value)
 }
 
 const confirmEntry = async (entry: LaneStoreEntry, action: RowAction) => {

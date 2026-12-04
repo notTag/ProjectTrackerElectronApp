@@ -261,17 +261,29 @@ const withPromptFiles = <Result>(
 }
 
 const pullSharedWorkflowUpdates = (repository: StateRepository, projectPaths: string[]) =>
-  pullSharedUpdates(repository, projectPaths, (projectPath, promptFiles) => repository.pullWorkflowUpdates(projectPath, promptFiles))
+  pullSharedUpdates(repository, projectPaths, (projectPath) =>
+    withPromptFiles(repository, projectPath, (promptFiles) => repository.pullWorkflowUpdates(projectPath, promptFiles))
+  )
+
+const pullEachLaneUpdate = (repository: StateRepository, projectPath: string) => {
+  for (const laneId of repository.outdatedLinkedLaneIds(projectPath)) {
+    try {
+      withPromptFiles(repository, projectPath, (promptFiles) => repository.pullLaneUpdate(projectPath, laneId, promptFiles))
+    } catch {
+      continue
+    }
+  }
+}
 
 const pullSharedLaneUpdates = (repository: StateRepository, projectPaths: string[]) =>
-  pullSharedUpdates(repository, projectPaths, (projectPath, promptFiles) => repository.pullLaneUpdates(projectPath, promptFiles))
+  pullSharedUpdates(repository, projectPaths, (projectPath) => pullEachLaneUpdate(repository, projectPath))
 
 const assertNoAgentsRunning = async (projectPath: string, action: WorkflowAction) => {
   const runningAgents = await runningAgentsByProject([projectPath])
   if (runningAgents[projectPath]) throw new Error(workflowBlockedTitle(action, []))
 }
 
-type SharedUpdatePull = (projectPath: string, promptFiles: WorkflowPromptFiles) => void
+type SharedUpdatePull = (projectPath: string) => void
 
 const pullSharedUpdates = async (repository: StateRepository, projectPaths: string[], pull: SharedUpdatePull) => {
   const scanDirectories = scanDirectoriesOf(repository)
@@ -282,7 +294,7 @@ const pullSharedUpdates = async (repository: StateRepository, projectPaths: stri
   const idlePaths = scannedPaths.filter((projectPath) => !runningAgents[projectPath])
   for (const projectPath of idlePaths) {
     try {
-      withPromptFiles(repository, projectPath, (promptFiles) => pull(projectPath, promptFiles))
+      pull(projectPath)
     } catch {
       continue
     }
