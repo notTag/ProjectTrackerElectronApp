@@ -103,7 +103,7 @@ export const DEFAULT_WORKFLOW_ID = 'default'
 
 export const DEFAULT_WORKFLOW_NAME = 'Development Workflow'
 
-export type WorkflowAction = 'Create' | 'Save' | 'Clone' | 'Switching workflows' | 'Get update' | 'Adding a workflow'
+export type WorkflowAction = 'Create' | 'Save' | 'Clone' | 'Switching workflows' | 'Get update' | 'Adding a workflow' | 'Deleting a workflow'
 
 const LISTED_RUNNING_ITEMS_LIMIT = 5
 

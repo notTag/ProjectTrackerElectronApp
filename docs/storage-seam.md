@@ -13,6 +13,7 @@ Called from `electron/main.ts`, the only caller outside tests:
 | `saveState(state): ProjectTrackerState` | `project-state:save` |
 | `hasExternalChanges(): boolean` | 10-second poll (`EXTERNAL_CHANGE_POLL_MS`) that tells the renderer to refresh |
 | `closedTicketMetrics(projectPaths, windows)` | `metrics:get` |
+| `completedWorkOf(projectPath)` | `metrics:report` |
 
 Row-level methods exist but only tests call them so far: `createTicket`, `updateTicket`, `moveTicket`, `deleteTicket`, `upsertSwimLane`, `deleteSwimLane`, `upsertProject`, `addProjectMember`, `setSetting`.
 

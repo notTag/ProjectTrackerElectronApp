@@ -175,7 +175,14 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
       const groupTickets = groupedHandoffs.map(({ ticket }) => ticket)
       const { skipped } = splitRunnable(groupTickets, toLane.id)
       const skippedIds = new Set(skipped.map((ticket) => ticket.id))
-      const machineOf = (ticket: Ticket) => effectiveMachine(ticket, toLane)
+      const reachableLastRunHost = (ticket: Ticket) => {
+        const lastRunHost = ticket.agentRun?.host
+        return lastRunHost && !machines.launchBlocker(projectPath, lastRunHost) ? lastRunHost : undefined
+      }
+      const machineOf = (ticket: Ticket) => {
+        const laneOrLastRunHost = toLane.autoRunHost || reachableLastRunHost(ticket)
+        return effectiveMachine(ticket, { autoRunHost: laneOrLastRunHost })
+      }
       const blockerOf = (ticket: Ticket) => machines.launchBlocker(projectPath, machineOf(ticket))
       const machineBlockers = groupedHandoffs.flatMap(({ ticket }) => {
         const blocker = blockerOf(ticket)

@@ -507,6 +507,38 @@ describe('row-level writes', () => {
     expect(lanes.map((lane) => [lane.id, lane.name])).toEqual([['qa', 'QA'], ['idea', 'Ideas']])
   })
 
+  it("keeps a lane's machines across workflow swaps without marking the workflow unsaved", () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const hotfixId = repository.cloneWorkflow(projectPath, 'Hotfix').boards?.[projectPath].activeWorkflowId ?? ''
+    repository.activateWorkflow(projectPath, 'default')
+    const machines = { autoRunHost: 'pc', orchestratorHost: 'vps', autoRunRemotePaths: { pc: '~/code/app' } }
+    repository.updateSwimLane(projectPath, 'idea', machines)
+
+    const workflowsAfterPick = repository.getState().boards?.[projectPath].workflows ?? []
+    expect(workflowsAfterPick.find((workflow) => workflow.id === 'default')?.unsaved).toBe(false)
+    repository.activateWorkflow(projectPath, hotfixId)
+    repository.activateWorkflow(projectPath, 'default')
+
+    const ideaLane = reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')
+    expect(ideaLane).toMatchObject(machines)
+  })
+
+  it("keeps the machines of a lane the other workflow doesn't have across a swap", () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const hotfixId = repository.cloneWorkflow(projectPath, 'Hotfix').boards?.[projectPath].activeWorkflowId ?? ''
+    repository.deleteSwimLane(projectPath, 'idea')
+    repository.activateWorkflow(projectPath, 'default', true)
+    repository.updateSwimLane(projectPath, 'idea', { autoRunHost: 'pc' })
+
+    repository.activateWorkflow(projectPath, hotfixId)
+    repository.activateWorkflow(projectPath, 'default')
+
+    const ideaLane = reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')
+    expect(ideaLane?.autoRunHost).toBe('pc')
+  })
+
   it('swaps workflows A → B → A without changing lanes or any ticket lane', () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = seededRepository(userDataPath)
@@ -623,13 +655,84 @@ describe('row-level writes', () => {
 
     repository.updateTicket(before.id, { laneId: 'ops-queue' })
     const after = reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === before.id)
-    const { laneId: _laneBefore, updatedAt: _updatedBefore, ...restBefore } = before
-    const { laneId, updatedAt: _updatedAfter, ...restAfter } = after!
+    const { laneId: _laneBefore, updatedAt: _updatedBefore, laneVisits: _visitsBefore, ...restBefore } = before
+    const { laneId, updatedAt: _updatedAfter, laneVisits: _visitsAfter, ...restAfter } = after!
     expect(laneId).toBe('ops-queue')
     expect(restAfter).toEqual(restBefore)
     expect(reopenedBoard(userDataPath, projectPath).workflows?.find((workflow) => workflow.name === 'Ops')?.lanes).toContainEqual({
       id: 'ops-queue',
       name: 'Ops queue'
+    })
+  })
+
+  describe('deleteWorkflow', () => {
+    const opsBoard = (userDataPath: string) => {
+      const { repository, projectPath } = seededRepository(userDataPath)
+      const clonedState = repository.cloneWorkflow(projectPath, 'Ops')
+      const opsId = clonedState.boards?.[projectPath]?.activeWorkflowId ?? ''
+      repository.createSwimLane(projectPath, { id: 'ops-queue', name: 'Ops queue', agentPrompt: '', agentFilePath: '' })
+      repository.saveActiveWorkflow(projectPath)
+      repository.createTicket(projectPath, { id: 'ops-ticket', laneId: 'ops-queue', title: 'Ops', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
+      repository.createTicket(projectPath, { id: 'idea-ticket', laneId: 'idea', title: 'Idea', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
+      return { repository, projectPath, opsId }
+    }
+
+    const ticketLaneOf = (userDataPath: string, projectPath: string, ticketId: string) =>
+      reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === ticketId)?.laneId
+
+    it('refuses the default workflow and an unknown id', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = opsBoard(userDataPath)
+
+      expect(() => repository.deleteWorkflow(projectPath, 'default')).toThrow("The default workflow can't be deleted.")
+      expect(() => repository.deleteWorkflow(projectPath, 'ghost')).toThrow('Workflow ghost does not exist.')
+      const workflowIds = reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.id)
+      expect(workflowIds).toContain('default')
+    })
+
+    it('deletes an inactive workflow without touching the live lanes', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.activateWorkflow(projectPath, 'default')
+      const lanesBefore = reopenedBoard(userDataPath, projectPath).lanes
+
+      const deleted = repository.deleteWorkflow(projectPath, opsId)
+
+      const board = deleted.boards?.[projectPath]
+      expect(board?.workflows?.map((workflow) => workflow.id)).toEqual(['default'])
+      expect(board?.activeWorkflowId).toBe('default')
+      expect(reopenedBoard(userDataPath, projectPath).lanes).toEqual(lanesBefore)
+      expect(ticketLaneOf(userDataPath, projectPath, 'ops-ticket')).toBe('unassigned')
+    })
+
+    it('falls back to the default workflow when the active one is deleted, moving only orphaned tickets', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      database.prepare("UPDATE tickets SET closed_at = '2026-01-04T00:00:00.000Z' WHERE id = 'ops-ticket'").run()
+      const [defaultRow] = database.prepare("SELECT lanes_json FROM workflows WHERE id = 'default'").all()
+      const defaultLanes: { id: string }[] = JSON.parse(String(defaultRow.lanes_json))
+      const defaultLaneIds = defaultLanes.map((lane) => lane.id)
+
+      const deleted = repository.deleteWorkflow(projectPath, opsId)
+
+      expect(deleted.boards?.[projectPath]?.activeWorkflowId).toBe('default')
+      const liveLaneRows = database.prepare('SELECT id FROM swim_lanes WHERE project_path = ?').all(projectPath)
+      expect(liveLaneRows.map((row) => row.id).sort()).toEqual([...defaultLaneIds].sort())
+      const [opsTicket] = database.prepare("SELECT lane_id, closed_at FROM tickets WHERE id = 'ops-ticket'").all()
+      expect(opsTicket).toEqual({ lane_id: 'unassigned', closed_at: null })
+      expect(ticketLaneOf(userDataPath, projectPath, 'idea-ticket')).toBe('idea')
+      database.close()
+    })
+
+    it('keeps tickets whose lane another workflow still has', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.cloneWorkflow(projectPath, 'Ops copy')
+
+      repository.deleteWorkflow(projectPath, opsId)
+
+      expect(ticketLaneOf(userDataPath, projectPath, 'ops-ticket')).toBe('ops-queue')
     })
   })
 
@@ -1637,6 +1740,28 @@ describe('closed_at triggers (#27)', () => {
     expect(repository.closedTicketMetrics([projectPath], windows)).toEqual([])
     cli.close()
   })
+
+  it('lists completed work only from closing lanes, only for visible, non-archived projects', () => {
+    const { repository, projectPath, cli } = setUp()
+    cli.exec(`
+      UPDATE tickets SET lane_id = 'in-dev', pull_request_url = 'https://github.com/o/r/pull/9',
+        pull_request_merged_at = '2026-11-08T10:00:00.000Z' WHERE id = 'ticket-a';
+      UPDATE tickets SET closed_at = '2026-11-09T10:00:00.000Z' WHERE id = 'ticket-a';
+    `)
+    const completedWork = repository.completedWorkOf(projectPath)
+    expect(completedWork?.items).toEqual([
+      expect.objectContaining({
+        closedAt: '2026-11-09T10:00:00.000Z',
+        pullRequestUrl: 'https://github.com/o/r/pull/9',
+        pullRequestMergedAt: '2026-11-08T10:00:00.000Z'
+      })
+    ])
+    expect(repository.completedWorkOf('/not/a/project')).toBeUndefined()
+
+    cli.exec(`UPDATE projects SET archived = 1`)
+    expect(repository.completedWorkOf(projectPath)).toBeUndefined()
+    cli.close()
+  })
 })
 
 describe('snapshots', () => {
@@ -1868,6 +1993,19 @@ describe('workflow store (#204)', () => {
     expect(repository.listWorkflowStore()).toEqual([
       expect.objectContaining({ id: rows[0].id, name: 'Release Flow', laneCount: 2, originProjectPath: sourcePath })
     ])
+  })
+
+  it('keeps the store entry when its board workflow is deleted, so it can be added again', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, releaseId, sourceFiles } = sharedBoards(userDataPath)
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = repository.listWorkflowStore()
+
+    repository.deleteWorkflow(sourcePath, releaseId)
+
+    expect(repository.listWorkflowStore()).toEqual([entry])
+    const readded = repository.addWorkflowFromStore(sourcePath, entry.id, sourceFiles)
+    expect(summaryOf(readded, sourcePath, 'Release Flow')?.storeEntryId).toBe(entry.id)
   })
 
   it('refuses an unsaved, empty or unknown workflow', () => {
@@ -2134,5 +2272,125 @@ describe('Next Lane rules (#218)', () => {
       { rule: 'back to ideas', laneId: 'idea' },
       { rule: 'triage', laneId: UNASSIGNED_LANE_ID }
     ])
+  })
+})
+
+describe('lane visit triggers (#214)', () => {
+  interface VisitRow {
+    lane_id: string
+    entered_at: string
+    left_at: string | null
+    backfilled: number
+  }
+
+  const setUp = () => {
+    const userDataPath = freshUserDataPath()
+    const repository = new StateRepository(userDataPath)
+    const state = stateWithBoard()
+    const projectPath = state.snapshot.projects[0].path
+    repository.saveState(state)
+    const cli = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const visitsOf = (ticketId: string) =>
+      cli
+        .prepare('SELECT lane_id, entered_at, left_at, backfilled FROM ticket_lane_visits WHERE ticket_id = ? ORDER BY id')
+        .all(ticketId) as unknown as VisitRow[]
+    const moveWithCli = (ticketId: string, laneId: string) =>
+      cli.prepare('UPDATE tickets SET lane_id = ? WHERE id = ?').run(laneId, ticketId)
+    return { userDataPath, repository, projectPath, cli, visitsOf, moveWithCli }
+  }
+
+  it('opens one visit when a ticket is created', () => {
+    const { repository, projectPath, cli, visitsOf } = setUp()
+    repository.createTicket(projectPath, {
+      id: 'ticket-c',
+      laneId: 'prd',
+      title: 'C',
+      description: '',
+      createdAt: '2026-01-01T00:00:00.000Z'
+    })
+    expect(visitsOf('ticket-c')).toEqual([expect.objectContaining({ lane_id: 'prd', left_at: null, backfilled: 0 })])
+    cli.close()
+  })
+
+  it('closes the open visit and opens the next at the same instant on a move', () => {
+    const { cli, visitsOf, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    const [left, entered] = visitsOf('ticket-a')
+    expect(left).toMatchObject({ lane_id: 'idea' })
+    expect(left.left_at).toBe(entered.entered_at)
+    expect(entered).toMatchObject({ lane_id: 'prd', left_at: null })
+    cli.close()
+  })
+
+  it('records a move back as a new visit to the earlier lane', () => {
+    const { cli, visitsOf, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    moveWithCli('ticket-a', 'idea')
+    expect(visitsOf('ticket-a').map((visit) => visit.lane_id)).toEqual(['idea', 'prd', 'idea'])
+    cli.close()
+  })
+
+  it('writes no visit on an update that keeps the lane, from the app or the CLI', () => {
+    const { repository, projectPath, cli, visitsOf } = setUp()
+    repository.updateTicket('ticket-a', { title: 'Renamed' })
+    const state = repository.getState()
+    state.boards[projectPath].tickets[0].description = 'edited'
+    repository.saveState(state)
+    cli.prepare("UPDATE tickets SET lane_id = lane_id, title = 'Again' WHERE id = 'ticket-a'").run()
+    expect(visitsOf('ticket-a')).toHaveLength(1)
+    cli.close()
+  })
+
+  it('loads visits with the board and with the ticket an update returns', () => {
+    const { repository, projectPath, cli, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    const loaded = repository.getState().boards[projectPath].tickets.find((ticket) => ticket.id === 'ticket-a')!
+    expect(loaded.laneVisits?.map((visit) => visit.laneId)).toEqual(['idea', 'prd'])
+    expect(loaded.laneVisits?.[1].leftAt).toBeUndefined()
+
+    const updated = repository.updateTicket('ticket-a', { laneId: 'idea' })
+    expect(updated.laneVisits?.map((visit) => visit.laneId)).toEqual(['idea', 'prd', 'idea'])
+    cli.close()
+  })
+
+  it('a whole-state save with edited visits writes nothing for them', () => {
+    const { repository, projectPath, cli, visitsOf, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    const state = repository.getState()
+    const updatedAtBefore = cli.prepare("SELECT updated_at FROM tickets WHERE id = 'ticket-a'").get()?.updated_at
+    state.boards[projectPath].tickets[0].laneVisits = []
+    repository.saveState(state)
+    expect(visitsOf('ticket-a')).toHaveLength(2)
+    expect(cli.prepare("SELECT updated_at FROM tickets WHERE id = 'ticket-a'").get()?.updated_at).toBe(updatedAtBefore)
+    cli.close()
+  })
+
+  it('backfills one open visit per ticket when opening a schema 7 database, once', () => {
+    const { userDataPath, cli, visitsOf } = setUp()
+    cli.exec('DELETE FROM ticket_lane_visits')
+    cli.exec('UPDATE schema_meta SET version = 7')
+
+    new StateRepository(userDataPath)
+    const backfilled = visitsOf('ticket-a')
+    expect(backfilled).toEqual([expect.objectContaining({ lane_id: 'idea', left_at: null, backfilled: 1 })])
+    expect(visitsOf('ticket-b')).toHaveLength(1)
+
+    new StateRepository(userDataPath)
+    expect(visitsOf('ticket-a')).toEqual(backfilled)
+    cli.close()
+  })
+
+  it('removes a ticket’s visits when the app deletes it, and orphans from CLI deletes on open', () => {
+    const { userDataPath, repository, cli, visitsOf } = setUp()
+    repository.deleteTicket('ticket-a')
+    expect(visitsOf('ticket-a')).toEqual([])
+
+    const sqliteCli = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME), { enableForeignKeyConstraints: false })
+    sqliteCli.exec("DELETE FROM tickets WHERE id = 'ticket-b'")
+    sqliteCli.close()
+    expect(visitsOf('ticket-b')).toHaveLength(1)
+    new StateRepository(userDataPath)
+    expect(visitsOf('ticket-b')).toEqual([])
+    cli.close()
   })
 })
