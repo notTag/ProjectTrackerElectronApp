@@ -26,6 +26,7 @@ import {
   type ProjectTrackerState,
   type ScanFailure,
   type SwimLane,
+  type LaneVisit,
   type Ticket,
   type TicketWritePatch,
   type LaneStoreEntry,
@@ -34,7 +35,8 @@ import {
   type User,
   type WorkflowLane,
   type WorkflowStoreEntry,
-  type WorkflowSummary
+  type WorkflowSummary,
+  withoutLaneVisits
 } from '../../src/shared/projectTypes.js'
 import {
   asBool,
@@ -54,6 +56,7 @@ import {
   CLOSED_AT_TRIGGERS_SQL,
   CLOSING_LANES_SCHEMA_VERSION,
   CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION,
+  LANE_VISITS_SCHEMA_VERSION,
   PATH_KIND_HIDDEN,
   PATH_KIND_SCAN,
   PATH_KIND_THIRD_PARTY,
@@ -243,8 +246,10 @@ export class StateRepository {
       this.db.exec(CLOSED_AT_TRIGGERS_SQL)
       this.seedClosingLanesOnce()
       this.copyOrchestratorOverridesOnce()
+      this.backfillLaneVisitsOnce()
       this.renameLegacyDefaultWorkflow()
       this.removeRowsOfDeletedProjects()
+      this.removeLaneVisitsOfDeletedTickets()
       this.recordSchemaVersion()
       this.ensureUser()
     })
@@ -337,6 +342,19 @@ export class StateRepository {
         String(workflow.id)
       ])
     }
+  }
+
+  private backfillLaneVisitsOnce() {
+    if (this.storedSchemaVersion() >= LANE_VISITS_SCHEMA_VERSION) return
+    this.run(
+      `INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at, backfilled)
+       SELECT id, lane_id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 1 FROM tickets
+       WHERE id NOT IN (SELECT ticket_id FROM ticket_lane_visits WHERE left_at IS NULL)`
+    )
+  }
+
+  private removeLaneVisitsOfDeletedTickets() {
+    this.run('DELETE FROM ticket_lane_visits WHERE ticket_id NOT IN (SELECT id FROM tickets)')
   }
 
   private renameLegacyDefaultWorkflow() {
@@ -1251,7 +1269,30 @@ export class StateRepository {
   private readTicketWithProject(id: string): { ticket: Ticket; projectPath: string } {
     const [row] = this.select('SELECT * FROM tickets WHERE id = ?', [id])
     if (!row) throw new Error(`Ticket ${id} does not exist.`)
-    return { ticket: ticketFromRow(row), projectPath: String(row.project_path) }
+    const laneVisits = this.readLaneVisits('ticket_id = ?', [id]).get(id)
+    return { ticket: { ...ticketFromRow(row), laneVisits }, projectPath: String(row.project_path) }
+  }
+
+  private readLaneVisits(ticketCondition: string, params: SQLInputValue[]): Map<string, LaneVisit[]> {
+    const rows = this.select(
+      `SELECT ticket_id, lane_id, entered_at, left_at, backfilled FROM ticket_lane_visits
+       WHERE ${ticketCondition} ORDER BY entered_at, id`,
+      params
+    )
+    const visitsByTicketId = new Map<string, LaneVisit[]>()
+    for (const row of rows) {
+      const ticketId = String(row.ticket_id)
+      const visit: LaneVisit = {
+        laneId: String(row.lane_id),
+        enteredAt: String(row.entered_at),
+        leftAt: asText(row.left_at),
+        backfilled: asBool(row.backfilled) || undefined
+      }
+      const visits = visitsByTicketId.get(ticketId) ?? []
+      visits.push(visit)
+      visitsByTicketId.set(ticketId, visits)
+    }
+    return visitsByTicketId
   }
 
   private readTicket(id: string): Ticket {
@@ -1351,7 +1392,15 @@ export class StateRepository {
       else board.lanes.push(lane)
     }
 
-    for (const row of ticketRows) boardFor(String(row.project_path)).tickets.push(ticketFromRow(row))
+    const visitsByTicketId = this.readLaneVisits(
+      `ticket_id IN (SELECT id FROM tickets WHERE project_path IN (${visibleProjects}))`,
+      [this.userId]
+    )
+    for (const row of ticketRows) {
+      const ticket = ticketFromRow(row)
+      const laneVisits = visitsByTicketId.get(ticket.id)
+      boardFor(String(row.project_path)).tickets.push({ ...ticket, laneVisits })
+    }
 
     const projectsWithWorkflows = this.select(
       `SELECT DISTINCT project_path FROM workflows WHERE project_path IN (${visibleProjects})`,
@@ -1431,7 +1480,9 @@ export class StateRepository {
     const keptTicketIds = new Set(board.tickets.map((ticket) => ticket.id))
     for (const ticket of board.tickets) {
       const baselineTicket = baselineTickets.get(ticket.id)
-      if (!sameRow(ticket, baselineTicket)) this.writeTicketRow(projectPath, ticket, baselineTicket)
+      const savedTicket = withoutLaneVisits(ticket)
+      const savedBaselineTicket = baselineTicket && withoutLaneVisits(baselineTicket)
+      if (!sameRow(savedTicket, savedBaselineTicket)) this.writeTicketRow(projectPath, ticket, baselineTicket)
     }
     for (const ticketId of baselineTickets.keys()) {
       if (!keptTicketIds.has(ticketId)) this.deleteTicketRow(ticketId)
@@ -1444,7 +1495,9 @@ export class StateRepository {
   private writeTicketRow(projectPath: string, ticket: Ticket, baselineTicket: Ticket | undefined) {
     const [currentRow] = this.select('SELECT * FROM tickets WHERE id = ?', [ticket.id])
     if (currentRow) {
-      const editedFields = baselineTicket ? changedFields(ticket, baselineTicket) : ticket
+      const savedTicket = withoutLaneVisits(ticket)
+      const savedBaselineTicket = baselineTicket && withoutLaneVisits(baselineTicket)
+      const editedFields = savedBaselineTicket ? changedFields(savedTicket, savedBaselineTicket) : savedTicket
       const merged = { ...ticketFromRow(currentRow), ...editedFields }
       this.updateTicketRow(projectPath, merged)
       return

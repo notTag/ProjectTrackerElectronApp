@@ -539,6 +539,33 @@ span.ticket-image-thumb {
   color: var(--color-text-muted);
 }
 
+.lane-times {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.lane-times th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.lane-times th,
+.lane-times td {
+  padding: 2px 8px 2px 0;
+}
+
+.lane-time-current td {
+  font-weight: 600;
+}
+
+.lane-time-note {
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
 .ticket-agent .agent-command {
   align-self: stretch;
   margin: 0;

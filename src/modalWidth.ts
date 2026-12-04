@@ -22,6 +22,7 @@ export const ticketModalSectionsOpen = reactive<Record<TicketModalSection, boole
   git: true,
   links: true,
   checklist: true,
+  time: true,
   agent: true
 })
 

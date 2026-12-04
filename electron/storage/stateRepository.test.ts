@@ -655,8 +655,8 @@ describe('row-level writes', () => {
 
     repository.updateTicket(before.id, { laneId: 'ops-queue' })
     const after = reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === before.id)
-    const { laneId: _laneBefore, updatedAt: _updatedBefore, ...restBefore } = before
-    const { laneId, updatedAt: _updatedAfter, ...restAfter } = after!
+    const { laneId: _laneBefore, updatedAt: _updatedBefore, laneVisits: _visitsBefore, ...restBefore } = before
+    const { laneId, updatedAt: _updatedAfter, laneVisits: _visitsAfter, ...restAfter } = after!
     expect(laneId).toBe('ops-queue')
     expect(restAfter).toEqual(restBefore)
     expect(reopenedBoard(userDataPath, projectPath).workflows?.find((workflow) => workflow.name === 'Ops')?.lanes).toContainEqual({
@@ -2153,5 +2153,125 @@ describe('workflow store (#204)', () => {
     repository.pullWorkflowUpdates(sourcePath, sourceFiles)
 
     expect(summaryOf(repository.getState(), sourcePath, 'Release Flow')).toMatchObject({ unsaved: true, updatePending: true })
+  })
+})
+
+describe('lane visit triggers (#214)', () => {
+  interface VisitRow {
+    lane_id: string
+    entered_at: string
+    left_at: string | null
+    backfilled: number
+  }
+
+  const setUp = () => {
+    const userDataPath = freshUserDataPath()
+    const repository = new StateRepository(userDataPath)
+    const state = stateWithBoard()
+    const projectPath = state.snapshot.projects[0].path
+    repository.saveState(state)
+    const cli = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const visitsOf = (ticketId: string) =>
+      cli
+        .prepare('SELECT lane_id, entered_at, left_at, backfilled FROM ticket_lane_visits WHERE ticket_id = ? ORDER BY id')
+        .all(ticketId) as unknown as VisitRow[]
+    const moveWithCli = (ticketId: string, laneId: string) =>
+      cli.prepare('UPDATE tickets SET lane_id = ? WHERE id = ?').run(laneId, ticketId)
+    return { userDataPath, repository, projectPath, cli, visitsOf, moveWithCli }
+  }
+
+  it('opens one visit when a ticket is created', () => {
+    const { repository, projectPath, cli, visitsOf } = setUp()
+    repository.createTicket(projectPath, {
+      id: 'ticket-c',
+      laneId: 'prd',
+      title: 'C',
+      description: '',
+      createdAt: '2026-01-01T00:00:00.000Z'
+    })
+    expect(visitsOf('ticket-c')).toEqual([expect.objectContaining({ lane_id: 'prd', left_at: null, backfilled: 0 })])
+    cli.close()
+  })
+
+  it('closes the open visit and opens the next at the same instant on a move', () => {
+    const { cli, visitsOf, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    const [left, entered] = visitsOf('ticket-a')
+    expect(left).toMatchObject({ lane_id: 'idea' })
+    expect(left.left_at).toBe(entered.entered_at)
+    expect(entered).toMatchObject({ lane_id: 'prd', left_at: null })
+    cli.close()
+  })
+
+  it('records a move back as a new visit to the earlier lane', () => {
+    const { cli, visitsOf, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    moveWithCli('ticket-a', 'idea')
+    expect(visitsOf('ticket-a').map((visit) => visit.lane_id)).toEqual(['idea', 'prd', 'idea'])
+    cli.close()
+  })
+
+  it('writes no visit on an update that keeps the lane, from the app or the CLI', () => {
+    const { repository, projectPath, cli, visitsOf } = setUp()
+    repository.updateTicket('ticket-a', { title: 'Renamed' })
+    const state = repository.getState()
+    state.boards[projectPath].tickets[0].description = 'edited'
+    repository.saveState(state)
+    cli.prepare("UPDATE tickets SET lane_id = lane_id, title = 'Again' WHERE id = 'ticket-a'").run()
+    expect(visitsOf('ticket-a')).toHaveLength(1)
+    cli.close()
+  })
+
+  it('loads visits with the board and with the ticket an update returns', () => {
+    const { repository, projectPath, cli, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    const loaded = repository.getState().boards[projectPath].tickets.find((ticket) => ticket.id === 'ticket-a')!
+    expect(loaded.laneVisits?.map((visit) => visit.laneId)).toEqual(['idea', 'prd'])
+    expect(loaded.laneVisits?.[1].leftAt).toBeUndefined()
+
+    const updated = repository.updateTicket('ticket-a', { laneId: 'idea' })
+    expect(updated.laneVisits?.map((visit) => visit.laneId)).toEqual(['idea', 'prd', 'idea'])
+    cli.close()
+  })
+
+  it('a whole-state save with edited visits writes nothing for them', () => {
+    const { repository, projectPath, cli, visitsOf, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    const state = repository.getState()
+    const updatedAtBefore = cli.prepare("SELECT updated_at FROM tickets WHERE id = 'ticket-a'").get()?.updated_at
+    state.boards[projectPath].tickets[0].laneVisits = []
+    repository.saveState(state)
+    expect(visitsOf('ticket-a')).toHaveLength(2)
+    expect(cli.prepare("SELECT updated_at FROM tickets WHERE id = 'ticket-a'").get()?.updated_at).toBe(updatedAtBefore)
+    cli.close()
+  })
+
+  it('backfills one open visit per ticket when opening a schema 7 database, once', () => {
+    const { userDataPath, cli, visitsOf } = setUp()
+    cli.exec('DELETE FROM ticket_lane_visits')
+    cli.exec('UPDATE schema_meta SET version = 7')
+
+    new StateRepository(userDataPath)
+    const backfilled = visitsOf('ticket-a')
+    expect(backfilled).toEqual([expect.objectContaining({ lane_id: 'idea', left_at: null, backfilled: 1 })])
+    expect(visitsOf('ticket-b')).toHaveLength(1)
+
+    new StateRepository(userDataPath)
+    expect(visitsOf('ticket-a')).toEqual(backfilled)
+    cli.close()
+  })
+
+  it('removes a ticket’s visits when the app deletes it, and orphans from CLI deletes on open', () => {
+    const { userDataPath, repository, cli, visitsOf } = setUp()
+    repository.deleteTicket('ticket-a')
+    expect(visitsOf('ticket-a')).toEqual([])
+
+    const sqliteCli = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME), { enableForeignKeyConstraints: false })
+    sqliteCli.exec("DELETE FROM tickets WHERE id = 'ticket-b'")
+    sqliteCli.close()
+    expect(visitsOf('ticket-b')).toHaveLength(1)
+    new StateRepository(userDataPath)
+    expect(visitsOf('ticket-b')).toEqual([])
+    cli.close()
   })
 })

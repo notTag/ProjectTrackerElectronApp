@@ -67,6 +67,8 @@ import {
 } from './boardFormat'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
 import AttachmentThumb from './AttachmentThumb.vue'
+import { formatDuration, laneTimeTotals } from '@/shared/laneTime'
+import { useLaneClock } from './laneClock'
 
 const props = defineProps<{
   ticket: Ticket
@@ -121,6 +123,17 @@ const revealImageError = (error: string | null) => {
   if (error) ticketModalSectionsOpen.links = true
 }
 watch(imageError, revealImageError, { immediate: true })
+
+const laneClock = useLaneClock()
+const laneTimes = computed(() => laneTimeTotals(props.ticket.laneVisits ?? [], laneClock.value))
+const inactiveWorkflowLaneName = (laneId: string) => {
+  const allWorkflowLanes = boardWorkflows(board.value).flatMap((workflow) => workflow.lanes)
+  return allWorkflowLanes.find((lane) => lane.id === laneId)?.name
+}
+const laneTimeName = (laneId: string) => {
+  if (isTicketOnActiveWorkflow(board.value, { laneId })) return laneName(laneId)
+  return inactiveWorkflowLaneName(laneId) ?? 'Deleted lane'
+}
 
 const modalFieldsMenuRef = ref<HTMLElement | null>(null)
 const closeModalFieldsMenuOnOutsideClick = (event: PointerEvent) => {
@@ -778,6 +791,34 @@ defineExpose({
               @keyup.enter="addChecklistDraft(ticket)"
             />
           </section>
+        </div>
+      </details>
+
+      <details
+        v-if="!hidesModalField('laneTimes') && laneTimes.length"
+        class="modal-section"
+        :open="ticketModalSectionsOpen.time"
+        @toggle="rememberTicketSectionOpen('time', $event)"
+      >
+        <summary class="eyebrow">Time in lanes</summary>
+        <div class="modal-section-body">
+          <table class="lane-times">
+            <thead>
+              <tr><th>Lane</th><th>Time</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="laneTime in laneTimes" :key="laneTime.laneId" :class="{ 'lane-time-current': laneTime.isCurrent }">
+                <td>
+                  {{ laneTimeName(laneTime.laneId) }}
+                  <span v-if="laneTime.isCurrent" class="lane-time-note">(current)</span>
+                </td>
+                <td>
+                  {{ formatDuration(laneTime.totalMs) }}
+                  <span v-if="laneTime.backfilled" class="lane-time-note">since tracking started</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </details>
 

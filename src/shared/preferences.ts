@@ -11,7 +11,8 @@ export const TICKET_CARD_FIELDS = [
   { id: 'branch', label: 'Branch' },
   { id: 'worktree', label: 'Worktree' },
   { id: 'pullRequest', label: 'GitHub PR' },
-  { id: 'version', label: 'Semantic version' }
+  { id: 'version', label: 'Semantic version' },
+  { id: 'laneTime', label: 'Time in lane' }
 ] as const
 
 export type TicketCardField = (typeof TICKET_CARD_FIELDS)[number]['id']
@@ -44,7 +45,8 @@ export const TICKET_MODAL_FIELDS = [
   { id: 'fullAuto', label: 'Full auto', section: 'header' },
   { id: 'machine', label: 'Machine', section: 'agent' },
   { id: 'nextLane', label: 'Next Lane', section: 'agent' },
-  { id: 'lastAgentRun', label: 'Last agent run', section: 'agent' }
+  { id: 'lastAgentRun', label: 'Last agent run', section: 'agent' },
+  { id: 'laneTimes', label: 'Time in lanes', section: 'time' }
 ] as const
 
 export type TicketModalField = (typeof TICKET_MODAL_FIELDS)[number]['id']
