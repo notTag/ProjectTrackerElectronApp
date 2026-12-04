@@ -28,6 +28,10 @@
   transition: opacity var(--motion-duration) var(--motion-ease);
 }
 
+.modal-leave-active {
+  pointer-events: none;
+}
+
 .modal-enter-active > .modal,
 .modal-leave-active > .modal {
   transition:

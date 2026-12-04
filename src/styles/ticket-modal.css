@@ -39,6 +39,7 @@
 .modal-section::details-content {
   block-size: 0;
   overflow: clip;
+  overflow-clip-margin: 4px;
   transition:
     block-size var(--motion-duration) var(--motion-ease),
     content-visibility var(--motion-duration) allow-discrete;
