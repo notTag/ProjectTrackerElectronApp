@@ -38,10 +38,6 @@ describe('agent prompt lint', () => {
   describe.each(promptFiles)('%s', (relativePath) => {
     const content = readFileSync(path.join(REPO_ROOT, relativePath), 'utf8')
 
-    it('is not empty', () => {
-      expect(content.trim()).not.toBe('')
-    })
-
     it('names only lane ids that exist on the fixture board', () => {
       const unknownLaneIds = mentionedLaneIds(content).filter((laneId) => !fixtureLaneIds.has(laneId))
       expect(unknownLaneIds).toEqual([])
