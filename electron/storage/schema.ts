@@ -212,6 +212,16 @@ CREATE TABLE IF NOT EXISTS workflow_store_versions (
   published_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS lane_store_versions (
+  id TEXT PRIMARY KEY,
+  entry_id TEXT NOT NULL REFERENCES lane_store(id) ON DELETE CASCADE,
+  lane_json TEXT NOT NULL,
+  agent_markdown TEXT NOT NULL DEFAULT '',
+  orchestrator_markdown TEXT NOT NULL DEFAULT '',
+  published_by_project_path TEXT NOT NULL,
+  published_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS workflow_versions_by_entry ON workflow_store_versions (entry_id);
 
 CREATE TABLE IF NOT EXISTS ticket_lane_visits (
@@ -224,6 +234,8 @@ CREATE TABLE IF NOT EXISTS ticket_lane_visits (
 );
 
 CREATE INDEX IF NOT EXISTS ticket_lane_visits_by_ticket ON ticket_lane_visits (ticket_id, entered_at);
+
+CREATE INDEX IF NOT EXISTS lane_store_versions_by_entry ON lane_store_versions (entry_id, published_at);
 CREATE INDEX IF NOT EXISTS tickets_by_board ON tickets (project_path, lane_id);
 CREATE INDEX IF NOT EXISTS tickets_by_assignee ON tickets (assignee_id);
 CREATE INDEX IF NOT EXISTS tickets_by_external_id ON tickets (external_id);
@@ -285,7 +297,10 @@ export const ADDED_COLUMNS = [
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
   { table: 'workflows', column: 'store_entry_id', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_at', definition: 'TEXT' },
-  { table: 'workflows', column: 'synced_fingerprint', definition: 'TEXT' }
+  { table: 'workflows', column: 'synced_fingerprint', definition: 'TEXT' },
+  { table: 'swim_lanes', column: 'store_entry_id', definition: 'TEXT' },
+  { table: 'swim_lanes', column: 'synced_at', definition: 'TEXT' },
+  { table: 'swim_lanes', column: 'synced_fingerprint', definition: 'TEXT' }
 ]
 
 // closed_at lives in triggers, not app code, because agents move tickets by

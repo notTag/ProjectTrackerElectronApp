@@ -73,9 +73,14 @@ contextBridge.exposeInMainWorld('projectTracker', {
   cloneWorkflow: (projectPath: string, name: string) => invokePlain('workflow:clone', { projectPath, name }),
   workflowSummaries: (projectPath: string) => invokePlain('workflow:summaries', { projectPath }),
   listLaneStore: () => invokePlain('lane-store:list'),
-  saveLaneToStore: (projectPath: string, laneId: string) => invokePlain('lane-store:save', { projectPath, laneId }),
+  publishLane: (projectPath: string, laneId: string) => invokePlain('lane-store:publish', { projectPath, laneId }),
   deleteLaneStoreEntry: (entryId: string) => invokePlain('lane-store:delete', { entryId }),
-  addLaneFromStore: (projectPath: string, entryId: string) => invokePlain('lane-store:add', { projectPath, entryId }),
+  laneStoreHistory: (entryId: string) => invokePlain('lane-store:history', { entryId }),
+  restoreLaneStoreVersion: (projectPath: string, entryId: string, versionId: string) =>
+    invokePlain('lane-store:restore', { projectPath, entryId, versionId }),
+  getLaneUpdate: (projectPath: string, laneId: string) => invokePlain('lane-store:get-update', { projectPath, laneId }),
+  addLaneFromStore: (projectPath: string, entryId: string, versionId?: string) =>
+    invokePlain('lane-store:add', { projectPath, entryId, versionId }),
   listWorkflowStore: () => invokePlain('workflow-store:list'),
   publishWorkflow: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:publish', { projectPath, workflowId }),
