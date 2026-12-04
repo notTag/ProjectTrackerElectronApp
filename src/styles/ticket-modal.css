@@ -29,7 +29,23 @@
 
 .modal-section > summary::before {
   content: '›';
-  transition: transform 120ms ease;
+  transition: transform var(--motion-duration) var(--motion-ease);
+}
+
+.modal-section {
+  interpolate-size: allow-keywords;
+}
+
+.modal-section::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size var(--motion-duration) var(--motion-ease),
+    content-visibility var(--motion-duration) allow-discrete;
+}
+
+.modal-section[open]::details-content {
+  block-size: auto;
 }
 
 .modal-section[open] > summary::before {
@@ -43,7 +59,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .modal-section > summary::before {
+  .modal-section > summary::before,
+  .modal-section::details-content {
     transition: none;
   }
 }
