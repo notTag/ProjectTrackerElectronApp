@@ -524,6 +524,21 @@ describe('row-level writes', () => {
     expect(ideaLane).toMatchObject(machines)
   })
 
+  it("keeps the machines of a lane the other workflow doesn't have across a swap", () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const hotfixId = repository.cloneWorkflow(projectPath, 'Hotfix').boards?.[projectPath].activeWorkflowId ?? ''
+    repository.deleteSwimLane(projectPath, 'idea')
+    repository.activateWorkflow(projectPath, 'default', true)
+    repository.updateSwimLane(projectPath, 'idea', { autoRunHost: 'pc' })
+
+    repository.activateWorkflow(projectPath, hotfixId)
+    repository.activateWorkflow(projectPath, 'default')
+
+    const ideaLane = reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')
+    expect(ideaLane?.autoRunHost).toBe('pc')
+  })
+
   it('swaps workflows A → B → A without changing lanes or any ticket lane', () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = seededRepository(userDataPath)

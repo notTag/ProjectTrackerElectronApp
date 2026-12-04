@@ -810,6 +810,13 @@ describe('Auto Run on a remote machine', () => {
     expect(launches[0].machine).toBeUndefined()
   })
 
+  it('runs locally when the machine the ticket last ran on is gone', async () => {
+    await handOffToRemoteLane('', 'saved:removed')
+
+    const [, , launches] = api.autoRunLane.mock.calls[0]
+    expect(launches[0].machine).toBeUndefined()
+  })
+
   it('starts nothing anywhere when the handoff machine is missing', async () => {
     const store = await handOffToRemoteLane('saved:removed')
 
