@@ -3,6 +3,8 @@ import { createApp } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 import App from './App.vue'
+import { installBoardMorph } from './boardMorph'
+import { installClickOriginTracking } from './modalOrigin'
 import { webBridge } from './services/webBridge'
 import { applyUiDemo } from './uiDemo'
 import BoardView from './views/BoardView.vue'
@@ -23,5 +25,8 @@ const router = createRouter({
     { path: '/board/:projectPath', component: BoardView }
   ]
 })
+
+installBoardMorph(router)
+installClickOriginTracking()
 
 createApp(App).use(createPinia()).use(router).mount('#app')

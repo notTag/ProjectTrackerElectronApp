@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { graphPanelStyle, ticketModalExpanded, ticketModalSectionsOpen, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
+import ModalTransition from '@/components/ModalTransition.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
@@ -994,22 +995,24 @@ defineExpose({
         <button @click="emit('close')">Done</button>
       </div>
     </section>
-    <div v-if="workflowMove" class="modal-backdrop" @click.self="workflowMove = null">
-      <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="workflow-move-title">
-        <h2 id="workflow-move-title">Move #{{ ticket.number }} to {{ workflowMove.workflow.name }}?</h2>
-        <label>
-          Lane
-          <select v-model="workflowMove.laneId">
-            <option v-for="lane in workflowLanes(board, workflowMove.workflow)" :key="lane.id" :value="lane.id">
-              {{ lane.name }}
-            </option>
-          </select>
-        </label>
-        <div class="modal-actions">
-          <button type="button" class="secondary" @click="workflowMove = null">Cancel</button>
-          <button type="button" @click="confirmWorkflowMove">Move</button>
-        </div>
-      </section>
-    </div>
+    <ModalTransition>
+      <div v-if="workflowMove" class="modal-backdrop" @click.self="workflowMove = null">
+        <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="workflow-move-title">
+          <h2 id="workflow-move-title">Move #{{ ticket.number }} to {{ workflowMove.workflow.name }}?</h2>
+          <label>
+            Lane
+            <select v-model="workflowMove.laneId">
+              <option v-for="lane in workflowLanes(board, workflowMove.workflow)" :key="lane.id" :value="lane.id">
+                {{ lane.name }}
+              </option>
+            </select>
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="secondary" @click="workflowMove = null">Cancel</button>
+            <button type="button" @click="confirmWorkflowMove">Move</button>
+          </div>
+        </section>
+      </div>
+    </ModalTransition>
   </div>
 </template>

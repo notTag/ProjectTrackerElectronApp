@@ -99,6 +99,14 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 - A failed check (offline, no release published) is logged and otherwise ignored, so the app still launches.
 - Publishing a release (`bun run release`): `scripts/ensure-release-draft.mjs` creates or reuses the draft for `v<version>` before electron-builder uploads, so the dmg, zip, zip `.blockmap` and `latest-mac.yml` land on one release. Artifact names have no spaces, so the `.blockmap` name matches the zip.
 
+### 1.10 Motion — `src/modalOrigin.ts`, `src/components/ModalTransition.vue`, `src/boardMorph.ts`, `src/styles/modal.css`
+
+- One motion token set in `base.css`: 240ms duration, 120ms fast duration, one shared easing curve. Every animation below uses it.
+- Modals grow out of the button, link, `summary` or ticket card that was clicked, starting at 20% scale and fading in, and shrink back into it when closed. If nothing clickable opened the modal (double-clicking a lane, a programmatic open) or the click is older than 500ms, the modal grows from the centre of the screen. A closing modal ignores clicks, so a quick click lands on whatever is underneath.
+- Opening a project card's board morphs the card into the board. Going back (← Projects, Escape) morphs the board back into its card. Uses the browser View Transitions API, so browsers without it just switch views instantly.
+- Collapsible sections in the Ticket and Lane settings modals animate their height when opening and closing.
+- With the OS "reduce motion" setting on, nothing grows, morphs or changes height. Modals only fade, at the fast duration.
+
 ---
 
 ## 2. Dashboard view (`/`)

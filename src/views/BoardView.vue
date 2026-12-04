@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import TicketGraph from '@/components/TicketGraph.vue'
 import MessageBanners from '@/components/MessageBanners.vue'
+import ModalTransition from '@/components/ModalTransition.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
 import AutoRunConfirmModal, { HEADLESS_AUTO_RUN_ID, type AutoRunPicks } from '@/components/board/AutoRunConfirmModal.vue'
@@ -562,80 +563,96 @@ const launchTerminalAutoRun = async (
     />
   </main>
 
-  <WorkflowsModal v-if="workflowsModalOpen" :project-path="projectPath" @close="workflowsModalOpen = false" />
+  <ModalTransition>
+    <WorkflowsModal v-if="workflowsModalOpen" :project-path="projectPath" @close="workflowsModalOpen = false" />
+  </ModalTransition>
 
-  <NewTicketModal v-if="ticketDraft" :draft="ticketDraft" @close="ticketDraft = null" @save="saveTicketDraft" />
+  <ModalTransition>
+    <NewTicketModal v-if="ticketDraft" :draft="ticketDraft" @close="ticketDraft = null" @save="saveTicketDraft" />
+  </ModalTransition>
 
-  <div v-if="laneDraftName !== null" class="modal-backdrop" @click.self="laneDraftName = null">
-    <section class="modal lane-modal">
-      <p class="eyebrow">New swim lane</p>
-      <input v-model="laneDraftName" class="ticket-title-input" placeholder="Name" @keyup.enter="saveLaneDraft" />
-      <div class="modal-actions">
-        <button class="secondary" @click="laneDraftName = null">Cancel</button>
-        <button :disabled="!laneDraftName.trim()" @click="saveLaneDraft">Add lane</button>
-      </div>
-    </section>
-  </div>
+  <ModalTransition>
+    <div v-if="laneDraftName !== null" class="modal-backdrop" @click.self="laneDraftName = null">
+      <section class="modal lane-modal">
+        <p class="eyebrow">New swim lane</p>
+        <input v-model="laneDraftName" class="ticket-title-input" placeholder="Name" @keyup.enter="saveLaneDraft" />
+        <div class="modal-actions">
+          <button class="secondary" @click="laneDraftName = null">Cancel</button>
+          <button :disabled="!laneDraftName.trim()" @click="saveLaneDraft">Add lane</button>
+        </div>
+      </section>
+    </div>
+  </ModalTransition>
 
-  <TicketModal
-    v-if="openTicket"
-    ref="ticketModalComponent"
-    :ticket="openTicket"
-    :board-view="boardView"
-    :initial-image-error="openTicketImageError"
-    @close="closeModals"
-    @delete="ticketPendingDeletion = $event"
-    @clone="cloneTicket"
-  />
+  <ModalTransition>
+    <TicketModal
+      v-if="openTicket"
+      ref="ticketModalComponent"
+      :ticket="openTicket"
+      :board-view="boardView"
+      :initial-image-error="openTicketImageError"
+      @close="closeModals"
+      @delete="ticketPendingDeletion = $event"
+      @clone="cloneTicket"
+    />
+  </ModalTransition>
 
-  <ConfirmDeleteModal
-    v-if="ticketPendingDeletion"
-    eyebrow="Delete ticket"
-    question-id="delete-ticket-question"
-    @cancel="ticketPendingDeletion = null"
-    @confirm="confirmDeleteTicket"
-  >
-    <p id="delete-ticket-question">
-      Are you sure you want to delete ticket #{{ ticketPendingDeletion.number }}?
-    </p>
-  </ConfirmDeleteModal>
-
-  <AutoRunConfirmModal
-    v-if="autoRunConfirmLane"
-    :lane="autoRunConfirmLane"
-    :tickets="autoRunSplit(autoRunConfirmLane).runnable"
-    @close="autoRunConfirmLaneId = null"
-    @confirm="confirmAutoRunLane"
-  />
-
-  <LaneSettingsModal
-    v-if="openLane"
-    ref="laneSettingsComponent"
-    :lane="openLane"
-    @close="openLaneId = null"
-    @delete="lanePendingDeletionId = $event.id"
-  />
-
-  <ConfirmDeleteModal
-    v-if="lanePendingDeletion"
-    eyebrow="Delete lane"
-    question-id="delete-lane-question"
-    @cancel="lanePendingDeletionId = null"
-    @confirm="confirmDeleteLane"
-  >
-    <p id="delete-lane-question">Are you sure you want to delete the {{ lanePendingDeletion.name }} lane?</p>
-    <p v-if="pendingLaneTicketCount" class="field-hint">
-      Its {{ pendingLaneTicketCount }} {{ pendingLaneTicketCount === 1 ? 'ticket' : 'tickets' }} will move to
-      {{ UNASSIGNED_LANE_NAME }}.
-    </p>
-    <template v-if="pendingLanePromptFolder?.exists">
-      <label class="checkbox-label">
-        <input v-model="trashPendingLanePromptFolder" type="checkbox" :disabled="!promptFolderIsTrashable" />
-        Also delete its prompt folder {{ pendingLanePromptFolder.folder }}
-      </label>
-      <p v-if="pendingLanePromptFolder.sharedWith" class="field-hint">
-        Still used by {{ pendingLanePromptFolder.sharedWith.kind }} {{ pendingLanePromptFolder.sharedWith.name }}
+  <ModalTransition>
+    <ConfirmDeleteModal
+      v-if="ticketPendingDeletion"
+      eyebrow="Delete ticket"
+      question-id="delete-ticket-question"
+      @cancel="ticketPendingDeletion = null"
+      @confirm="confirmDeleteTicket"
+    >
+      <p id="delete-ticket-question">
+        Are you sure you want to delete ticket #{{ ticketPendingDeletion.number }}?
       </p>
-    </template>
-  </ConfirmDeleteModal>
+    </ConfirmDeleteModal>
+  </ModalTransition>
+
+  <ModalTransition>
+    <AutoRunConfirmModal
+      v-if="autoRunConfirmLane"
+      :lane="autoRunConfirmLane"
+      :tickets="autoRunSplit(autoRunConfirmLane).runnable"
+      @close="autoRunConfirmLaneId = null"
+      @confirm="confirmAutoRunLane"
+    />
+  </ModalTransition>
+
+  <ModalTransition>
+    <LaneSettingsModal
+      v-if="openLane"
+      ref="laneSettingsComponent"
+      :lane="openLane"
+      @close="openLaneId = null"
+      @delete="lanePendingDeletionId = $event.id"
+    />
+  </ModalTransition>
+
+  <ModalTransition>
+    <ConfirmDeleteModal
+      v-if="lanePendingDeletion"
+      eyebrow="Delete lane"
+      question-id="delete-lane-question"
+      @cancel="lanePendingDeletionId = null"
+      @confirm="confirmDeleteLane"
+    >
+      <p id="delete-lane-question">Are you sure you want to delete the {{ lanePendingDeletion.name }} lane?</p>
+      <p v-if="pendingLaneTicketCount" class="field-hint">
+        Its {{ pendingLaneTicketCount }} {{ pendingLaneTicketCount === 1 ? 'ticket' : 'tickets' }} will move to
+        {{ UNASSIGNED_LANE_NAME }}.
+      </p>
+      <template v-if="pendingLanePromptFolder?.exists">
+        <label class="checkbox-label">
+          <input v-model="trashPendingLanePromptFolder" type="checkbox" :disabled="!promptFolderIsTrashable" />
+          Also delete its prompt folder {{ pendingLanePromptFolder.folder }}
+        </label>
+        <p v-if="pendingLanePromptFolder.sharedWith" class="field-hint">
+          Still used by {{ pendingLanePromptFolder.sharedWith.kind }} {{ pendingLanePromptFolder.sharedWith.name }}
+        </p>
+      </template>
+    </ConfirmDeleteModal>
+  </ModalTransition>
 </template>
