@@ -88,7 +88,7 @@ export const projectTrackerApi = {
     return bridge().deleteLane(projectPath, laneId)
   },
 
-  lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus> {
+  lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null> {
     return bridge().lanePromptFolderStatus(projectPath, laneId)
   },
 

@@ -133,7 +133,7 @@ export interface ProjectTrackerBridge {
   updateLane(projectPath: string, laneId: string, patch: LaneWritePatch): Promise<SwimLane>
   reorderLanes(projectPath: string, laneIds: string[]): Promise<void>
   deleteLane(projectPath: string, laneId: string): Promise<void>
-  lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus>
+  lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null>
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
   activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState>

@@ -92,6 +92,17 @@ describe('trashPromptFolder', () => {
     expect(trashItem).not.toHaveBeenCalled()
   })
 
+  it('refuses a folder an inactive workflow lane points into by custom path, any case', async () => {
+    const customPath = 'swimlaneagentprompt/in-review/notes.md'
+    const { repository, projectPath, promptFolder, trashItem } = setUp([lane('qa', 'QA', { agentFilePath: customPath })])
+    promptFolder('In-Review')
+    repository.cloneWorkflow(projectPath, 'Copy')
+    repository.deleteSwimLane(projectPath, 'qa')
+
+    await expect(trashPromptFolder(repository, projectPath, 'In Review', trashItem)).rejects.toThrow('still used by workflow')
+    expect(trashItem).not.toHaveBeenCalled()
+  })
+
   it('keeps a traversal lane name inside SwimlaneAgentPrompt', async () => {
     const { repository, projectPath, promptFolder, trashItem } = setUp([lane('idea', 'Idea')])
     const sanitizedFolder = promptFolder('etc')

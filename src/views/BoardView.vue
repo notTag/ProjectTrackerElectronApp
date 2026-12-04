@@ -336,9 +336,9 @@ const promptFolderIsTrashable = computed(() => {
   return Boolean(status?.exists && !status.sharedWith)
 })
 
-const trashLanePromptFolder = async (lane: SwimLane, folder: string) => {
+const trashLanePromptFolder = async (laneProjectPath: string, lane: SwimLane, folder: string) => {
   try {
-    await projectTrackerApi.trashLanePromptFolder(projectPath.value, lane.name)
+    await projectTrackerApi.trashLanePromptFolder(laneProjectPath, lane.name)
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     store.error = `Lane deleted; couldn't remove ${folder}: ${reason}`
@@ -347,14 +347,15 @@ const trashLanePromptFolder = async (lane: SwimLane, folder: string) => {
 
 const confirmDeleteLane = async () => {
   const lane = lanePendingDeletion.value
-  const promptFolderToTrash =
-    trashPendingLanePromptFolder.value && promptFolderIsTrashable.value ? pendingLanePromptFolder.value?.folder : undefined
+  const laneProjectPath = projectPath.value
+  const wantsPromptFolderTrashed = trashPendingLanePromptFolder.value && promptFolderIsTrashable.value
+  const promptFolderToTrash = wantsPromptFolderTrashed ? pendingLanePromptFolder.value?.folder : undefined
   lanePendingDeletionId.value = null
   if (!lane) return
   openLaneId.value = null
-  await store.removeLane(projectPath.value, lane.id)
-  const laneWasDeleted = !store.board(projectPath.value).lanes.some((boardLane) => boardLane.id === lane.id)
-  if (promptFolderToTrash && laneWasDeleted) await trashLanePromptFolder(lane, promptFolderToTrash)
+  await store.removeLane(laneProjectPath, lane.id)
+  const laneWasDeleted = !store.board(laneProjectPath).lanes.some((boardLane) => boardLane.id === lane.id)
+  if (promptFolderToTrash && laneWasDeleted) await trashLanePromptFolder(laneProjectPath, lane, promptFolderToTrash)
 }
 
 // Runs what the lane shows: an active filter narrows the batch, so the button

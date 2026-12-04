@@ -85,18 +85,20 @@ export interface RunningWebServer {
   close(): Promise<void>
 }
 
-const runFile = (bin: string, args: string[], input?: string) =>
+const runFile = (bin: string, args: string[], input?: string, timeout = 0) =>
   new Promise<string>((resolve, reject) => {
-    const child = execFile(bin, args, (error, stdout, stderr) =>
+    const child = execFile(bin, args, { timeout }, (error, stdout, stderr) =>
       error ? reject(Object.assign(error, { stderr })) : resolve(stdout.trim())
     )
     if (input !== undefined) child.stdin?.end(input)
   })
 
+const FINDER_TRASH_TIMEOUT_MS = 30_000
+
 const moveToTrashWithFinder = async (targetPath: string) => {
   const script = ['on run argv', 'tell application "Finder" to delete (POSIX file (item 1 of argv) as alias)', 'end run']
   const scriptArguments = script.flatMap((line) => ['-e', line])
-  await runFile('osascript', [...scriptArguments, targetPath])
+  await runFile('osascript', [...scriptArguments, targetPath], undefined, FINDER_TRASH_TIMEOUT_MS)
 }
 
 // The browser can't hand back an absolute folder path, so the server asks

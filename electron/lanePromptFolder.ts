@@ -12,7 +12,7 @@ const sameFolderName = (first: string, second: string) =>
   laneFolderName(first).toLowerCase() === laneFolderName(second).toLowerCase()
 
 const isInsideFolder = (folderPath: string, filePath: string) => {
-  const relativePath = path.relative(folderPath, filePath)
+  const relativePath = path.relative(folderPath.toLowerCase(), filePath.toLowerCase())
   return relativePath !== '' && !relativePath.startsWith('..') && !path.isAbsolute(relativePath)
 }
 
@@ -22,7 +22,7 @@ const customPromptPaths = (projectPath: string, lane: SwimLane) =>
     .filter(Boolean)
     .map((filePath) => path.resolve(projectPath, filePath))
 
-const liveLaneUsingFolder = (
+const laneUsingFolder = (
   lanes: SwimLane[],
   projectPath: string,
   laneName: string,
@@ -42,18 +42,15 @@ const folderUser = (
   deletedLaneId?: string
 ): LanePromptFolderUser | undefined => {
   const board = repository.getState().boards?.[projectPath]
-  const otherLiveLanes = [...(board?.lanes ?? []), ...(board?.unassignedLane ? [board.unassignedLane] : [])].filter(
-    (lane) => lane.id !== deletedLaneId
-  )
-  const liveLane = liveLaneUsingFolder(otherLiveLanes, projectPath, laneName, folderPath)
+  const unassignedLanes = board?.unassignedLane ? [board.unassignedLane] : []
+  const liveLanes = [...(board?.lanes ?? []), ...unassignedLanes]
+  const otherLiveLanes = liveLanes.filter((lane) => lane.id !== deletedLaneId)
+  const liveLane = laneUsingFolder(otherLiveLanes, projectPath, laneName, folderPath)
   if (liveLane) return { kind: 'lane', name: liveLane.name }
 
-  const inactiveWorkflows = repository
-    .workflowSummaries(projectPath)
-    .filter((workflow) => workflow.id !== board?.activeWorkflowId)
-  const workflow = inactiveWorkflows.find((candidate) =>
-    candidate.lanes.some((lane) => sameFolderName(lane.name, laneName))
-  )
+  const workflow = repository
+    .inactiveWorkflowLanes(projectPath)
+    .find((candidate) => laneUsingFolder(candidate.lanes, projectPath, laneName, folderPath))
   return workflow ? { kind: 'workflow', name: workflow.name } : undefined
 }
 
