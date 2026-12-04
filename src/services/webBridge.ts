@@ -121,6 +121,7 @@ export const webBridge = {
   deleteWorkflowStoreEntry: (entryId) => invoke('workflow-store:delete', { entryId }),
   addWorkflowFromStore: (projectPath, entryId) => invoke('workflow-store:add', { projectPath, entryId }),
   getWorkflowUpdate: (projectPath, workflowId) => invoke('workflow-store:get-update', { projectPath, workflowId }),
+  deleteWorkflow: (projectPath, workflowId) => invoke('workflow:delete', { projectPath, workflowId }),
   updateProject: (path, patch) => invoke('project:update', { path, patch }),
   onExternalChange: (callback) => subscribe('external-change', () => callback()),
   scanProjectDirectories: (scanDirectories, hiddenPaths, thirdPartyPaths) =>

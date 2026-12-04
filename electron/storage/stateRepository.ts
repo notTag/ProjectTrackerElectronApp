@@ -611,6 +611,55 @@ export class StateRepository {
     return this.getState()
   }
 
+  deleteWorkflow(projectPath: string, workflowId: string): ProjectTrackerState {
+    if (workflowId === DEFAULT_WORKFLOW_ID) throw new Error("The default workflow can't be deleted.")
+    this.transaction(() => {
+      const activeId = this.ensureActiveWorkflow(projectPath)
+      const doomedWorkflow = this.workflowRow(projectPath, workflowId)
+      const isActive = workflowId === activeId
+      const doomedLaneIds = [...this.storedLaneIds(doomedWorkflow), ...(isActive ? this.liveLaneIds(projectPath) : [])]
+      if (isActive) this.fallBackToDefaultWorkflow(projectPath)
+      this.run('DELETE FROM workflows WHERE project_path = ? AND id = ?', [projectPath, workflowId])
+      this.moveOrphanedTicketsToNoStatus(projectPath, doomedLaneIds)
+    })
+    return this.getState()
+  }
+
+  private fallBackToDefaultWorkflow(projectPath: string) {
+    const [defaultWorkflow] = this.select('SELECT lanes_json FROM workflows WHERE project_path = ? AND id = ?', [
+      projectPath,
+      DEFAULT_WORKFLOW_ID
+    ])
+    if (!defaultWorkflow) throw new Error("The default workflow is missing; it can't take over this board.")
+    this.replaceLiveLanes(projectPath, DEFAULT_WORKFLOW_ID, String(defaultWorkflow.lanes_json))
+  }
+
+  private moveOrphanedTicketsToNoStatus(projectPath: string, candidateLaneIds: string[]) {
+    const remainingWorkflows = this.select('SELECT lanes_json FROM workflows WHERE project_path = ?', [projectPath])
+    const remainingLaneIds = new Set([
+      ...this.liveLaneIds(projectPath),
+      ...remainingWorkflows.flatMap((workflow) => this.storedLaneIds(workflow)),
+      UNASSIGNED_LANE_ID
+    ])
+    const orphanLaneIds = candidateLaneIds.filter((laneId) => !remainingLaneIds.has(laneId))
+    if (orphanLaneIds.length === 0) return
+    const placeholders = orphanLaneIds.map(() => '?').join(', ')
+    this.run(
+      `UPDATE tickets SET lane_id = ?, updated_at = ?
+       WHERE project_path = ? AND lane_id IN (${placeholders})`,
+      [UNASSIGNED_LANE_ID, new Date().toISOString(), projectPath, ...orphanLaneIds]
+    )
+  }
+
+  private liveLaneIds(projectPath: string): string[] {
+    const laneRows = this.select('SELECT id FROM swim_lanes WHERE project_path = ?', [projectPath])
+    return laneRows.map((row) => String(row.id))
+  }
+
+  private storedLaneIds(workflowRow: Row): string[] {
+    return parseLaneRows(String(workflowRow.lanes_json)).map((row) => String(row.id))
+  }
+
   workflowSummaries(projectPath: string): WorkflowSummary[] {
     const workflowRows = this.select(
       `SELECT workflow.id, workflow.name, workflow.lanes_json, workflow.synced_at,
