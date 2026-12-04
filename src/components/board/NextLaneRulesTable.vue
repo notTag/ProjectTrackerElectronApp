@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
 import type { NextLaneRule, SwimLane } from '@/shared/projectTypes'
 
@@ -7,18 +8,36 @@ const emit = defineEmits<{ 'update:rules': [rules: NextLaneRule[] | undefined] }
 
 const EMPTY_ROW: NextLaneRule = { rule: '', laneId: '' }
 
-function saveRows(rows: NextLaneRule[]) {
-  emit('update:rules', rows.length ? rows : undefined)
+const copyRows = (rules: NextLaneRule[] | undefined) => (rules ?? []).map((row) => ({ ...row }))
+const rows = ref(copyRows(props.rules))
+watch(
+  () => props.rules,
+  (rules) => {
+    rows.value = copyRows(rules)
+  }
+)
+
+function saveRows(nextRows: NextLaneRule[]) {
+  rows.value = nextRows
+  emit('update:rules', nextRows.length ? nextRows : undefined)
 }
 function editRow(index: number, edit: Partial<NextLaneRule>) {
-  const rows = (props.rules ?? []).map((row, rowIndex) => (rowIndex === index ? { ...row, ...edit } : row))
-  saveRows(rows)
+  const nextRows = rows.value.map((row, rowIndex) => (rowIndex === index ? { ...row, ...edit } : row))
+  saveRows(nextRows)
+}
+function onRuleChange(index: number, event: Event) {
+  const ruleInput = event.target as HTMLInputElement
+  editRow(index, { rule: ruleInput.value })
+}
+function onLaneChange(index: number, event: Event) {
+  const laneSelect = event.target as HTMLSelectElement
+  editRow(index, { laneId: laneSelect.value })
 }
 function deleteRow(index: number) {
-  saveRows((props.rules ?? []).filter((_, rowIndex) => rowIndex !== index))
+  saveRows(rows.value.filter((_, rowIndex) => rowIndex !== index))
 }
 function addRow() {
-  saveRows([...(props.rules ?? []), { ...EMPTY_ROW }])
+  saveRows([...rows.value, { ...EMPTY_ROW }])
 }
 </script>
 
@@ -30,23 +49,19 @@ function addRow() {
         text="The agent checks these in order and sends the ticket to the first lane whose rule matches. Ticket rules come before lane rules. No match → Next Lane."
       />
     </p>
-    <div v-if="rules?.length" class="next-lane-rules-header" aria-hidden="true">
+    <div v-if="rows.length" class="next-lane-rules-header" aria-hidden="true">
       <span>Rules</span>
       <span>Next Lane</span>
     </div>
-    <div v-for="(row, index) in rules" :key="index" class="graph-rule next-lane-rule">
+    <div v-for="(row, index) in rows" :key="index" class="graph-rule next-lane-rule">
       <input
         type="text"
         :value="row.rule"
         :aria-label="`Rule ${index + 1}`"
         placeholder="e.g. it's a bug"
-        @change="editRow(index, { rule: ($event.target as HTMLInputElement).value })"
+        @change="onRuleChange(index, $event)"
       />
-      <select
-        :value="row.laneId"
-        :aria-label="`Next Lane for rule ${index + 1}`"
-        @change="editRow(index, { laneId: ($event.target as HTMLSelectElement).value })"
-      >
+      <select :value="row.laneId" :aria-label="`Next Lane for rule ${index + 1}`" @change="onLaneChange(index, $event)">
         <option value="">None</option>
         <option v-for="lane in lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
       </select>

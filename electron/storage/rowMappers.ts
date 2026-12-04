@@ -39,7 +39,11 @@ export const nextLaneRulesFromJson = (value: unknown): NextLaneRule[] | undefine
   if (!Array.isArray(parsed)) return undefined
   return parsed.filter(isNextLaneRule).map(({ rule, laneId }) => ({ rule, laneId }))
 }
-export const nextLaneRulesJson = (rules: NextLaneRule[] | undefined) => (rules?.length ? JSON.stringify(rules) : null)
+export const nextLaneRulesJson = (rules: NextLaneRule[] | undefined) => {
+  if (!rules?.length) return null
+  const storedRows = rules.map(({ rule, laneId }) => ({ rule, laneId }))
+  return JSON.stringify(storedRows)
+}
 
 const needsOrchestratorOverrideCopy = (laneRow: Row): boolean => {
   const override = asText(laneRow.orchestrator_prompt_override) ?? ''

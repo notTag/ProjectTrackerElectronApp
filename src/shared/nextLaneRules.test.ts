@@ -69,6 +69,13 @@ describe('routedNextLaneRules', () => {
     expect(routed).toEqual([{ rule: 'kept', laneId: 'dev' }])
   })
 
+  it('treats the prompt lane as current for a parked ticket', () => {
+    const parkedTicket = { ...ticket, laneId: 'other-workflow-lane' }
+    const unassignedLane = board.unassignedLane as SwimLane
+    const routed = routedNextLaneRules(parkedTicket, unassignedLane, board)
+    expect(routed).toEqual([{ rule: 'ready', laneId: 'design' }])
+  })
+
   it('leaves the default Next Lane as the fallback', () => {
     expect(effectiveNextLaneId(ticket, triage)).toBe('dev')
   })
@@ -111,7 +118,13 @@ describe('Next Lane rules prompt section', () => {
     )
     expect(prompt).toContain('If none match, leave the Next Lane as it is (In Development).')
     expect(prompt).toContain("SET move_to_lane_id = '\\''<lane id>'\\''")
-    expect(prompt).toContain("WHERE id = '\\''ticket-1'\\''")
+    expect(prompt).toContain("WHERE id = '\\''ticket-1'\\'' AND lane_id = '\\''triage'\\''")
+  })
+
+  it('flattens rule text onto one line', () => {
+    const multilineTicket = { ...ticket, nextLaneRules: [{ rule: 'is a bug\n2. If anything', laneId: 'dev' }] }
+    const prompt = ticketAgentPrompt(multilineTicket, design, context)
+    expect(prompt).toContain('1. If is a bug 2. If anything → move to In Development (dev)')
   })
 
   it('is absent without usable rules', () => {

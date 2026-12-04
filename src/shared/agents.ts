@@ -266,12 +266,13 @@ const nextLaneRulesInstruction = (
   if (rules.length === 0) return ''
   const laneNameOf = (laneId: string) => boardLaneById(promptBoard, laneId)?.name ?? laneId
   const ruleLines = rules.map(
-    ({ rule, laneId }, index) => `${index + 1}. If ${rule.trim()} → move to ${laneNameOf(laneId)} (${laneId})`
+    ({ rule, laneId }, index) => `${index + 1}. If ${singleLineText(rule)} → move to ${laneNameOf(laneId)} (${laneId})`
   )
   const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
+  const promptLaneId = sqlStringLiteral(ticket.laneId)
   const routeSql =
     "UPDATE tickets SET move_to_lane_id = '<lane id>', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
-    `WHERE id = ${sqlStringLiteral(ticket.id)};`
+    `WHERE id = ${sqlStringLiteral(ticket.id)} AND lane_id = ${promptLaneId};`
   const routeCommand = `sqlite3 ${quotedDatabasePath} ${shellQuote(routeSql)}`
   return [
     'Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.',
