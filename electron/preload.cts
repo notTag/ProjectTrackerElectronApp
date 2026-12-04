@@ -80,8 +80,11 @@ contextBridge.exposeInMainWorld('projectTracker', {
   publishWorkflow: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:publish', { projectPath, workflowId }),
   deleteWorkflowStoreEntry: (entryId: string) => invokePlain('workflow-store:delete', { entryId }),
-  addWorkflowFromStore: (projectPath: string, entryId: string) =>
-    invokePlain('workflow-store:add', { projectPath, entryId }),
+  addWorkflowFromStore: (projectPath: string, entryId: string, versionId?: string) =>
+    invokePlain('workflow-store:add', { projectPath, entryId, versionId }),
+  listWorkflowStoreHistory: (entryId: string) => invokePlain('workflow-store:history', { entryId }),
+  restoreWorkflowStoreVersion: (projectPath: string, workflowId: string, versionId: string) =>
+    invokePlain('workflow-store:restore', { projectPath, workflowId, versionId }),
   getWorkflowUpdate: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath: string, workflowId: string) => invokePlain('workflow:delete', { projectPath, workflowId }),

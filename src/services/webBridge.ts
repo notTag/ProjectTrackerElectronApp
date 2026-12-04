@@ -121,7 +121,10 @@ export const webBridge = {
   listWorkflowStore: () => invoke('workflow-store:list'),
   publishWorkflow: (projectPath, workflowId) => invoke('workflow-store:publish', { projectPath, workflowId }),
   deleteWorkflowStoreEntry: (entryId) => invoke('workflow-store:delete', { entryId }),
-  addWorkflowFromStore: (projectPath, entryId) => invoke('workflow-store:add', { projectPath, entryId }),
+  addWorkflowFromStore: (projectPath, entryId, versionId) => invoke('workflow-store:add', { projectPath, entryId, versionId }),
+  listWorkflowStoreHistory: (entryId) => invoke('workflow-store:history', { entryId }),
+  restoreWorkflowStoreVersion: (projectPath, workflowId, versionId) =>
+    invoke('workflow-store:restore', { projectPath, workflowId, versionId }),
   getWorkflowUpdate: (projectPath, workflowId) => invoke('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath, workflowId) => invoke('workflow:delete', { projectPath, workflowId }),
   updateProject: (path, patch) => invoke('project:update', { path, patch }),

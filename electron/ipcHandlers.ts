@@ -687,13 +687,44 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'workflow-store:add': async (payload, { repository }) => {
-      const { projectPath, entryId } = (payload ?? {}) as { projectPath?: unknown; entryId?: unknown }
-      if (typeof projectPath !== 'string' || typeof entryId !== 'string') throw new Error('Invalid workflow store add payload.')
+      const { projectPath, entryId, versionId } = (payload ?? {}) as {
+        projectPath?: unknown
+        entryId?: unknown
+        versionId?: unknown
+      }
+      const versionIdValid = versionId === undefined || typeof versionId === 'string'
+      if (typeof projectPath !== 'string' || typeof entryId !== 'string' || !versionIdValid) {
+        throw new Error('Invalid workflow store add payload.')
+      }
       const normalized = assertScannedProjectPath(repository, projectPath)
       await assertNoAgentsRunning(normalized, 'Adding a workflow')
       return toPlainJson(
         withPromptFiles(repository, normalized, (promptFiles) =>
-          repository.addWorkflowFromStore(normalized, entryId, promptFiles)
+          repository.addWorkflowFromStore(normalized, entryId, promptFiles, versionId)
+        )
+      )
+    },
+
+    'workflow-store:history': (payload, { repository }) => {
+      const { entryId } = (payload ?? {}) as { entryId?: unknown }
+      if (typeof entryId !== 'string') throw new Error('Invalid workflow history payload.')
+      return toPlainJson(repository.listWorkflowStoreHistory(entryId))
+    },
+
+    'workflow-store:restore': async (payload, { repository }) => {
+      const { projectPath, workflowId, versionId } = (payload ?? {}) as {
+        projectPath?: unknown
+        workflowId?: unknown
+        versionId?: unknown
+      }
+      if (typeof projectPath !== 'string' || typeof workflowId !== 'string' || typeof versionId !== 'string') {
+        throw new Error('Invalid workflow restore payload.')
+      }
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      await assertNoAgentsRunning(normalized, 'Restore')
+      return toPlainJson(
+        withPromptFiles(repository, normalized, (promptFiles) =>
+          repository.restoreWorkflowStoreVersion(normalized, workflowId, versionId, promptFiles)
         )
       )
     },
