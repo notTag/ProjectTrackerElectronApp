@@ -5,6 +5,7 @@ import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
+import FullAutoToggle from './FullAutoToggle.vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import PromptViewToggle from '@/components/PromptViewToggle.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
@@ -56,6 +57,8 @@ const orchestratorPromptTip =
   '\n\nThe Agent Orchestrator markdown file below (default SwimlaneAgentPrompt/<lane>/AgentOrchestratorPrompt.md) is additional prompt context added after this text at launch. It does not replace it.' +
   `\n\n${orchestratorPromptTokenHelp()}`
 const markdownFileTip = 'Additional context, added after the prompt at launch. It does not replace the prompt. .md or .txt.'
+const LANE_FULL_AUTO_EXPLANATION =
+  "Full auto: start the next lane's agent when this lane's agent moves a ticket on. Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane sets where a ticket moves when its checklist is done."
 
 const contextFileError = (filePath: string | undefined) =>
   isContextFilePath(filePath ?? '') ? '' : 'Must end in .md or .txt, or it is skipped at launch.'
@@ -257,6 +260,12 @@ defineExpose({
     <section v-edge-resize="'lane'" class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
       <div class="ticket-modal-header">
         <p class="eyebrow">Swim lane</p>
+        <FullAutoToggle
+          v-if="showsLaneField('fullAuto', lane.id)"
+          :pressed="Boolean(lane.fullAuto)"
+          :explanation="LANE_FULL_AUTO_EXPLANATION"
+          @toggle="editLane(lane, { fullAuto: !lane.fullAuto })"
+        />
         <div ref="laneFieldsMenuRef" class="filter-menu">
           <button
             type="button"
@@ -598,18 +607,6 @@ defineExpose({
               @change="editLane(lane, { autoRunWorktrees: ($event.target as HTMLInputElement).checked })"
             />
             Worktree and branch per ticket
-          </label>
-          <label v-if="showsLaneField('fullAuto', lane.id)" class="checkbox-label">
-            <input
-              type="checkbox"
-              :checked="Boolean(lane.fullAuto)"
-              aria-labelledby="lane-full-auto-label"
-              @change="editLane(lane, { fullAuto: ($event.target as HTMLInputElement).checked })"
-            />
-            <span id="lane-full-auto-label">Full auto: start the next lane's agent when this lane's agent moves a ticket on</span>
-            <InfoTip
-              text="Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane below sets where a ticket moves when its checklist is done."
-            />
           </label>
           <label v-if="showsLaneField('nextLane', lane.id)">
             Next Lane

@@ -89,6 +89,21 @@
   padding: 0;
 }
 
+.ticket-modal-header .full-auto-toggle {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.ticket-modal-header .full-auto-toggle[aria-pressed='true'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-text-on-accent);
+}
+
 .ticket-title-input {
   font-size: 1.15rem;
   font-weight: 600;
