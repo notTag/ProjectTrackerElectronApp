@@ -337,6 +337,7 @@ From left to right:
   - **⌂ worktree** folder name (full path on hover)
   - **v1.4.0** semantic version
   - **PR #N ↗** link, with a dot for the PR's state (open, draft, merged, closed). Clicking it opens the PR without opening the ticket
+  - **◷ 3d 4h** time in the current lane: wall clock since the ticket entered its lane, two largest units (`3d 4h`, `2h 15m`, `12m`, `<1m`). Refreshed once a minute from one shared clock (`laneClock.ts`), and after the outside-change poll for moves made elsewhere (`currentLaneElapsed`, `formatDuration` in `src/shared/laneTime.ts`)
 - **Agent run badge**: running, ✓ succeeded, failed, ! blocked, or ⏸ interrupted, for the last run in the ticket's current lane. A finished result clears once you open the ticket; a running one stays (`agentRunBadge` in `tickets.ts`).
 - **auto** badge after the title when full auto is on, then a green **ready → <Next lane>** badge when the ticket is ready to move but nothing moved it (`isReadyToMove` in `moveRules.ts`). Always shown, no Display toggle.
   - With move rules: shows while the rules are confirmed in this lane and every checklist item is done. An agent's `sqlite3` confirm shows after the poll refresh.
@@ -347,7 +348,7 @@ From left to right:
 
 - **Workflow** (first): a dropdown of the board's workflows, the active one selected (• marks unsaved lane edits). Changing it switches the active workflow through the same path as the Workflows modal, unsaved-edits prompt included. Disabled with the agents-running tooltip (lists what is running) while an agent or orchestrator runs. Board data, shared by all members.
 - **Ticket Dashboard** (first): a checkbox per filter bar control (Ticket filter box, Swim lane filter, Assigned to me, No status toggle, GitHub Issues toggle). All on by default; unchecking hides it from the filter bar (3.3). Saved per user in `BoardPreferences.hiddenFilterControls` (`BOARD_FILTER_CONTROLS` in `preferences.ts`). The GitHub Issues row shows even before issues are imported.
-- **Ticket Card**: first row is **Title**, checked and disabled because the title always shows (a static row, not a `TICKET_CARD_FIELDS` entry, so nothing is saved for it). Below it, a checkbox per optional card field (Ticket number, Description, Assignee, Labels, Checklist progress, Branch, Worktree, GitHub PR, Semantic version). All are on by default.
+- **Ticket Card**: first row is **Title**, checked and disabled because the title always shows (a static row, not a `TICKET_CARD_FIELDS` entry, so nothing is saved for it). Below it, a checkbox per optional card field (Ticket number, Description, Assignee, Labels, Checklist progress, Branch, Worktree, GitHub PR, Semantic version, Time in lane). All are on by default.
 - **Swim lane settings fields**: a checkbox per Lane settings modal field (flat list, in the modal's order: Agent, then Orchestrator, then Auto Run fields). Hides it in every lane's settings; saved per user in `BoardPreferences.hiddenLaneModalFields`. Display-only: the agent still gets the value.
 - **Columns**: a checkbox per column (No status first, then every lane in board order, each with its ticket count) to show or hide it. New lanes start shown.
 - Toggles apply live; the section has no Done button.
@@ -400,9 +401,9 @@ In graph view this opens as a side panel instead of a centered modal.
 
 **Drag to resize:** the left or right edge of the New ticket, Open ticket (board view), and Lane settings modals (cursor turns to ↔) drags the width anywhere from the default (760px ticket, 560px lane) up to the window width minus the backdrop padding. These three modals close only when the press starts on the backdrop, so a drag released over it doesn't close them. On release the width is saved per machine (localStorage `project-tracker-modal-widths`) and reapplied on every later open, surviving restarts; both ticket modals share one width, the Lane settings modal has its own. Clicking Expand / Collapse drops the dragged width and clears the saved one. (`vEdgeResize` in `src/modalWidth.ts`, limits in `.modal.resizable` in `src/styles/ticket-modal.css`)
 
-**Ticket fields** closed-eye button (left of Expand, same closed-eye icon as the fields button in the Lane settings modal (3.9); this modal only): a checkbox per field (Status, Assignee, Description, Labels, Version, Branch, Worktree, Merge Request, External Links, Attachments, Checklist, Agent, Model, Full auto, Next Lane, Last agent run). Unchecking hides that field in every ticket on this board; saved per board in `BoardPreferences.hiddenModalFields`, so other boards are unaffected. Display-only: hidden fields keep their values and still reach the agent prompt, and empty fields are never sent either way. Outside click or Escape closes the popover (Escape doesn't close the modal). `src/components/board/TicketModal.vue`, `TICKET_MODAL_FIELDS` in `src/shared/preferences.ts`.
+**Ticket fields** closed-eye button (left of Expand, same closed-eye icon as the fields button in the Lane settings modal (3.9); this modal only): a checkbox per field (Status, Assignee, Description, Labels, Version, Branch, Worktree, Merge Request, External Links, Attachments, Checklist, Time in lanes, Agent, Model, Full auto, Next Lane, Last agent run). Unchecking hides that field in every ticket on this board; saved per board in `BoardPreferences.hiddenModalFields`, so other boards are unaffected. Display-only: hidden fields keep their values and still reach the agent prompt, and empty fields are never sent either way. Outside click or Escape closes the popover (Escape doesn't close the modal). `src/components/board/TicketModal.vue`, `TICKET_MODAL_FIELDS` in `src/shared/preferences.ts`.
 
-**Sections**: below the header and title, fields sit in collapsable `<details>` sections, same look and behavior as the Lane settings modal (3.9, shared `.modal-section` styles): **Details** (Status, Assignee, Description, Labels, Version), **Git** (Branch, Worktree, Merge Request), **Links & Attachments** (View on GitHub, External Links, Attachments), **Checklist** (header shows done/total even when collapsed), **Agent completion**. Click a header or press Enter/Space on it to toggle; the chevron rotates when open. All open by default; open/closed is shared by every ticket until app restart (`ticketModalSectionsOpen` in `src/modalWidth.ts`). A section disappears when every field in it is hidden via Ticket fields; Links & Attachments stays while the ticket has a GitHub link or an attachment error. Header, title and Cancel/Done always show. Cmd+V paste works with the section collapsed. Same sections in the graph side panel.
+**Sections**: below the header and title, fields sit in collapsable `<details>` sections, same look and behavior as the Lane settings modal (3.9, shared `.modal-section` styles): **Details** (Status, Assignee, Description, Labels, Version), **Git** (Branch, Worktree, Merge Request), **Links & Attachments** (View on GitHub, External Links, Attachments), **Checklist** (header shows done/total even when collapsed), **Time in lanes**, **Agent completion**. Click a header or press Enter/Space on it to toggle; the chevron rotates when open. All open by default; open/closed is shared by every ticket until app restart (`ticketModalSectionsOpen` in `src/modalWidth.ts`). A section disappears when every field in it is hidden via Ticket fields; Links & Attachments stays while the ticket has a GitHub link or an attachment error. Header, title and Cancel/Done always show. Cmd+V paste works with the section collapsed. Same sections in the graph side panel.
 
 **Fields** (each saves when changed or when it loses focus; every edit updates `updatedAt`):
 
@@ -445,6 +446,14 @@ In graph view this opens as a side panel instead of a centered modal.
 - The heading shows done/total.
 - Each item has a checkbox to mark it done (done items are struck through) and × to remove it.
 - To add an item, type it in the full-width "Add an item, then press Enter" input.
+
+**Time in lanes**
+
+- Two-column table, Lane | Time: one row per lane the ticket has been in, in the order it first entered each. Returning to a lane adds to that lane's row (`laneTimeTotals` in `src/shared/laneTime.ts`).
+- The current lane is bold, marked "(current)", and keeps counting on the shared once-a-minute clock.
+- Lane names are current names; a deleted lane shows "Deleted lane", the No status column shows "No status".
+- Tickets that existed before tracking shipped start at the upgrade time; that row says "since tracking started".
+- Display-only: nothing reaches the agent prompt.
 
 **Agent completion**
 
@@ -634,7 +643,8 @@ One section, three captioned groups laid out in wrapping rows that span the moda
 - `PROJECT_TRACKER_USER_DATA=<dir>` moves it to `<dir>/project-tracker.sqlite`. The renderer reads the real path (`app:database-path`), so orchestrator and ticket-agent `sqlite3` commands query the DB the app opened, not the default.
 - WAL mode with a 5-second busy timeout, so other processes can read and write while the app is open.
 - Snapshots in `snapshots/` next to the DB, via `VACUUM INTO`: one on launch when the newest is over 24h old (before migrations), plus File → Back Up Database Now. Newest 7 kept. A failed snapshot logs a warning and startup continues. Restore steps in `README.md`.
-- Tables: `users`, `projects`, `project_members`, `swim_lanes`, `tickets`, `project_paths`, `user_paths`, `user_settings`, `schema_meta`.
+- Tables: `users`, `projects`, `project_members`, `swim_lanes`, `tickets`, `ticket_lane_visits`, `project_paths`, `user_paths`, `user_settings`, `schema_meta`.
+- Lane time: `ticket_lane_visits` holds one row per stay in a lane (`entered_at`, `left_at` NULL while open). SQLite triggers write it on ticket insert and on any `lane_id` change, so moves from the CLI or agents, even with the app closed, are timed. The app only reads it; it loads with the board and on the outside-change poll. Upgrading opens one `backfilled` visit per existing ticket at upgrade time. In-app deletes cascade; visits orphaned by CLI deletes are removed on launch.
 - Saves write only what changed: changed fields for tickets, changed rows for everything else.
 - Text written as a BLOB, for example with a bare `readfile()`, is decoded as UTF-8 when read.
 - When a board is read, any ticket whose lane no longer exists moves to No status, and tickets without a number get one.

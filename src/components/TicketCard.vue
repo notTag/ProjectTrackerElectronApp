@@ -11,7 +11,9 @@ import {
   type Ticket,
   type TicketCardField
 } from '@/shared/projectTypes'
+import { currentLaneElapsed, formatDuration } from '@/shared/laneTime'
 import { useMachinesStore } from '@/stores/machines'
+import { useLaneClock } from './board/laneClock'
 
 const props = defineProps<{
   ticket: Ticket
@@ -71,6 +73,13 @@ const agentBadge = computed(() => {
 const checklist = computed(() => checklistProgress(props.ticket.checklist))
 
 const showsField = (field: TicketCardField) => props.cardFields.includes(field)
+
+const laneClock = useLaneClock()
+const timeInLane = computed(() => {
+  const elapsedMs = currentLaneElapsed(props.ticket.laneVisits ?? [], laneClock.value)
+  return elapsedMs === undefined ? undefined : formatDuration(elapsedMs)
+})
+const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value !== undefined)
 </script>
 
 <template>
@@ -131,10 +140,12 @@ const showsField = (field: TicketCardField) => props.cardFields.includes(field)
         (showsField('branch') && ticket.branchName) ||
         (showsField('worktree') && ticket.worktreePath) ||
         (showsField('version') && ticket.version) ||
-        (showsField('pullRequest') && isWebUrl(ticket.pullRequestUrl))
+        (showsField('pullRequest') && isWebUrl(ticket.pullRequestUrl)) ||
+        showsLaneTime
       "
       class="ticket-meta"
     >
+      <span v-if="showsLaneTime" class="ticket-lane-time" title="Time in this lane">◷ {{ timeInLane }}</span>
       <span v-if="showsField('checklist') && ticket.checklist?.length">
         ☑ {{ checklist.done }}/{{ checklist.total }}
       </span>
