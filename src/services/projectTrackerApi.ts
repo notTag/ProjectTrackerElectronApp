@@ -1,3 +1,5 @@
+import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
+import type { ReportRequest } from '@/shared/metricsReport'
 import { toPlainJson } from '@/shared/plainJson'
 import type {
   AgentRetryEvent,
@@ -88,6 +90,14 @@ export const projectTrackerApi = {
     return bridge().deleteLane(projectPath, laneId)
   },
 
+  lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null> {
+    return bridge().lanePromptFolderStatus(projectPath, laneId)
+  },
+
+  trashLanePromptFolder(projectPath: string, laneName: string): Promise<void> {
+    return bridge().trashLanePromptFolder(projectPath, laneName)
+  },
+
   activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState> {
     return bridge().activateWorkflow(projectPath, workflowId, saveFirst)
   },
@@ -150,6 +160,10 @@ export const projectTrackerApi = {
 
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
     return bridge().getWorkflowUpdate(projectPath, workflowId)
+  },
+
+  deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
+    return bridge().deleteWorkflow(projectPath, workflowId)
   },
 
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord> {
@@ -293,6 +307,14 @@ export const projectTrackerApi = {
 
   getMetrics(projectPaths: string[]) {
     return bridge().getMetrics(projectPaths)
+  },
+
+  canGenerateMetricsReport() {
+    return Boolean(window.projectTracker?.generateMetricsReport)
+  },
+
+  generateMetricsReport(request: ReportRequest) {
+    return bridge().generateMetricsReport!(toPlainJson(request))
   },
 
   fetchProjectGithubIssues(githubUrl: string, since?: string) {

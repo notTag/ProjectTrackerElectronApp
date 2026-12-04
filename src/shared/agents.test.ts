@@ -261,16 +261,16 @@ describe('ticketShellCommand', () => {
       'autoRunModel',
       'autoRunMachine',
       'worktrees',
-      'fullAuto',
       'nextLane',
       'agentSetsVersion',
       'closesTicket'
     ])
-    const sectionedFieldCount = ['agent', 'orchestrator', 'autoRun'].flatMap(fieldIdsIn).length
+    expect(fieldIdsIn('header')).toEqual(['fullAuto'])
+    const sectionedFieldCount = ['header', 'agent', 'orchestrator', 'autoRun'].flatMap(fieldIdsIn).length
     expect(sectionedFieldCount).toBe(LANE_MODAL_FIELDS.length)
   })
 
-  it('puts every ticket modal field in the Details, Git, Links & Images, Checklist or Agent completion section', () => {
+  it('puts every ticket modal field in the Details, Git, Links & Images, Checklist, Time in lanes or Agent completion section', () => {
     const fieldIdsIn = (section: string) =>
       TICKET_MODAL_FIELDS.filter((field) => field.section === section).map((field) => field.id)
 
@@ -278,8 +278,11 @@ describe('ticketShellCommand', () => {
     expect(fieldIdsIn('git')).toEqual(['branch', 'worktree', 'pullRequest'])
     expect(fieldIdsIn('links')).toEqual(['externalLinks', 'images'])
     expect(fieldIdsIn('checklist')).toEqual(['checklist'])
-    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'fullAuto', 'machine', 'nextLane', 'lastAgentRun'])
-    const sectionedFieldCount = ['details', 'git', 'links', 'checklist', 'agent'].flatMap(fieldIdsIn).length
+    expect(fieldIdsIn('time')).toEqual(['laneTimes'])
+    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'machine', 'nextLane', 'lastAgentRun'])
+    expect(fieldIdsIn('header')).toEqual(['fullAuto'])
+    const sectionedFieldCount = ['header', 'details', 'git', 'links', 'checklist', 'time', 'agent']
+      .flatMap(fieldIdsIn).length
     expect(sectionedFieldCount).toBe(TICKET_MODAL_FIELDS.length)
   })
 

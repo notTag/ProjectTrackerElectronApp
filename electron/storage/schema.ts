@@ -2,10 +2,11 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
+export const LANE_VISITS_SCHEMA_VERSION = 8
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -210,6 +211,17 @@ CREATE TABLE IF NOT EXISTS workflow_store_versions (
 );
 
 CREATE INDEX IF NOT EXISTS workflow_versions_by_entry ON workflow_store_versions (entry_id);
+
+CREATE TABLE IF NOT EXISTS ticket_lane_visits (
+  id INTEGER PRIMARY KEY,
+  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  lane_id TEXT NOT NULL,
+  entered_at TEXT NOT NULL,
+  left_at TEXT,
+  backfilled INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS ticket_lane_visits_by_ticket ON ticket_lane_visits (ticket_id, entered_at);
 CREATE INDEX IF NOT EXISTS tickets_by_board ON tickets (project_path, lane_id);
 CREATE INDEX IF NOT EXISTS tickets_by_assignee ON tickets (assignee_id);
 CREATE INDEX IF NOT EXISTS tickets_by_external_id ON tickets (external_id);
@@ -304,6 +316,20 @@ AFTER UPDATE OF lane_id ON tickets
 WHEN NEW.lane_id IS NOT OLD.lane_id AND NEW.lane_position_lane_id IS NOT NEW.lane_id
 BEGIN
   UPDATE tickets SET lane_position = NULL, lane_position_lane_id = NULL WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tickets_lane_visit_on_insert
+AFTER INSERT ON tickets
+BEGIN
+  INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at) VALUES (NEW.id, NEW.lane_id, ${NOW});
+END;
+
+CREATE TRIGGER IF NOT EXISTS tickets_lane_visit_on_move
+AFTER UPDATE OF lane_id ON tickets
+WHEN NEW.lane_id IS NOT OLD.lane_id
+BEGIN
+  UPDATE ticket_lane_visits SET left_at = ${NOW} WHERE ticket_id = NEW.id AND left_at IS NULL;
+  INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at) VALUES (NEW.id, NEW.lane_id, ${NOW});
 END;
 
 -- Flagging a lane later counts what already sits in it, dated like the

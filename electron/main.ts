@@ -2,7 +2,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net,
 // electron-updater exposes `autoUpdater` as a lazy getter on a CommonJS module,
 // which Node's ESM named-export detection cannot see. Default import or bust.
 import electronUpdater from 'electron-updater'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -228,7 +229,35 @@ const registerIpc = () => {
       return result.filePaths[0]
     },
     writeClipboard: (text) => clipboard.writeText(text),
-    openPath: (folderPath) => shell.openPath(folderPath)
+    openPath: (folderPath) => shell.openPath(folderPath),
+    pickSavePath: async (defaultName, format) => {
+      const options = {
+        title: 'Save report',
+        defaultPath: path.join(app.getPath('downloads'), defaultName),
+        filters: [{ name: format.toUpperCase(), extensions: [format] }]
+      } satisfies Electron.SaveDialogOptions
+      const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+      return result.canceled || !result.filePath ? null : result.filePath
+    },
+    renderPdf: async (html) => {
+      const reportWindow = new BrowserWindow({
+        show: false,
+        width: 900,
+        height: 1200,
+        webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false }
+      })
+      const reportDirectory = mkdtempSync(path.join(os.tmpdir(), 'project-tracker-report-'))
+      const reportHtmlPath = path.join(reportDirectory, 'report.html')
+      try {
+        writeFileSync(reportHtmlPath, html, 'utf8')
+        await reportWindow.loadFile(reportHtmlPath)
+        return await reportWindow.webContents.printToPDF({ printBackground: true, pageSize: 'Letter' })
+      } finally {
+        reportWindow.destroy()
+        rmSync(reportDirectory, { recursive: true, force: true })
+      }
+    },
+    trashItem: (targetPath) => shell.trashItem(targetPath)
   })
 
   for (const channel of IPC_CHANNELS) {

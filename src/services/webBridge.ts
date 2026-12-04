@@ -106,6 +106,8 @@ export const webBridge = {
   updateLane: (projectPath, laneId, patch) => invoke('lane:update', { projectPath, laneId, patch }),
   reorderLanes: (projectPath, laneIds) => invoke('lane:reorder', { projectPath, laneIds }),
   deleteLane: (projectPath, laneId) => invoke('lane:delete', { projectPath, laneId }),
+  lanePromptFolderStatus: (projectPath, laneId) => invoke('lane:prompt-folder-status', { projectPath, laneId }),
+  trashLanePromptFolder: (projectPath, laneName) => invoke('lane:trash-prompt-folder', { projectPath, laneName }),
   activateWorkflow: (projectPath, workflowId, saveFirst) =>
     invoke('workflow:activate', { projectPath, workflowId, saveFirst }),
   createEmptyWorkflow: (projectPath, name, saveFirst) => invoke('workflow:createEmpty', { projectPath, name, saveFirst }),
@@ -124,6 +126,7 @@ export const webBridge = {
   restoreWorkflowStoreVersion: (projectPath, workflowId, versionId) =>
     invoke('workflow-store:restore', { projectPath, workflowId, versionId }),
   getWorkflowUpdate: (projectPath, workflowId) => invoke('workflow-store:get-update', { projectPath, workflowId }),
+  deleteWorkflow: (projectPath, workflowId) => invoke('workflow:delete', { projectPath, workflowId }),
   updateProject: (path, patch) => invoke('project:update', { path, patch }),
   onExternalChange: (callback) => subscribe('external-change', () => callback()),
   scanProjectDirectories: (scanDirectories, hiddenPaths, thirdPartyPaths) =>

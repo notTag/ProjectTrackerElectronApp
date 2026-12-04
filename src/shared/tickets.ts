@@ -175,7 +175,17 @@ export interface Ticket {
   lanePosition?: number
   lanePositionLaneId?: string
   machine?: string
+  laneVisits?: LaneVisit[]
 }
+
+export interface LaneVisit {
+  laneId: string
+  enteredAt: string
+  leftAt?: string
+  backfilled?: boolean
+}
+
+export const withoutLaneVisits = <T extends Partial<Ticket>>({ laneVisits: _laneVisits, ...ticket }: T) => ticket
 
 export type TicketPatch = Partial<Omit<Ticket, 'id' | 'createdAt' | 'updatedAt'>>
 

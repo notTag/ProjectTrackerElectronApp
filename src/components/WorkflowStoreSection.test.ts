@@ -160,3 +160,24 @@ describe('WorkflowHistoryList (#205)', () => {
     expect(running).toMatch(/aria-label="Copy v1 to this board" title="Adding a workflow is unavailable while agents are running[^"]*" disabled/)
   })
 })
+
+describe('WorkflowsModal delete buttons', () => {
+  it('offers Delete on every workflow except the default', async () => {
+    const release = workflowSummary({ id: 'release', name: 'Release' })
+    const html = await renderWith(WorkflowsModal, { workflows: [workflowSummary({}), release] })
+    expect(html).not.toContain('aria-label="Delete Development Workflow"')
+    expect(html).toMatch(/aria-label="Delete Release" title="Delete Release\?[^"]*"(?! disabled)/)
+  })
+
+  it('warns that deleting the active workflow falls back to the default', async () => {
+    const release = workflowSummary({ id: 'release', name: 'Release', lanes: [{ id: 'todo', name: 'Todo' }] })
+    const html = await renderWith(WorkflowsModal, { workflows: [release, workflowSummary({})] })
+    expect(html).toMatch(/aria-label="Delete Release" title="Delete Release\? 1 ticket sits in its lanes; [^"]*The board switches to Development Workflow first\."/)
+  })
+
+  it('disables Delete while an agent runs on the board', async () => {
+    const release = workflowSummary({ id: 'release', name: 'Release' })
+    const html = await renderWith(WorkflowsModal, { workflows: [workflowSummary({}), release], agentRunning: true })
+    expect(html).toMatch(/aria-label="Delete Release" title="Deleting a workflow is unavailable while agents are running on this board[^"]*" disabled/)
+  })
+})
