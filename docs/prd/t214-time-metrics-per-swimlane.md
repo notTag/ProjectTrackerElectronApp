@@ -52,7 +52,8 @@ CREATE INDEX IF NOT EXISTS ticket_lane_visits_ticket ON ticket_lane_visits(ticke
 
 - Append-only. One row per stay in a lane. At most one open row (`left_at IS NULL`) per ticket.
 - `lane_id` has no FK. Lanes can be deleted and the history should survive.
-- `tickets.id` alone is the key the app uses for writes and deletes (`DELETE FROM tickets WHERE id = ?`), so `ticket_id` references it directly. Check the FK target is unique in the `tickets` DDL. If `id` is only unique together with `project_path`, add `project_path` to the visit row and use a composite FK.
+- `tickets.id` is the table's `TEXT PRIMARY KEY`, so `ticket_id` references it directly.
+- App writes are plain `INSERT INTO tickets` / `UPDATE`, never `REPLACE`, so saves don't delete-and-reinsert rows and wipe visits through the cascade. Keep it that way.
 
 ### Triggers
 
