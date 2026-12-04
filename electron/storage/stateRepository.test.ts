@@ -507,6 +507,23 @@ describe('row-level writes', () => {
     expect(lanes.map((lane) => [lane.id, lane.name])).toEqual([['qa', 'QA'], ['idea', 'Ideas']])
   })
 
+  it("keeps a lane's machines across workflow swaps without marking the workflow unsaved", () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const hotfixId = repository.cloneWorkflow(projectPath, 'Hotfix').boards?.[projectPath].activeWorkflowId ?? ''
+    repository.activateWorkflow(projectPath, 'default')
+    const machines = { autoRunHost: 'pc', orchestratorHost: 'vps', autoRunRemotePaths: { pc: '~/code/app' } }
+    repository.updateSwimLane(projectPath, 'idea', machines)
+
+    const workflowsAfterPick = repository.getState().boards?.[projectPath].workflows ?? []
+    expect(workflowsAfterPick.find((workflow) => workflow.id === 'default')?.unsaved).toBe(false)
+    repository.activateWorkflow(projectPath, hotfixId)
+    repository.activateWorkflow(projectPath, 'default')
+
+    const ideaLane = reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')
+    expect(ideaLane).toMatchObject(machines)
+  })
+
   it('swaps workflows A → B → A without changing lanes or any ticket lane', () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = seededRepository(userDataPath)

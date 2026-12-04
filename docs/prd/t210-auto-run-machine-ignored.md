@@ -62,3 +62,9 @@ Root cause is not visible statically → needs a live repro (dev build, isolated
 ## Refs
 
 - `docs/prd/t162-auto-run-vps-machine.md`, `docs/prd/t167-auto-run-ssh-machine.md`, #165 orchestrator machine
+
+## Findings (live repro, isolated DB, 2026-12-04)
+
+- Dialog path works: pick `pc` → Run → `launch.machine = 'pc'`, `swim_lanes.auto_run_host = 'pc'`; survives outside DB writes while the dialog is open. Picking alone already saves the remote repo path, so that evidence only proves a pick, not a run
+- Root cause 1 — `startFullAutoHandoffs` placed each ticket with `effectiveMachine(ticket, toLane)`: a ticket Auto Run on PC moved by its agent into a lane without a machine (PRD, In Development) opened locally, away from its remote worktree. Matches prod: the PRD and In Development runs carry no host. Fix: a lane left on Local falls back to the ticket's last run host
+- Root cause 2 — `activateWorkflow` / `replaceLiveLanes` restored lanes from the workflow snapshot, blanking `auto_run_host` / `orchestrator_host` on every lane (matches prod: empty on every lane, snapshots empty too). Fix: machine columns carry over by lane id and no longer count as unsaved workflow edits, like the store sync already does

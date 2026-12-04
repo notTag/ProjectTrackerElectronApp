@@ -5,10 +5,12 @@ import { toPlainJson } from '@/shared/plainJson'
 import {
   compareLaneOrder,
   createSeedState,
+  FORCE_LOCAL_MACHINE,
   getBoard,
   type ProjectRecord,
   type ProjectTrackerState,
-  type ScanProgress
+  type ScanProgress,
+  type TicketAgentRun
 } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 import { useProjectsStore } from '@/stores/projects'
@@ -763,10 +765,12 @@ describe('Auto Run on a remote machine', () => {
     expect(storedRun(store)).toMatchObject({ status: 'succeeded', host: MACHINE, cwd: 'repo', mode: 'headless' })
   })
 
-  const handOffToRemoteLane = async (laneMachine: string) => {
+  const handOffToRemoteLane = async (laneMachine: string, lastRunMachine?: string) => {
     const withRemoteDevLane = (laneId: string) => {
       const state = stateWithTicketIn(laneId)
       Object.assign(state.boards![PROJECT_PATH].lanes[2], { autoRunHost: laneMachine })
+      const lastRun = { at: '2026-12-04T00:00:00.000Z', laneId: 'prd', output: '', status: 'succeeded', host: lastRunMachine }
+      if (lastRunMachine) getBoard(state, PROJECT_PATH).tickets[0].agentRun = lastRun as TicketAgentRun
       return state
     }
     const store = useProjectsStore()
@@ -789,6 +793,21 @@ describe('Auto Run on a remote machine', () => {
     expect(remotePaths).toEqual(REMOTE_PATHS)
     expect(orchestrator).toBeDefined()
     expect(store.notice).toBe('Full auto: #7 → In Development')
+  })
+
+  it('keeps a ticket on the machine it last ran on when the next lane has no machine', async () => {
+    await handOffToRemoteLane('', MACHINE)
+
+    const [, , launches, , , , remotePaths] = api.autoRunLane.mock.calls[0]
+    expect(launches[0].machine).toBe(MACHINE)
+    expect(remotePaths).toEqual(REMOTE_PATHS)
+  })
+
+  it("runs locally when the next lane forces Local, wherever the ticket last ran", async () => {
+    await handOffToRemoteLane(FORCE_LOCAL_MACHINE, MACHINE)
+
+    const [, , launches] = api.autoRunLane.mock.calls[0]
+    expect(launches[0].machine).toBeUndefined()
   })
 
   it('starts nothing anywhere when the handoff machine is missing', async () => {
