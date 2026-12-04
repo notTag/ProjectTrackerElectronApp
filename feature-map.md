@@ -445,6 +445,14 @@ From left to right:
 - **⚙ Settings** opens a floating panel, centered every time. Left sidebar (icon + label, flat list rows like macOS System Settings: hover tints, selected one is an accent bar) picks 👁 Display (default, top) / 📊 Metrics under a Board Settings heading, then 🎨 UI Settings under a UI Settings heading; Metrics shows its table directly, no toggle button, and fits the pane with no sideways scroll (long project names ellipsize, full path on hover); the content pane on the right fills with the darker overlay color and scrolls. Resizable from the bottom-right corner (min 688×280, never past the window's right/bottom edge); size and position reset on reopen. No backdrop, so the board stays clickable while you tune. The panel stays on top of open modals (z-index 250, above modal backdrops at 200, below toasts at 300), so modal knobs can be tuned live while a modal is open. Open the panel first, then the modal you want to tune: the ⚙ Settings button sits under a full-screen modal's backdrop (graph view's side-panel ticket modal leaves it clickable).
 - Drag it by its title bar; it stays inside the window. ✕ or Escape closes it (Escape closes open modals/menus first). Position isn't remembered. The title reads "⚙ Settings"; ✕ tooltip "Close (Esc)". Dragging starts only with the primary button and not from ✕ or the ⓘ. On window resize the panel is pushed back inside the window. Whether the panel is open lasts for the app session: leave the board with it open and it is open again on the next board.
 - 🖥 **Machine** under an App Settings heading (`src/components/machines/MachineSettings.vue`, global, not per board, untouched by Reset): add, edit and remove saved machines (name, host, user, port, key file path — only the path is stored, the app never opens the key), and set an ssh config file path (empty = `~/.ssh/config`; its `Host` aliases replace the default list and every call on them adds `ssh -F <path>`). **Test connection** per saved machine and per alias runs `ssh -o BatchMode=yes -o ConnectTimeout=10 … true` with a 20 s cap and shows success or ssh's error; an unknown host key is not accepted, connect once in a terminal. Host, user, port and paths are validated in main (leading `-` rejected). Stored in `user_settings` (`machines`, `ssh_config_path`, `remote_repo_paths`, the last seeded once from the older per-lane `auto_run_remote_paths_json`). Channels `machines:list|save|remove|set-config|set-remote-path|test`.
+  - Intro hint: "Boxes agents can run on over SSH. Only the key file path is stored; the app never reads the key." The pane reads its data from main each time it opens (`machines:list`).
+  - **Saved machines** list: one row per machine with its name and `[user@]host[:port]`, then **Edit**, **Remove** and **Test connection**. An empty list reads "No machines yet." **Remove** deletes at once, no confirm. Rows keep the order they were added in.
+  - **Add machine** swaps to a form (one form at a time; **Edit** opens the same form prefilled): **Name** (required, max 64), **Host** (required, placeholder "203.0.113.7 or box.example.com"), **User** (placeholder "ssh default"), **Port** (number 1–65535, placeholder "22"), **Key file path** (placeholder "~/.ssh/id_ed25519"). Buttons **Cancel** and **Save machine**. The form closes only when the save succeeds.
+  - Main validates every save (`assertSavedMachine` in `electron/machines.ts`): values are trimmed and empty optional fields dropped. Name: 1–64 characters, no control characters, unique ignoring case ("A machine needs a name of 1-64 characters.", "A machine named <name> already exists."). Host: required ("A machine needs a host."), matches `[A-Za-z0-9._:-]+`. User: matches `[A-Za-z0-9._-]+`. Neither may start with `-` ("Invalid machine host: <value>", "Invalid machine user: <value>"). Port: an integer 1–65535 ("Invalid machine port: <value>"). Key file path: starts with `/` or `~/`, no control characters ("Invalid key file path: use an absolute or ~/ path."). A new machine gets a random UUID id; saving with an existing id replaces that machine.
+  - **SSH config file**: a **Path** input (placeholder "~/.ssh/config (default)") with **Save path**; empty clears it. A non-empty path must start with `/` or `~/` ("Invalid ssh config path: use an absolute or ~/ path."). Hint: "Its hosts are listed in every Machine select, and runs on them use `ssh -F` with this file." Below it, one row per host alias with **Test connection**; with none it reads "No hosts in this file."
+  - Alias list (`listSshConfigHosts` in `electron/sshHosts.ts`): every word on a `Host` line (keyword in any case; `Host a b` and `Host=a` both read; double-quoted words allowed) that has no `*`, `?` or `!`, matches `[A-Za-z0-9._@-]+` and doesn't start with `-`. Duplicates collapse, file order is kept. `Include` lines are followed up to 8 levels deep: `~/` and absolute paths as given, relative ones against `~/.ssh`; a wildcard in the file-name part is expanded, matches sorted by name. A missing or unreadable file gives an empty list, never an error. The file is re-read on every `machines:*` call.
+  - **Test connection**: the button is disabled while its test runs. Success shows "Connected to <name>."; failure shows "Cannot reach <name> over SSH: <ssh's error output>" in red, beside the row. <name> is the saved machine's name or the alias. Results are kept in memory only and are gone when the pane closes.
+  - A failed add, edit, remove or path save shows its error in one red line at the bottom of the pane, cleared when the next action starts.
 - UI Settings section: each row is a slider plus a number box bound to the same value; typed values clamp to the range, non-numbers revert.
   - Radius 0–24px: swimlanes, ticket cards, modals, buttons.
   - Rows in order with defaults: **Swimlane radius** 8, **Ticket card radius** 6, **Modal radius** 8, **Button radius** 8 (0–24 px); **Modal opacity %**, **Swimlane opacity %**, **Ticket card opacity %** 100 (0–100); **Card text justify** dropdown Left (default) / Center / Right; **Card content align** dropdown Top (default) / Middle / Bottom. Values are whole numbers: typed decimals round. A typed value commits on change or Escape; a non-number reverts to the current value, not the default.
@@ -697,33 +705,61 @@ One section, three captioned groups laid out in wrapping rows that span the moda
 
 ### 3.11 Auto Run (▶ on a lane)
 
-- Opens **one new terminal window with one tab per visible ticket** in the lane. Active filters decide which tickets count.
+- Opens **one new terminal window with one tab per visible ticket** in the lane. Active filters decide which tickets count. Checked cards narrow the run: when any visible ticket in the lane is checked, only the checked ones run; with none checked in this lane the whole visible lane runs, whatever is checked in other lanes. Tickets that launch are unchecked afterwards. The ▶ count is what is left after both rules and the one-agent-per-ticket rule. With nothing runnable, Run only shows the skipped notice. Warp and Ghostty add the tabs to an existing window where they can (see below).
 - Each tab `cd`s into the project and runs `<agent>; exit 0`, so the tab closes when its agent ends, even a killed or failed one (Warp, Terminal, iTerm2 and Ghostty). Terminal closes it only when Settings > Profiles > Shell > "When the shell exits" is a Close option; `exit 0` makes "Close if the shell exited cleanly" enough.
-- Tab titles are `<N>-<Lane>-<title>` (`ticketTabTitle`), e.g. `99-Merge-Request-Fix the thing`, the same for ⌁ Run in, Open in shell and Resume. The lane is the display name, dashed (`laneTitleToken`); No status reads `Unassigned`. Only the title part is cut, to 40 code points + `…`.
+- Tab titles are `<N>-<Lane>-<title>` (`ticketTabTitle`), e.g. `99-Merge-Request-Fix the thing`, the same for ⌁ Run in, Open in shell and Resume. The lane is the display name, dashed (`laneTitleToken`); No status reads `Unassigned`. The 40 code point budget covers the whole `<N>-<Lane>-<title>`: the title gets what is left after `<N>-<Lane>-`, loses trailing spaces and ends with `…` when cut. When the prefix alone uses the budget, or the title is empty, the tab is just `<N>-<Lane>`. In the lane name and the title, control characters become spaces and runs of whitespace collapse to one space; the lane name's spaces then become dashes. A lane name that sanitizes to nothing falls back to the lane id. Main drops any ticket tab title that is empty, over 200 UTF-16 units or holds a control character: the tab opens untitled and the run still goes ahead (`usableTabTitle` in `electron/terminalLaunch.ts`).
 - Launches with a session id (Auto Run, full auto handoffs, Resume) end the title with ` · <first 8 of the session id>`, e.g. `99-PRD-Fix the thing · 1234abcd`, so two runs of one ticket in one lane get different tabs. The suffix is never cut. ⌁ Run in, Open in shell and agents without session ids keep the plain title.
 - Each run takes the lane it launches for, so a full auto handoff opens its tab under the new lane's title. Open tabs are never retitled. The orchestrator matches each ticket by the exact tab title it was given; its ticket lines carry the session id, and a handoff tab is any open tab titled with a predicted handoff title, alone or plus ` · <session id>`, or one seen in `agent_run_json.tabTitle` from its ticket query, or one a ticket agent reports (each agent's prompt states its session id and tab title).
 - Agents with `sessionNameArgs` get a session name: Claude Code runs with `--name '<N>-<Lane>'` (`ticketSessionName`), e.g. `99-PRD`.
+- **Worktrees** (`electron/ticketWorktree.ts`; lane setting **Worktree and branch per ticket**, on by default; a ticket that already has a worktree path keeps using worktrees in a lane with it off, `autoRunUsesWorktrees`):
+  - Branch: the ticket's own branch when set, else `t<N>-<first three title words, lowercased, anything but a–z and 0–9 as a separator, dash-joined>`, or `t<N>` alone when the title has no words (`ticketBranchName`). The branch goes into the ticket prompt; a stored worktree path is left out of it.
+  - Directory: `<repo root>/.worktrees/t<N>`. The repo root is `git rev-parse --show-toplevel` of the project; failing that, "Auto Run needs the project to be a git repository." `/.worktrees/` is appended once to the repo's `info/exclude`, so the main checkout's status stays clean.
+  - Base for new branches: one `git fetch --quiet --prune origin` per run, then the branch `origin/HEAD` points at, else `origin/main`; with neither, "Could not tell which branch is origin's default. Run `git remote set-head origin --auto`." With no `origin` remote: local `main`, else "Auto Run needs an origin remote or a local "main" branch." A failed fetch stops the run with "Could not fetch origin — <git error>".
+  - Per ticket, one at a time: an invalid branch name fails with `#N: "<branch>" is not a valid branch name.`; an existing `.worktrees/t<N>` is reused as it is; stale worktree registrations are pruned; a branch already checked out in another linked worktree runs there (never in the main checkout); otherwise `git worktree add`: an existing local branch as-is, a branch only on origin with `--track -b <branch> <dir> origin/<branch>`, a new branch with `--no-track -b <branch> <dir> <base>`. Failure: "#N: could not create worktree — <git error>".
+  - Git never prompts (`GIT_TERMINAL_PROMPT=0`) and each git call has a 60 s timeout.
+  - With worktrees on, a local tab runs `cd '<worktree>' && <agent command>`; with them off it runs in the project folder. After a successful launch each ticket stores its branch and, for local runs, its worktree path.
 - How each terminal does it:
-  - **Warp**: writes one Tab Config per tab to `~/.warp/tab_configs/project_tracker_ticket_<id>.toml` and opens `warp://tab_config/<stem>`. Tabs land in the focused Warp window. When Warp has no window on screen (checked with `CGWindowListCopyWindowInfo` through `osascript -l JavaScript`, owner names only, no permission prompt), the whole batch instead goes as one Launch Configuration, `~/.warp/launch_configurations/project_tracker_launch_<id>.yaml`, opened by name with `warp://launch/<stem>`: one new window with exactly these tabs, no empty default tab. A failed check uses the Tab Config path. Each file is deleted after ~60 s, so none linger in Warp's menus. Launches are queued, so two lanes started back to back both get their tabs.
-  - **Terminal**: AppleScript `do script`. Extra tabs are opened with ⌘T through System Events, which needs Accessibility permission. The script stops with an error if no tab appears.
-  - **iTerm2**: AppleScript `write text`.
-  - **Ghostty**: Ghostty 1.3+ scripting (`initial input`), for one ticket or several.
-- The button asks first. The dialog starts on the lane's settings and changes them for this run only: agent, model, terminal, and the orchestrator agent and model. The model picker sits inline in the question ("Run N separate <agent> agents with <model> for N tickets?"); the orchestrator agent and model sit in their own **Orchestrator** section below it, hidden when the lane's orchestrator poll **Active** checkbox is off. The orchestrator Agent and Model fields sit side by side and wrap on a narrow window.
+  - All four: the launch runs through `osascript` or `open` with a 60 s timeout. Commands and titles travel as script arguments, never spliced into the script text. A title the terminal refuses never stops the tab's command.
+  - **Warp**: writes one Tab Config per tab to `~/.warp/tab_configs/project_tracker_ticket_<id>.toml` and opens `warp://tab_config/<stem>`. Tabs land in the focused Warp window. When Warp has no window on screen (checked with `CGWindowListCopyWindowInfo` through `osascript -l JavaScript`, owner names only, no permission prompt), the whole batch instead goes as one Launch Configuration, `~/.warp/launch_configurations/project_tracker_launch_<id>.yaml`, opened by name with `warp://launch/<stem>`: one new window with exactly these tabs, no empty default tab. A failed check uses the Tab Config path. Each file is deleted after ~60 s, so none linger in Warp's menus; before each launch, leftover `project_tracker_*` files older than 60 s are swept from the folder too. Launches are queued, so two lanes started back to back both get their tabs.
+  - **Terminal**: AppleScript `launch` (so a closed Terminal doesn't add its own blank window), then `do script` for the first tab, which opens one new window. Extra tabs are opened with ⌘T through System Events, which needs Accessibility permission: the window is brought forward, ⌘T is pressed, and the script waits up to 3 s (30 × 0.1 s) for the tab count to rise, else it stops with "Terminal did not open a new tab." A one-tab launch never touches System Events. Titles are set 1 s after the tabs open (`custom title`, with `title displays custom title` on).
+  - **iTerm2**: AppleScript `launch`, one new window with the default profile, one tab per command with the default profile, `write text` into each. Session names are set 1 s later.
+  - **Ghostty**: Ghostty 1.3+ scripting (`initial input`), for one ticket or several. Tabs go into the window the app last opened in Ghostty while it is still open (the window id is kept in memory, so the first launch after an app start opens a new window), else into a new window. The tab title is set through the tab's name override (Ghostty 1.4+); on 1.3 the tab keeps its default title. Launches run one at a time.
+- The button asks first. The dialog starts on the lane's settings and changes them for this run only: agent, model, terminal, and the orchestrator agent and model. The model picker sits inline in the question ("Run N separate <agent> agents with <model> for N tickets?"); the orchestrator agent, model and machine sit in their own **Orchestrator** section below it, hidden only when the terminal select is on **Headless** (the poll setting doesn't change the dialog). The orchestrator Agent and Model fields sit side by side and wrap on a narrow window.
+  - Layout, top to bottom: eyebrow "Auto Run · <lane name>"; the question with its **Agent** select and model field (placeholder "CLI default"); the **Orchestrator** section (**Agent** select with "Same as ticket agent" first, **Model** field with placeholder "Same as ticket model" or, once an orchestrator agent is picked, "CLI default", **Machine** select); "Each opens in its own [terminal select] tab."; "Ticket agents run on [machine select]"; the per-ticket machine override list; one remote path field per remote machine; the placement hint; **Cancel** and **Run**. A click on the backdrop cancels.
+  - Terminal select: every terminal of the Open In list, in its order, then **Headless**. It starts on the lane's terminal (3.9).
+  - Placement hint: with worktrees on, "Each runs in .worktrees/tN[ on <machine>] on its own branch, cut from freshly fetched main."; off, "All run in the project directory[ on <machine>], on whatever branch it has checked out." With a remote machine in the run a second hint reads "A remote repo path that doesn't exist yet is cloned from origin first."
+  - Changing the orchestrator agent clears the orchestrator model. Changing the ticket agent also clears it while the orchestrator agent is "Same as ticket agent".
+  - Run blockers show in red: under its path field when the blocker is that path's save state ("Saving the remote repo path…" or main's rejection), otherwise above the buttons ("Unknown machine: <ref>", "Set the remote repo path for <machine>.").
+- A terminal run, step by step (`autoRunLane` in `src/stores/agentRuns.ts`):
+  - Before any tab opens, every launched ticket gets a run record: status `running`, mode `terminal`, the lane id, its session id, agent id, terminal id, tab title, start time, the machine ref when remote, and `cwd` (remote: the saved remote path without its `~/`; local: the ticket's worktree or the project). After the launch `cwd` becomes the directory main reports for that ticket.
+  - Success notice: "Auto Run opened N tab(s) plus an orchestrator tab[ on <orchestrator machine>] in <terminal>[ on <machine>, <machine>][, one worktree each]." ("tab" for one ticket; the machine parts only for remote machines.)
+  - A failed launch (unknown machine, git error, terminal error) clears the notice, shows main's message as the error and rewrites those run records to `failed`, with the message as output and no session id, so there is nothing to Resume. Only records that still belong to this launch are touched.
 - **Headless** is the last option in the terminal select, for this run only (never saved as the lane's terminal, never used by full auto handoffs). The line then reads "Each runs Headless in the background." and the Orchestrator section is hidden.
   - Every runnable ticket starts at once as a background headless run, the same path as a ticket's ▶ Run (`runTicketAgent`, `mode: 'headless'`), with the lane prompt (plus its agent file text) and the dialog's agent and model. No terminal tabs, no orchestrator tab.
   - With lane worktrees on, `lane:prepare-worktrees` makes each ticket's `.worktrees/tN` and branch first (one fetch for the batch, shared `prepareTicketWorktrees` with `lane:auto-run`), records branch + worktree path on the ticket, and each run executes there. `ticket:run-agent` takes an optional `cwd`, accepted only when it is the project or one of its git worktrees (`isWorktreeOf`).
-  - Notice: "Auto Run started N headless runs[, one worktree each]." The lane frees as soon as the runs start (like terminal Auto Run), so full auto handoffs into it aren't held; a checked ticket whose agent is still running is skipped and named in the notice. Results land on the ticket like a manual Run (badge, last-run output, Next Lane move on success).
-- A **Ticket agents run on** machine row sits under the terminal line (`src/components/machines/MachineSelect.vue`; labelled apart from the Orchestrator's Machine): **Local** (default), each saved machine, and each literal `Host` alias of the active ssh config file, as separate items. The dialog lists tickets whose own Machine overrides the lane ("#12 runs on Hetzner") and shows one **Remote repo path on <machine>** input per remote machine in the run (`RemotePathField.vue`, saved on change per project + machine in `user_settings.remote_repo_paths`). Run stays disabled until machines load and every remote machine in the run is known and has a path. Confirm saves the lane's machine to `swim_lanes.auto_run_host` (a machine ref). **Headless** works on remote machines too. Neither field travels through the lane store.
-- Machine refs: `''` Local (lane) / follow the lane (ticket), `'local'` ticket forced Local, `saved:<id>` a saved machine, anything else an ssh config alias (`src/shared/machines.ts`, `effectiveMachine`: ticket, then lane, then Local). The renderer sends refs only; main resolves them (`electron/machines.ts` `resolveMachine`) to ssh args: saved → `[-p port] [-i key -o IdentitiesOnly=yes] [user@]host`, alias → `[-F <config>] alias`. An unknown ref (removed machine, alias gone from the config) is rejected with "Unknown machine: <ref>", never run elsewhere; selects keep it, labelled "(missing)", and Run buttons stay disabled. `lane:auto-run` tickets each carry `machine`, with `remotePaths: { ref: path }`; main resolves every machine, then preflights each (`ssh -o BatchMode=yes -o ConnectTimeout=10 … true`, `git rev-parse --show-toplevel`, worktrees through `sshRunner`) and the local worktrees before opening any tab, so one failure opens nothing, and returns `runDirectories` per ticket. Each remote tab runs `ssh -t <args> 'sh -c …'`, which execs the remote `$SHELL -lic` when it is POSIX, else `/bin/sh -lic`; the orchestrator tab stays local with polling forced on when any ticket is remote. The ticket records `agentRun.host` (the ref) and the remote directory in `agentRun.cwd`; `ticket.worktreePath` stays local-only. Resume passes `{ machine: agentRun.host }` to `project:open-in`. Headless remote runs (`ticket:run-agent` and `lane:prepare-worktrees` with `machine` + `remotePath`) run `ssh <args> -o BatchMode=yes … -o ServerAliveInterval=15 <dest> '<login shell> cd <dir> && <agent argv>'` with every word shell-quoted and no `-t`; `cwd` must be the remote repo root or under its `.worktrees/`. Exit 255 → "Lost connection to <machine>. The agent may still be running there.", never retried; exit 127 → "<agent> CLI was not found on <machine>.". The remote prompt drops the sqlite3 version/move-rule commands, the orchestrator session line, the local Worktree and attachment lines, and the Full auto move/message text, and tells the agent to commit, push and stop. Full auto handoffs resolve each ticket's machine; a missing machine or path shows "Full auto did not start #N: …" and starts nothing. `ticketWorktree.ts` takes a `MachineRunner` defaulting to `localRunner`. A ticket branch that exists only on origin is checked out from `origin/<branch>`.
+  - Notice: "Auto Run started N headless run(s)[ on <machine>, <machine>][, one worktree each]." Tickets whose headless run this window is still tracking are skipped and named ("Skipped #N: agent already running in <lane>"); when every ticket is skipped only that notice shows. A failed reachability test or worktree step starts nothing and shows the error. The lane frees as soon as the runs start (like terminal Auto Run), so full auto handoffs into it aren't held; a checked ticket whose agent is still running is skipped and named in the notice. Results land on the ticket like a manual Run (badge, last-run output, Next Lane move on success).
+- A **Ticket agents run on** machine row sits under the terminal line (`src/components/machines/MachineSelect.vue`; labelled apart from the Orchestrator's Machine): **Local** (default), each saved machine, and each literal `Host` alias of the active ssh config file, as separate items. The dialog lists tickets whose own Machine overrides the lane ("#12 runs on Hetzner") and shows one **Remote repo path on <machine>** input per remote machine in the run (`RemotePathField.vue`, saved on change per project + machine in `user_settings.remote_repo_paths`). Run stays disabled until machines load and every remote machine in the run is known and has a path. Confirm saves the lane's machine to `swim_lanes.auto_run_host` (a machine ref) when it changed, and the orchestrator machine when it changed and the run isn't Headless; the agent, model, terminal and orchestrator agent/model picks are never saved. **Headless** works on remote machines too. Neither field travels through the lane store.
+- Machine refs: `''` Local (lane) / follow the lane (ticket), `'local'` ticket forced Local, `saved:<id>` a saved machine, anything else an ssh config alias (`src/shared/machines.ts`, `effectiveMachine`: ticket, then lane, then Local). The renderer sends refs only; main resolves them (`electron/machines.ts` `resolveMachine`) to ssh args: saved → `[-p port] [-i key -o IdentitiesOnly=yes] [user@]host`, alias → `[-F <config>] alias`. An unknown ref (removed machine, alias gone from the config) is rejected with "Unknown machine: <ref>", never run elsewhere; selects keep it as an extra last option once the machine list has loaded, labelled "Removed machine (missing)" for a deleted saved machine or "<alias> (missing)" for an alias gone from the config (`machineLabel`), and Run buttons stay disabled. `lane:auto-run` tickets each carry `machine`, with `remotePaths: { ref: path }`; main resolves every machine, then preflights each (`ssh -o BatchMode=yes -o ConnectTimeout=10 … true`, `git rev-parse --show-toplevel`, worktrees through `sshRunner`) and the local worktrees before opening any tab, so one failure opens nothing, and returns `runDirectories` per ticket. Each remote tab runs `ssh -t <args> 'sh -c …'`, which execs the remote `$SHELL -lic` when it is POSIX, else `/bin/sh -lic`; the orchestrator tab stays local with polling forced on when any ticket is remote. The ticket records `agentRun.host` (the ref) and the remote directory in `agentRun.cwd`; `ticket.worktreePath` stays local-only. Resume passes `{ machine: agentRun.host }` to `project:open-in`. Headless remote runs (`ticket:run-agent` and `lane:prepare-worktrees` with `machine` + `remotePath`) run `ssh <args> -o BatchMode=yes … -o ServerAliveInterval=15 <dest> '<login shell> cd <dir> && <agent argv>'` with every word shell-quoted and no `-t`; `cwd` must be the remote repo root or under its `.worktrees/`. Exit 255 → "Lost connection to <machine>. The agent may still be running there.", never retried; exit 127 → "<agent> CLI was not found on <machine>.". The remote prompt drops the sqlite3 version/move-rule commands, the orchestrator session line, the local Worktree and attachment lines, and the Full auto move/message text, and tells the agent to commit, push and stop. Full auto handoffs resolve each ticket's machine; a missing machine or path shows "Full auto did not start #N: …" and starts nothing. `ticketWorktree.ts` takes a `MachineRunner` defaulting to `localRunner`. A ticket branch that exists only on origin is checked out from `origin/<branch>`.
+  - Remote messages: unreachable machine "Cannot reach <machine> over SSH: <ssh's error output>"; no path "Set the remote repo path for <machine>."; a path that doesn't start with `/` or `~/`, or holds control characters, "Invalid remote repo path."; a path that exists but isn't a repo "<machine>:<path> is not a git repository: <git error>"; a headless remote run hitting the 30-minute cap "<agent> timed out on <machine>. The agent may still be running there."; a headless `cwd` outside the remote repo root and its `.worktrees/` "Agent directory is not a worktree of this project."; a remote Open In without a command or a terminal "A remote run needs a command and a terminal."
+  - Remote limits: reachability test 20 s; each remote git or file command 60 s; headless keepalive `ServerAliveInterval=15` with `ServerAliveCountMax=3`. Remote git runs with `GIT_TERMINAL_PROMPT=0` in a login shell (`-lc`); tab and headless agent commands use an interactive login shell (`-lic`). A `~/` remote path reaches the remote shell without its `~/`, so it resolves against the remote home.
+  - Ticket prompt placement line, added before the Output block (`placementNotice` in `src/shared/agents.ts`). Remote ticket, orchestrator elsewhere: "Running on <machine>: the tracker database and the orchestrator are not reachable. Ignore any instruction to update or move the ticket or to send messages. Commit and push your branch, then stop." Remote ticket on the orchestrator's machine: "Running on <machine>: the tracker database is not reachable. The orchestrator runs on this machine. Ignore any instruction to update or move the ticket. Commit and push your branch, then stop." Local ticket under a remote orchestrator: "The orchestrator runs on <machine> and cannot get messages from this machine: send it none." A remote Full auto ticket gets "Work without stopping to ask for confirmation. Exit only when nothing waits on you; otherwise leave open questions as the last thing on screen." in place of the local Full auto text.
 - Remote clone: a Remote repo path field for a machine with no saved path for the project saves `~/projects/<repo-name>` (`defaultRemoteRepoPath`) when it first shows, and the modal says a missing path is cloned. Launches without a saved path (Full auto, no field shown) stay blocked; a path still saving or rejected by main also blocks Run (`remotePathSaveBlocker`). Every remote machine in a run is checked for reachability before any machine is cloned or gets worktrees (terminal: `assertReachable` in `lane:auto-run`; headless: `machines:test` per machine before any start). `prepareRemoteRun` runs `ensureRemoteRepository` between the reachability and repo checks: `git clone --quiet -- <origin> <path>` on the machine only when the path doesn't exist (10 min timeout, no prompts); an existing path never reads origin, an existing non-repo path still fails. The clone URL is the local `origin` as-is; a missing origin, a URL starting with `-`, control characters, an http(s) URL carrying a user, or any URL carrying a password is rejected before anything reaches the machine. Auth is whatever the machine already has. Headless remote runs clone the same way.
+  - Clone messages: "Refusing to clone: origin URL starts with "-".", "Refusing to clone: origin URL contains control characters.", "Refusing to clone: origin URL contains credentials. Use a credential helper instead."; no origin "Auto Run needs an origin remote to clone the repository."; a failed clone "Could not clone origin into <machine>:<path> — <git error>", where a clone that gave no error text reads "git clone timed out or lost the connection. Remove <machine>:<path> if it was left behind".
 - **Orchestrator Machine**: the Orchestrator section has its own `MachineSelect`, chosen independently of the ticket one and remembered as `lane.orchestratorHost` (a machine ref, `swim_lanes.orchestrator_host`). A remote orchestrator machine gets its own Remote repo path field when no ticket runs there. `lane:auto-run` takes `orchestratorMachine` (ref) and reads its path from `remotePaths`; main resolves it like a ticket machine, resolves the path to the repo root on that machine (`remoteRepositoryRoot`; a machine shared with tickets reuses their root), and wraps the orchestrator tab in `ssh -t` (`remoteTab`) before any tab opens. Polling is forced on whenever either side is remote. The `{{machine}}` token adds placement facts (`placementFacts`): orchestrator machine, ticket machines (`ticketMachinesHost`, comma-joined when tickets span machines), and whether the ticket DB, agent messages and tab control are reachable; Local + Local leaves the prompt unchanged. Local ticket agents under a remote orchestrator are told it cannot get their messages; remote agents on the orchestrator's machine keep their session id line. Full auto handoffs keep the orchestrator local but still add ticket placement facts.
+  - The facts are six lines: "Orchestrator machine: <name>", "Ticket agents machine: <name>", "Ticket DB (sqlite at the app's path): reachable" or "…: not reachable from <orchestrator machine>", "Ticket agents can message you: yes" (only when both sides are the same machine) or "no", "Tab list/close in <terminal>: reachable" or "…: not reachable from <orchestrator machine>", "Ticket agents can write the ticket DB: yes" (only when tickets run locally) or "no". The local machine is named "this Mac". A saved orchestrator prompt without `{{machine}}` gets the facts appended at its end whenever either side is remote.
+  - With a remote orchestrator the built-in prompt replaces the ticket query with "Ticket state: not reachable from <machine>" and the tab recipes with "Tabs open in <terminal> on the user's Mac: not reachable from <machine>", and `{{database_path}}` fills as `<ticket DB not reachable from <machine>>`.
 - With no saved lane model, the model picker starts on the agent's `defaultModel` — Claude Code: `claude-opus-5-5` (agents without one start on "CLI default"). A saved lane model wins. Switching the agent in the dialog resets the model to the new agent's default.
 - Plus one orchestrator tab, `AUTORUN-ORCHESTRATOR-<LANE>`, that watches the run's tickets. It always opens; with poll **Active** off (`∞`) it just runs without a poll loop. Full auto handoffs open the destination lane's orchestrator the same way, with the lane's orchestrator agent and model, for the handed-off tickets.
+  - <LANE> is the lane name upper-cased, control characters removed and runs of whitespace turned into `-` ("LANE" when nothing is left); the whole title is cut to 100 code points (`orchestratorTabTitle`). The same string is the orchestrator's session name. It runs the dialog's orchestrator agent, or the ticket agent when that is "Same as ticket agent"; its model is the orchestrator model when set, else (same-agent case only) the ticket model, else the CLI default (`orchestratorAgentChoice`). An orchestrator tab with a missing or unusable title or command fails the whole run with "Invalid Auto Run orchestrator.", as does a remote orchestrator machine with no orchestrator tab.
   - It closes a ticket's tab in this lane only after the ticket query shows the ticket has left the lane, never on a "done" message alone. Handoff tabs (the next lane's agents) close only once the ticket is done. It never closes a title that more than one open tab matches. Lane instructions can't override this.
   - In Warp (no tab scripting) it finds each agent by its `--session-id`/`--resume` UUID with `pgrep -f` and closes the tab with `kill -TERM <pid>`; a session id matching more than one pid is skipped. Handoff session ids come from `agent_run_json.sessionId`.
   - It never exits, kills its own process or closes its own tab: when every ticket is done it prints a summary, stops polling and stays open, with any open questions on screen. Full auto ticket agents never end themselves either, so a finished run leaves only the orchestrator.
   - Full auto ticket agents finish in a fixed order: move the ticket, print the final footer, then message the orchestrator (if one is watching) as the very last action.
-- A second click on the lane does nothing until the first launch has finished.
+- A second click on the lane does nothing until the first launch has finished: a launch holds its project + lane until main has answered.
+- Full auto handoffs launch without the dialog (`startFullAutoHandoffs`), one launch per destination lane and worktree choice. Each uses the destination lane's saved agent, model and terminal (3.9), a new session id per ticket, each ticket's own machine and a local orchestrator tab.
+  - A destination lane with no agent work (no prompt text and no agent file text) starts nothing.
+  - When the destination lane is mid-launch, the handoff waits, with the notice "Full auto queued #N, #M: <lane> Auto Run already running". When that launch ends, queued tickets still in the lane launch as they are then; ones that moved on are dropped. The queue is in memory only.
+  - Success notice: "Full auto: #N, #M → <lane>", plus the skipped notice when some tickets were left out.
 - One agent per ticket per lane: tickets whose agent is already running in this lane are left out of the count and the launch, and the notice adds "Skipped #N, #M: agent already running in <lane>". Checking a card overrides this (for a stale `running` record). Full auto handoffs into a lane skip the same tickets — dropped, not queued (`splitRunnable`).
 
 ### 3.12 Graph view
@@ -749,17 +785,20 @@ One section, three captioned groups laid out in wrapping rows that span the moda
 
 ### 4.1 Project scanner — `electron/scanner/projectScanner.ts`
 
-- Walks each scan directory up to 4 levels deep.
-- A folder counts as a project if it contains `package.json`, `pnpm-workspace.yaml`, `bun.lock`, `bun.lockb`, `yarn.lock`, `Cargo.toml`, `go.mod`, `pyproject.toml` or `.git`. The scanner doesn't look inside a project for more projects.
-- It skips dot-folders and `node_modules`, `dist`, `coverage`, `target`, `vendor`, `.next`, `.nuxt`, `.output`, `.turbo`, `.vercel`, `.cache` and `.DS_Store`.
-- Hidden paths aren't scanned at all.
+- Walks each scan directory up to 4 levels deep: the scan directory itself is level 0 and may be a project; folders are checked down to 4 levels below it, and a level-4 folder that isn't a project is not opened further.
+- A folder counts as a project if it contains `package.json`, `pnpm-workspace.yaml`, `bun.lock`, `bun.lockb`, `yarn.lock`, `Cargo.toml`, `go.mod`, `pyproject.toml` or `.git`, in any letter case. The scanner doesn't look inside a project for more projects.
+- It skips dot-folders and `node_modules`, `dist`, `coverage`, `target`, `vendor`, `.next`, `.nuxt`, `.output`, `.turbo`, `.vercel`, `.cache` and `.DS_Store`. Symlinks that point to folders are followed.
+- Hidden paths aren't scanned at all: a folder equal to or under a hidden path is skipped without being read.
 - For each project it detects:
-  - package manager, from the lockfile
-  - GitHub URL, from the `origin` remote in `.git/config`; SSH, `ssh://` and HTTPS forms are normalized
-  - whether it has git, `package.json` and a README
-  - last-modified time
-- Errors are recorded for each path and the scan carries on.
-- Walks asynchronously, one folder at a time, so the app stays responsive. Sends progress (folders seen + current folder) at most every 100 ms over `projects:scan-progress`; `projects:scan-cancel` aborts it. Only one scan runs at a time. Reloading or closing the window that started the scan aborts it too (`electron/pageGone.ts`), so a hung scan can't block the next window from scanning.
+  - name: the folder name when it sits directly in the scan directory (or is the scan directory), otherwise its path relative to the scan directory, with `/` separators
+  - package manager, first match wins: `bun.lock` or `bun.lockb` → bun; `pnpm-lock.yaml` → pnpm; `yarn.lock` → yarn; `package-lock.json` or `package.json` → npm; otherwise none
+  - GitHub URL: the first `url =` in the `[remote "origin"]` block of `.git/config`, or the first `url =` anywhere in the file when there is no origin block. Only `git@github.com:owner/repo`, `ssh://git@github.com/owner/repo` and `https://github.com/owner/repo` are accepted (a trailing `.git` is dropped), all stored as `https://github.com/owner/repo`; other hosts give no URL
+  - whether it has git, `package.json` and a README (any entry named `readme` or `readme.<anything>`, any case)
+  - last-modified time: the project folder's own modification time
+- A new record starts with status `unknown`, priority `none`, empty notes, and source `third-party` when its path is at or under a third-party path, else `first-party`.
+- Results are sorted by name.
+- Errors are recorded for each path and the scan carries on. A scan directory that is a file is recorded as "Path is not a directory."; a missing one with the system's error.
+- Walks asynchronously, one folder at a time, so the app stays responsive. Sends progress (folders seen + current folder) at most every 100 ms over `projects:scan-progress`; `projects:scan-cancel` aborts it at once, even while a folder read hangs. A last progress event is always sent when a scan finishes. Only one scan runs at a time: starting another fails with "A scan is already running." Reloading or closing the window that started the scan aborts it too (`electron/pageGone.ts`), so a hung scan can't block the next window from scanning.
 - **Merging with saved data**: your status, priority, notes and GitHub stats are kept across rescans, and new data from the scan fills in the rest.
 
 ### 4.2 Storage — `electron/storage/`
@@ -770,25 +809,241 @@ One section, three captioned groups laid out in wrapping rows that span the moda
 - `PROJECT_TRACKER_USER_DATA=<dir>` moves it to `<dir>/project-tracker.sqlite`. The renderer reads the real path (`app:database-path`), so orchestrator and ticket-agent `sqlite3` commands query the DB the app opened, not the default.
 - WAL mode with a 5-second busy timeout, so other processes can read and write while the app is open.
 - Snapshots in `snapshots/` next to the DB, via `VACUUM INTO`: one on launch when the newest is over 24h old (before migrations), plus File → Back Up Database Now. Newest 7 kept. A failed snapshot logs a warning and startup continues. Restore steps in `README.md`.
-- Tables: `users`, `projects`, `project_members`, `swim_lanes`, `tickets`, `project_paths`, `user_paths`, `user_settings`, `schema_meta`.
-- Saves write only what changed: changed fields for tickets, changed rows for everything else.
+- On open (`StateRepository` constructor), in order: busy timeout 5000 ms; for a file that already exists, the daily snapshot check, then a one-time copy to `project-tracker.pre-wal-backup.sqlite` beside the DB when the file isn't in WAL mode yet; `journal_mode = WAL`; `foreign_keys = ON`; then one transaction that:
+  - creates missing tables and adds missing columns (additive only: nothing is ever dropped or renamed), then creates the triggers;
+  - when the stored schema version is below 5, flags the lanes with the built-in closing lane ids as `closes_ticket` (the trigger then dates the tickets already in them);
+  - when it is below 7, copies a non-blank `orchestrator_prompt_override` into an empty `current_agent_orchestrator_prompt`, in live lanes and in stored workflows;
+  - renames a built-in workflow (id `default`) still named "Default" to "Development Workflow", unless the board already has a workflow of that name;
+  - deletes rows that reference a project whose row is gone;
+  - writes the schema version (7) and makes sure the user row exists.
+- Every write transaction is `BEGIN IMMEDIATE`, so a competing writer waits out the busy timeout instead of failing.
+- Snapshot files are named `project-tracker-<ISO time with ":" and "." written as "-">.sqlite`. A newest snapshot dated in the future counts as stale. A database created on this launch gets no launch snapshot.
+- A database that won't open: the desktop app shows an error box titled "Project Tracker could not open its database" with the file path, the reason and "The file was left untouched. The app will quit; move the file aside to start fresh, or restore a backup, then reopen it.", then quits. The web server prints the path and reason with "The file was left untouched. Move it aside to start fresh, or restore a backup." and exits before listening.
+- An empty database (no projects and no `version` setting) is seeded on its first read.
+- Tables: `schema_meta`, `users`, `projects`, `project_members`, `swim_lanes`, `tickets`, `project_paths`, `user_paths`, `user_settings`, `workflows`, `lane_store`, `workflow_store`. Columns, settings keys and triggers are listed under **Schema** at the end of this section.
+- Saves write only what changed: changed fields for tickets, changed rows for everything else. Whole-state saves (`project-state:save`: scan merges, GitHub stats, path lists, board preferences, theme) are diffed against what this connection last read; tickets, lanes and project fields go through their own per-row channels (4.5).
 - Text written as a BLOB, for example with a bare `readfile()`, is decoded as UTF-8 when read.
 - When a board is read, any ticket whose lane no longer exists moves to No status, and tickets without a number get one.
 - The web build (4.8) reaches the same file through the local web server, one repository connection per browser tab.
 - Local only today. Cloud provider costs for 1 → 1M users (AWS, Azure, GCP, Cloudflare): `docs/research/t78-cloud-db-cost-analysis.pdf`, re-runnable via `python3 -I docs/research/t78-cost-model.py`.
 
+**Schema** (`electron/storage/schema.ts`, version 7). Ids, paths and timestamps are TEXT; timestamps are ISO-8601 UTC with milliseconds; booleans are INTEGER 0/1; `*_json` columns hold JSON text and are NULL when empty.
+
+`schema_meta` — one row.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `version` | INTEGER NOT NULL | schema version, rewritten on every open |
+
+`users`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT PRIMARY KEY | user id; the only user is `local` |
+| `name` | TEXT NOT NULL | display name, `Local` |
+| `created_at` | TEXT NOT NULL | when the row was added |
+
+`projects` — shared, one row per project folder.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `path` | TEXT PRIMARY KEY | absolute POSIX path |
+| `name` | TEXT NOT NULL | display name from the scanner |
+| `status` | TEXT NOT NULL | `active`, `ongoing`, `paused`, `completed`, `archived`, `hidden` or `unknown` |
+| `priority` | TEXT NOT NULL | `high`, `medium`, `low` or `none` |
+| `notes` | TEXT NOT NULL | free text |
+| `source` | TEXT NOT NULL | `first-party` or `third-party` |
+| `package_manager` | TEXT | `bun`, `pnpm`, `yarn`, `npm` or NULL |
+| `github_url` | TEXT | normalized https URL |
+| `github_json` | TEXT | last fetched repo stats |
+| `has_git`, `has_package_json`, `has_readme` | INTEGER NOT NULL | scanner flags |
+| `last_modified_at` | TEXT | folder modification time |
+| `last_scanned_at` | TEXT NOT NULL | the scan that last saw it |
+| `archived` | INTEGER NOT NULL DEFAULT 0 | 1 when its scan directory is no longer configured: kept, never shown |
+| `active_workflow_id` | TEXT | the board's active workflow; NULL until its first workflow switch or create |
+
+`project_members` — who can see a project. Primary key (`project_path`, `user_id`).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `project_path` | TEXT NOT NULL, references `projects(path)` ON DELETE CASCADE | the project |
+| `user_id` | TEXT NOT NULL, references `users(id)` ON DELETE CASCADE | the member |
+| `joined_at` | TEXT NOT NULL | when added |
+
+`swim_lanes` — primary key (`project_path`, `id`).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT NOT NULL | lane id, unique per board (`unassigned` for No status) |
+| `project_path` | TEXT NOT NULL, references `projects(path)` ON DELETE CASCADE | the board |
+| `name` | TEXT NOT NULL | display name |
+| `agent_prompt` | TEXT NOT NULL | lane agent prompt |
+| `agent_file_path` | TEXT NOT NULL | agent markdown file path, '' when unset |
+| `output_target` | TEXT NOT NULL DEFAULT '' | Output location |
+| `orchestrator_prompt` | TEXT NOT NULL DEFAULT '' | lane instructions for the orchestrator |
+| `orchestrator_file_path` | TEXT NOT NULL DEFAULT '' | orchestrator markdown file path |
+| `orchestrator_prompt_override` | TEXT NOT NULL DEFAULT '' | dormant: only read by the open-time copy above |
+| `current_agent_orchestrator_prompt` | TEXT NOT NULL DEFAULT '' | saved current orchestrator prompt |
+| `default_agent_orchestrator_prompt` | TEXT NOT NULL DEFAULT '' | saved default orchestrator prompt |
+| `auto_run_agent_id` | TEXT | Auto Run agent, NULL = Claude Code |
+| `auto_run_terminal_id` | TEXT | Auto Run terminal, NULL = follow Open In |
+| `auto_run_worktrees` | INTEGER NOT NULL DEFAULT 1 | worktree and branch per ticket |
+| `full_auto` | INTEGER NOT NULL DEFAULT 0 | lane Full auto |
+| `closes_ticket` | INTEGER NOT NULL DEFAULT 0 | tickets entering count as closed |
+| `position` | INTEGER NOT NULL | column order; -1 for No status |
+| `is_unassigned` | INTEGER NOT NULL DEFAULT 0 | 1 on the No status row |
+| `agent_sets_version` | INTEGER NOT NULL DEFAULT 0 | agent decides the semantic version |
+| `waits_for_pull_request_merge` | INTEGER NOT NULL DEFAULT 0 | dormant, never read or written |
+| `orchestrator_poll_minutes` | INTEGER NOT NULL DEFAULT 2 | poll interval |
+| `orchestrator_poll_active` | INTEGER NOT NULL DEFAULT 1 | 0 = never polls |
+| `auto_run_model` | TEXT NOT NULL DEFAULT '' | Auto Run model, '' = unset |
+| `orchestrator_agent_id` | TEXT | NULL = same as ticket agent |
+| `orchestrator_model` | TEXT NOT NULL DEFAULT '' | orchestrator model, '' = unset |
+| `next_lane_id` | TEXT | Next Lane; not a foreign key (may be `unassigned`) |
+| `graph_position_json` | TEXT | `{x, y}` in graph view, NULL = default slot |
+| `stacks_below_previous` | INTEGER NOT NULL DEFAULT 0 | stacked under the previous lane's column |
+| `auto_run_host` | TEXT NOT NULL DEFAULT '' | ticket machine ref |
+| `auto_run_remote_paths_json` | TEXT | per-lane remote paths, read only to seed `remote_repo_paths` |
+| `orchestrator_host` | TEXT NOT NULL DEFAULT '' | orchestrator machine ref |
+
+`tickets` — UNIQUE (`project_path`, `number`).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT PRIMARY KEY | ticket id |
+| `project_path` | TEXT NOT NULL, references `projects(path)` ON DELETE CASCADE | the board |
+| `lane_id` | TEXT NOT NULL | its lane; not a foreign key (`unassigned` has no row until configured) |
+| `assignee_id` | TEXT, references `users(id)` ON DELETE SET NULL | NULL = unassigned |
+| `number` | INTEGER NOT NULL | per-board ticket number |
+| `title`, `description` | TEXT NOT NULL | ticket text |
+| `created_at` | TEXT NOT NULL | creation time |
+| `updated_at` | TEXT | last edit |
+| `branch_name`, `worktree_path` | TEXT | where the work lives |
+| `pull_request_url`, `pull_request_state`, `pull_request_merged_at` | TEXT | PR link and last known state |
+| `labels_json` | TEXT | string array |
+| `checklist_json` | TEXT | array of `{text, done}` |
+| `agent_run_json` | TEXT | last agent run (fields below) |
+| `external_id`, `external_url` | TEXT | GitHub issue the ticket came from |
+| `full_auto` | INTEGER NOT NULL DEFAULT 0 | ticket Full auto |
+| `external_links_json` | TEXT | string array |
+| `images_json` | TEXT | absolute attachment paths |
+| `move_to_lane_id` | TEXT | ticket Next Lane override |
+| `move_on_complete` | INTEGER NOT NULL DEFAULT 0 | armed to move when done |
+| `move_rules` | TEXT | Move Rules text |
+| `move_rules_passed_lane_id` | TEXT | lane in which an agent confirmed the rules |
+| `ready_lane_id` | TEXT | lane the ticket was marked ready in |
+| `closed_at` | TEXT | set by triggers only |
+| `version` | TEXT | SemVer |
+| `agent_id` | TEXT | ticket agent, NULL = Claude Code |
+| `model` | TEXT NOT NULL DEFAULT '' | ticket model |
+| `lane_position` | INTEGER | manual slot within a lane |
+| `lane_position_lane_id` | TEXT | the lane that slot is valid in |
+| `machine` | TEXT NOT NULL DEFAULT '' | ticket machine ref |
+
+`agent_run_json` fields (`TicketAgentRun` in `src/shared/tickets.ts`): `at` (last change), `startedAt`, `laneId` (the lane the run launched for), `output`, `status` (`running`, `succeeded`, `failed`, `blocked`, `interrupted`), `succeeded`, `seenAt`, `mode` (`headless` or `terminal`), `sessionId`, `cwd`, `attempts`, `agentId`, `terminalId`, `tabTitle`, `host` (machine ref of a remote run).
+
+`project_paths` — shared path lists.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `kind` | TEXT NOT NULL | `hidden` or `third_party` |
+| `path` | TEXT NOT NULL | the path; primary key (`kind`, `path`) |
+
+`user_paths` — per-user path lists.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `user_id` | TEXT NOT NULL, references `users(id)` ON DELETE CASCADE | owner |
+| `kind` | TEXT NOT NULL | `scan` |
+| `path` | TEXT NOT NULL | the path; primary key (`user_id`, `kind`, `path`) |
+
+`user_settings` — per-user key/value.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `user_id` | TEXT NOT NULL, references `users(id)` ON DELETE CASCADE | owner |
+| `key` | TEXT NOT NULL | setting name; primary key (`user_id`, `key`) |
+| `value` | TEXT NOT NULL | setting value |
+
+`user_settings` keys:
+
+| Key | Value |
+|---|---|
+| `version` | state format number |
+| `updated_at` | time of the last whole-state save |
+| `snapshot_scanned_at` | time of the last scan |
+| `snapshot_failures` | JSON array of `{path, message}` from the last scan |
+| `board_preferences` | JSON object, project path → that board's view preferences |
+| `theme` | theme id |
+| `machines` | JSON array of `{id, name, host, user?, port?, keyPath?}` |
+| `ssh_config_path` | ssh config file path, '' = default |
+| `remote_repo_paths` | JSON object `{<project path>: {<machine ref>: <remote path>}}`; when the key is absent it is built once from every lane's `auto_run_remote_paths_json` and saved |
+
+`workflows` — a board's named lane sets. Primary key (`project_path`, `id`).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT NOT NULL | workflow id (`default` for the built-in one) |
+| `project_path` | TEXT NOT NULL, references `projects(path)` ON DELETE CASCADE | the board |
+| `name` | TEXT NOT NULL | workflow name |
+| `position` | INTEGER NOT NULL | order in the picker |
+| `lanes_json` | TEXT NOT NULL | stored copy: full `swim_lanes` rows |
+| `store_entry_id` | TEXT | the published entry it is linked to |
+| `synced_at` | TEXT | that entry's `updated_at` as of the last pull or publish |
+| `synced_fingerprint` | TEXT | SHA-256 of the shared lanes and prompts at that sync |
+
+`lane_store` — global lane presets (Swimlane Store).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT PRIMARY KEY | entry id |
+| `lane_id` | TEXT NOT NULL | id of the lane it was saved from |
+| `origin_project_path` | TEXT NOT NULL | board it was saved from |
+| `name` | TEXT NOT NULL | lane name |
+| `lane_json` | TEXT NOT NULL | the lane row without project path, position, graph position, stacking and the three machine columns |
+| `agent_markdown`, `orchestrator_markdown` | TEXT NOT NULL DEFAULT '' | the two files' contents |
+| `created_at`, `updated_at` | TEXT NOT NULL | entry dates |
+
+`workflow_store` — published workflows, shared by every board.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT PRIMARY KEY | entry id |
+| `workflow_id` | TEXT NOT NULL | workflow it was published from |
+| `origin_project_path` | TEXT NOT NULL | board it was published from |
+| `name` | TEXT NOT NULL | workflow name |
+| `lanes_json` | TEXT NOT NULL | lane rows without project path and machine columns, file paths blanked, No status left out |
+| `prompts_json` | TEXT NOT NULL DEFAULT '{}' | lane id → `{agent, orchestrator}` file text |
+| `created_at`, `updated_at` | TEXT NOT NULL | entry dates |
+
+Indexes: `tickets (project_path, lane_id)`, `tickets (assignee_id)`, `tickets (external_id)`, `swim_lanes (project_path, position)`, `project_members (user_id)`.
+
+Triggers keep derived columns right even when an agent writes with the `sqlite3` CLI while the app is closed:
+
+- A ticket's `lane_id` changes: `closed_at` becomes NULL when the new lane doesn't close tickets, stays as it was when both the old and the new lane close (now, if it was empty), and otherwise becomes now.
+- A ticket is inserted into a closing lane: `closed_at` = now.
+- A ticket's `lane_id` changes and `lane_position_lane_id` isn't the new lane: `lane_position` and `lane_position_lane_id` are cleared.
+- A lane's `closes_ticket` flips: every ticket in it gets `closed_at` = its `updated_at` (else `created_at`) when turned on, NULL when turned off.
+- A lane row is inserted already closing: tickets in it with no `closed_at` get their `updated_at` (else `created_at`).
+
 ### 4.3 Agents — `src/shared/agents.ts`, `electron/agentRun.ts`
 
-| Agent | Command | Background args | Terminal args |
-|-------|---------|-----------------|---------------|
-| Claude Code (default) | `claude` | `-p --permission-mode acceptEdits` | — |
-| Codex | `codex` | `exec --sandbox workspace-write` | — |
-| Hermes | `hermes` | `-z` | `chat -q` |
-| opencode | `opencode` | `run` | `--prompt` |
-| Custom | from `state.agents` | as configured | as configured |
+| Agent (id) | Command | Background args | Terminal args | Model flag | Session name flag | Start session | Resume |
+|-------|---------|-----------------|---------------|------------|-------------------|---------------|--------|
+| Claude Code (`claude-code`, default) | `claude` | `-p --permission-mode acceptEdits` | — | `--model` | `--name` | `--session-id <id>` | `--resume <id>` |
+| Codex (`codex`) | `codex` | `exec --sandbox workspace-write` | — | `-m` | — | — | — |
+| Hermes (`hermes`) | `hermes` | `-z` | `chat -q` | — | — | — | — |
+| opencode (`opencode`) | `opencode` | `run` | `--prompt` | `-m` | — | — | — |
 
-- A saved agent with the same id as Codex, Hermes or opencode replaces it. Claude Code can't be replaced.
-- Packaged apps don't get your shell PATH, so the app looks for agent CLIs in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` and `/usr/local/bin`.
+- Suggested models (the field still takes any text; an agent without a model flag hides the model field):
+  - Claude Code: `fable`, `opus`, `sonnet`, `haiku`, `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`. Default model `claude-opus-5-5`; the other agents have none.
+  - Codex: `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`.
+  - opencode: `anthropic/claude-opus-5-5`, `anthropic/claude-sonnet-5-5`, `anthropic/claude-haiku-5-5`, `openai/gpt-6.1-sol`, `openai/gpt-6.1-terra`, `openai/gpt-5.6-sol`, `opencode/big-pickle`.
+- Session ids are random UUID v4, made only for agents that have both start-session and resume words; anything that isn't a v4 UUID is never put on a command line. Agents without them get no session id, no retry and no Resume.
+- An unknown or missing agent id falls back to Claude Code everywhere (`findAgent`).
+- Custom agents: only the four built-ins are ever offered. The merge rule exists (`availableAgents`: an entry in `state.agents` is listed after the built-ins, one with the id of Codex, Hermes or opencode replaces that built-in, Claude Code can't be replaced), but nothing stores or loads `state.agents`: no table, column, `user_settings` key or channel carries it, so the list is always empty.
+- Background runs get `PATH` = `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`, then the app's own `PATH`, because packaged apps don't get your shell PATH. The agent's stdin is closed at once, so a CLI never waits for piped input.
+- Stored output: a successful run keeps its trimmed stdout; a failed one keeps stdout, stderr and the failure reason, separated by blank lines. Outputs of retried attempts are joined by a `--- retry ---` line. A retry sends the prompt "Continue the task. Your previous attempt was interrupted." plus the RUN STATUS instruction. The blocked check reads the last stdout line, ignoring lines that are only a code fence, and matches `RUN STATUS: blocked` in any case after leading punctuation.
 - A missing CLI produces "X CLI (`cmd`) was not found. Install it or add it to your PATH."
 
 ### 4.4 How a ticket prompt is built
@@ -839,37 +1094,93 @@ A model that is blank or starts with `-` adds no model flag in either form.
 
 - Files: `ipcHandlers.ts` registers the channels, `ipcValidators.ts` checks their payloads, `launchers.ts` holds the app and terminal launch helpers.
 - Context isolation is on, Node integration is off, and the renderer is sandboxed. The renderer can only reach the API the preload script exposes.
-- Every IPC handler checks which page sent the request: the `file://` page in packaged builds, the dev server URL (`VITE_DEV_SERVER_URL`, port picked per checkout) in development. The web server's equivalent is its request guard (4.8).
+- Every IPC handler checks the sending frame's URL (`electron/trustedSender.ts`). Packaged builds: it must be a `file:` URL with exactly the bundled page's path. Development: its origin must equal the dev server's (`VITE_DEV_SERVER_URL`, port picked per checkout). Hash and query are ignored. Failures: "Rejected IPC call from an unknown renderer frame." and "Rejected IPC call from an unexpected renderer origin." The same test decides which navigations stay in the window. The web server's equivalent is its request guard (4.8).
 - Payloads are type-checked, and paths are normalized to POSIX absolute paths. A rejected ticket or lane patch names the first bad key: `Invalid lane update payload: rejected key "<key>".` (`patchRejection` in `electron/ipcValidators.ts`)
-- Project-scoped actions refuse paths outside the configured scan directories: Open In, Auto Run, agent runs and README reads.
+- Actions that touch the disk or start programs refuse a project path that isn't a scan directory or under one, with "Project path is outside configured scan directories.": Open In, Auto Run, worktree preparation, agent runs, README reads, lane markdown reads and file creation, Swimlane Store save and add, and workflow publish, add and get-update. A headless run's `cwd` must be inside a scan directory too. Plain data writes (tickets, lanes, projects, workflows) are not path-checked.
 - Open In targets, Auto Run terminals and agents are looked up by id in fixed lists, so the renderer can't choose which program runs.
 - Child processes get their arguments as an array, never through a shell.
 - External links (http and https only) open in the system browser. All other navigation and new windows are blocked.
 - `NSAppleEventsUsageDescription` is set so macOS allows the AppleScript launches.
 
+**Channels.** Request channels carried by both transports, desktop IPC and the web server (`IPC_CHANNELS` in `src/shared/bridgeApi.ts`); each takes one payload and gives one reply:
+
+| Channel | Purpose |
+|---|---|
+| `project-state:get` | full state read (pulls pending published-workflow updates first) |
+| `project-state:refresh` | full state when another process wrote since this caller's last read, else null |
+| `project-state:save` | whole-state save, diffed; returns a fresh read |
+| `ticket:create`, `ticket:update`, `ticket:delete` | one ticket; delete also removes its attachment folder |
+| `ticket-images:save-bytes` | store pasted, dropped or uploaded file bytes for a ticket; returns the stored path |
+| `ticket-images:remove` | delete one attachment file |
+| `ticket-images:copy` | copy attachments to another ticket |
+| `ticket-images:open` | open an attachment in its default app |
+| `lane:create`, `lane:update`, `lane:reorder`, `lane:delete` | swim lane writes; create also makes the lane's default markdown files |
+| `lane:ensure-markdown-files` | create the lane's default agent and orchestrator files where their paths are empty |
+| `lane:read-markdown-context` | a lane's agent or orchestrator file text; null when missing, blank or outside the scan directories |
+| `workflow:activate`, `workflow:createEmpty`, `workflow:save`, `workflow:clone`, `workflow:summaries` | a board's workflows |
+| `lane-store:list`, `lane-store:save`, `lane-store:delete`, `lane-store:add` | Swimlane Store |
+| `workflow-store:list`, `workflow-store:publish`, `workflow-store:delete`, `workflow-store:add`, `workflow-store:get-update` | published workflows |
+| `project:update` | status, priority and notes of one project |
+| `projects:scan`, `projects:scan-cancel` | run or abort the scan |
+| `dialog:pick-scan-directory` | folder chooser; null on cancel |
+| `project:open-in` | open the project in an app, or run a command in a terminal tab |
+| `lane:auto-run` | terminal Auto Run; returns `runDirectories` |
+| `lane:prepare-worktrees` | make ticket worktrees without launching; returns `worktreePaths` |
+| `ticket:run-agent` | headless agent run; returns `{succeeded, blocked, output, attempts}` |
+| `machines:list`, `machines:save`, `machines:remove`, `machines:set-config`, `machines:set-remote-path`, `machines:test` | Machine settings (3.5) |
+| `app:started-at` | when this main process started (ISO time) |
+| `app:database-path` | the database file the app opened |
+| `terminal:tabs-alive` | per tab title: `alive`, `gone` or `unknown` |
+| `metrics:get` | per-project numbers for the Metrics pane |
+| `project:fetch-github` | repo stats |
+| `project:fetch-github-issues` | open issues, plus closed ones updated after a given time |
+| `ticket:fetch-pull-request` | PR state for a ticket |
+| `project:read-readme` | README text and file name |
+
+Desktop-only request channels (`electron/main.ts`):
+
+| Channel | Purpose |
+|---|---|
+| `page-find:search`, `page-find:stop` | find on page (1.4) |
+| `theme:set-native` | `light` or `dark`, for the window buttons' contrast |
+| `ticket-images:pick` | native file chooser titled "Attach files", multi-select, attachment extensions only |
+
+Push channels, main → window:
+
+| Channel | Payload |
+|---|---|
+| `project-state:external-change` | none |
+| `projects:scan-progress` | `{directoriesSeen, currentPath}` |
+| `ticket:agent-retry` | `{sessionId?, attempt, of, delayMs}` |
+| `page-find:result` | `{activeMatchOrdinal, matches, finalUpdate}` |
+
+Pushes to a closed window are dropped. Payloads and replies are plain JSON; the one exception is the file bytes of `ticket-images:save-bytes`.
+
 ### 4.6 Build and release — `package.json`
 
-- `bun run dev` (`scripts/dev.mjs`) runs the Vite dev server and Electron together with hot reload. Each checkout gets its own fixed port: main checkout 5173, a linked worktree 5200–5899 hashed from its path; `PROJECT_TRACKER_DEV_PORT` overrides. A taken port fails loudly (`--strictPort`) instead of drifting. Cmd+Q, closing the last window (dev only) or Ctrl+C stops both and frees the port. `scripts/dev-electron.mjs` runs `tsc --watch` on the main process and preload. After each clean compile it relaunches Electron, so main stays in step with the hot-reloaded renderer. A compile with errors leaves the running app alone.
-- `bun run dist` builds an arm64 `.dmg` and `.zip` with electron-builder into `dist/`.
-- `bun run release` builds and publishes to GitHub Releases, which is where auto-update gets new versions.
-- `bun run start:prod` launches a fresh copy of the packaged app.
+- `bun run dev` (`scripts/dev.mjs`) runs the Vite dev server and Electron together with hot reload. Each checkout gets its own fixed port: main checkout 5173, a linked worktree 5200–5899 hashed from its path; `PROJECT_TRACKER_DEV_PORT` overrides. A taken port fails loudly (`--strictPort`) instead of drifting. Cmd+Q, closing the last window (dev only) or Ctrl+C stops both and frees the port. `scripts/dev-electron.mjs` runs `tsc --watch` on the main process and preload. After each clean compile it relaunches Electron, so main stays in step with the hot-reloaded renderer. A compile with errors leaves the running app alone. Worktree port = 5200 + (first 4 bytes of SHA-256 of the checkout's top-level path, as a big-endian unsigned integer, mod 700). A folder that isn't a git checkout uses 5173. An override that isn't an integer 1–65535 stops with "PROJECT_TRACKER_DEV_PORT must be a port number, got "<value>"."; a taken port stops with "Port <N> is taken. Set PROJECT_TRACKER_DEV_PORT to use another." The server binds to 127.0.0.1 and prints "Dev server: http://127.0.0.1:<port>".
+- `bun run build`: clears `out/`, type-checks the renderer, builds it with Vite, compiles main and preload. `bun run typecheck` checks renderer, main and the evals. `bun run test` runs vitest once. `bun run start:dev` runs Electron on the built output.
+- `bun run dist`: stops first with "Dist aborted before building:" when no notarization credentials are set (`APPLE_ID` + `APPLE_APP_SPECIFIC_PASSWORD` + `APPLE_TEAM_ID`, or `APPLE_API_KEY` + `APPLE_API_KEY_ID` + `APPLE_API_ISSUER`, or `APPLE_KEYCHAIN_PROFILE`); then builds and packages a `.dmg` and a `.zip` with electron-builder for the build machine's architecture into `dist/`. App id `com.projecttracker.desktop`, category developer tools. Names: `Project-Tracker-<version>-<arch>.dmg`, `Project-Tracker-<version>-<arch>-mac.zip`. The DMG is signed, then notarized and stapled by a post-build hook.
+- `bun run release`: the same, and also needs a GitHub token (`GITHUB_RELEASE_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`, first set wins; "Release aborted before building:" otherwise). After the build it makes sure a draft release tagged `v<version>` exists (creates it, reuses a draft, or warns that the release is already published), then uploads there. Auto-update reads these releases.
+- `bun run start:prod`: quits a running Project Tracker, then opens a new instance of the `.app` found under `dist/`; with no `.app` it opens the `.dmg` (else `.zip`); with neither it fails with "No packaged Project Tracker app or installer found. Run `bun run dist` first."
 - `bun run eval` runs the behavioral prompt evals (see 4.7). It's opt-in and never part of `bun run test` or CI.
 - `bun run set-version <version> <ticket>...` (`scripts/set-ticket-version.mjs`) stamps one SemVer on many tickets in the tracker DB. Tickets as `12 14 15,16`; a `#` prefix must be quoted (`'#14'`) or the shell treats it as a comment. Project defaults to the main checkout of the cwd repo (works from worktrees); `--project` / `--db` override. All-or-nothing: any number missing for that project → error, nothing written. Prints `#N title: from → to` per ticket. The app picks the change up live.
 - `bun run scale-test [--keep] [--port 9333]` (`scripts/scale-test.mjs`) grows one throwaway board on a `.backup` copy of the live DB (isolated `PROJECT_TRACKER_USER_DATA`) and times ticket create + open through the real UI over CDP at 10…100 (step 10), then every 100, until median-of-3 creation > 5 s, 20,000 tickets or 60 min. Writes a CSV; `scripts/scale-report.mjs` turns it into a PDF via `printToPDF`. `--tag <name>` names the output files. Last runs: `docs/reports/t118-scaling-report.pdf` (before), `docs/reports/t134-scaling-report.pdf` (after).
 - Large source file audit (non-test files over ~800 lines, with the split ticket filed for each): `docs/prd/t153-identify-large-code-files.md`. Audit only, no code.
 - Design record: `Design/DESIGN.md` (tokens per theme, type, spacing, components, screen inventory), `Design/screenshots/` (one PNG per view, named `<section>-<view>.png` after this map), `Design/README.md` (file → section → Stitch screen id). Mirrored in the Google Stitch project **ProjectTracker** (id `11619235795664756494`), which the "Design - Google Stitch" lane builds on. Docs only, no code.
-- CI (`.github/workflows/ci.yml`): one `check` job on `ubuntu-latest` runs `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test` and `bun run build` on every PR to `main` and every push to `main`. Bun is pinned to 1.3.11; Node 22 is set up because vitest runs under Node and `node:sqlite` needs ≥ 22.5. `check` is a required status check on `main`. No `.dmg` packaging in CI (needs signing creds).
+- CI (`.github/workflows/ci.yml`): one `check` job on `ubuntu-latest` runs `bun install --frozen-lockfile`, `bun run typecheck`, `bun run test` and `bun run build` on every PR to `main` and every push to `main`. Bun is pinned to 1.3.11; Node 22 is set up because vitest runs under Node and `node:sqlite` needs ≥ 22.5. `check` is a required status check on `main`. No `.dmg` packaging in CI (needs signing creds). CI cancels an in-flight run when a newer commit lands on the same PR (never on `main`) and runs with read-only repository permission.
 
 ### 4.7 Lane prompt evals — `evals/`
 
 - Static tier, part of `bun run test`:
-  - `evals/static/lint.test.ts` checks every `SwimlaneAgentPrompt/**/*.md`: not empty, names only lane ids on `evals/fixtures/board.json`, no hard-coded real DB path, assembled prompt never starts with `-`.
+  - `evals/static/lint.test.ts` checks every `SwimlaneAgentPrompt/**/*.md` (empty files are allowed): it names only lane ids on `evals/fixtures/board.json` (a lane id is a hyphenated lowercase token in backticks, or after "move/moved/push … to"), and it has no hard-coded real DB path (`project-tracker.sqlite` or `Library/Application Support/Project Tracker`). For every prompted fixture lane, the assembled prompt never starts with `-`.
+  - `evals/static/judge.test.ts` unit-tests the judge's parsing.
   - `evals/static/snapshots.test.ts` snapshots the assembled prompt for each prompted lane × 4 ticket variants (bare, full auto, branch + worktree, checklist). A prompt edit shows as a snapshot diff in the PR.
 - Behavioral tier, `bun run eval`:
   - Each case in `evals/fixtures/cases/<lane>/` runs the lane's real agent against a throwaway world: temp git repo with a local bare `origin`, temp Project Tracker DB, stubbed `gh` / `osascript` / `mise`.
   - The prompt gets the temp DB path through `TicketPromptContext.databasePath` plus an appended system prompt, so the agent never writes to the real DB.
   - Graded on outcome (end lane, move count from a SQLite trigger, required fields, stub calls), then by an LLM judge (`evals/judge.ts`) on the case's rubric using the agent's tool-call trajectory.
-  - A case passes at ≥ ⌈2N/3⌉ of `EVAL_RUNS` (default 3). Knobs: `EVAL_LANE`, `EVAL_RUNS`, `EVAL_AGENT`, `EVAL_EXTRA_ARGS`, `EVAL_KEEP`, `EVAL_JUDGE`, `EVAL_JUDGE_MODEL`.
+  - A case passes at ≥ ⌈2N/3⌉ of `EVAL_RUNS` (default 3). Knobs: `EVAL_LANE`, `EVAL_RUNS`, `EVAL_AGENT`, `EVAL_EXTRA_ARGS`, `EVAL_KEEP`, `EVAL_JUDGE`, `EVAL_JUDGE_MODEL`. `EVAL_RUNS` must be a positive integer. `EVAL_LANE` limits the run to one lane id, `EVAL_AGENT` picks the agent id under test (default Claude Code), `EVAL_EXTRA_ARGS` adds space-separated CLI words, `EVAL_KEEP=1` keeps the sandboxes, `EVAL_JUDGE=0` skips the judge, `EVAL_JUDGE_MODEL` sets its model. The judge always runs on Claude and only when the case has a rubric and the outcome checks passed. The eval ticket is number 9046.
   - Results: a lane × case table on stdout and `evals/results/<timestamp>.json` (gitignored).
   - The real DB is guarded: any row with the eval ticket number or a sandbox project path fails the case.
   - `evals/behavioral/sync.eval.test.ts` checks each lane's committed prompt file (saved path, else `SwimlaneAgentPrompt/<lane>/AgentPrompt.md`) against its lane's prompt in the live DB.
@@ -881,8 +1192,14 @@ A model that is blank or starts with `-` adds no model flag in either form.
 - `bun run web` builds `src/` with `vite build --mode web` into `out/web/` and starts a Node server on `http://127.0.0.1:5174` (`PROJECT_TRACKER_WEB_PORT` to change it).
 - `src/main.ts` installs `webBridge` as `window.projectTracker` before mount. Each method posts the preload's payload to `POST /api/invoke/<channel>`. Both the preload and the web bridge `satisfies ProjectTrackerBridge` (`src/shared/bridgeApi.ts`), so neither can drift from the interface.
 - Every renderer call goes through `bridge()` in `src/services/projectTrackerApi.ts`. A method missing from `window.projectTracker` (renderer hot-reloaded past a preload compiled at `bun run dev` launch) throws `App bridge is out of date (missing "<method>") — restart Project Tracker.` instead of `... is not a function`.
-- The server runs the same `createIpcHandlers` as `electron/main.ts`. The channel list is `IPC_CHANNELS` in `src/shared/bridgeApi.ts`.
-- One `StateRepository` per browser tab, keyed by a random client id, so each tab has its own diff baseline and sees other tabs' writes as outside changes. Closed 30 s after the tab's event stream drops.
+- The server runs the same `createIpcHandlers` as `electron/main.ts`. The channel list is `IPC_CHANNELS` in `src/shared/bridgeApi.ts`; every channel is tabled in 4.5, where the desktop-only ones are the channels this server doesn't serve.
+- `POST /api/invoke/<channel>`: header `X-Client-Id` must be a UUID v4 (the page makes one per load, not kept across reloads); body is the JSON payload or empty. Replies: 200 `{"result": …}` (`{}` for no value); 404 `{"error":"Unknown channel: <name>"}`; 400 for a bad client id ("Missing or invalid X-Client-Id header."), unparsable JSON or a body over 140 MB ("Request body too large."); 500 `{"error": <handler message>}`; 409 "The web server restarted since this page loaded. Reload the page." for a whole-state save from a tab the server has no baseline for. The page turns any non-200 into an error with that message.
+- `GET /api/events?client=<uuid>`: event stream that starts with a `: connected` comment and carries `external-change` (`{}`), `agent-retry` and `scan-progress`, each with a JSON body. Only tabs with an open stream are told about outside changes. One stream is opened per page, on first subscribe, and reconnects by itself.
+- Other `GET`s outside `/api/` serve files from `out/web` (`/` → `index.html`); a path that escapes the folder or isn't a file is 404, a malformed escape 400. Unknown `/api/` paths are 404.
+- Every response also carries `X-Content-Type-Options: nosniff`. Requests never time out, since an agent run holds its request open.
+- Clipboard writes use `pbcopy`; opening a file or folder uses `open`.
+- Startup: prints "Project Tracker web app: http://127.0.0.1:<port>". A bad `PROJECT_TRACKER_WEB_PORT` exits with "PROJECT_TRACKER_WEB_PORT must be a port number, got "<value>"."; a taken port with "Port <N> is already in use. Stop whatever is on it, or set PROJECT_TRACKER_WEB_PORT." The database is opened once before listening so an unopenable file fails the start.
+- One `StateRepository` per browser tab, keyed by a random client id, so each tab has its own diff baseline and sees other tabs' writes as outside changes. Closed 30 s after the tab's event stream drops, or 30 s after its first request when it never opens a stream.
 - Outside changes, agent retries and scan progress arrive over Server-Sent Events, `GET /api/events?client=<id>`. Outside changes come from the same 10 s `data_version` poll. A scan running when the tab's last event stream drops is aborted, like a reload in Electron.
 - Ticket attachments: Add opens the browser's file picker (same allowlist) and uploads the bytes (base64) through `ticket-images:save-bytes`, the same path paste and drop use. Thumbnails load from `GET /api/ticket-image/<path>`, confined to `<userData>/attachments` by `resolveAttachmentPath`, the web twin of the `ticket-image://` scheme. Every response has `Cross-Origin-Resource-Policy: same-origin`, so other sites can't embed them.
 - Request guard: listens on `127.0.0.1` only. `Host` must be `127.0.0.1:<port>` or `localhost:<port>` (blocks DNS rebinding). Any `Origin` must be the server's own; a `POST` needs that `Origin` and `Content-Type: application/json`. Everything else gets 403, and no CORS headers are ever sent. Responses carry `X-Frame-Options: DENY` and `frame-ancestors 'none'`.
@@ -895,11 +1212,15 @@ A model that is blank or starts with `-` adds no model flag in either form.
 - `projects.ts`: the Pinia store (state, board writes, public actions). Agent and GitHub actions are one-line delegates to the helpers below, so the store's API is unchanged.
 - `agentRuns.ts`: auto-run lanes (terminal + headless), ticket worktrees, deferred and full-auto handoffs, ▶ Run, retries, run reconciliation and Resume.
 - `githubSync.ts`: GitHub issue pulls (manual + auto), PR status refresh per ticket and per board, repo stats fetch.
+- `machines.ts`: machine settings as last read from main, loaded once per window on first use; labels, known-machine and remote-path lookups; the launch blocker for a project + machine ("Unknown machine: <ref>", the path's save state, or "Set the remote repo path for <machine>."); remote path saves (trimmed, empty ignored, unchanged skipped).
+- `openIn.ts`: the Open In pick.
+- `theme.ts`: the theme pick.
 - Tests mirror the split: `projects.test.ts`, `agentRuns.test.ts`, `githubSync.test.ts`, sharing `projectsApiMock.ts` + `projectsStoreHarness.ts`.
 
 ### 4.10 Shared types and styles — `src/shared/`, `src/styles/`
 
 - `src/shared/projectTypes.ts` is a barrel only. The types and pure helpers live in domain modules beside it: `projects.ts`, `tickets.ts`, `board.ts`, `moveRules.ts`, `agents.ts`, `autoRun.ts`, `orchestrator.ts`, `github.ts`, `preferences.ts`, `boardWrites.ts`, `graph.ts`, `machines.ts`. Runtime imports only point up that order, so there are no cycles.
+- Also in `src/shared/`, outside the barrel: `bridgeApi.ts` (channel list and the bridge interface), `attachments.ts` (attachment allowlist and size rule), `openInTargets.ts` (Open In and terminal lists), `metrics.ts`, `cardWindow.ts`, `projectFilters.ts`, `plainJson.ts`.
 - `src/styles/index.css` imports the per-area stylesheets in order: `base.css`, `dashboard.css`, `toasts.css`, `modal.css`, `board.css`, `ticket-modal.css`, `panels.css`. Lane settings modal rules live in `ticket-modal.css`.
 
 ## 5. Known quirks
@@ -912,5 +1233,5 @@ Things in the code worth knowing, or fixing:
 - **Hiding then un-hiding a project resets its status to `unknown`.** Its previous status isn't restored.
 - **Background agent runs can't be cancelled.** They time out after 30 minutes.
 - **There's only one user ("Local").** The assignee features and per-user preferences are built for more users, but there's no screen for adding them.
-- **Custom agents can only be added by editing state directly.** There's no screen for it.
+- **Custom agents can't be added at all.** The code merges `state.agents` into the agent list, but nothing saves or loads that list, and there's no screen for it.
 - **Nothing lists archived projects.** The only way to restore them is to re-add their folder by its path.
