@@ -1,6 +1,17 @@
 import type { ProjectBoard } from './board.js'
 import type { PullRequestState } from './github.js'
 
+export interface NextLaneRule {
+  rule: string
+  laneId: string
+}
+
+export const isNextLaneRule = (value: unknown): value is NextLaneRule => {
+  if (typeof value !== 'object' || value === null) return false
+  const { rule, laneId } = value as Record<string, unknown>
+  return typeof rule === 'string' && typeof laneId === 'string'
+}
+
 export interface SwimLane {
   id: string
   name: string
@@ -47,6 +58,7 @@ export interface SwimLane {
   // Where this lane's tickets go on completion when they set no Next Lane of
   // their own. Absent means None.
   nextLaneId?: string
+  nextLaneRules?: NextLaneRule[]
   // Where the lane's node sits in the graph view. Absent means its default row slot.
   graphPosition?: { x: number; y: number }
   stacksBelowPrevious?: boolean
@@ -160,6 +172,7 @@ export interface Ticket {
   // move lands, so the ticket then inherits; moveOnComplete is what arms it.
   moveToLaneId?: string
   moveOnComplete?: boolean
+  nextLaneRules?: NextLaneRule[]
   // Free text, one rule per line or bullet, confirmed by a person or an agent.
   // With rules, the ticket completes only once they pass AND the checklist does.
   moveRules?: string

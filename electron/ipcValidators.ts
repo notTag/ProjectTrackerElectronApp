@@ -1,14 +1,15 @@
-import type {
-  AutoRunTicketLaunch,
-  LaneWritePatch,
-  ProjectPriority,
-  ProjectStatus,
-  ProjectTrackerState,
-  ProjectWritePatch,
-  SwimLane,
-  Ticket,
-  TicketWorktreeRequest,
-  TicketWritePatch
+import {
+  isNextLaneRule,
+  type AutoRunTicketLaunch,
+  type LaneWritePatch,
+  type ProjectPriority,
+  type ProjectStatus,
+  type ProjectTrackerState,
+  type ProjectWritePatch,
+  type SwimLane,
+  type Ticket,
+  type TicketWorktreeRequest,
+  type TicketWritePatch
 } from '../src/shared/projectTypes.js'
 
 export const isAutoRunTicketLaunch = (value: unknown): value is AutoRunTicketLaunch => {
@@ -63,7 +64,7 @@ const TICKET_PATCH_FIELDS: Record<keyof TicketWritePatch, true> = {
   assigneeId: true, checklist: true, agentId: true, model: true, agentRun: true, externalId: true,
   externalUrl: true, fullAuto: true, externalLinks: true, moveToLaneId: true, moveOnComplete: true, version: true,
   images: true, moveRules: true, moveRulesPassedLaneId: true, readyLaneId: true,
-  lanePosition: true, lanePositionLaneId: true, machine: true
+  lanePosition: true, lanePositionLaneId: true, machine: true, nextLaneRules: true
 }
 const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
   name: true, agentPrompt: true, agentFilePath: true, outputTarget: true, orchestratorPrompt: true,
@@ -71,7 +72,8 @@ const LANE_PATCH_FIELDS: Record<keyof LaneWritePatch, true> = {
   autoRunAgentId: true, autoRunTerminalId: true, autoRunModel: true, orchestratorAgentId: true,
   orchestratorModel: true, autoRunWorktrees: true, fullAuto: true, closesTicket: true, agentSetsVersion: true,
   nextLaneId: true, orchestratorPollMinutes: true, orchestratorPollActive: true, orchestratorFilePath: true,
-  graphPosition: true, stacksBelowPrevious: true, autoRunHost: true, autoRunRemotePaths: true, orchestratorHost: true
+  graphPosition: true, stacksBelowPrevious: true, autoRunHost: true, autoRunRemotePaths: true, orchestratorHost: true,
+  nextLaneRules: true
 }
 export const TICKET_PATCH_KEYS = new Set(Object.keys(TICKET_PATCH_FIELDS))
 export const LANE_PATCH_KEYS = new Set(Object.keys(LANE_PATCH_FIELDS))
@@ -98,6 +100,8 @@ const isGraphPosition = (value: unknown): boolean =>
 const isTextRecord = (value: unknown): boolean =>
   isPlainObject(value) && Object.values(value).every((entry) => typeof entry === 'string')
 
+const isNextLaneRuleList = (value: unknown): boolean => Array.isArray(value) && value.every(isNextLaneRule)
+
 const isPatchFieldValid = (allowedKeys: Set<string>, key: string, fieldValue: unknown): boolean => {
   if (!allowedKeys.has(key)) return false
   const isString = typeof fieldValue === 'string'
@@ -105,6 +109,7 @@ const isPatchFieldValid = (allowedKeys: Set<string>, key: string, fieldValue: un
   if (OPTIONAL_TEXT_KEYS.has(key)) return isString || fieldValue == null
   if (key === 'graphPosition') return fieldValue == null || isGraphPosition(fieldValue)
   if (key === 'autoRunRemotePaths') return fieldValue == null || isTextRecord(fieldValue)
+  if (key === 'nextLaneRules') return fieldValue == null || isNextLaneRuleList(fieldValue)
   return true
 }
 

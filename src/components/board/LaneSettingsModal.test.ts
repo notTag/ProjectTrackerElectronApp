@@ -20,6 +20,7 @@ vi.mock('./boardContext', () => ({
     preferences,
     savePreferences: vi.fn(),
     editLane,
+    nextLaneOptionsFor: () => [],
     autoRunTerminal: () => ({ id: 'terminal', label: 'Terminal' }),
     orchestratorContextFor: (terminal: { id: string; label: string }) =>
       orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, '/project.sqlite')

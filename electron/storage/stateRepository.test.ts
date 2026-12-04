@@ -2178,6 +2178,103 @@ describe('workflow store (#204)', () => {
   })
 })
 
+describe('Next Lane rules (#218)', () => {
+  const rows = [
+    { rule: 'needs design', laneId: 'prd' },
+    { rule: 'half typed', laneId: '' }
+  ]
+
+  it('round-trips ticket and lane rule rows', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const ticketId = reopenedBoard(userDataPath, projectPath).tickets[0].id
+    repository.updateSwimLane(projectPath, 'idea', { nextLaneRules: rows })
+    repository.updateTicket(ticketId, { nextLaneRules: rows })
+
+    const board = reopenedBoard(userDataPath, projectPath)
+    expect(board.lanes.find((lane) => lane.id === 'idea')?.nextLaneRules).toEqual(rows)
+    expect(board.tickets.find((ticket) => ticket.id === ticketId)?.nextLaneRules).toEqual(rows)
+
+    repository.updateTicket(ticketId, { nextLaneRules: null })
+    const cleared = reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === ticketId)
+    expect(cleared?.nextLaneRules).toBeUndefined()
+  })
+
+  it('adds the columns to a database created before them, loading no rules', () => {
+    const userDataPath = freshUserDataPath()
+    const { projectPath } = seededRepository(userDataPath)
+    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN next_lane_rules_json')
+    olderDatabase.exec('ALTER TABLE tickets DROP COLUMN next_lane_rules_json')
+    olderDatabase.close()
+
+    const board = reopenedBoard(userDataPath, projectPath)
+    expect(board.lanes.every((lane) => lane.nextLaneRules === undefined)).toBe(true)
+    expect(board.tickets.every((ticket) => ticket.nextLaneRules === undefined)).toBe(true)
+  })
+
+  it('loads no rules from invalid JSON and drops malformed rows', () => {
+    const userDataPath = freshUserDataPath()
+    const { projectPath } = seededRepository(userDataPath)
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    database.prepare("UPDATE swim_lanes SET next_lane_rules_json = 'not json' WHERE project_path = ? AND id = 'idea'").run(projectPath)
+    database
+      .prepare(`UPDATE swim_lanes SET next_lane_rules_json = ? WHERE project_path = ? AND id = 'prd'`)
+      .run(JSON.stringify([{ rule: 'ok', laneId: 'idea' }, { rule: 3 }]), projectPath)
+    database.close()
+
+    const lanes = reopenedBoard(userDataPath, projectPath).lanes
+    expect(lanes.find((lane) => lane.id === 'idea')?.nextLaneRules).toBeUndefined()
+    expect(lanes.find((lane) => lane.id === 'prd')?.nextLaneRules).toEqual([{ rule: 'ok', laneId: 'idea' }])
+  })
+
+  it('keeps lane rules through a workflow save, clone and switch', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const ideaRules = () => reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')?.nextLaneRules
+    repository.updateSwimLane(projectPath, 'idea', { nextLaneRules: rows })
+    repository.saveActiveWorkflow(projectPath)
+    const cloneId = repository.cloneWorkflow(projectPath, 'Copy').boards?.[projectPath]?.activeWorkflowId ?? ''
+    repository.updateSwimLane(projectPath, 'idea', { nextLaneRules: null })
+
+    repository.activateWorkflow(projectPath, 'default')
+    expect(ideaRules()).toEqual(rows)
+    repository.activateWorkflow(projectPath, cloneId)
+    expect(ideaRules()).toEqual(rows)
+  })
+
+  it('keeps only on-board rule rows when a stored lane is added to another board', () => {
+    const userDataPath = freshUserDataPath()
+    const state = stateWithBoard()
+    const sourceProject = state.snapshot.projects[0]
+    const otherProject = { ...sourceProject, path: `${sourceProject.path}-other`, name: 'Other' }
+    const otherBoard = { lanes: [{ id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '' }], tickets: [] }
+    new StateRepository(userDataPath).saveState({
+      ...state,
+      snapshot: { ...state.snapshot, projects: [sourceProject, otherProject] },
+      boards: { ...state.boards, [otherProject.path]: otherBoard }
+    })
+    const repository = new StateRepository(userDataPath)
+    repository.createSwimLane(sourceProject.path, { id: 'qa', name: 'QA', agentPrompt: '', agentFilePath: '' })
+    repository.updateSwimLane(sourceProject.path, 'prd', {
+      nextLaneRules: [
+        { rule: 'back to ideas', laneId: 'idea' },
+        { rule: 'triage', laneId: UNASSIGNED_LANE_ID },
+        { rule: 'needs qa', laneId: 'qa' }
+      ]
+    })
+    const entry = repository.saveLaneToStore(sourceProject.path, 'prd', { agent: '', orchestrator: '' })
+
+    repository.addLaneFromStore(otherProject.path, entry.id)
+
+    const added = reopenedBoard(userDataPath, otherProject.path).lanes.find((lane) => lane.id === 'prd')
+    expect(added?.nextLaneRules).toEqual([
+      { rule: 'back to ideas', laneId: 'idea' },
+      { rule: 'triage', laneId: UNASSIGNED_LANE_ID }
+    ])
+  })
+})
+
 describe('lane visit triggers (#214)', () => {
   interface VisitRow {
     lane_id: string

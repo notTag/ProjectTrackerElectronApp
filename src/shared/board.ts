@@ -1,5 +1,5 @@
 import type { ProjectTrackerState } from './projects.js'
-import type { SwimLane, Ticket } from './tickets.js'
+import type { NextLaneRule, SwimLane, Ticket } from './tickets.js'
 
 export const boardLaneById = (board: ProjectBoard, laneId: string): SwimLane | undefined =>
   laneId === UNASSIGNED_LANE_ID ? getUnassignedLane(board) : board.lanes.find((lane) => lane.id === laneId)
@@ -19,6 +19,36 @@ export const effectiveNextLaneId = (
   const overridesCurrentLane = ticket.moveToLaneId === ticket.laneId
   const override = overridesCurrentLane ? undefined : ticket.moveToLaneId
   return override ?? lane?.nextLaneId
+}
+
+const isLaneOnBoard = (board: ProjectBoard, laneId: string): boolean =>
+  laneId === UNASSIGNED_LANE_ID || board.lanes.some((lane) => lane.id === laneId)
+
+export const usableNextLaneRules = (
+  rules: NextLaneRule[] | undefined,
+  board: ProjectBoard,
+  currentLaneId: string
+): NextLaneRule[] =>
+  (rules ?? []).filter(
+    ({ rule, laneId }) => rule.trim() !== '' && laneId !== currentLaneId && isLaneOnBoard(board, laneId)
+  )
+
+export const routedNextLaneRules = (
+  ticket: Pick<Ticket, 'nextLaneRules' | 'laneId'>,
+  lane: SwimLane | undefined,
+  board: ProjectBoard
+): NextLaneRule[] => {
+  const currentLaneId = lane?.id ?? ticket.laneId
+  return [
+    ...usableNextLaneRules(ticket.nextLaneRules, board, currentLaneId),
+    ...usableNextLaneRules(lane?.nextLaneRules, board, currentLaneId)
+  ]
+}
+
+const withoutRulesToLane = <T extends { nextLaneRules?: NextLaneRule[] }>(owner: T, laneId: string): T => {
+  if (!owner.nextLaneRules) return owner
+  const keptRules = owner.nextLaneRules.filter((row) => row.laneId !== laneId)
+  return { ...owner, nextLaneRules: keptRules }
 }
 
 export interface ProjectBoard {
@@ -395,6 +425,7 @@ export const cloneTicketOnBoard = (
     ...(copiedFields.labels && { labels: [...copiedFields.labels] }),
     ...(copiedFields.checklist && { checklist: copiedFields.checklist.map((item) => ({ ...item })) }),
     ...(copiedFields.externalLinks && { externalLinks: [...copiedFields.externalLinks] }),
+    ...(copiedFields.nextLaneRules && { nextLaneRules: copiedFields.nextLaneRules.map((row) => ({ ...row })) }),
     id: cloneId,
     laneId: storedLaneId ?? source.laneId,
     number: nextTicketNumber(board),
@@ -415,19 +446,22 @@ export const getBoard = (state: ProjectTrackerState, projectPath: string): Proje
 // to a lane the user didn't pick (e.g. the No status lane's default).
 const withoutLane = (ticket: Ticket, laneId: string): Ticket => {
   const laneFixed = ticket.laneId === laneId ? { ...ticket, laneId: UNASSIGNED_LANE_ID } : ticket
-  if (ticket.moveToLaneId !== laneId) return laneFixed
-  return { ...laneFixed, moveToLaneId: undefined }
+  const rulesFixed = withoutRulesToLane(laneFixed, laneId)
+  if (ticket.moveToLaneId !== laneId) return rulesFixed
+  return { ...rulesFixed, moveToLaneId: undefined }
 }
 
-const withoutNextLane = (lane: SwimLane, laneId: string): SwimLane =>
-  lane.nextLaneId === laneId ? { ...lane, nextLaneId: undefined } : lane
+const withoutLaneReferences = (lane: SwimLane, laneId: string): SwimLane => {
+  const rulesFixed = withoutRulesToLane(lane, laneId)
+  return lane.nextLaneId === laneId ? { ...rulesFixed, nextLaneId: undefined } : rulesFixed
+}
 
 export const removeLaneFromBoard = (board: ProjectBoard, laneId: string): ProjectBoard => {
-  const lanes = lanesWithout(board.lanes, laneId).map((lane) => withoutNextLane(lane, laneId))
+  const lanes = lanesWithout(board.lanes, laneId).map((lane) => withoutLaneReferences(lane, laneId))
   const laneBoard: ProjectBoard = {
     ...board,
     lanes,
-    ...(board.unassignedLane && { unassignedLane: withoutNextLane(board.unassignedLane, laneId) })
+    ...(board.unassignedLane && { unassignedLane: withoutLaneReferences(board.unassignedLane, laneId) })
   }
   // Another workflow may still hold this lane, so with several workflows its
   // tickets are parked like on a swap: No status now, back in it on swap back.
