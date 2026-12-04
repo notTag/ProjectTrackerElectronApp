@@ -28,6 +28,15 @@ describe('boardWrites', () => {
     ])
   })
 
+  it('never sends lane visits, which only the database writes', () => {
+    const withVisits = { ...board, tickets: [{ ...baseTicket, laneVisits: [{ laneId: 'a', enteredAt: baseTicket.createdAt }] }] }
+    expect(boardWrites(board, withVisits)).toEqual([])
+    const movedWithVisits = { ...board, tickets: [{ ...withVisits.tickets[0], laneId: 'b' }] }
+    expect(boardWrites(board, movedWithVisits)).toStrictEqual([
+      { kind: 'ticket:update', id: 't1', patch: { laneId: 'b', updatedAt: undefined } }
+    ])
+  })
+
   it('keeps a cleared field as an explicit undefined', () => {
     const before = { ...board, tickets: [{ ...baseTicket, branchName: 'feat/x' }] }
     const [write] = boardWrites(before, board)

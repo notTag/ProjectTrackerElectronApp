@@ -36,6 +36,8 @@ const askToConfirm = async (entry: WorkflowStoreEntry, action: RowAction) => {
   confirmButtonRef.value[0]?.focus()
 }
 
+const DELETE_TITLE = 'Delete from the store and its publish history. Boards using it keep their copy.'
+
 const laneCountLabel = (laneCount: number) => (laneCount === 1 ? '1 lane' : `${laneCount} lanes`)
 
 const entryDetails = (entry: WorkflowStoreEntry) => ({
@@ -100,7 +102,7 @@ onMounted(() => {
           :aria-label="pendingAction === 'delete' ? `Confirm delete ${entry.name}` : `Confirm add ${entry.name}`"
           :title="
             confirmBlocked ||
-            (pendingAction === 'delete' ? 'Delete from the store. Boards using it keep their copy.' : 'Add to this board')
+            (pendingAction === 'delete' ? DELETE_TITLE : 'Add to this board')
           "
           :disabled="Boolean(confirmBlocked)"
           @click="confirm(entry, pendingAction)"
@@ -113,7 +115,7 @@ onMounted(() => {
           <button
             class="secondary swimlane-store-button"
             :aria-label="`Delete ${entry.name} from the store`"
-            title="Delete from the store. Boards using it keep their copy."
+            :title="DELETE_TITLE"
             @click="askToConfirm(entry, 'delete')"
           >
             −

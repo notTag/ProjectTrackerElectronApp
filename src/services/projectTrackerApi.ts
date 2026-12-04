@@ -1,3 +1,5 @@
+import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
+import type { ReportRequest } from '@/shared/metricsReport'
 import { toPlainJson } from '@/shared/plainJson'
 import type {
   AgentRetryEvent,
@@ -6,6 +8,7 @@ import type {
   Clearable,
   LaneMarkdownKind,
   LaneStoreEntry,
+  LaneStoreVersion,
   ProjectRecord,
   ProjectTrackerState,
   ProjectWritePatch,
@@ -17,6 +20,7 @@ import type {
   TerminalTab,
   Ticket,
   WorkflowStoreEntry,
+  WorkflowStoreVersion,
   WorkflowSummary
 } from '@/shared/projectTypes'
 
@@ -87,6 +91,14 @@ export const projectTrackerApi = {
     return bridge().deleteLane(projectPath, laneId)
   },
 
+  lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null> {
+    return bridge().lanePromptFolderStatus(projectPath, laneId)
+  },
+
+  trashLanePromptFolder(projectPath: string, laneName: string): Promise<void> {
+    return bridge().trashLanePromptFolder(projectPath, laneName)
+  },
+
   activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState> {
     return bridge().activateWorkflow(projectPath, workflowId, saveFirst)
   },
@@ -111,16 +123,28 @@ export const projectTrackerApi = {
     return bridge().listLaneStore()
   },
 
-  saveLaneToStore(projectPath: string, laneId: string): Promise<LaneStoreEntry> {
-    return bridge().saveLaneToStore(projectPath, laneId)
+  publishLane(projectPath: string, laneId: string): Promise<ProjectTrackerState> {
+    return bridge().publishLane(projectPath, laneId)
   },
 
-  deleteLaneStoreEntry(entryId: string): Promise<void> {
+  deleteLaneStoreEntry(entryId: string): Promise<ProjectTrackerState> {
     return bridge().deleteLaneStoreEntry(entryId)
   },
 
-  addLaneFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState> {
-    return bridge().addLaneFromStore(projectPath, entryId)
+  laneStoreHistory(entryId: string): Promise<LaneStoreVersion[]> {
+    return bridge().laneStoreHistory(entryId)
+  },
+
+  restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<ProjectTrackerState> {
+    return bridge().restoreLaneStoreVersion(projectPath, entryId, versionId)
+  },
+
+  getLaneUpdate(projectPath: string, laneId: string): Promise<ProjectTrackerState> {
+    return bridge().getLaneUpdate(projectPath, laneId)
+  },
+
+  addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState> {
+    return bridge().addLaneFromStore(projectPath, entryId, versionId)
   },
 
   listWorkflowStore(): Promise<WorkflowStoreEntry[]> {
@@ -135,12 +159,24 @@ export const projectTrackerApi = {
     return bridge().deleteWorkflowStoreEntry(entryId)
   },
 
-  addWorkflowFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState> {
-    return bridge().addWorkflowFromStore(projectPath, entryId)
+  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState> {
+    return bridge().addWorkflowFromStore(projectPath, entryId, versionId)
+  },
+
+  listWorkflowStoreHistory(entryId: string): Promise<WorkflowStoreVersion[]> {
+    return bridge().listWorkflowStoreHistory(entryId)
+  },
+
+  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<ProjectTrackerState> {
+    return bridge().restoreWorkflowStoreVersion(projectPath, workflowId, versionId)
   },
 
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
     return bridge().getWorkflowUpdate(projectPath, workflowId)
+  },
+
+  deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
+    return bridge().deleteWorkflow(projectPath, workflowId)
   },
 
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord> {
@@ -284,6 +320,14 @@ export const projectTrackerApi = {
 
   getMetrics(projectPaths: string[]) {
     return bridge().getMetrics(projectPaths)
+  },
+
+  canGenerateMetricsReport() {
+    return Boolean(window.projectTracker?.generateMetricsReport)
+  },
+
+  generateMetricsReport(request: ReportRequest) {
+    return bridge().generateMetricsReport!(toPlainJson(request))
   },
 
   fetchProjectGithubIssues(githubUrl: string, since?: string) {

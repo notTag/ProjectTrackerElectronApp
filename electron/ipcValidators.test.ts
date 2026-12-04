@@ -131,3 +131,21 @@ describe('invalidPatchError', () => {
     expect(invalidPatchError('ticket', 'r').message).toBe('Invalid ticket update payload: r.')
   })
 })
+
+describe('nextLaneRules patches', () => {
+  const rows = [{ rule: 'is a bug', laneId: 'dev' }]
+
+  it('accepts rule rows and a clear on tickets and lanes', () => {
+    expect(patchRejection(TICKET_PATCH_KEYS, { nextLaneRules: rows })).toBeUndefined()
+    expect(patchRejection(LANE_PATCH_KEYS, { nextLaneRules: rows })).toBeUndefined()
+    expect(patchRejection(LANE_PATCH_KEYS, { nextLaneRules: null })).toBeUndefined()
+  })
+
+  it('rejects a non-array and malformed rows', () => {
+    const rejection = 'rejected key "nextLaneRules"'
+    expect(patchRejection(TICKET_PATCH_KEYS, { nextLaneRules: 'is a bug' })).toBe(rejection)
+    expect(patchRejection(TICKET_PATCH_KEYS, { nextLaneRules: [{ rule: 'x' }] })).toBe(rejection)
+    expect(patchRejection(LANE_PATCH_KEYS, { nextLaneRules: [{ rule: 1, laneId: 'dev' }] })).toBe(rejection)
+    expect(patchRejection(LANE_PATCH_KEYS, { nextLaneRules: [null] })).toBe(rejection)
+  })
+})

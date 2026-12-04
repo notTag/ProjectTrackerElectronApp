@@ -113,6 +113,33 @@
   font-size: 0.8rem;
 }
 
+.metrics-report-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.metrics-report-format {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.metrics-report-form .field-hint,
+.metrics-report-form .metrics-error,
+.metrics-report-actions {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.metrics-report-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .card-metrics-charts,
 .card-metrics-tiles {
   display: flex;
@@ -477,9 +504,34 @@
   color: var(--color-text-muted);
 }
 
-.machine-test-result {
-  flex-basis: 100%;
+.machine-test-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.machine-test-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.machine-test-console {
+  height: calc(4 * 1.4em + 12px);
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  overflow-y: auto;
+  border-radius: 4px;
+  color: #d4d4d4;
+  background: #1e1e1e;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.8rem;
+  line-height: 1.4;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.machine-test-console.field-error {
+  color: var(--color-destructive);
 }
 
 .machine-form,
@@ -494,4 +546,10 @@
 .remote-path-field {
   display: grid;
   gap: 2px;
+}
+
+.swimlane-store-history {
+  margin: 0 0 6px 16px;
+  padding: 0;
+  list-style: none;
 }

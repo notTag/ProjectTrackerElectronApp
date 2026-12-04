@@ -21,6 +21,8 @@ import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
 import { uiDemoPanelOpen } from '@/uiDemo'
+import { projectTrackerApi } from '@/services/projectTrackerApi'
+import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import { useMachinesStore } from '@/stores/machines'
 import {
@@ -319,12 +321,42 @@ const pendingLaneTicketCount = computed(() => {
   return board.value.tickets.filter((ticket) => ticket.laneId === pendingLane.id).length
 })
 
+const pendingLanePromptFolder = ref<LanePromptFolderStatus | null>(null)
+const trashPendingLanePromptFolder = ref(false)
+
+watch(lanePendingDeletionId, async (laneId) => {
+  pendingLanePromptFolder.value = null
+  trashPendingLanePromptFolder.value = false
+  if (!laneId) return
+  const status = await projectTrackerApi.lanePromptFolderStatus(projectPath.value, laneId).catch(() => null)
+  if (lanePendingDeletionId.value === laneId) pendingLanePromptFolder.value = status
+})
+
+const promptFolderIsTrashable = computed(() => {
+  const status = pendingLanePromptFolder.value
+  return Boolean(status?.exists && !status.sharedWith)
+})
+
+const trashLanePromptFolder = async (laneProjectPath: string, lane: SwimLane, folder: string) => {
+  try {
+    await projectTrackerApi.trashLanePromptFolder(laneProjectPath, lane.name)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    store.error = `Lane deleted; couldn't remove ${folder}: ${reason}`
+  }
+}
+
 const confirmDeleteLane = async () => {
   const lane = lanePendingDeletion.value
+  const laneProjectPath = projectPath.value
+  const wantsPromptFolderTrashed = trashPendingLanePromptFolder.value && promptFolderIsTrashable.value
+  const promptFolderToTrash = wantsPromptFolderTrashed ? pendingLanePromptFolder.value?.folder : undefined
   lanePendingDeletionId.value = null
   if (!lane) return
   openLaneId.value = null
-  await store.removeLane(projectPath.value, lane.id)
+  await store.removeLane(laneProjectPath, lane.id)
+  const laneWasDeleted = !store.board(laneProjectPath).lanes.some((boardLane) => boardLane.id === lane.id)
+  if (promptFolderToTrash && laneWasDeleted) await trashLanePromptFolder(laneProjectPath, lane, promptFolderToTrash)
 }
 
 // Runs what the lane shows: an active filter narrows the batch, so the button
@@ -612,6 +644,15 @@ const launchTerminalAutoRun = async (
         Its {{ pendingLaneTicketCount }} {{ pendingLaneTicketCount === 1 ? 'ticket' : 'tickets' }} will move to
         {{ UNASSIGNED_LANE_NAME }}.
       </p>
+      <template v-if="pendingLanePromptFolder?.exists">
+        <label class="checkbox-label">
+          <input v-model="trashPendingLanePromptFolder" type="checkbox" :disabled="!promptFolderIsTrashable" />
+          Also delete its prompt folder {{ pendingLanePromptFolder.folder }}
+        </label>
+        <p v-if="pendingLanePromptFolder.sharedWith" class="field-hint">
+          Still used by {{ pendingLanePromptFolder.sharedWith.kind }} {{ pendingLanePromptFolder.sharedWith.name }}
+        </p>
+      </template>
     </ConfirmDeleteModal>
   </ModalTransition>
 </template>

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { laneModalExpanded, laneModalSectionsOpen, lanePromptView, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
+import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
+import FullAutoToggle from './FullAutoToggle.vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import PromptViewToggle from '@/components/PromptViewToggle.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
@@ -38,13 +40,24 @@ import {
 } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
 import { useBoardContext } from './boardContext'
-import { ipcErrorMessage } from './boardFormat'
+import { lanePublishButton } from './lanePublishButton'
+import { useRowConfirm } from '@/components/rowConfirm'
 
 const props = defineProps<{ lane: SwimLane }>()
 const emit = defineEmits<{ close: []; delete: [lane: SwimLane] }>()
 
-const { store, projectPath, board, agents, preferences, savePreferences, editLane, autoRunTerminal, orchestratorContextFor } =
-  useBoardContext()
+const {
+  store,
+  projectPath,
+  board,
+  agents,
+  preferences,
+  savePreferences,
+  editLane,
+  autoRunTerminal,
+  orchestratorContextFor,
+  nextLaneOptionsFor
+} = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
 
 // Bound as :text strings so they can carry \n line breaks for the bubble's pre-line (#112).
@@ -56,6 +69,8 @@ const orchestratorPromptTip =
   '\n\nThe Agent Orchestrator markdown file below (default SwimlaneAgentPrompt/<lane>/AgentOrchestratorPrompt.md) is additional prompt context added after this text at launch. It does not replace it.' +
   `\n\n${orchestratorPromptTokenHelp()}`
 const markdownFileTip = 'Additional context, added after the prompt at launch. It does not replace the prompt. .md or .txt.'
+const LANE_FULL_AUTO_EXPLANATION =
+  "Full auto: start the next lane's agent when this lane's agent moves a ticket on. Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane sets where a ticket moves when its checklist is done."
 
 const contextFileError = (filePath: string | undefined) =>
   isContextFilePath(filePath ?? '') ? '' : 'Must end in .md or .txt, or it is skipped at launch.'
@@ -173,7 +188,8 @@ watch(
 )
 
 type LanePromptPatch = Partial<Omit<SwimLane, 'id'>>
-const uncommittedPrompts: Partial<Record<LaneMarkdownKind, { lane: SwimLane; patch: LanePromptPatch }>> = {}
+const uncommittedPrompts = reactive<Partial<Record<LaneMarkdownKind, { lane: SwimLane; patch: LanePromptPatch }>>>({})
+const hasUncommittedPrompts = computed(() => Object.keys(uncommittedPrompts).length > 0)
 
 const lanePromptPatch = (kind: LaneMarkdownKind, text: string): LanePromptPatch =>
   kind === 'agent' ? { agentPrompt: text } : orchestratorPromptPatch(text)
@@ -203,14 +219,25 @@ watch(
 onBeforeUnmount(commitTypedPrompts)
 
 const laneStoreStatus = ref<LaneStoreStatus>(idleLaneStoreStatus())
-const saveLaneToStore = async (lane: SwimLane) => {
-  commitTypedPrompts()
-  try {
-    await store.saveLaneToStore(projectPath.value, lane.id)
-    if (props.lane.id === lane.id) laneStoreStatus.value = { savedMessage: 'Saved to store', error: '' }
-  } catch (error) {
-    if (props.lane.id === lane.id) laneStoreStatus.value = { savedMessage: '', error: ipcErrorMessage(error) }
-  }
+const laneStoreLink = computed(() => board.value.laneStoreLinks?.[props.lane.id])
+const getUpdateConfirm = useRowConfirm()
+
+const publishButton = computed(() => lanePublishButton(laneStoreLink.value, hasUncommittedPrompts.value))
+
+const runLaneStoreAction = async (lane: SwimLane, action: () => Promise<boolean>, doneMessage: string) => {
+  const succeeded = await action()
+  if (props.lane.id !== lane.id) return
+  laneStoreStatus.value = succeeded ? { savedMessage: doneMessage, error: '' } : { savedMessage: '', error: store.error ?? '' }
+}
+
+const publishLane = (lane: SwimLane) => {
+  const doneMessage = laneStoreLink.value ? 'Republished' : 'Published'
+  return runLaneStoreAction(lane, () => store.publishLane(projectPath.value, lane.id), doneMessage)
+}
+
+const getLaneUpdate = (lane: SwimLane) => {
+  getUpdateConfirm.cancel()
+  return runLaneStoreAction(lane, () => store.getLaneUpdate(projectPath.value, lane.id), 'Updated from the store')
 }
 
 const onLanePromptInput = (lane: SwimLane, kind: LaneMarkdownKind, event: Event) => {
@@ -257,6 +284,12 @@ defineExpose({
     <section v-edge-resize="'lane'" class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
       <div class="ticket-modal-header">
         <p class="eyebrow">Swim lane</p>
+        <FullAutoToggle
+          v-if="showsLaneField('fullAuto', lane.id)"
+          :pressed="Boolean(lane.fullAuto)"
+          :explanation="LANE_FULL_AUTO_EXPLANATION"
+          @toggle="editLane(lane, { fullAuto: !lane.fullAuto })"
+        />
         <div ref="laneFieldsMenuRef" class="filter-menu">
           <button
             type="button"
@@ -582,6 +615,7 @@ defineExpose({
               Machine
               <MachineSelect
                 :model-value="lane.autoRunHost ?? ''"
+                inherit-label="Ticket's last machine"
                 @update:model-value="editLane(lane, { autoRunHost: $event })"
               />
             </label>
@@ -598,18 +632,6 @@ defineExpose({
               @change="editLane(lane, { autoRunWorktrees: ($event.target as HTMLInputElement).checked })"
             />
             Worktree and branch per ticket
-          </label>
-          <label v-if="showsLaneField('fullAuto', lane.id)" class="checkbox-label">
-            <input
-              type="checkbox"
-              :checked="Boolean(lane.fullAuto)"
-              aria-labelledby="lane-full-auto-label"
-              @change="editLane(lane, { fullAuto: ($event.target as HTMLInputElement).checked })"
-            />
-            <span id="lane-full-auto-label">Full auto: start the next lane's agent when this lane's agent moves a ticket on</span>
-            <InfoTip
-              text="Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane below sets where a ticket moves when its checklist is done."
-            />
           </label>
           <label v-if="showsLaneField('nextLane', lane.id)">
             Next Lane
@@ -631,6 +653,14 @@ defineExpose({
             </select>
             <span class="field-hint">Where this lane's tickets go on completion unless a ticket sets its own.</span>
           </label>
+          <template v-if="showsLaneField('nextLane', lane.id)">
+            <hr />
+            <NextLaneRulesTable
+              :rules="lane.nextLaneRules"
+              :lanes="nextLaneOptionsFor(lane.id)"
+              @update:rules="editLane(lane, { nextLaneRules: $event })"
+            />
+          </template>
           <template v-if="showsLaneField('agentSetsVersion', lane.id)">
             <label class="checkbox-label">
               <input
@@ -673,11 +703,35 @@ defineExpose({
           </button>
           <button
             class="secondary"
-            title="Save this lane's settings and prompts to the Swimlane Store, to add to any board's workflow"
-            @click="saveLaneToStore(lane)"
+            :aria-label="`${publishButton.label} ${lane.name}`"
+            :title="publishButton.title"
+            :disabled="publishButton.disabled"
+            @click="publishLane(lane)"
           >
-            Save to Store
+            {{ publishButton.label }}
           </button>
+          <template v-if="laneStoreLink?.updatePending">
+            <button
+              v-if="getUpdateConfirm.pendingActionOf(lane.id)"
+              class="secondary danger"
+              :aria-label="`Confirm get update for ${lane.name}`"
+              title="Replace this lane's settings and prompts with the store version. Local edits are lost."
+              @click="getLaneUpdate(lane)"
+              @blur="getUpdateConfirm.cancel"
+              @keydown.escape.stop="getUpdateConfirm.cancel"
+            >
+              ✓
+            </button>
+            <button
+              v-else
+              class="secondary danger"
+              :aria-label="`Get update for ${lane.name}`"
+              title="Replace this lane's settings and prompts with the store version. Local edits are lost."
+              @click="getUpdateConfirm.start(lane.id, 'update')"
+            >
+              Get update
+            </button>
+          </template>
         </template>
         <span v-else class="field-hint">This column always exists — it holds tickets with no status.</span>
         <span v-if="laneStoreStatus.error" class="field-hint field-error">{{ laneStoreStatus.error }}</span>

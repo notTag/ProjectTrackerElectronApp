@@ -507,6 +507,38 @@ describe('row-level writes', () => {
     expect(lanes.map((lane) => [lane.id, lane.name])).toEqual([['qa', 'QA'], ['idea', 'Ideas']])
   })
 
+  it("keeps a lane's machines across workflow swaps without marking the workflow unsaved", () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const hotfixId = repository.cloneWorkflow(projectPath, 'Hotfix').boards?.[projectPath].activeWorkflowId ?? ''
+    repository.activateWorkflow(projectPath, 'default')
+    const machines = { autoRunHost: 'pc', orchestratorHost: 'vps', autoRunRemotePaths: { pc: '~/code/app' } }
+    repository.updateSwimLane(projectPath, 'idea', machines)
+
+    const workflowsAfterPick = repository.getState().boards?.[projectPath].workflows ?? []
+    expect(workflowsAfterPick.find((workflow) => workflow.id === 'default')?.unsaved).toBe(false)
+    repository.activateWorkflow(projectPath, hotfixId)
+    repository.activateWorkflow(projectPath, 'default')
+
+    const ideaLane = reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')
+    expect(ideaLane).toMatchObject(machines)
+  })
+
+  it("keeps the machines of a lane the other workflow doesn't have across a swap", () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const hotfixId = repository.cloneWorkflow(projectPath, 'Hotfix').boards?.[projectPath].activeWorkflowId ?? ''
+    repository.deleteSwimLane(projectPath, 'idea')
+    repository.activateWorkflow(projectPath, 'default', true)
+    repository.updateSwimLane(projectPath, 'idea', { autoRunHost: 'pc' })
+
+    repository.activateWorkflow(projectPath, hotfixId)
+    repository.activateWorkflow(projectPath, 'default')
+
+    const ideaLane = reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')
+    expect(ideaLane?.autoRunHost).toBe('pc')
+  })
+
   it('swaps workflows A → B → A without changing lanes or any ticket lane', () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = seededRepository(userDataPath)
@@ -623,13 +655,84 @@ describe('row-level writes', () => {
 
     repository.updateTicket(before.id, { laneId: 'ops-queue' })
     const after = reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === before.id)
-    const { laneId: _laneBefore, updatedAt: _updatedBefore, ...restBefore } = before
-    const { laneId, updatedAt: _updatedAfter, ...restAfter } = after!
+    const { laneId: _laneBefore, updatedAt: _updatedBefore, laneVisits: _visitsBefore, ...restBefore } = before
+    const { laneId, updatedAt: _updatedAfter, laneVisits: _visitsAfter, ...restAfter } = after!
     expect(laneId).toBe('ops-queue')
     expect(restAfter).toEqual(restBefore)
     expect(reopenedBoard(userDataPath, projectPath).workflows?.find((workflow) => workflow.name === 'Ops')?.lanes).toContainEqual({
       id: 'ops-queue',
       name: 'Ops queue'
+    })
+  })
+
+  describe('deleteWorkflow', () => {
+    const opsBoard = (userDataPath: string) => {
+      const { repository, projectPath } = seededRepository(userDataPath)
+      const clonedState = repository.cloneWorkflow(projectPath, 'Ops')
+      const opsId = clonedState.boards?.[projectPath]?.activeWorkflowId ?? ''
+      repository.createSwimLane(projectPath, { id: 'ops-queue', name: 'Ops queue', agentPrompt: '', agentFilePath: '' })
+      repository.saveActiveWorkflow(projectPath)
+      repository.createTicket(projectPath, { id: 'ops-ticket', laneId: 'ops-queue', title: 'Ops', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
+      repository.createTicket(projectPath, { id: 'idea-ticket', laneId: 'idea', title: 'Idea', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
+      return { repository, projectPath, opsId }
+    }
+
+    const ticketLaneOf = (userDataPath: string, projectPath: string, ticketId: string) =>
+      reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === ticketId)?.laneId
+
+    it('refuses the default workflow and an unknown id', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = opsBoard(userDataPath)
+
+      expect(() => repository.deleteWorkflow(projectPath, 'default')).toThrow("The default workflow can't be deleted.")
+      expect(() => repository.deleteWorkflow(projectPath, 'ghost')).toThrow('Workflow ghost does not exist.')
+      const workflowIds = reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.id)
+      expect(workflowIds).toContain('default')
+    })
+
+    it('deletes an inactive workflow without touching the live lanes', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.activateWorkflow(projectPath, 'default')
+      const lanesBefore = reopenedBoard(userDataPath, projectPath).lanes
+
+      const deleted = repository.deleteWorkflow(projectPath, opsId)
+
+      const board = deleted.boards?.[projectPath]
+      expect(board?.workflows?.map((workflow) => workflow.id)).toEqual(['default'])
+      expect(board?.activeWorkflowId).toBe('default')
+      expect(reopenedBoard(userDataPath, projectPath).lanes).toEqual(lanesBefore)
+      expect(ticketLaneOf(userDataPath, projectPath, 'ops-ticket')).toBe('unassigned')
+    })
+
+    it('falls back to the default workflow when the active one is deleted, moving only orphaned tickets', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      database.prepare("UPDATE tickets SET closed_at = '2026-01-04T00:00:00.000Z' WHERE id = 'ops-ticket'").run()
+      const [defaultRow] = database.prepare("SELECT lanes_json FROM workflows WHERE id = 'default'").all()
+      const defaultLanes: { id: string }[] = JSON.parse(String(defaultRow.lanes_json))
+      const defaultLaneIds = defaultLanes.map((lane) => lane.id)
+
+      const deleted = repository.deleteWorkflow(projectPath, opsId)
+
+      expect(deleted.boards?.[projectPath]?.activeWorkflowId).toBe('default')
+      const liveLaneRows = database.prepare('SELECT id FROM swim_lanes WHERE project_path = ?').all(projectPath)
+      expect(liveLaneRows.map((row) => row.id).sort()).toEqual([...defaultLaneIds].sort())
+      const [opsTicket] = database.prepare("SELECT lane_id, closed_at FROM tickets WHERE id = 'ops-ticket'").all()
+      expect(opsTicket).toEqual({ lane_id: 'unassigned', closed_at: null })
+      expect(ticketLaneOf(userDataPath, projectPath, 'idea-ticket')).toBe('idea')
+      database.close()
+    })
+
+    it('keeps tickets whose lane another workflow still has', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.cloneWorkflow(projectPath, 'Ops copy')
+
+      repository.deleteWorkflow(projectPath, opsId)
+
+      expect(ticketLaneOf(userDataPath, projectPath, 'ops-ticket')).toBe('ops-queue')
     })
   })
 
@@ -783,7 +886,23 @@ const laneRowsOf = (rows: DumpedRows, projectPath: string) => rows.filter((row) 
 const laneRowsExcept = (rows: DumpedRows, projectPath: string, laneId: string) =>
   rows.filter((row) => !(row.project_path === projectPath && row.id === laneId))
 
-describe('swimlane store (#146)', () => {
+const blankPrompts: LanePrompts = { agent: '', orchestrator: '' }
+
+const memoryPromptFiles = (promptsByLaneName: Map<string, LanePrompts>): WorkflowPromptFiles => ({
+  read: (lanes) => {
+    const promptsByLaneId = lanes.map((lane) => [lane.id, promptsByLaneName.get(lane.name) ?? blankPrompts])
+    return Object.fromEntries(promptsByLaneId)
+  },
+  write: (lanes, prompts) => {
+    for (const lane of lanes) promptsByLaneName.set(lane.name, prompts[lane.id] ?? blankPrompts)
+  }
+})
+
+const pullLaneUpdates = (repository: StateRepository, projectPath: string, promptFiles: WorkflowPromptFiles) => {
+  for (const laneId of repository.outdatedLinkedLaneIds(projectPath)) repository.pullLaneUpdate(projectPath, laneId, promptFiles)
+}
+
+describe('swimlane store (#146, #206)', () => {
   const twoBoardRepository = (userDataPath: string) => {
     const state = stateWithBoard()
     const sourceProject = state.snapshot.projects[0]
@@ -823,136 +942,336 @@ describe('swimlane store (#146)', () => {
     ])
   })
 
-  it('saves a lane once, overwriting its own entry on re-save, and survives a reopen', () => {
-    const userDataPath = freshUserDataPath()
-    const { repository, sourcePath } = twoBoardRepository(userDataPath)
-
-    repository.updateSwimLane(sourcePath, 'prd', { stacksBelowPrevious: true })
-    const first = repository.saveLaneToStore(sourcePath, 'prd', markdown)
-    repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/spec/' })
-    const second = repository.saveLaneToStore(sourcePath, 'prd', { agent: '# Agent v2', orchestrator: '' })
-    repository.saveLaneToStore(sourcePath, 'idea', markdown)
-
-    expect(second.id).toBe(first.id)
-    expect(second.updatedAt).toBeDefined()
-    const reopened = new StateRepository(userDataPath)
-    expect(reopened.listLaneStore().map((entry) => [entry.laneId, entry.name])).toEqual([['idea', 'Idea'], ['prd', 'PRD']])
+  const publishedBoards = (userDataPath: string) => {
+    const boards = twoBoardRepository(userDataPath)
+    const sourcePrompts = new Map<string, LanePrompts>([['PRD', markdown]])
+    const otherPrompts = new Map<string, LanePrompts>()
+    return {
+      ...boards,
+      sourcePrompts,
+      otherPrompts,
+      sourceFiles: memoryPromptFiles(sourcePrompts),
+      otherFiles: memoryPromptFiles(otherPrompts)
+    }
+  }
+  const storedEntryRow = (userDataPath: string, entryId: string) => {
     const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
-    const stored = database.prepare('SELECT * FROM lane_store WHERE id = ?').get(first.id)!
+    const stored = database.prepare('SELECT * FROM lane_store WHERE id = ?').get(entryId)!
     database.close()
-    const laneJson = JSON.parse(String(stored.lane_json))
-    expect(laneJson).toMatchObject({ id: 'prd', output_target: 'docs/spec/', auto_run_agent_id: 'codex' })
-    expect(laneJson).not.toHaveProperty('project_path')
-    expect(laneJson).not.toHaveProperty('position')
-    expect(laneJson).not.toHaveProperty('graph_position_json')
-    expect(laneJson).not.toHaveProperty('stacks_below_previous')
-    expect(stored.agent_markdown).toBe('# Agent v2')
-  })
+    return stored
+  }
+  const onlyEntry = (repository: StateRepository) => {
+    const entries = repository.listLaneStore()
+    expect(entries).toHaveLength(1)
+    return entries[0]
+  }
+  const advanceClock = () => vi.advanceTimersByTime(1000)
 
-  it('keeps one entry per origin board lane, so the same lane saved from another board does not overwrite it', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T00:00:00.000Z') }))
+  afterEach(() => vi.useRealTimers())
+
+  it('publishes a lane without board-only columns, links it, and records version one', () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath } = twoBoardRepository(userDataPath)
+    const { repository, sourcePath, sourceFiles } = publishedBoards(userDataPath)
+    repository.updateSwimLane(sourcePath, 'prd', { stacksBelowPrevious: true, autoRunHost: 'mini' })
 
-    const fromSource = repository.saveLaneToStore(sourcePath, 'idea', markdown)
-    const fromOther = repository.saveLaneToStore(otherPath, 'idea', { agent: '# Other agent', orchestrator: '' })
+    const state = repository.publishLane(sourcePath, 'prd', sourceFiles)
 
-    expect(fromOther.id).not.toBe(fromSource.id)
-    expect(fromSource).toMatchObject({ laneId: 'idea', originProjectPath: sourcePath, updatedAt: fromSource.createdAt })
-    expect(fromOther).toMatchObject({ laneId: 'idea', originProjectPath: otherPath })
-    expect(repository.listLaneStore().map((entry) => entry.originProjectPath).sort()).toEqual([otherPath, sourcePath].sort())
+    const entry = onlyEntry(repository)
+    expect(entry).toMatchObject({ laneId: 'prd', originProjectPath: sourcePath, linkedBoardCount: 1 })
+    expect(state.boards?.[sourcePath]?.laneStoreLinks?.prd).toEqual({
+      storeEntryId: entry.id,
+      publishedAt: entry.updatedAt,
+      updatePending: false
+    })
+    const stored = storedEntryRow(userDataPath, entry.id)
+    const laneJson = JSON.parse(String(stored.lane_json))
+    expect(laneJson).toMatchObject({ id: 'prd', output_target: 'docs/prd/', agent_file_path: '', orchestrator_file_path: '' })
+    for (const column of ['project_path', 'position', 'graph_position_json', 'stacks_below_previous', 'auto_run_host', 'store_entry_id']) {
+      expect(laneJson).not.toHaveProperty(column)
+    }
+    expect(stored.agent_markdown).toBe('# Agent')
+    expect(repository.laneStoreHistory(entry.id)).toEqual([
+      expect.objectContaining({ publishedByProjectPath: sourcePath, publishedAt: entry.updatedAt, isCurrent: true })
+    ])
   })
 
   it('refuses the No status lane and missing lanes', () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath } = twoBoardRepository(userDataPath)
-    expect(() => repository.saveLaneToStore(sourcePath, UNASSIGNED_LANE_ID, markdown)).toThrow('No status')
-    expect(() => repository.saveLaneToStore(sourcePath, 'ghost', markdown)).toThrow('does not exist')
+    const { repository, sourcePath, sourceFiles } = publishedBoards(userDataPath)
+    expect(() => repository.publishLane(sourcePath, UNASSIGNED_LANE_ID, sourceFiles)).toThrow('No status')
+    expect(() => repository.publishLane(sourcePath, 'ghost', sourceFiles)).toThrow('does not exist')
   })
 
-  it('adds a stored lane to another board last, with its settings, cleared file paths and next lane', () => {
+  it('republishes from a second linked board into the same entry and adds a version', () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath } = twoBoardRepository(userDataPath)
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles, otherPrompts } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const entry = onlyEntry(repository)
+    repository.addLaneFromStore(otherPath, entry.id, otherFiles)
+    expect(otherPrompts.get('PRD')).toEqual(markdown)
+    expect(onlyEntry(repository).linkedBoardCount).toBe(2)
+
+    advanceClock()
+    repository.updateSwimLane(otherPath, 'prd', { outputTarget: 'docs/other/' })
+    repository.publishLane(otherPath, 'prd', otherFiles)
+
+    const republished = onlyEntry(repository)
+    expect(republished.id).toBe(entry.id)
+    expect(republished.originProjectPath).toBe(sourcePath)
+    expect(JSON.parse(String(storedEntryRow(userDataPath, entry.id).lane_json)).output_target).toBe('docs/other/')
+    const history = repository.laneStoreHistory(entry.id)
+    expect(history.map((version) => [version.publishedByProjectPath, version.isCurrent])).toEqual([
+      [otherPath, true],
+      [sourcePath, false]
+    ])
+    expect(history[0].publishedByName).toBe('Other')
+  })
+
+  it('refuses a second linked add to the same board', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, sourceFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    expect(() => repository.addLaneFromStore(sourcePath, onlyEntry(repository).id, sourceFiles)).toThrow(
+      'already on this board as "PRD"'
+    )
+  })
+
+  it('adds a stored lane last, with its settings, cleared file paths and next lane', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
     repository.updateSwimLane(sourcePath, 'prd', { nextLaneId: 'idea', graphPosition: { x: 4, y: 5 } })
     repository.createSwimLane(sourcePath, { id: 'qa', name: 'QA', agentPrompt: '', agentFilePath: '', nextLaneId: 'prd' })
-    const prdEntry = repository.saveLaneToStore(sourcePath, 'prd', markdown)
-    const qaEntry = repository.saveLaneToStore(sourcePath, 'qa', markdown)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    repository.publishLane(sourcePath, 'qa', sourceFiles)
+    const entryIdOf = (laneId: string) => repository.listLaneStore().find((entry) => entry.laneId === laneId)!.id
 
-    const added = repository.addLaneFromStore(otherPath, prdEntry.id)
-    repository.addLaneFromStore(otherPath, qaEntry.id)
+    repository.addLaneFromStore(otherPath, entryIdOf('prd'), otherFiles)
+    repository.addLaneFromStore(otherPath, entryIdOf('qa'), otherFiles)
 
-    expect(added).toEqual({ laneName: 'PRD', agentMarkdown: '# Agent', orchestratorMarkdown: '# Orchestrator' })
     const lanes = reopenedBoard(userDataPath, otherPath).lanes
     expect(lanes.map((lane) => lane.id)).toEqual(['idea', 'prd', 'qa'])
     const prd = lanes.find((lane) => lane.id === 'prd')
-    expect(prd).toMatchObject({
-      name: 'PRD',
-      outputTarget: 'docs/prd/',
-      autoRunAgentId: 'codex',
-      fullAuto: true,
-      orchestratorPollMinutes: 5,
-      agentFilePath: '',
-      orchestratorFilePath: '',
-      nextLaneId: 'idea'
-    })
+    expect(prd).toMatchObject({ name: 'PRD', outputTarget: 'docs/prd/', autoRunAgentId: 'codex', agentFilePath: '', nextLaneId: 'idea' })
     expect(prd?.graphPosition).toBeUndefined()
     expect(lanes.find((lane) => lane.id === 'qa')?.nextLaneId).toBe('prd')
   })
 
-  it('clears a next lane the board lacks, and refuses a lane id already there', () => {
+  it('clears a next lane the board lacks, keeps No status, and refuses a lane id already there', () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath } = twoBoardRepository(userDataPath)
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
     repository.updateSwimLane(sourcePath, 'prd', { nextLaneId: 'ghost' })
-    const prdEntry = repository.saveLaneToStore(sourcePath, 'prd', markdown)
-    const ideaEntry = repository.saveLaneToStore(sourcePath, 'idea', markdown)
+    repository.updateSwimLane(sourcePath, 'idea', { nextLaneId: UNASSIGNED_LANE_ID })
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    repository.publishLane(sourcePath, 'idea', sourceFiles)
+    const entryIdOf = (laneId: string) => repository.listLaneStore().find((entry) => entry.laneId === laneId)!.id
 
-    repository.addLaneFromStore(otherPath, prdEntry.id)
-    expect(() => repository.addLaneFromStore(otherPath, ideaEntry.id)).toThrow('already in this workflow')
-
-    const prd = reopenedBoard(userDataPath, otherPath).lanes.find((lane) => lane.id === 'prd')
-    expect(prd?.nextLaneId).toBeUndefined()
-  })
-
-  it('keeps a No status next lane even when the board has no row for it', () => {
-    const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath } = twoBoardRepository(userDataPath)
-    repository.updateSwimLane(sourcePath, 'prd', { nextLaneId: UNASSIGNED_LANE_ID })
-    const prdEntry = repository.saveLaneToStore(sourcePath, 'prd', markdown)
-
-    repository.addLaneFromStore(otherPath, prdEntry.id)
-
-    const prd = reopenedBoard(userDataPath, otherPath).lanes.find((lane) => lane.id === 'prd')
-    expect(prd?.nextLaneId).toBe(UNASSIGNED_LANE_ID)
-  })
-
-  it('refuses a lane whose prompt folder another board lane already uses', () => {
-    const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath } = twoBoardRepository(userDataPath)
-    repository.createSwimLane(otherPath, { id: 'prd-copy', name: 'PRD', agentPrompt: '', agentFilePath: '' })
-    const prdEntry = repository.saveLaneToStore(sourcePath, 'prd', markdown)
-
-    expect(() => repository.addLaneFromStore(otherPath, prdEntry.id)).toThrow('"PRD" prompt folder')
-    expect(reopenedBoard(userDataPath, otherPath).lanes.map((lane) => lane.id)).toEqual(['idea', 'prd-copy'])
+    repository.addLaneFromStore(otherPath, entryIdOf('prd'), otherFiles)
+    expect(() => repository.addLaneFromStore(otherPath, entryIdOf('idea'), otherFiles)).toThrow('already in this workflow')
+    expect(reopenedBoard(userDataPath, otherPath).lanes.find((lane) => lane.id === 'prd')?.nextLaneId).toBeUndefined()
   })
 
   it('rolls the lane back when writing its prompts fails', () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath, otherPath } = twoBoardRepository(userDataPath)
-    const prdEntry = repository.saveLaneToStore(sourcePath, 'prd', markdown)
-    const failingWrite = () => {
-      throw new Error('disk full')
+    const { repository, sourcePath, otherPath, sourceFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const failingFiles: WorkflowPromptFiles = {
+      read: sourceFiles.read,
+      write: () => {
+        throw new Error('disk full')
+      }
     }
 
-    expect(() => repository.addLaneFromStore(otherPath, prdEntry.id, failingWrite)).toThrow('disk full')
+    expect(() => repository.addLaneFromStore(otherPath, onlyEntry(repository).id, failingFiles)).toThrow('disk full')
     expect(reopenedBoard(userDataPath, otherPath).lanes.map((lane) => lane.id)).toEqual(['idea'])
   })
 
-  it('deletes an entry', () => {
+  it('pulls a republish onto a linked board with no local edits, keeping its layout and machine settings', () => {
     const userDataPath = freshUserDataPath()
-    const { repository, sourcePath } = twoBoardRepository(userDataPath)
-    const entry = repository.saveLaneToStore(sourcePath, 'prd', markdown)
-    repository.deleteLaneStoreEntry(entry.id)
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles, sourcePrompts, otherPrompts } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    repository.addLaneFromStore(otherPath, onlyEntry(repository).id, otherFiles)
+    repository.updateSwimLane(otherPath, 'prd', { autoRunHost: 'mini' })
+
+    advanceClock()
+    repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/v2/' })
+    sourcePrompts.set('PRD', { agent: '# Agent v2', orchestrator: '' })
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    expect(repository.boardsWithLaneUpdates()).toEqual([otherPath])
+
+    pullLaneUpdates(repository, otherPath, otherFiles)
+
+    expect(repository.boardsWithLaneUpdates()).toEqual([])
+    expect(repository.lane(otherPath, 'prd')).toMatchObject({ outputTarget: 'docs/v2/', autoRunHost: 'mini' })
+    expect(otherPrompts.get('PRD')).toEqual({ agent: '# Agent v2', orchestrator: '' })
+    expect(repository.getState().boards?.[otherPath]?.laneStoreLinks?.prd?.updatePending).toBe(false)
+  })
+
+  it('leaves a lane with unpublished edits alone, marks it pending and refuses its republish until Get update', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles, otherPrompts } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    repository.addLaneFromStore(otherPath, onlyEntry(repository).id, otherFiles)
+    otherPrompts.set('PRD', { agent: '# Local edit', orchestrator: '' })
+
+    advanceClock()
+    repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/v2/' })
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    pullLaneUpdates(repository, otherPath, otherFiles)
+
+    expect(repository.lane(otherPath, 'prd')?.outputTarget).toBe('docs/prd/')
+    expect(otherPrompts.get('PRD')?.agent).toBe('# Local edit')
+    expect(repository.getState().boards?.[otherPath]?.laneStoreLinks?.prd?.updatePending).toBe(true)
+    expect(() => repository.publishLane(otherPath, 'prd', otherFiles)).toThrow('Get the update first')
+
+    repository.forceLaneUpdate(otherPath, 'prd', otherFiles)
+
+    expect(repository.lane(otherPath, 'prd')?.outputTarget).toBe('docs/v2/')
+    expect(otherPrompts.get('PRD')).toEqual(markdown)
+    expect(repository.getState().boards?.[otherPath]?.laneStoreLinks?.prd?.updatePending).toBe(false)
+  })
+
+  it('restores an old version as a new current version that linked boards pull', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const entry = onlyEntry(repository)
+    repository.addLaneFromStore(otherPath, entry.id, otherFiles)
+    advanceClock()
+    repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/v2/' })
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    pullLaneUpdates(repository, otherPath, otherFiles)
+    const firstVersion = repository.laneStoreHistory(entry.id)[1]
+
+    advanceClock()
+    repository.restoreLaneStoreVersion(otherPath, entry.id, firstVersion.id)
+
+    const history = repository.laneStoreHistory(entry.id)
+    expect(history).toHaveLength(3)
+    expect(history[0]).toMatchObject({ publishedByProjectPath: otherPath, isCurrent: true })
+    expect(onlyEntry(repository).updatedAt).toBe(history[0].publishedAt)
+    pullLaneUpdates(repository, otherPath, otherFiles)
+    pullLaneUpdates(repository, sourcePath, sourceFiles)
+    expect(repository.lane(otherPath, 'prd')?.outputTarget).toBe('docs/prd/')
+    expect(repository.lane(sourcePath, 'prd')?.outputTarget).toBe('docs/prd/')
+  })
+
+  it('adds an old version as an unlinked copy', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const entry = onlyEntry(repository)
+    const [version] = repository.laneStoreHistory(entry.id)
+
+    const state = repository.addLaneFromStore(otherPath, entry.id, otherFiles, version.id)
+
+    expect(state.boards?.[otherPath]?.lanes.map((lane) => lane.id)).toEqual(['idea', 'prd'])
+    expect(state.boards?.[otherPath]?.laneStoreLinks).toBeUndefined()
+    expect(onlyEntry(repository).linkedBoardCount).toBe(1)
+  })
+
+  it('deletes an entry with its history and unlinks live and stored workflow lanes', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles, otherPrompts } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const entry = onlyEntry(repository)
+    repository.addLaneFromStore(otherPath, entry.id, otherFiles)
+    repository.saveActiveWorkflow(otherPath)
+    repository.cloneWorkflow(otherPath, 'Second')
+
+    const state = repository.deleteLaneStoreEntry(entry.id)
+
     expect(repository.listLaneStore()).toEqual([])
-    expect(() => repository.addLaneFromStore(sourcePath, entry.id)).toThrow('no longer exists')
+    expect(repository.laneStoreHistory(entry.id)).toEqual([])
+    expect(state.boards?.[sourcePath]?.laneStoreLinks).toBeUndefined()
+    expect(state.boards?.[otherPath]?.laneStoreLinks).toBeUndefined()
+    expect(repository.lane(otherPath, 'prd')?.outputTarget).toBe('docs/prd/')
+    expect(otherPrompts.get('PRD')).toEqual(markdown)
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const workflowLanes = database.prepare('SELECT lanes_json FROM workflows').all()
+    database.close()
+    for (const workflow of workflowLanes) expect(String(workflow.lanes_json)).not.toContain(entry.id)
+    expect(() => repository.addLaneFromStore(sourcePath, entry.id, sourceFiles)).toThrow('no longer exists')
+  })
+
+  it('keeps the link across a workflow switch without making the workflow unsaved', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, sourceFiles } = publishedBoards(userDataPath)
+    repository.saveActiveWorkflow(sourcePath)
+    const workflowsBefore = repository.workflowSummaries(sourcePath)
+
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+
+    expect(repository.workflowSummaries(sourcePath)).toEqual(workflowsBefore)
+    const defaultId = workflowsBefore[0].id
+    const otherState = repository.createEmptyWorkflow(sourcePath, 'Empty')
+    expect(otherState.boards?.[sourcePath]?.laneStoreLinks).toBeUndefined()
+    const backState = repository.activateWorkflow(sourcePath, defaultId)
+    expect(backState.boards?.[sourcePath]?.laneStoreLinks?.prd?.storeEntryId).toBe(onlyEntry(repository).id)
+  })
+
+  it('copies a pulled lane into the unchanged saved workflow, so a switch away and back keeps it', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    repository.addLaneFromStore(otherPath, onlyEntry(repository).id, otherFiles)
+    repository.saveActiveWorkflow(otherPath)
+    const defaultId = repository.workflowSummaries(otherPath)[0].id
+
+    advanceClock()
+    repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/v2/' })
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    pullLaneUpdates(repository, otherPath, otherFiles)
+    repository.createEmptyWorkflow(otherPath, 'Empty')
+    const backState = repository.activateWorkflow(otherPath, defaultId)
+
+    expect(repository.lane(otherPath, 'prd')?.outputTarget).toBe('docs/v2/')
+    expect(backState.boards?.[otherPath]?.laneStoreLinks?.prd?.updatePending).toBe(false)
+  })
+
+  it('refuses a store lane whose prompt folder another lane here already uses', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    repository.createSwimLane(otherPath, { id: 'local-prd', name: 'PRD', agentPrompt: '', agentFilePath: '' })
+
+    expect(() => repository.addLaneFromStore(otherPath, onlyEntry(repository).id, otherFiles)).toThrow('prompt folder')
+  })
+
+  it('republishes a lane saved before linking into its existing entry', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, sourceFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    database.exec('UPDATE swim_lanes SET store_entry_id = NULL, synced_at = NULL, synced_fingerprint = NULL')
+    database.close()
+
+    advanceClock()
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+
+    expect(repository.laneStoreHistory(onlyEntry(repository).id)).toHaveLength(2)
+  })
+
+  it('backfills one version per pre-history entry, once', () => {
+    const userDataPath = freshUserDataPath()
+    const legacy = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    legacy.exec(
+      `CREATE TABLE lane_store (id TEXT PRIMARY KEY, lane_id TEXT NOT NULL, origin_project_path TEXT NOT NULL, name TEXT NOT NULL,
+       lane_json TEXT NOT NULL, agent_markdown TEXT NOT NULL DEFAULT '', orchestrator_markdown TEXT NOT NULL DEFAULT '',
+       created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`
+    )
+    legacy.exec(
+      `INSERT INTO lane_store VALUES ('old', 'prd', '/boards/a', 'PRD', '{}', '# Agent', '', '2026-11-01T00:00:00.000Z', '2026-11-02T00:00:00.000Z')`
+    )
+    legacy.close()
+
+    new StateRepository(userDataPath).close()
+    const reopened = new StateRepository(userDataPath)
+
+    expect(reopened.laneStoreHistory('old')).toEqual([
+      expect.objectContaining({ publishedByProjectPath: '/boards/a', publishedAt: '2026-11-02T00:00:00.000Z', isCurrent: true })
+    ])
+    expect(reopened.listLaneStore()).toEqual([expect.objectContaining({ id: 'old', linkedBoardCount: 0 })])
   })
 })
 
@@ -1637,6 +1956,28 @@ describe('closed_at triggers (#27)', () => {
     expect(repository.closedTicketMetrics([projectPath], windows)).toEqual([])
     cli.close()
   })
+
+  it('lists completed work only from closing lanes, only for visible, non-archived projects', () => {
+    const { repository, projectPath, cli } = setUp()
+    cli.exec(`
+      UPDATE tickets SET lane_id = 'in-dev', pull_request_url = 'https://github.com/o/r/pull/9',
+        pull_request_merged_at = '2026-11-08T10:00:00.000Z' WHERE id = 'ticket-a';
+      UPDATE tickets SET closed_at = '2026-11-09T10:00:00.000Z' WHERE id = 'ticket-a';
+    `)
+    const completedWork = repository.completedWorkOf(projectPath)
+    expect(completedWork?.items).toEqual([
+      expect.objectContaining({
+        closedAt: '2026-11-09T10:00:00.000Z',
+        pullRequestUrl: 'https://github.com/o/r/pull/9',
+        pullRequestMergedAt: '2026-11-08T10:00:00.000Z'
+      })
+    ])
+    expect(repository.completedWorkOf('/not/a/project')).toBeUndefined()
+
+    cli.exec(`UPDATE projects SET archived = 1`)
+    expect(repository.completedWorkOf(projectPath)).toBeUndefined()
+    cli.close()
+  })
 })
 
 describe('snapshots', () => {
@@ -1778,18 +2119,6 @@ describe('StateRepository on a bad database file', () => {
 })
 
 describe('workflow store (#204)', () => {
-  const blankPrompts: LanePrompts = { agent: '', orchestrator: '' }
-
-  const memoryPromptFiles = (promptsByLaneName: Map<string, LanePrompts>): WorkflowPromptFiles => ({
-    read: (lanes) => {
-      const promptsByLaneId = lanes.map((lane) => [lane.id, promptsByLaneName.get(lane.name) ?? blankPrompts])
-      return Object.fromEntries(promptsByLaneId)
-    },
-    write: (lanes, prompts) => {
-      for (const lane of lanes) promptsByLaneName.set(lane.name, prompts[lane.id] ?? blankPrompts)
-    }
-  })
-
   const sharedBoards = (userDataPath: string) => {
     const state = stateWithBoard()
     const sourceProject = state.snapshot.projects[0]
@@ -1868,6 +2197,19 @@ describe('workflow store (#204)', () => {
     expect(repository.listWorkflowStore()).toEqual([
       expect.objectContaining({ id: rows[0].id, name: 'Release Flow', laneCount: 2, originProjectPath: sourcePath })
     ])
+  })
+
+  it('keeps the store entry when its board workflow is deleted, so it can be added again', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, releaseId, sourceFiles } = sharedBoards(userDataPath)
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [entry] = repository.listWorkflowStore()
+
+    repository.deleteWorkflow(sourcePath, releaseId)
+
+    expect(repository.listWorkflowStore()).toEqual([entry])
+    const readded = repository.addWorkflowFromStore(sourcePath, entry.id, sourceFiles)
+    expect(summaryOf(readded, sourcePath, 'Release Flow')?.storeEntryId).toBe(entry.id)
   })
 
   it('refuses an unsaved, empty or unknown workflow', () => {
@@ -2037,5 +2379,363 @@ describe('workflow store (#204)', () => {
     repository.pullWorkflowUpdates(sourcePath, sourceFiles)
 
     expect(summaryOf(repository.getState(), sourcePath, 'Release Flow')).toMatchObject({ unsaved: true, updatePending: true })
+  })
+
+  describe('publish history (#205)', () => {
+    const versionRows = (userDataPath: string) => {
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      const rows = database.prepare('SELECT * FROM workflow_store_versions ORDER BY published_at, rowid').all()
+      database.close()
+      return rows
+    }
+
+    const publishTwice = (userDataPath: string) => {
+      const boards = sharedBoards(userDataPath)
+      const { repository, sourcePath, releaseId, sourcePrompts, sourceFiles } = boards
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+      repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+      sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '' })
+      vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+      repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+      const [entry] = repository.listWorkflowStore()
+      const [second, first] = repository.listWorkflowStoreHistory(entry.id)
+      return { ...boards, entry, first, second }
+    }
+
+    it('keeps every publish as a version, newest first, marking the current one', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, entry } = publishTwice(userDataPath)
+
+      expect(repository.listWorkflowStoreHistory(entry.id)).toEqual([
+        expect.objectContaining({
+          versionNumber: 2,
+          publishedAt: '2026-12-02T00:00:00.000Z',
+          publishedByProjectPath: sourcePath,
+          isCurrent: true
+        }),
+        expect.objectContaining({ versionNumber: 1, publishedAt: '2026-12-01T00:00:00.000Z', isCurrent: false })
+      ])
+      const prompts = versionRows(userDataPath).map((row) => JSON.parse(String(row.prompts_json)).prd.agent)
+      expect(prompts).toEqual(['# PRD agent', '# PRD agent v2'])
+    })
+
+    it('restores an old version from another linked board as a new current version', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, otherPath, sourcePrompts, sourceFiles, otherPrompts, otherFiles, entry, first } =
+        publishTwice(userDataPath)
+      repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+      const otherReleaseId = summaryOf(repository.getState(), otherPath, 'Release Flow')?.id ?? ''
+      vi.setSystemTime(new Date('2026-12-03T00:00:00.000Z'))
+
+      const restored = repository.restoreWorkflowStoreVersion(otherPath, otherReleaseId, first.id, otherFiles)
+
+      const history = repository.listWorkflowStoreHistory(entry.id)
+      expect(history.map((version) => version.versionNumber)).toEqual([3, 2, 1])
+      expect(history[0]).toMatchObject({ publishedByProjectPath: otherPath, publishedAt: '2026-12-03T00:00:00.000Z' })
+      expect(storeRows(userDataPath)[0]).toMatchObject({ updated_at: '2026-12-03T00:00:00.000Z' })
+      expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent')
+      expect(summaryOf(restored, otherPath, 'Release Flow')).toMatchObject({ updatePending: false })
+      expect(repository.boardsWithWorkflowUpdates()).toEqual([sourcePath])
+      repository.pullWorkflowUpdates(sourcePath, sourceFiles)
+      expect(sourcePrompts.get('PRD')?.agent).toBe('# PRD agent')
+    })
+
+    it('refuses to restore the current version, a foreign version, or over unpublished edits', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, releaseId, sourcePrompts, sourceFiles, first, second } = publishTwice(userDataPath)
+      const restore = (versionId: string) =>
+        repository.restoreWorkflowStoreVersion(sourcePath, releaseId, versionId, sourceFiles)
+
+      expect(() => restore(second.id)).toThrow('already current')
+      expect(() => restore('ghost')).toThrow("not in this workflow's history")
+
+      sourcePrompts.set('PRD', { agent: '# unpublished', orchestrator: '' })
+      expect(() => restore(first.id)).toThrow('Save or publish')
+      sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '' })
+
+      repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/spec/' })
+      expect(() => restore(first.id)).toThrow('Save or publish')
+      expect(versionRows(userDataPath)).toHaveLength(2)
+    })
+
+    it('refuses to restore while the board is behind the store', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherPrompts, otherFiles, entry, first } =
+        publishTwice(userDataPath)
+      repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+      const otherReleaseId = summaryOf(repository.getState(), otherPath, 'Release Flow')?.id ?? ''
+      otherPrompts.set('PRD', { agent: '# local', orchestrator: '' })
+      vi.setSystemTime(new Date('2026-12-03T00:00:00.000Z'))
+      repository.restoreWorkflowStoreVersion(sourcePath, releaseId, first.id, sourceFiles)
+      repository.pullWorkflowUpdates(otherPath, otherFiles)
+
+      expect(() => repository.restoreWorkflowStoreVersion(otherPath, otherReleaseId, first.id, otherFiles)).toThrow(
+        'Get the update first'
+      )
+    })
+
+    it('copies a version onto a board as a new unlinked workflow', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePrompts, otherPath, otherPrompts, otherFiles, entry, first } = publishTwice(userDataPath)
+
+      const copied = repository.addWorkflowFromStore(otherPath, entry.id, otherFiles, first.id)
+
+      const copy = summaryOf(copied, otherPath, 'Release Flow (v1)')
+      expect(copy?.lanes.map((lane) => lane.id)).toEqual(['idea', 'prd'])
+      expect(copy?.storeEntryId).toBeUndefined()
+      expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent')
+      expect(sourcePrompts.get('PRD')?.agent).toBe('# PRD agent v2')
+      expect(() => repository.addWorkflowFromStore(otherPath, entry.id, otherFiles, first.id)).toThrow('already exists')
+      expect(() => repository.addWorkflowFromStore(otherPath, entry.id, otherFiles, 'ghost')).toThrow(
+        "not in this workflow's history"
+      )
+    })
+
+    it('deletes the history with the store entry', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, entry } = publishTwice(userDataPath)
+
+      repository.deleteWorkflowStoreEntry(entry.id)
+
+      expect(versionRows(userDataPath)).toEqual([])
+    })
+
+    it('backfills one version for a store entry published before history existed, once', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, releaseId, sourceFiles } = sharedBoards(userDataPath)
+      repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+      repository.close()
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      database.exec('DELETE FROM workflow_store_versions')
+      database.close()
+
+      new StateRepository(userDataPath).close()
+      const reopened = new StateRepository(userDataPath)
+
+      const [entry] = reopened.listWorkflowStore()
+      expect(reopened.listWorkflowStoreHistory(entry.id)).toEqual([
+        expect.objectContaining({ versionNumber: 1, publishedAt: entry.updatedAt, publishedByProjectPath: sourcePath })
+      ])
+    })
+  })
+})
+
+describe('Next Lane rules (#218)', () => {
+  const rows = [
+    { rule: 'needs design', laneId: 'prd' },
+    { rule: 'half typed', laneId: '' }
+  ]
+
+  it('round-trips ticket and lane rule rows', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const ticketId = reopenedBoard(userDataPath, projectPath).tickets[0].id
+    repository.updateSwimLane(projectPath, 'idea', { nextLaneRules: rows })
+    repository.updateTicket(ticketId, { nextLaneRules: rows })
+
+    const board = reopenedBoard(userDataPath, projectPath)
+    expect(board.lanes.find((lane) => lane.id === 'idea')?.nextLaneRules).toEqual(rows)
+    expect(board.tickets.find((ticket) => ticket.id === ticketId)?.nextLaneRules).toEqual(rows)
+
+    repository.updateTicket(ticketId, { nextLaneRules: null })
+    const cleared = reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === ticketId)
+    expect(cleared?.nextLaneRules).toBeUndefined()
+  })
+
+  it('adds the columns to a database created before them, loading no rules', () => {
+    const userDataPath = freshUserDataPath()
+    const { projectPath } = seededRepository(userDataPath)
+    const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    olderDatabase.exec('ALTER TABLE swim_lanes DROP COLUMN next_lane_rules_json')
+    olderDatabase.exec('ALTER TABLE tickets DROP COLUMN next_lane_rules_json')
+    olderDatabase.close()
+
+    const board = reopenedBoard(userDataPath, projectPath)
+    expect(board.lanes.every((lane) => lane.nextLaneRules === undefined)).toBe(true)
+    expect(board.tickets.every((ticket) => ticket.nextLaneRules === undefined)).toBe(true)
+  })
+
+  it('loads no rules from invalid JSON and drops malformed rows', () => {
+    const userDataPath = freshUserDataPath()
+    const { projectPath } = seededRepository(userDataPath)
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    database.prepare("UPDATE swim_lanes SET next_lane_rules_json = 'not json' WHERE project_path = ? AND id = 'idea'").run(projectPath)
+    database
+      .prepare(`UPDATE swim_lanes SET next_lane_rules_json = ? WHERE project_path = ? AND id = 'prd'`)
+      .run(JSON.stringify([{ rule: 'ok', laneId: 'idea' }, { rule: 3 }]), projectPath)
+    database.close()
+
+    const lanes = reopenedBoard(userDataPath, projectPath).lanes
+    expect(lanes.find((lane) => lane.id === 'idea')?.nextLaneRules).toBeUndefined()
+    expect(lanes.find((lane) => lane.id === 'prd')?.nextLaneRules).toEqual([{ rule: 'ok', laneId: 'idea' }])
+  })
+
+  it('keeps lane rules through a workflow save, clone and switch', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const ideaRules = () => reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')?.nextLaneRules
+    repository.updateSwimLane(projectPath, 'idea', { nextLaneRules: rows })
+    repository.saveActiveWorkflow(projectPath)
+    const cloneId = repository.cloneWorkflow(projectPath, 'Copy').boards?.[projectPath]?.activeWorkflowId ?? ''
+    repository.updateSwimLane(projectPath, 'idea', { nextLaneRules: null })
+
+    repository.activateWorkflow(projectPath, 'default')
+    expect(ideaRules()).toEqual(rows)
+    repository.activateWorkflow(projectPath, cloneId)
+    expect(ideaRules()).toEqual(rows)
+  })
+
+  it('keeps only on-board rule rows when a stored lane is added to another board', () => {
+    const userDataPath = freshUserDataPath()
+    const state = stateWithBoard()
+    const sourceProject = state.snapshot.projects[0]
+    const otherProject = { ...sourceProject, path: `${sourceProject.path}-other`, name: 'Other' }
+    const otherBoard = { lanes: [{ id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '' }], tickets: [] }
+    new StateRepository(userDataPath).saveState({
+      ...state,
+      snapshot: { ...state.snapshot, projects: [sourceProject, otherProject] },
+      boards: { ...state.boards, [otherProject.path]: otherBoard }
+    })
+    const repository = new StateRepository(userDataPath)
+    repository.createSwimLane(sourceProject.path, { id: 'qa', name: 'QA', agentPrompt: '', agentFilePath: '' })
+    repository.updateSwimLane(sourceProject.path, 'prd', {
+      nextLaneRules: [
+        { rule: 'back to ideas', laneId: 'idea' },
+        { rule: 'triage', laneId: UNASSIGNED_LANE_ID },
+        { rule: 'needs qa', laneId: 'qa' }
+      ]
+    })
+    const promptFiles = memoryPromptFiles(new Map())
+    repository.publishLane(sourceProject.path, 'prd', promptFiles)
+    const [entry] = repository.listLaneStore()
+
+    repository.addLaneFromStore(otherProject.path, entry.id, promptFiles)
+
+    const added = reopenedBoard(userDataPath, otherProject.path).lanes.find((lane) => lane.id === 'prd')
+    expect(added?.nextLaneRules).toEqual([
+      { rule: 'back to ideas', laneId: 'idea' },
+      { rule: 'triage', laneId: UNASSIGNED_LANE_ID }
+    ])
+  })
+})
+
+describe('lane visit triggers (#214)', () => {
+  interface VisitRow {
+    lane_id: string
+    entered_at: string
+    left_at: string | null
+    backfilled: number
+  }
+
+  const setUp = () => {
+    const userDataPath = freshUserDataPath()
+    const repository = new StateRepository(userDataPath)
+    const state = stateWithBoard()
+    const projectPath = state.snapshot.projects[0].path
+    repository.saveState(state)
+    const cli = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const visitsOf = (ticketId: string) =>
+      cli
+        .prepare('SELECT lane_id, entered_at, left_at, backfilled FROM ticket_lane_visits WHERE ticket_id = ? ORDER BY id')
+        .all(ticketId) as unknown as VisitRow[]
+    const moveWithCli = (ticketId: string, laneId: string) =>
+      cli.prepare('UPDATE tickets SET lane_id = ? WHERE id = ?').run(laneId, ticketId)
+    return { userDataPath, repository, projectPath, cli, visitsOf, moveWithCli }
+  }
+
+  it('opens one visit when a ticket is created', () => {
+    const { repository, projectPath, cli, visitsOf } = setUp()
+    repository.createTicket(projectPath, {
+      id: 'ticket-c',
+      laneId: 'prd',
+      title: 'C',
+      description: '',
+      createdAt: '2026-01-01T00:00:00.000Z'
+    })
+    expect(visitsOf('ticket-c')).toEqual([expect.objectContaining({ lane_id: 'prd', left_at: null, backfilled: 0 })])
+    cli.close()
+  })
+
+  it('closes the open visit and opens the next at the same instant on a move', () => {
+    const { cli, visitsOf, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    const [left, entered] = visitsOf('ticket-a')
+    expect(left).toMatchObject({ lane_id: 'idea' })
+    expect(left.left_at).toBe(entered.entered_at)
+    expect(entered).toMatchObject({ lane_id: 'prd', left_at: null })
+    cli.close()
+  })
+
+  it('records a move back as a new visit to the earlier lane', () => {
+    const { cli, visitsOf, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    moveWithCli('ticket-a', 'idea')
+    expect(visitsOf('ticket-a').map((visit) => visit.lane_id)).toEqual(['idea', 'prd', 'idea'])
+    cli.close()
+  })
+
+  it('writes no visit on an update that keeps the lane, from the app or the CLI', () => {
+    const { repository, projectPath, cli, visitsOf } = setUp()
+    repository.updateTicket('ticket-a', { title: 'Renamed' })
+    const state = repository.getState()
+    state.boards[projectPath].tickets[0].description = 'edited'
+    repository.saveState(state)
+    cli.prepare("UPDATE tickets SET lane_id = lane_id, title = 'Again' WHERE id = 'ticket-a'").run()
+    expect(visitsOf('ticket-a')).toHaveLength(1)
+    cli.close()
+  })
+
+  it('loads visits with the board and with the ticket an update returns', () => {
+    const { repository, projectPath, cli, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    const loaded = repository.getState().boards[projectPath].tickets.find((ticket) => ticket.id === 'ticket-a')!
+    expect(loaded.laneVisits?.map((visit) => visit.laneId)).toEqual(['idea', 'prd'])
+    expect(loaded.laneVisits?.[1].leftAt).toBeUndefined()
+
+    const updated = repository.updateTicket('ticket-a', { laneId: 'idea' })
+    expect(updated.laneVisits?.map((visit) => visit.laneId)).toEqual(['idea', 'prd', 'idea'])
+    cli.close()
+  })
+
+  it('a whole-state save with edited visits writes nothing for them', () => {
+    const { repository, projectPath, cli, visitsOf, moveWithCli } = setUp()
+    moveWithCli('ticket-a', 'prd')
+    const state = repository.getState()
+    const updatedAtBefore = cli.prepare("SELECT updated_at FROM tickets WHERE id = 'ticket-a'").get()?.updated_at
+    state.boards[projectPath].tickets[0].laneVisits = []
+    repository.saveState(state)
+    expect(visitsOf('ticket-a')).toHaveLength(2)
+    expect(cli.prepare("SELECT updated_at FROM tickets WHERE id = 'ticket-a'").get()?.updated_at).toBe(updatedAtBefore)
+    cli.close()
+  })
+
+  it('backfills one open visit per ticket when opening a schema 7 database, once', () => {
+    const { userDataPath, cli, visitsOf } = setUp()
+    cli.exec('DELETE FROM ticket_lane_visits')
+    cli.exec('UPDATE schema_meta SET version = 7')
+
+    new StateRepository(userDataPath)
+    const backfilled = visitsOf('ticket-a')
+    expect(backfilled).toEqual([expect.objectContaining({ lane_id: 'idea', left_at: null, backfilled: 1 })])
+    expect(visitsOf('ticket-b')).toHaveLength(1)
+
+    new StateRepository(userDataPath)
+    expect(visitsOf('ticket-a')).toEqual(backfilled)
+    cli.close()
+  })
+
+  it('removes a ticket’s visits when the app deletes it, and orphans from CLI deletes on open', () => {
+    const { userDataPath, repository, cli, visitsOf } = setUp()
+    repository.deleteTicket('ticket-a')
+    expect(visitsOf('ticket-a')).toEqual([])
+
+    const sqliteCli = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME), { enableForeignKeyConstraints: false })
+    sqliteCli.exec("DELETE FROM tickets WHERE id = 'ticket-b'")
+    sqliteCli.close()
+    expect(visitsOf('ticket-b')).toHaveLength(1)
+    new StateRepository(userDataPath)
+    expect(visitsOf('ticket-b')).toEqual([])
+    cli.close()
   })
 })
