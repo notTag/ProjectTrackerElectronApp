@@ -16,6 +16,7 @@ import type {
   TicketWritePatch
 } from '../src/shared/projectTypes.js'
 import type { IpcChannel, PageFindResult, ProjectTrackerBridge } from '../src/shared/bridgeApi.js'
+import type { ReportRequest } from '../src/shared/metricsReport.js'
 
 // Copy of src/shared/plainJson.ts: a sandboxed preload can only require('electron').
 const toPlainJson = <T,>(value: T): T => {
@@ -60,6 +61,10 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('lane:update', { projectPath, laneId, patch }),
   reorderLanes: (projectPath: string, laneIds: string[]) => invokePlain('lane:reorder', { projectPath, laneIds }),
   deleteLane: (projectPath: string, laneId: string) => invokePlain('lane:delete', { projectPath, laneId }),
+  lanePromptFolderStatus: (projectPath: string, laneId: string) =>
+    invokePlain('lane:prompt-folder-status', { projectPath, laneId }),
+  trashLanePromptFolder: (projectPath: string, laneName: string) =>
+    invokePlain('lane:trash-prompt-folder', { projectPath, laneName }),
   activateWorkflow: (projectPath: string, workflowId: string, saveFirst: boolean) =>
     invokePlain('workflow:activate', { projectPath, workflowId, saveFirst }),
   createEmptyWorkflow: (projectPath: string, name: string, saveFirst: boolean) =>
@@ -80,8 +85,11 @@ contextBridge.exposeInMainWorld('projectTracker', {
   publishWorkflow: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:publish', { projectPath, workflowId }),
   deleteWorkflowStoreEntry: (entryId: string) => invokePlain('workflow-store:delete', { entryId }),
-  addWorkflowFromStore: (projectPath: string, entryId: string) =>
-    invokePlain('workflow-store:add', { projectPath, entryId }),
+  addWorkflowFromStore: (projectPath: string, entryId: string, versionId?: string) =>
+    invokePlain('workflow-store:add', { projectPath, entryId, versionId }),
+  listWorkflowStoreHistory: (entryId: string) => invokePlain('workflow-store:history', { entryId }),
+  restoreWorkflowStoreVersion: (projectPath: string, workflowId: string, versionId: string) =>
+    invokePlain('workflow-store:restore', { projectPath, workflowId, versionId }),
   getWorkflowUpdate: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath: string, workflowId: string) => invokePlain('workflow:delete', { projectPath, workflowId }),
@@ -148,6 +156,7 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('lane:ensure-markdown-files', { projectPath, laneId }),
   fetchProjectGithub: (githubUrl: string) => invokePlain('project:fetch-github', githubUrl),
   getMetrics: (projectPaths: string[]) => invokePlain('metrics:get', { projectPaths }),
+  generateMetricsReport: (request: ReportRequest) => invokePlain('metrics:report', request),
   fetchProjectGithubIssues: (githubUrl: string, since?: string) =>
     invokePlain('project:fetch-github-issues', { githubUrl, since }),
   fetchTicketPullRequest: (githubUrl: string, branchName: string, pullRequestUrl?: string) =>

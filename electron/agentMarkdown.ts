@@ -38,9 +38,11 @@ export const resolveAgentMarkdownPath = (target: AgentMarkdownTarget): string =>
     return resolved
   }
 
-  const laneFolder = laneFolderName(target.laneName)
-  return path.join(projectPath, SWIMLANE_PROMPT_DIRECTORY, laneFolder, fileName)
+  return path.join(defaultLaneFolderPath(projectPath, target.laneName), fileName)
 }
+
+export const defaultLaneFolderPath = (projectPath: string, laneName: string): string =>
+  path.join(path.resolve(projectPath), SWIMLANE_PROMPT_DIRECTORY, laneFolderName(laneName))
 
 const readIfExists = (filePath: string): string => (existsSync(filePath) ? readFileSync(filePath, 'utf8') : '')
 

@@ -1,11 +1,18 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { createSSRApp, h } from 'vue'
+import { createSSRApp, h, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
 
+import WorkflowHistoryList from '@/components/WorkflowHistoryList.vue'
 import WorkflowStoreSection from '@/components/WorkflowStoreSection.vue'
 import WorkflowsModal from '@/components/WorkflowsModal.vue'
-import { createSeedState, getBoard, type WorkflowStoreEntry, type WorkflowSummary } from '@/shared/projectTypes'
+import {
+  createSeedState,
+  getBoard,
+  type WorkflowStoreEntry,
+  type WorkflowStoreVersion,
+  type WorkflowSummary
+} from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
 const seed = createSeedState()
@@ -30,8 +37,13 @@ const workflowSummary = (overrides: Partial<WorkflowSummary>): WorkflowSummary =
 })
 
 const renderWith = async (
-  component: typeof WorkflowStoreSection | typeof WorkflowsModal,
-  { workflows, entries = [], agentRunning = false }: { workflows?: WorkflowSummary[]; entries?: WorkflowStoreEntry[]; agentRunning?: boolean }
+  component: Component,
+  {
+    workflows,
+    entries = [],
+    agentRunning = false,
+    extraProps = {}
+  }: { workflows?: WorkflowSummary[]; entries?: WorkflowStoreEntry[]; agentRunning?: boolean; extraProps?: Record<string, unknown> }
 ) => {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -42,7 +54,7 @@ const renderWith = async (
   store.state = { ...seed, boards: { [projectPath]: { ...board, tickets: [ticket], workflows, activeWorkflowId } } }
   if (agentRunning) store.agentRunning = { t1: true }
   store.workflowStoreEntries = entries
-  const app = createSSRApp({ render: () => h(component, { projectPath }) })
+  const app = createSSRApp({ render: () => h(component, { projectPath, ...extraProps }) })
   app.use(pinia)
   return renderToString(app)
 }
@@ -101,6 +113,51 @@ describe('WorkflowsModal publish buttons', () => {
     expect(html).toMatch(/aria-label="Publish Blank" title="Add lanes before publishing" disabled/)
     expect(html).toMatch(/aria-label="Republish Release" title="The store has a newer version \([^)]+\)\. Get the update first\." disabled/)
     expect(html).toMatch(/aria-label="Get update for Release" title="Replace this board&#39;s lanes and prompts[^"]*"(?! disabled)/)
+  })
+
+  it('disables History until a workflow is published (#205)', async () => {
+    const fresh = workflowSummary({})
+    const published = workflowSummary({ id: 'release', name: 'Release', storeEntryId: 'entry-1', publishedAt: '2026-01-02T00:00:00.000Z' })
+    const html = await renderWith(WorkflowsModal, { workflows: [fresh, published] })
+    expect(html).toMatch(/aria-label="History of Development Workflow" aria-expanded="false" title="Publish this workflow to start its history" disabled/)
+    expect(html).toMatch(/aria-label="History of Release" aria-expanded="false" title="Show every published version of this workflow"(?! disabled)/)
+  })
+
+  it('mentions the publish history in the store delete tooltip (#205)', async () => {
+    const html = await renderWith(WorkflowStoreSection, { entries: [storeEntry('Release Flow')] })
+    expect(html).toContain('title="Delete from the store and its publish history. Boards using it keep their copy."')
+  })
+})
+
+describe('WorkflowHistoryList (#205)', () => {
+  const linked = workflowSummary({ id: 'release', name: 'Release', storeEntryId: 'entry-1', publishedAt: '2026-01-02T00:00:00.000Z' })
+  const versions: WorkflowStoreVersion[] = [
+    { id: 'v2', versionNumber: 2, publishedAt: '2026-01-02T00:00:00.000Z', publishedByProjectPath: projectPath, isCurrent: true },
+    { id: 'v1', versionNumber: 1, publishedAt: '2026-01-01T00:00:00.000Z', publishedByProjectPath: '/code/gone-board', isCurrent: false }
+  ]
+  const renderHistory = (workflow: WorkflowSummary, agentRunning = false) =>
+    renderWith(WorkflowHistoryList, { workflows: [workflow], agentRunning, extraProps: { workflow, versions } })
+
+  it('lists versions newest first with the board name and a Current marker, and no Restore on the current one', async () => {
+    const html = await renderHistory(linked)
+    const boardName = seed.snapshot.projects[0].name
+    expect(html.indexOf('v2')).toBeLessThan(html.indexOf('v1'))
+    expect(html).toContain(`· ${boardName}`)
+    expect(html).toContain('· gone-board')
+    expect(html).toContain('>Current</span>')
+    expect(html).not.toContain('aria-label="Restore v2"')
+    expect(html).toMatch(/aria-label="Restore v1" title="Make this the current store version\.[^"]*"(?! disabled)/)
+    expect(html).toMatch(/aria-label="Copy v2 to this board" title="Add this version to this board as a new workflow"(?! disabled)/)
+  })
+
+  it('disables Restore while unsaved or behind, and Restore and Copy while agents run', async () => {
+    expect(await renderHistory({ ...linked, unsaved: true })).toMatch(
+      /aria-label="Restore v1" title="Save this workflow&#39;s lane edits first" disabled/
+    )
+    expect(await renderHistory({ ...linked, updatePending: true })).toMatch(/aria-label="Restore v1" title="Get the update first" disabled/)
+    const running = await renderHistory(linked, true)
+    expect(running).toMatch(/aria-label="Restore v1" title="Restore is unavailable while agents are running[^"]*" disabled/)
+    expect(running).toMatch(/aria-label="Copy v1 to this board" title="Adding a workflow is unavailable while agents are running[^"]*" disabled/)
   })
 })
 

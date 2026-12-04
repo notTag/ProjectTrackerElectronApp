@@ -26,8 +26,10 @@ import type {
   Ticket,
   TicketWritePatch,
   WorkflowStoreEntry,
+  WorkflowStoreVersion,
   WorkflowSummary
 } from './projectTypes.js'
+import type { ReportRequest, ReportResult } from './metricsReport.js'
 
 // Channels both transports carry: Electron IPC (preload.cts) and the local web
 // server (electron/web/server.ts). The handlers for them live in
@@ -48,6 +50,8 @@ export const IPC_CHANNELS = [
   'lane:update',
   'lane:reorder',
   'lane:delete',
+  'lane:prompt-folder-status',
+  'lane:trash-prompt-folder',
   'workflow:activate',
   'workflow:createEmpty',
   'workflow:save',
@@ -66,6 +70,8 @@ export const IPC_CHANNELS = [
   'workflow-store:delete',
   'workflow-store:add',
   'workflow-store:get-update',
+  'workflow-store:history',
+  'workflow-store:restore',
   'project:update',
   'projects:scan',
   'projects:scan-cancel',
@@ -84,6 +90,7 @@ export const IPC_CHANNELS = [
   'app:database-path',
   'terminal:tabs-alive',
   'metrics:get',
+  'metrics:report',
   'project:fetch-github',
   'ticket:fetch-pull-request',
   'project:fetch-github-issues',
@@ -93,6 +100,17 @@ export const IPC_CHANNELS = [
 ] as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]
+
+export interface LanePromptFolderUser {
+  kind: 'workflow' | 'lane'
+  name: string
+}
+
+export interface LanePromptFolderStatus {
+  folder: string
+  exists: boolean
+  sharedWith?: LanePromptFolderUser
+}
 
 export type PageFindResult = { activeMatchOrdinal: number; matches: number; finalUpdate: boolean }
 
@@ -105,6 +123,7 @@ export interface ProjectTrackerBridge {
   stopFindInPage?(): Promise<void>
   onFindResult?(callback: (result: PageFindResult) => void): () => void
   setNativeTheme?(type: 'light' | 'dark'): Promise<void>
+  generateMetricsReport?(request: ReportRequest): Promise<ReportResult>
 
   getProjectState(): Promise<ProjectTrackerState>
   saveProjectState(state: ProjectTrackerState): Promise<ProjectTrackerState>
@@ -125,6 +144,8 @@ export interface ProjectTrackerBridge {
   updateLane(projectPath: string, laneId: string, patch: LaneWritePatch): Promise<SwimLane>
   reorderLanes(projectPath: string, laneIds: string[]): Promise<void>
   deleteLane(projectPath: string, laneId: string): Promise<void>
+  lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null>
+  trashLanePromptFolder(projectPath: string, laneName: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
   activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState>
   createEmptyWorkflow(projectPath: string, name: string, saveFirst: boolean): Promise<ProjectTrackerState>
@@ -140,7 +161,9 @@ export interface ProjectTrackerBridge {
   listWorkflowStore(): Promise<WorkflowStoreEntry[]>
   publishWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState>
-  addWorkflowFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
+  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
+  listWorkflowStoreHistory(entryId: string): Promise<WorkflowStoreVersion[]>
+  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<ProjectTrackerState>
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>

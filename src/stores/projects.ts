@@ -518,8 +518,20 @@ export const useProjectsStore = defineStore('projects', {
       return deleted
     },
 
-    async addWorkflowFromStore(projectPath: string, entryId: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.addWorkflowFromStore(projectPath, entryId))
+    async addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.addWorkflowFromStore(projectPath, entryId, versionId))
+    },
+
+    async listWorkflowStoreHistory(entryId: string) {
+      return projectTrackerApi.listWorkflowStoreHistory(entryId)
+    },
+
+    async restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string) {
+      const restored = await this.writeWorkflow(projectPath, () =>
+        projectTrackerApi.restoreWorkflowStoreVersion(projectPath, workflowId, versionId)
+      )
+      await this.loadWorkflowStore()
+      return restored
     },
 
     async getWorkflowUpdate(projectPath: string, workflowId: string) {

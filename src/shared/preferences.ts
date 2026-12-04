@@ -11,7 +11,8 @@ export const TICKET_CARD_FIELDS = [
   { id: 'branch', label: 'Branch' },
   { id: 'worktree', label: 'Worktree' },
   { id: 'pullRequest', label: 'GitHub PR' },
-  { id: 'version', label: 'Semantic version' }
+  { id: 'version', label: 'Semantic version' },
+  { id: 'laneTime', label: 'Time in lane' }
 ] as const
 
 export type TicketCardField = (typeof TICKET_CARD_FIELDS)[number]['id']
@@ -41,15 +42,16 @@ export const TICKET_MODAL_FIELDS = [
   { id: 'checklist', label: 'Checklist', section: 'checklist' },
   { id: 'agent', label: 'Agent', section: 'agent' },
   { id: 'model', label: 'Model', section: 'agent' },
-  { id: 'fullAuto', label: 'Full auto', section: 'agent' },
+  { id: 'fullAuto', label: 'Full auto', section: 'header' },
   { id: 'machine', label: 'Machine', section: 'agent' },
   { id: 'nextLane', label: 'Next Lane', section: 'agent' },
-  { id: 'lastAgentRun', label: 'Last agent run', section: 'agent' }
+  { id: 'lastAgentRun', label: 'Last agent run', section: 'agent' },
+  { id: 'laneTimes', label: 'Time in lanes', section: 'time' }
 ] as const
 
 export type TicketModalField = (typeof TICKET_MODAL_FIELDS)[number]['id']
 
-export type TicketModalSection = (typeof TICKET_MODAL_FIELDS)[number]['section']
+export type TicketModalSection = Exclude<(typeof TICKET_MODAL_FIELDS)[number]['section'], 'header'>
 
 // Display-only, like TICKET_MODAL_FIELDS: a hidden lane setting keeps its value
 // and the agent still gets it. The lane name always shows.
@@ -67,7 +69,7 @@ export const LANE_MODAL_FIELDS = [
   { id: 'autoRunModel', label: 'Model', section: 'autoRun' },
   { id: 'autoRunMachine', label: 'Machine', section: 'autoRun' },
   { id: 'worktrees', label: 'Worktree and branch per ticket', section: 'autoRun' },
-  { id: 'fullAuto', label: 'Full auto', section: 'autoRun' },
+  { id: 'fullAuto', label: 'Full auto', section: 'header' },
   { id: 'nextLane', label: 'Next Lane', section: 'autoRun' },
   { id: 'agentSetsVersion', label: 'Agent sets semantic version', section: 'autoRun' },
   { id: 'closesTicket', label: 'Counts as closed', section: 'autoRun' }
@@ -75,7 +77,7 @@ export const LANE_MODAL_FIELDS = [
 
 export type LaneModalField = (typeof LANE_MODAL_FIELDS)[number]['id']
 
-export type LaneModalSection = (typeof LANE_MODAL_FIELDS)[number]['section']
+export type LaneModalSection = Exclude<(typeof LANE_MODAL_FIELDS)[number]['section'], 'header'>
 
 export const DEFAULT_LANE_WIDTH = 260
 

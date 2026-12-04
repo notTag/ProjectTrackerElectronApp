@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, type MachineSettings } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
+import { runningAgentsByProject } from './metrics.js'
 import { StateRepository } from './storage/stateRepository.js'
+
+vi.mock('./metrics.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./metrics.js')>()
+  return { ...actual, runningAgentsByProject: vi.fn(actual.runningAgentsByProject) }
+})
 
 const createdRoots: string[] = []
 const openedTerminalTabs = vi.fn(async () => undefined)
@@ -54,6 +60,7 @@ const setUp = () => {
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
     openPath: async () => '',
+    trashItem: async () => undefined,
     listSshConfigHosts: () => ['box'],
     commandRunners: { iterm2: openedTerminalTabs }
   })
@@ -155,6 +162,51 @@ describe('workflow-store:* handlers (#204)', () => {
     const updated = (await call('workflow-store:get-update', { projectPath: targetPath, workflowId: targetFlow?.id })) as State
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v3')
     expect(reviewFlowOf(updated, targetPath)?.updatePending).toBe(false)
+  })
+
+  it('lists history, restores an old version and copies one to a board (#205)', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    const history = call('workflow-store:history', { entryId: entry.id }) as { id: string; versionNumber: number }[]
+    const firstVersion = history[1]
+    expect(history.map((version) => version.versionNumber)).toEqual([2, 1])
+
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    await call('workflow-store:restore', { projectPath: sourcePath, workflowId, versionId: firstVersion.id })
+    expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+    expect(call('workflow-store:history', { entryId: entry.id })).toHaveLength(3)
+
+    const copied = (await call('workflow-store:add', {
+      projectPath: targetPath,
+      entryId: entry.id,
+      versionId: firstVersion.id
+    })) as State
+    const copy = copied.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'Review Flow (v1)')
+    expect(copy?.storeEntryId).toBeUndefined()
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+
+    await expect(
+      call('workflow-store:add', { projectPath: sourcePath, entryId: entry.id, versionId: history[0].id })
+    ).rejects.toThrow('different prompt in the "In-Review" folder')
+    expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+  })
+
+  it('rejects malformed history, restore and versioned add payloads, and restore while agents run (#205)', async () => {
+    const { call, sourcePath } = setUp()
+    expect(() => call('workflow-store:history', {})).toThrow('Invalid workflow history payload.')
+    await expect(call('workflow-store:restore', { projectPath: sourcePath, workflowId: 'w' })).rejects.toThrow(
+      'Invalid workflow restore payload.'
+    )
+    await expect(call('workflow-store:add', { projectPath: sourcePath, entryId: 'e', versionId: 1 })).rejects.toThrow(
+      'Invalid workflow store add payload.'
+    )
+    vi.mocked(runningAgentsByProject).mockResolvedValueOnce({ [sourcePath]: 1 })
+    await expect(
+      call('workflow-store:restore', { projectPath: sourcePath, workflowId: 'w', versionId: 'v' })
+    ).rejects.toThrow('Restore is unavailable while agents are running')
   })
 
   it('adds over a prompt file that is only the lane\'s app-written copy', async () => {
@@ -517,5 +569,65 @@ describe('orchestrator machine payload (#165)', () => {
     const { call, sourcePath } = setUp()
     const payload = autoRunPayload(sourcePath, { orchestrator: undefined, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
     await expect(call('lane:auto-run', payload)).rejects.toThrow('Invalid Auto Run orchestrator.')
+  })
+})
+
+describe('metrics:report', () => {
+  const setUpReport = (savePath: string | null) => {
+    const { repository, sourcePath } = setUp()
+    const pickSavePath = vi.fn(async () => savePath)
+    const renderPdf = vi.fn(async (html: string) => new TextEncoder().encode(html))
+    const handlers = createIpcHandlers({
+      homeDirectory: tmpdir(),
+      attachmentsRoot: tmpdir(),
+      startedAt: new Date().toISOString(),
+      databasePath: '',
+      pickDirectory: async () => null,
+      writeClipboard: () => undefined,
+      openPath: async () => '',
+      pickSavePath,
+      renderPdf
+    })
+    const report = (payload: unknown) => handlers['metrics:report'](payload, { repository } as unknown as CallContext)
+    return { report, pickSavePath, renderPdf, sourcePath }
+  }
+
+  const reportFile = (extension: string) => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'metrics-report-test-'))
+    createdRoots.push(directory)
+    return path.join(directory, `report.${extension}`)
+  }
+
+  it('rejects bad formats, bad dates and a start after the end', async () => {
+    const { report, sourcePath, pickSavePath } = setUpReport(null)
+    await expect(report({ projectPath: sourcePath, format: 'xlsx' })).rejects.toThrow('Invalid report format.')
+    await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-13-01' })).rejects.toThrow('Invalid report date.')
+    await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-07-02', end: '2026-07-01' })).rejects.toThrow(
+      'Report start date is after its end date.'
+    )
+    await expect(report({ projectPath: '/not/a/project', format: 'csv' })).rejects.toThrow('Unknown project.')
+    expect(pickSavePath).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing when the save dialog is cancelled', async () => {
+    const { report, sourcePath, renderPdf } = setUpReport(null)
+    await expect(report({ projectPath: sourcePath, format: 'pdf' })).resolves.toEqual({ cancelled: true })
+    expect(renderPdf).not.toHaveBeenCalled()
+  })
+
+  it('offers a default name and writes the CSV to the chosen path', async () => {
+    const savePath = reportFile('csv')
+    const { report, sourcePath, pickSavePath } = setUpReport(savePath)
+    await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-06-09' })).resolves.toEqual({ path: savePath })
+    expect(pickSavePath).toHaveBeenCalledWith('Source-report-2026-06-09_all.csv', 'csv')
+    expect(readFileSync(savePath, 'utf8')).toBe('Day,Items,Summary\n')
+  })
+
+  it('renders the PDF from the report HTML', async () => {
+    const savePath = reportFile('pdf')
+    const { report, sourcePath, renderPdf } = setUpReport(savePath)
+    await report({ projectPath: sourcePath, format: 'pdf' })
+    expect(renderPdf).toHaveBeenCalledWith(expect.stringContaining('Source — Completed work report'))
+    expect(readFileSync(savePath, 'utf8')).toContain('<!DOCTYPE html>')
   })
 })

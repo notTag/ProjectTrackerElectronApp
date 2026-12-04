@@ -41,7 +41,7 @@ describe('board preferences', () => {
 
   it('shows card fields added since the preferences were saved, keeping ones switched off', () => {
     const savedBeforeTracking = getBoardPreferences(stateWith({ cardFields: ['number', 'branch'] }), '/repo')
-    expect(savedBeforeTracking.cardFields).toEqual(['number', 'branch', 'worktree', 'pullRequest', 'version'])
+    expect(savedBeforeTracking.cardFields).toEqual(['number', 'branch', 'worktree', 'pullRequest', 'version', 'laneTime'])
 
     const switchedOffAfterTracking = toggleCardField(savedBeforeTracking, 'worktree')
     const reread = getBoardPreferences(stateWith(switchedOffAfterTracking), '/repo')
@@ -54,7 +54,25 @@ describe('board preferences', () => {
       cardFields: ['number'],
       knownCardFields: ['number', 'description', 'assignee', 'labels', 'checklist', 'branch', 'worktree', 'pullRequest']
     })
-    expect(getBoardPreferences(savedBeforeVersion, '/repo').cardFields).toEqual(['number', 'version'])
+    expect(getBoardPreferences(savedBeforeVersion, '/repo').cardFields).toEqual(['number', 'version', 'laneTime'])
+  })
+
+  it('shows the time in lane field on preferences saved before it shipped', () => {
+    const savedBeforeLaneTime = stateWith({
+      cardFields: ['number'],
+      knownCardFields: ['number', 'description', 'assignee', 'labels', 'checklist', 'branch', 'worktree', 'pullRequest', 'version']
+    })
+    expect(getBoardPreferences(savedBeforeLaneTime, '/repo').cardFields).toEqual(['number', 'laneTime'])
+  })
+
+  it('toggles the card time in lane and the modal time in lanes independently', () => {
+    const cardOff = toggleCardField(createDefaultBoardPreferences(), 'laneTime')
+    expect(cardOff.cardFields).not.toContain('laneTime')
+    expect(cardOff.hiddenModalFields).not.toContain('laneTimes')
+
+    const modalOff = toggleModalField(createDefaultBoardPreferences(), 'laneTimes')
+    expect(modalOff.hiddenModalFields).toContain('laneTimes')
+    expect(modalOff.cardFields).toContain('laneTime')
   })
 
   it('toggles a lane out of view and back', () => {

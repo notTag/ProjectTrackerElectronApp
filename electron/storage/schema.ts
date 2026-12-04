@@ -2,10 +2,11 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
+export const LANE_VISITS_SCHEMA_VERSION = 8
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -89,6 +90,7 @@ CREATE TABLE IF NOT EXISTS swim_lanes (
   auto_run_host TEXT NOT NULL DEFAULT '',
   auto_run_remote_paths_json TEXT,
   orchestrator_host TEXT NOT NULL DEFAULT '',
+  next_lane_rules_json TEXT,
   PRIMARY KEY (project_path, id)
 );
 
@@ -123,6 +125,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   move_on_complete INTEGER NOT NULL DEFAULT 0,
   move_rules TEXT,
   move_rules_passed_lane_id TEXT,
+  next_lane_rules_json TEXT,
   ready_lane_id TEXT,
   -- Owned by the triggers in CLOSED_AT_TRIGGERS_SQL, never written by the app.
   closed_at TEXT,
@@ -200,6 +203,15 @@ CREATE TABLE IF NOT EXISTS workflow_store (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS workflow_store_versions (
+  id TEXT PRIMARY KEY,
+  entry_id TEXT NOT NULL REFERENCES workflow_store(id) ON DELETE CASCADE,
+  lanes_json TEXT NOT NULL,
+  prompts_json TEXT NOT NULL DEFAULT '{}',
+  published_by_project_path TEXT NOT NULL,
+  published_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS lane_store_versions (
   id TEXT PRIMARY KEY,
   entry_id TEXT NOT NULL REFERENCES lane_store(id) ON DELETE CASCADE,
@@ -209,6 +221,19 @@ CREATE TABLE IF NOT EXISTS lane_store_versions (
   published_by_project_path TEXT NOT NULL,
   published_at TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS workflow_versions_by_entry ON workflow_store_versions (entry_id);
+
+CREATE TABLE IF NOT EXISTS ticket_lane_visits (
+  id INTEGER PRIMARY KEY,
+  ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  lane_id TEXT NOT NULL,
+  entered_at TEXT NOT NULL,
+  left_at TEXT,
+  backfilled INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS ticket_lane_visits_by_ticket ON ticket_lane_visits (ticket_id, entered_at);
 
 CREATE INDEX IF NOT EXISTS lane_store_versions_by_entry ON lane_store_versions (entry_id, published_at);
 CREATE INDEX IF NOT EXISTS tickets_by_board ON tickets (project_path, lane_id);
@@ -266,6 +291,8 @@ export const ADDED_COLUMNS = [
   { table: 'swim_lanes', column: 'auto_run_remote_paths_json', definition: 'TEXT' },
   { table: 'tickets', column: 'machine', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'swim_lanes', column: 'orchestrator_host', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'swim_lanes', column: 'next_lane_rules_json', definition: 'TEXT' },
+  { table: 'tickets', column: 'next_lane_rules_json', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
   { table: 'workflows', column: 'store_entry_id', definition: 'TEXT' },
@@ -308,6 +335,20 @@ AFTER UPDATE OF lane_id ON tickets
 WHEN NEW.lane_id IS NOT OLD.lane_id AND NEW.lane_position_lane_id IS NOT NEW.lane_id
 BEGIN
   UPDATE tickets SET lane_position = NULL, lane_position_lane_id = NULL WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tickets_lane_visit_on_insert
+AFTER INSERT ON tickets
+BEGIN
+  INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at) VALUES (NEW.id, NEW.lane_id, ${NOW});
+END;
+
+CREATE TRIGGER IF NOT EXISTS tickets_lane_visit_on_move
+AFTER UPDATE OF lane_id ON tickets
+WHEN NEW.lane_id IS NOT OLD.lane_id
+BEGIN
+  UPDATE ticket_lane_visits SET left_at = ${NOW} WHERE ticket_id = NEW.id AND left_at IS NULL;
+  INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at) VALUES (NEW.id, NEW.lane_id, ${NOW});
 END;
 
 -- Flagging a lane later counts what already sits in it, dated like the
