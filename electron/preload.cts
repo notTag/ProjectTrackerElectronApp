@@ -60,6 +60,10 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('lane:update', { projectPath, laneId, patch }),
   reorderLanes: (projectPath: string, laneIds: string[]) => invokePlain('lane:reorder', { projectPath, laneIds }),
   deleteLane: (projectPath: string, laneId: string) => invokePlain('lane:delete', { projectPath, laneId }),
+  lanePromptFolderStatus: (projectPath: string, laneId: string) =>
+    invokePlain('lane:prompt-folder-status', { projectPath, laneId }),
+  trashLanePromptFolder: (projectPath: string, laneName: string) =>
+    invokePlain('lane:trash-prompt-folder', { projectPath, laneName }),
   activateWorkflow: (projectPath: string, workflowId: string, saveFirst: boolean) =>
     invokePlain('workflow:activate', { projectPath, workflowId, saveFirst }),
   createEmptyWorkflow: (projectPath: string, name: string, saveFirst: boolean) =>

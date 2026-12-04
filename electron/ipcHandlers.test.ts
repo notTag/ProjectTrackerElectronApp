@@ -54,6 +54,7 @@ const setUp = () => {
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
     openPath: async () => '',
+    trashItem: async () => undefined,
     listSshConfigHosts: () => ['box'],
     commandRunners: { iterm2: openedTerminalTabs }
   })

@@ -228,7 +228,8 @@ const registerIpc = () => {
       return result.filePaths[0]
     },
     writeClipboard: (text) => clipboard.writeText(text),
-    openPath: (folderPath) => shell.openPath(folderPath)
+    openPath: (folderPath) => shell.openPath(folderPath),
+    trashItem: (targetPath) => shell.trashItem(targetPath)
   })
 
   for (const channel of IPC_CHANNELS) {
