@@ -209,7 +209,7 @@ CREATE TABLE IF NOT EXISTS workflow_store_versions (
   published_at TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS workflow_versions_by_entry ON workflow_store_versions (entry_id, published_at);
+CREATE INDEX IF NOT EXISTS workflow_versions_by_entry ON workflow_store_versions (entry_id);
 CREATE INDEX IF NOT EXISTS tickets_by_board ON tickets (project_path, lane_id);
 CREATE INDEX IF NOT EXISTS tickets_by_assignee ON tickets (assignee_id);
 CREATE INDEX IF NOT EXISTS tickets_by_external_id ON tickets (external_id);

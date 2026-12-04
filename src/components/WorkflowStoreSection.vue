@@ -38,7 +38,7 @@ const askToConfirm = async (entry: WorkflowStoreEntry, action: RowAction) => {
 
 const DELETE_TITLE = 'Delete from the store and its publish history. Boards using it keep their copy.'
 
-const laneCountLabel =(laneCount: number) => (laneCount === 1 ? '1 lane' : `${laneCount} lanes`)
+const laneCountLabel = (laneCount: number) => (laneCount === 1 ? '1 lane' : `${laneCount} lanes`)
 
 const entryDetails = (entry: WorkflowStoreEntry) => ({
   summary: [projectFolderName(entry.originProjectPath), laneCountLabel(entry.laneCount), `updated ${formatDate(entry.updatedAt)}`]

@@ -8,7 +8,8 @@ import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ projectPath: string; workflow: WorkflowSummary; versions: WorkflowStoreVersion[] }>()
 
-const RESTORE_TITLE = 'Make this the current store version. Linked boards pick it up on next load.'
+const RESTORE_TITLE =
+  "Make this the current store version. Replaces this board's lanes and prompt files now; other linked boards pick it up on next load."
 const COPY_TITLE = 'Add this version to this board as a new workflow'
 
 const store = useProjectsStore()

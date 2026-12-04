@@ -120,19 +120,22 @@ const historyWorkflow = computed(() => workflows.value.find((workflow) => workfl
 const historyTitle = (workflow: WorkflowSummary) =>
   workflow.storeEntryId ? 'Show every published version of this workflow' : 'Publish this workflow to start its history'
 
+const openHistoryEntryId = () => historyWorkflow.value?.storeEntryId
+
 const loadHistory = async () => {
-  const entryId = historyWorkflow.value?.storeEntryId
-  historyVersions.value = entryId ? await store.listWorkflowStoreHistory(entryId) : []
+  const entryId = openHistoryEntryId()
+  if (!entryId) return
+  const versions = await store.listWorkflowStoreHistory(entryId)
+  if (openHistoryEntryId() === entryId) historyVersions.value = versions
 }
 
-const toggleHistory = async (workflow: WorkflowSummary) => {
+const toggleHistory = (workflow: WorkflowSummary) => {
   const isOpen = historyWorkflowId.value === workflow.id
   historyWorkflowId.value = isOpen ? null : workflow.id
   historyVersions.value = []
-  if (!isOpen) await loadHistory()
 }
 
-watch(() => historyWorkflow.value?.publishedAt, loadHistory)
+watch(() => [historyWorkflowId.value, historyWorkflow.value?.publishedAt], loadHistory)
 
 const select = async (workflowId: string) => {
   if (workflowId === active.value.id || agentsRunning.value) return

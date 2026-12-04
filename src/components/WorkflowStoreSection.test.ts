@@ -132,8 +132,8 @@ describe('WorkflowsModal publish buttons', () => {
 describe('WorkflowHistoryList (#205)', () => {
   const linked = workflowSummary({ id: 'release', name: 'Release', storeEntryId: 'entry-1', publishedAt: '2026-01-02T00:00:00.000Z' })
   const versions: WorkflowStoreVersion[] = [
-    { id: 'v2', versionNumber: 2, publishedAt: '2026-01-02T00:00:00.000Z', publishedByProjectPath: projectPath, laneCount: 2, isCurrent: true },
-    { id: 'v1', versionNumber: 1, publishedAt: '2026-01-01T00:00:00.000Z', publishedByProjectPath: '/code/gone-board', laneCount: 1, isCurrent: false }
+    { id: 'v2', versionNumber: 2, publishedAt: '2026-01-02T00:00:00.000Z', publishedByProjectPath: projectPath, isCurrent: true },
+    { id: 'v1', versionNumber: 1, publishedAt: '2026-01-01T00:00:00.000Z', publishedByProjectPath: '/code/gone-board', isCurrent: false }
   ]
   const renderHistory = (workflow: WorkflowSummary, agentRunning = false) =>
     renderWith(WorkflowHistoryList, { workflows: [workflow], agentRunning, extraProps: { workflow, versions } })

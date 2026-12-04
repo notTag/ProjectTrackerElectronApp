@@ -63,7 +63,6 @@ export interface WorkflowStoreVersion {
   versionNumber: number
   publishedAt: string
   publishedByProjectPath: string
-  laneCount: number
   isCurrent: boolean
 }
 

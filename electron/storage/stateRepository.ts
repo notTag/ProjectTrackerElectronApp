@@ -861,8 +861,8 @@ export class StateRepository {
 
   listWorkflowStoreHistory(entryId: string): WorkflowStoreVersion[] {
     const oldestFirst = this.select(
-      `SELECT id, lanes_json, published_by_project_path, published_at FROM workflow_store_versions
-       WHERE entry_id = ? ORDER BY published_at, rowid`,
+      `SELECT id, published_by_project_path, published_at FROM workflow_store_versions
+       WHERE entry_id = ? ORDER BY rowid`,
       [entryId]
     )
     const newestIndex = oldestFirst.length - 1
@@ -871,7 +871,6 @@ export class StateRepository {
       versionNumber: index + 1,
       publishedAt: String(row.published_at),
       publishedByProjectPath: String(row.published_by_project_path),
-      laneCount: parseLaneRows(String(row.lanes_json)).length,
       isCurrent: index === newestIndex
     }))
     return versions.reverse()

@@ -2070,7 +2070,6 @@ describe('workflow store (#204)', () => {
           versionNumber: 2,
           publishedAt: '2026-12-02T00:00:00.000Z',
           publishedByProjectPath: sourcePath,
-          laneCount: 2,
           isCurrent: true
         }),
         expect.objectContaining({ versionNumber: 1, publishedAt: '2026-12-01T00:00:00.000Z', isCurrent: false })
@@ -2136,16 +2135,17 @@ describe('workflow store (#204)', () => {
 
     it('copies a version onto a board as a new unlinked workflow', () => {
       const userDataPath = freshUserDataPath()
-      const { repository, sourcePath, sourcePrompts, sourceFiles, entry, first } = publishTwice(userDataPath)
+      const { repository, sourcePrompts, otherPath, otherPrompts, otherFiles, entry, first } = publishTwice(userDataPath)
 
-      const copied = repository.addWorkflowFromStore(sourcePath, entry.id, sourceFiles, first.id)
+      const copied = repository.addWorkflowFromStore(otherPath, entry.id, otherFiles, first.id)
 
-      const copy = summaryOf(copied, sourcePath, 'Release Flow (v1)')
+      const copy = summaryOf(copied, otherPath, 'Release Flow (v1)')
       expect(copy?.lanes.map((lane) => lane.id)).toEqual(['idea', 'prd'])
       expect(copy?.storeEntryId).toBeUndefined()
-      expect(sourcePrompts.get('PRD')?.agent).toBe('# PRD agent')
-      expect(() => repository.addWorkflowFromStore(sourcePath, entry.id, sourceFiles, first.id)).toThrow('already exists')
-      expect(() => repository.addWorkflowFromStore(sourcePath, entry.id, sourceFiles, 'ghost')).toThrow(
+      expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent')
+      expect(sourcePrompts.get('PRD')?.agent).toBe('# PRD agent v2')
+      expect(() => repository.addWorkflowFromStore(otherPath, entry.id, otherFiles, first.id)).toThrow('already exists')
+      expect(() => repository.addWorkflowFromStore(otherPath, entry.id, otherFiles, 'ghost')).toThrow(
         "not in this workflow's history"
       )
     })

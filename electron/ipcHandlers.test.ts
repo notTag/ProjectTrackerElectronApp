@@ -186,6 +186,11 @@ describe('workflow-store:* handlers (#204)', () => {
     const copy = copied.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'Review Flow (v1)')
     expect(copy?.storeEntryId).toBeUndefined()
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+
+    await expect(
+      call('workflow-store:add', { projectPath: sourcePath, entryId: entry.id, versionId: history[0].id })
+    ).rejects.toThrow('different prompt in the "In-Review" folder')
+    expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
   })
 
   it('rejects malformed history, restore and versioned add payloads, and restore while agents run (#205)', async () => {
