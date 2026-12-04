@@ -42,6 +42,8 @@ import {
   decodeBlobs,
   jsonOrNull,
   laneFromRow,
+  nextLaneRulesFromJson,
+  nextLaneRulesJson,
   parseJson,
   projectFromRow,
   ticketFromRow,
@@ -787,12 +789,14 @@ export class StateRepository {
       const boardLaneNames = this.select('SELECT name FROM swim_lanes WHERE project_path = ?', [projectPath])
       const promptFolderTaken = boardLaneNames.some((row) => laneFolderName(String(row.name)) === promptFolder)
       if (promptFolderTaken) throw new Error(`Another lane on this board already uses the "${promptFolder}" prompt folder.`)
+      const isLaneOnTargetBoard = (targetLaneId: string | undefined): boolean =>
+        targetLaneId === UNASSIGNED_LANE_ID ||
+        (targetLaneId !== undefined &&
+          this.select('SELECT 1 FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, targetLaneId]).length > 0)
       const nextLaneId = asText(storedRow.next_lane_id)
-      const nextLaneIsNoStatus = nextLaneId === UNASSIGNED_LANE_ID
-      const nextLaneHasRow =
-        nextLaneId !== undefined &&
-        this.select('SELECT 1 FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, nextLaneId]).length > 0
-      const nextLaneOnBoard = nextLaneIsNoStatus || nextLaneHasRow
+      const nextLaneOnBoard = isLaneOnTargetBoard(nextLaneId)
+      const storedRules = nextLaneRulesFromJson(storedRow.next_lane_rules_json)
+      const onBoardRules = storedRules?.filter((row) => isLaneOnTargetBoard(row.laneId))
       const [positionRow] = this.select(
         'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM swim_lanes WHERE project_path = ? AND is_unassigned = 0',
         [projectPath]
@@ -804,6 +808,7 @@ export class StateRepository {
         position: Number(positionRow.next),
         is_unassigned: 0,
         next_lane_id: nextLaneOnBoard ? nextLaneId : null,
+        next_lane_rules_json: nextLaneRulesJson(onBoardRules),
         agent_file_path: '',
         orchestrator_file_path: '',
         graph_position_json: null,
@@ -1103,8 +1108,8 @@ export class StateRepository {
          auto_run_agent_id, auto_run_terminal_id, auto_run_worktrees, full_auto, agent_sets_version, closes_ticket, position, is_unassigned,
          auto_run_model, orchestrator_agent_id, orchestrator_model, next_lane_id,
          orchestrator_poll_minutes, orchestrator_poll_active, orchestrator_file_path, graph_position_json, stacks_below_previous,
-         auto_run_host, auto_run_remote_paths_json, orchestrator_host
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         auto_run_host, auto_run_remote_paths_json, orchestrator_host, next_lane_rules_json
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(project_path, id) DO UPDATE SET
          name = excluded.name, agent_prompt = excluded.agent_prompt,
          agent_file_path = excluded.agent_file_path, output_target = excluded.output_target,
@@ -1120,7 +1125,7 @@ export class StateRepository {
          orchestrator_file_path = excluded.orchestrator_file_path, graph_position_json = excluded.graph_position_json,
          stacks_below_previous = excluded.stacks_below_previous,
          auto_run_host = excluded.auto_run_host, auto_run_remote_paths_json = excluded.auto_run_remote_paths_json,
-         orchestrator_host = excluded.orchestrator_host`,
+         orchestrator_host = excluded.orchestrator_host, next_lane_rules_json = excluded.next_lane_rules_json`,
       [
         lane.id,
         projectPath,
@@ -1150,7 +1155,8 @@ export class StateRepository {
         lane.stacksBelowPrevious ? 1 : 0,
         lane.autoRunHost ?? '',
         lane.autoRunRemotePaths ? JSON.stringify(lane.autoRunRemotePaths) : null,
-        lane.orchestratorHost ?? ''
+        lane.orchestratorHost ?? '',
+        nextLaneRulesJson(lane.nextLaneRules)
       ]
     )
   }
@@ -1399,8 +1405,8 @@ export class StateRepository {
          branch_name, labels_json, checklist_json, agent_run_json, external_id, external_url,
          worktree_path, pull_request_url, pull_request_state, pull_request_merged_at, full_auto, external_links_json, move_to_lane_id, move_on_complete, version,
          agent_id, model, images_json, move_rules, move_rules_passed_lane_id, ready_lane_id,
-         lane_position, lane_position_lane_id, machine, id
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         lane_position, lane_position_lane_id, machine, next_lane_rules_json, id
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [...ticketValues(projectPath, ticket), ticket.id]
     )
   }
@@ -1414,7 +1420,8 @@ export class StateRepository {
          agent_run_json = ?, external_id = ?, external_url = ?, worktree_path = ?, pull_request_url = ?,
          pull_request_state = ?, pull_request_merged_at = ?, full_auto = ?, external_links_json = ?, move_to_lane_id = ?, move_on_complete = ?,
          version = ?, agent_id = ?, model = ?, images_json = ?, move_rules = ?,
-         move_rules_passed_lane_id = ?, ready_lane_id = ?, lane_position = ?, lane_position_lane_id = ?, machine = ?
+         move_rules_passed_lane_id = ?, ready_lane_id = ?, lane_position = ?, lane_position_lane_id = ?, machine = ?,
+         next_lane_rules_json = ?
        WHERE id = ?`,
       [...ticketValues(projectPath, ticket), ticket.id]
     )

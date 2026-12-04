@@ -4,6 +4,7 @@ import { laneModalExpanded, laneModalSectionsOpen, lanePromptView, vEdgeResize }
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
+import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import PromptViewToggle from '@/components/PromptViewToggle.vue'
@@ -43,8 +44,18 @@ import { ipcErrorMessage } from './boardFormat'
 const props = defineProps<{ lane: SwimLane }>()
 const emit = defineEmits<{ close: []; delete: [lane: SwimLane] }>()
 
-const { store, projectPath, board, agents, preferences, savePreferences, editLane, autoRunTerminal, orchestratorContextFor } =
-  useBoardContext()
+const {
+  store,
+  projectPath,
+  board,
+  agents,
+  preferences,
+  savePreferences,
+  editLane,
+  autoRunTerminal,
+  orchestratorContextFor,
+  nextLaneOptionsFor
+} = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
 
 // Bound as :text strings so they can carry \n line breaks for the bubble's pre-line (#112).
@@ -631,6 +642,14 @@ defineExpose({
             </select>
             <span class="field-hint">Where this lane's tickets go on completion unless a ticket sets its own.</span>
           </label>
+          <template v-if="showsLaneField('nextLane', lane.id)">
+            <hr />
+            <NextLaneRulesTable
+              :rules="lane.nextLaneRules"
+              :lanes="nextLaneOptionsFor(lane.id)"
+              @update:rules="editLane(lane, { nextLaneRules: $event })"
+            />
+          </template>
           <template v-if="showsLaneField('agentSetsVersion', lane.id)">
             <label class="checkbox-label">
               <input

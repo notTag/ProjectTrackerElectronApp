@@ -1,6 +1,6 @@
 import type { ProjectTrackerState } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
-import { effectiveNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
+import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
 import { isFullAuto, moveRulesList, rulesToPrompt } from './moveRules.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
@@ -255,6 +255,34 @@ const moveRulesInstruction = (ticket: Ticket, context: TicketPromptContext): str
   ].join('\n')
 }
 
+const nextLaneRulesInstruction = (
+  ticket: Ticket,
+  lane: SwimLane,
+  context: TicketPromptContext,
+  defaultNextLane: string
+): string => {
+  const promptBoard = { lanes: context.lanes ?? [], tickets: [] }
+  const rules = routedNextLaneRules(ticket, lane, promptBoard)
+  if (rules.length === 0) return ''
+  const laneNameOf = (laneId: string) => boardLaneById(promptBoard, laneId)?.name ?? laneId
+  const ruleLines = rules.map(
+    ({ rule, laneId }, index) => `${index + 1}. If ${rule.trim()} → move to ${laneNameOf(laneId)} (${laneId})`
+  )
+  const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
+  const routeSql =
+    "UPDATE tickets SET move_to_lane_id = '<lane id>', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
+    `WHERE id = ${sqlStringLiteral(ticket.id)};`
+  const routeCommand = `sqlite3 ${quotedDatabasePath} ${shellQuote(routeSql)}`
+  return [
+    'Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.',
+    ...ruleLines,
+    `If none match, leave the Next Lane as it is (${defaultNextLane}).`,
+    "When one matches, set it before you move or complete the ticket, with that rule's lane id:",
+    routeCommand,
+    'If you move the ticket yourself, move it to that lane.'
+  ].join('\n')
+}
+
 export const NEXT_LANE_TOKENS = {
   nextLane: '{{next_lane}}',
   nextLaneId: '{{next_lane_id}}'
@@ -321,6 +349,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const fullAutoInstruction = isLocal ? FULL_AUTO_INSTRUCTION : REMOTE_FULL_AUTO_INSTRUCTION
   const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
   const moveRules = isLocal ? moveRulesInstruction(ticket, context) : ''
+  const nextLaneRules = isLocal ? nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane) : ''
   const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
   const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(context) : ''
   const remoteNotice = placementNotice(remoteHost, context.orchestratorHost)
@@ -331,6 +360,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
     sessionIdentity,
     ticketDescription,
     moveRules,
+    nextLaneRules,
     versionSection,
     fullAuto,
     remoteNotice,

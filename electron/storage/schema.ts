@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS swim_lanes (
   auto_run_host TEXT NOT NULL DEFAULT '',
   auto_run_remote_paths_json TEXT,
   orchestrator_host TEXT NOT NULL DEFAULT '',
+  next_lane_rules_json TEXT,
   PRIMARY KEY (project_path, id)
 );
 
@@ -123,6 +124,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   move_on_complete INTEGER NOT NULL DEFAULT 0,
   move_rules TEXT,
   move_rules_passed_lane_id TEXT,
+  next_lane_rules_json TEXT,
   ready_lane_id TEXT,
   -- Owned by the triggers in CLOSED_AT_TRIGGERS_SQL, never written by the app.
   closed_at TEXT,
@@ -255,6 +257,8 @@ export const ADDED_COLUMNS = [
   { table: 'swim_lanes', column: 'auto_run_remote_paths_json', definition: 'TEXT' },
   { table: 'tickets', column: 'machine', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'swim_lanes', column: 'orchestrator_host', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'swim_lanes', column: 'next_lane_rules_json', definition: 'TEXT' },
+  { table: 'tickets', column: 'next_lane_rules_json', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
   { table: 'workflows', column: 'store_entry_id', definition: 'TEXT' },

@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import type { ProjectRecord, SwimLane, Ticket } from '../../src/shared/projectTypes.js'
+import { isNextLaneRule, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -33,6 +33,13 @@ export const parseJson = <T>(value: unknown, fallback: T): T => {
   }
 }
 export const jsonOrNull = (value: unknown) => (value ? JSON.stringify(value) : null)
+
+export const nextLaneRulesFromJson = (value: unknown): NextLaneRule[] | undefined => {
+  const parsed = parseJson<unknown>(value, undefined)
+  if (!Array.isArray(parsed)) return undefined
+  return parsed.filter(isNextLaneRule).map(({ rule, laneId }) => ({ rule, laneId }))
+}
+export const nextLaneRulesJson = (rules: NextLaneRule[] | undefined) => (rules?.length ? JSON.stringify(rules) : null)
 
 const needsOrchestratorOverrideCopy = (laneRow: Row): boolean => {
   const override = asText(laneRow.orchestrator_prompt_override) ?? ''
@@ -90,7 +97,8 @@ export const ticketFromRow = (row: Row): Ticket => ({
   readyLaneId: asText(row.ready_lane_id),
   lanePosition: row.lane_position == null ? undefined : Number(row.lane_position),
   lanePositionLaneId: asText(row.lane_position_lane_id),
-  machine: asNonEmptyText(row.machine)
+  machine: asNonEmptyText(row.machine),
+  nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
 })
 
 export const laneFromRow = (row: Row): SwimLane => ({
@@ -119,7 +127,8 @@ export const laneFromRow = (row: Row): SwimLane => ({
   stacksBelowPrevious: asBool(row.stacks_below_previous),
   autoRunHost: asNonEmptyText(row.auto_run_host),
   autoRunRemotePaths: parseJson<SwimLane['autoRunRemotePaths']>(row.auto_run_remote_paths_json, undefined),
-  orchestratorHost: asNonEmptyText(row.orchestrator_host)
+  orchestratorHost: asNonEmptyText(row.orchestrator_host),
+  nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
 })
 
 export const projectFromRow = (row: Row): ProjectRecord => ({
@@ -173,5 +182,6 @@ export const ticketValues = (projectPath: string, ticket: Ticket): SQLInputValue
   ticket.readyLaneId ?? null,
   ticket.lanePosition ?? null,
   ticket.lanePositionLaneId ?? null,
-  ticket.machine ?? ''
+  ticket.machine ?? '',
+  nextLaneRulesJson(ticket.nextLaneRules)
 ]

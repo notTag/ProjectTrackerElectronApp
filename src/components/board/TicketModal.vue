@@ -5,6 +5,7 @@ import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
+import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
@@ -874,6 +875,14 @@ defineExpose({
             />
             Move rules pass
           </label>
+          <template v-if="!hidesModalField('nextLane')">
+            <hr />
+            <NextLaneRulesTable
+              :rules="ticket.nextLaneRules"
+              :lanes="nextLaneOptionsFor(ticket.laneId)"
+              @update:rules="editTicket(ticket, { nextLaneRules: $event })"
+            />
+          </template>
 
           <p class="field-group-caption">
             Run
