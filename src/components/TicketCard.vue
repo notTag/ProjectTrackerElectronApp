@@ -76,7 +76,7 @@ const showsField = (field: TicketCardField) => props.cardFields.includes(field)
 
 const laneClock = useLaneClock()
 const timeInLane = computed(() => {
-  const elapsedMs = currentLaneElapsed(props.ticket.laneVisits ?? [], laneClock.value)
+  const elapsedMs = currentLaneElapsed(props.ticket.laneVisits ?? [], props.ticket.laneId, laneClock.value)
   return elapsedMs === undefined ? undefined : formatDuration(elapsedMs)
 })
 const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value !== undefined)

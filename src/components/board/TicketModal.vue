@@ -125,9 +125,13 @@ watch(imageError, revealImageError, { immediate: true })
 
 const laneClock = useLaneClock()
 const laneTimes = computed(() => laneTimeTotals(props.ticket.laneVisits ?? [], laneClock.value))
+const inactiveWorkflowLaneName = (laneId: string) => {
+  const allWorkflowLanes = boardWorkflows(board.value).flatMap((workflow) => workflow.lanes)
+  return allWorkflowLanes.find((lane) => lane.id === laneId)?.name
+}
 const laneTimeName = (laneId: string) => {
-  if (laneId === UNASSIGNED_LANE_ID) return UNASSIGNED_LANE_NAME
-  return board.value.lanes.find((lane) => lane.id === laneId)?.name ?? 'Deleted lane'
+  if (isTicketOnActiveWorkflow(board.value, { laneId })) return laneName(laneId)
+  return inactiveWorkflowLaneName(laneId) ?? 'Deleted lane'
 }
 
 const modalFieldsMenuRef = ref<HTMLElement | null>(null)
@@ -781,7 +785,7 @@ defineExpose({
       </details>
 
       <details
-        v-if="!hidesModalField('laneTimes')"
+        v-if="!hidesModalField('laneTimes') && laneTimes.length"
         class="modal-section"
         :open="ticketModalSectionsOpen.time"
         @toggle="rememberTicketSectionOpen('time', $event)"

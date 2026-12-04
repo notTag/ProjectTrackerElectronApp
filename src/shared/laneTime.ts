@@ -33,8 +33,8 @@ export const laneTimeTotals = (visits: LaneVisit[], now: number): LaneTimeTotal[
   return [...totalsByLaneId.values()]
 }
 
-export const currentLaneElapsed = (visits: LaneVisit[], now: number): number | undefined => {
-  const openVisit = visits.find((visit) => !visit.leftAt)
+export const currentLaneElapsed = (visits: LaneVisit[], laneId: string, now: number): number | undefined => {
+  const openVisit = visits.find((visit) => !visit.leftAt && visit.laneId === laneId)
   return openVisit && visitDurationMs(openVisit, now)
 }
 

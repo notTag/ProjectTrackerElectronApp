@@ -1410,7 +1410,9 @@ export class StateRepository {
   private writeTicketRow(projectPath: string, ticket: Ticket, baselineTicket: Ticket | undefined) {
     const [currentRow] = this.select('SELECT * FROM tickets WHERE id = ?', [ticket.id])
     if (currentRow) {
-      const editedFields = baselineTicket ? changedFields(withoutLaneVisits(ticket), withoutLaneVisits(baselineTicket)) : ticket
+      const savedTicket = withoutLaneVisits(ticket)
+      const savedBaselineTicket = baselineTicket && withoutLaneVisits(baselineTicket)
+      const editedFields = savedBaselineTicket ? changedFields(savedTicket, savedBaselineTicket) : savedTicket
       const merged = { ...ticketFromRow(currentRow), ...editedFields }
       this.updateTicketRow(projectPath, merged)
       return

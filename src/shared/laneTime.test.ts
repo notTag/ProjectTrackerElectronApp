@@ -38,12 +38,17 @@ describe('currentLaneElapsed', () => {
       { laneId: 'idea', enteredAt: at(0), leftAt: at(10) },
       { laneId: 'prd', enteredAt: at(10) }
     ]
-    expect(currentLaneElapsed(visits, nowAt(25))).toBe(15 * MINUTE_MS)
+    expect(currentLaneElapsed(visits, 'prd', nowAt(25))).toBe(15 * MINUTE_MS)
   })
 
   it('is undefined without an open visit', () => {
-    expect(currentLaneElapsed([], nowAt(0))).toBeUndefined()
-    expect(currentLaneElapsed([{ laneId: 'idea', enteredAt: at(0), leftAt: at(1) }], nowAt(5))).toBeUndefined()
+    expect(currentLaneElapsed([], 'idea', nowAt(0))).toBeUndefined()
+    expect(currentLaneElapsed([{ laneId: 'idea', enteredAt: at(0), leftAt: at(1) }], 'idea', nowAt(5))).toBeUndefined()
+  })
+
+  it('is undefined when the open visit is in a lane other than the ticket shows', () => {
+    const deletedLaneVisit = [{ laneId: 'qa', enteredAt: at(0) }]
+    expect(currentLaneElapsed(deletedLaneVisit, 'unassigned', nowAt(5))).toBeUndefined()
   })
 })
 
