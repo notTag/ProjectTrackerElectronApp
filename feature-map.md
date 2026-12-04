@@ -19,11 +19,14 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 ### 1.1 Window
 
 - Opens at 1280×840 and can't be made smaller than 960×680.
+- The window title is "Project Tracker". Before the page paints, the window background is `#f7f7f2`.
 - The native title bar is hidden. Each view draws its own themed title strip, and the macOS window buttons (close, minimize, zoom) sit inside it at (12, 17).
+- The title strip is 48px high, stays pinned to the top while the page scrolls, and is the window's drag handle: the title and any empty gap drag the window, the button cluster does not. Its content starts 80px from the left edge to clear the window buttons. Title-strip buttons are 28px high. (`.titlebar` in `src/styles/base.css`)
 - Narrow windows: title-strip and filter-bar labels never wrap. The title strip's name gives up space first: it shrinks with an ellipsis. Below 1180px the title-strip buttons use tighter padding. The board's filter bar drops controls to a second row instead of squeezing them. (`.titlebar-title`, `.titlebar-actions`, `.board-filters` in `src/styles/`)
 - Hardware acceleration is off. Some Apple Silicon GPUs scrambled the text in packaged builds.
-- Clicking the Dock icon reopens the window if every window was closed. On macOS, closing all windows doesn't quit the app.
+- Clicking the Dock icon reopens the window if every window was closed. On macOS, closing all windows doesn't quit a packaged app. On other platforms, and in a dev run (served from the Vite dev server), closing the last window quits.
 - The Dock icon and the About panel icon come from `assets/app-icon.png`.
+- If the database can't be opened at launch, no window opens. A native error box titled "Project Tracker could not open its database" shows the database path, the reason, and "The file was left untouched. The app will quit; move the file aside to start fresh, or restore a backup, then reopen it." The app then quits. The file is never moved or changed.
 
 ### 1.2 Application menu
 
@@ -35,6 +38,10 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 | View | Reload, Force Reload, Toggle DevTools, Reset Zoom, Zoom In, Zoom Out, Toggle Full Screen |
 | Window | Minimize, Zoom, Bring All to Front |
 
+- The first menu's items read **About Project Tracker**, **Hide Project Tracker** and **Quit Project Tracker**; every other item uses the standard macOS role label and shortcut.
+- Separators: in the first menu after About, after Services and after Show All; in File before Close; in Edit after Redo; in View after Toggle DevTools and after Zoom Out; in Window before Bring All to Front.
+- **Show Backups in Finder** opens the snapshots folder, creating it first if it doesn't exist yet. A failed backup shows a native error box titled "Backup failed"; a failure to open the folder shows one titled "Could not show backups". Both carry the underlying error message.
+
 ### 1.3 Routing
 
 - Hash-based routing, so reloading the packaged app never shows a blank screen.
@@ -42,10 +49,10 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 
 ### 1.4 Find on page (⌘F / Ctrl+F) — `src/components/PageFind.vue`
 
-- ⌘F opens a find bar, focuses it and selects any existing text.
+- ⌘F or Ctrl+F (without Shift) opens a find bar, focuses it and selects any existing text. The bar floats at the top right (60px from the top, 20px from the right) above everything else, modals and toasts included. The last query is kept while the app runs: reopening the bar shows it selected and searches for it again at once. Pressing ⌘F while the bar is open re-focuses and re-selects the input. Desktop app only; the web build leaves the browser's own find in place.
 - The search runs 100 ms after you stop typing and uses Chromium's built-in find-in-page through IPC. Typing starts a new find session; Enter and the arrows step the current one, and the bar's own input is never counted as a match.
-- The bar shows a live "N of M" match count.
-- Enter goes to the next match and Shift+Enter to the previous one. There are also ↑ and ↓ buttons, disabled when nothing matches.
+- The input's placeholder is "Find on page…". Next to it the bar shows a live "N of M" count: empty while the input is empty, "0 of 0" when nothing matches. The count leaves out the bar's own input, and a step that would land on the bar's own input skips on to the next page match. Buttons, left to right: **↑** (tooltip "Previous match (Shift+Enter)"), **↓** (tooltip "Next match (Enter)"), **×** (tooltip "Close (Escape)").
+- Enter goes to the next match and Shift+Enter to the previous one. The ↑ and ↓ buttons do the same and are disabled when nothing matches. Stepping with Enter or the arrows inside the 100 ms typing delay starts the search for the new text straight away instead of stepping the old one. Clearing the input stops the find and removes the highlights.
 - Chromium moves focus off the input when it jumps to a match. Until the input gets focus back, Enter and Shift+Enter pressed on the page body still step, and other typing goes back into the input.
 - Chromium's find also collapses the input's caret, which leaves macOS typing dead until the caret is set again. Every find result, and clearing the query, re-focuses the input and puts the caret back where the user left it, and characters typed while a find is running are inserted by the bar itself. Stopping the find uses `keepSelection`, because `clearSelection` wipes the caret of whatever input has focus.
 - Escape or × closes the bar, clears the highlights and puts focus back where it was.
@@ -57,30 +64,44 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 Shown in the Dashboard title strip.
 
 - A dropdown labeled "Theme" that shows the name of the current theme.
-- Themes come from `@nick_tag_tech/themes` and are grouped under **light** and **dark** headings, each with an accent-color swatch.
-- Hovering a theme previews it. Moving off the menu, clicking outside it, or closing it reverts the preview.
-- Clicking a theme applies it. A ✓ marks the current theme.
-- Only a clicked choice is saved, never a hover preview. It goes to SQLite `user_settings` key `theme` (per user), so it survives restarts, dev-server port changes and dev ↔ packaged builds. `localStorage` key `project-tracker-theme` is kept only as a first-paint cache; on boot the DB theme wins, and an existing localStorage theme is adopted into an empty DB once. Unknown ids fall back to the default. (`useThemePersistence` in `src/stores/theme.ts`)
+- 17 themes from `@nick_tag_tech/themes`, grouped under a **light** heading and then a **dark** heading. Each row has an accent-color swatch and the theme name. The default is **Solarized Light**.
+  - light: Solarized Light (`solarized-light`, accent `#AC9D57`), Light High Contrast (`hc-light`, `#0F4A85`)
+  - dark, in this order: SynthWave '84 (`synthwave-84`, `#ff7edb`), Dark Modern (`dark-modern`, `#0078D4`), Dark+ (`dark-plus`, `#0078D4`), Monokai Dimmed (`monokai-dimmed`, `#3655b5`), Red (`red`, `#ff6666`), Solarized Dark (`solarized-dark`, `#2AA198`), Dark High Contrast (`hc-dark`, `#FFA500`), Noctis (`noctis`, `#009999`), Gruvbox Theme (`gruvbox`, `#d79921`), Bear Theme (`bear`, `#e6844f`), Lunar Pink Theme (`lunar-pink`, `#a7097a`), Theme + (`theme-plus`, `#61afef`), Claude Code (`claude-code`, `#d97745`), Codex (`codex`, `#4cc9f0`), Hermes (`hermes`, `#10a37f`)
+- Hovering a theme previews it across the whole app and highlights that row. Moving the pointer off the menu, clicking outside it, or clicking the trigger again reverts the preview. The trigger keeps showing the saved theme's name during a preview, and is highlighted while the menu is open.
+- Clicking a theme applies it and closes the menu. A ✓ marks the saved theme, not the previewed one.
+- Only a clicked choice is saved, never a hover preview. It goes to SQLite `user_settings` key `theme` (per user), so it survives restarts, dev-server port changes and dev ↔ packaged builds. `localStorage` key `project-tracker-theme` is kept only as a first-paint cache; on boot the DB theme wins, and an existing localStorage theme is adopted into an empty DB once. Unknown ids fall back to the default. Nothing is saved until project state has loaded. With no theme in the DB and no valid cached theme, the DB stays unset until the user picks one. A DB theme id this build doesn't know shows the default but is left in the DB untouched. A theme changed by another process is picked up on the next state refresh (1.8), unless a save of the user's own pick is still in flight. (`useThemePersistence` in `src/stores/theme.ts`)
 - macOS draws the window buttons light or dark to match the theme type, so they stay readable on dark themes.
 
 ### 1.6 Open In picker — `src/components/OpenInPicker.vue`, `src/shared/openInTargets.ts`
 
 Shown in both title strips.
 
-- A dropdown labeled "Open In" that shows the selected app. Clicking outside it closes it.
+- A dropdown labeled "Open In" that shows the selected app. The menu lists the apps in the order below, with a ✓ on the selected one. Clicking an app selects it and closes the menu; clicking outside closes it. The trigger is highlighted while the menu is open.
 - Choices: **Warp** (the default), **Terminal**, **Ghostty**, **iTerm2**, **Cursor**, **Zed** and **VSCode**.
 - The 4 terminals can run a ticket's command. The 3 editors only open the folder, and any command goes on the clipboard.
-- The choice is stored in `localStorage` under `project-tracker-open-in`. A saved id that's no longer valid falls back to Warp.
+- The choice is stored in `localStorage` under `project-tracker-open-in`, so it is per machine, not per user or board. A saved id that's no longer valid falls back to Warp.
 - Every "Open" and "Run in…" button in the app uses this choice.
+- A folder is opened with macOS `open -a <app> <folder>`. App names passed to it: Warp, Terminal, Ghostty, iTerm (for iTerm2), Cursor, Zed, Visual Studio Code. (`electron/openIn.ts`, `electron/launchers.ts`)
+- Only folders inside a scan directory can be opened; anything else is refused with an error banner. An unknown app id is refused too ("Unknown open-in target: <id>").
+- Notices:
+  - "Opening in <App>." for a plain folder open
+  - "Opening in <App>. The agent command is on your clipboard — paste it to run." when an editor was given a command
+  - "Running the agent command in <App>." when a terminal ran it
+- If the launch fails (for example the app isn't installed), `cd '<path>'` goes on the clipboard (single-quoted; a `'` inside the path becomes `'\''`) and the notice reads "<App> could not be opened. Copied cd '<path>' to the clipboard."
+- Each launch clears the previous notice first, so the same notice twice in a row still gets a fresh 30 seconds.
 
 ### 1.7 Notices and errors
 
 Overlay toasts in the top-right corner, just below the title strip, in both views (`src/components/MessageBanners.vue`). They float over the content, so showing one never pushes the board down.
 
-- A red **error** banner and a neutral **notice** banner, each closed with ×. Both fade in and out.
+- A red **error** banner and a neutral **notice** banner. There is one error slot and one notice slot: a new error replaces the old error and a new notice replaces the old notice; nothing queues. When both show, the error is on top with the notice 8px below it.
+- The stack is fixed 56px from the top and 16px from the right, `min(360px, window width − 32px)` wide, above modal backdrops and below the find bar. The gap between banners lets clicks through to the page. (`src/styles/toasts.css`)
+- The error banner uses the theme's destructive color (text, plus a 14% tint over the surface color). The notice uses normal text on an 18% cyan-accent tint. Both are opaque.
+- Each banner has a **×** button (tooltip "Dismiss") at its top right. Banners fade in and out over 300 ms, or switch instantly when the system asks for reduced motion.
+- Long text wraps anywhere, and line breaks in the message are kept.
 - Notices close on their own 30 seconds after they appear (timer in `src/App.vue`, so switching views doesn't restart it). A new notice restarts the 30 seconds. Errors stay until you close them.
-- Banners are at most 360px wide; long text and line breaks wrap.
 - Every store action reports here: scans, saves, GitHub calls, Open In, Auto Run and agent runs.
+- Starting a scan or a **Refresh GitHub** clears both the current error and the current notice. Loading state when a view opens clears the error. Open In clears the notice. A failed state load shows the failure as an error banner.
 
 ### 1.8 Picking up outside changes
 
@@ -88,7 +109,7 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 
 - The main process checks SQLite every 10 seconds (`PRAGMA data_version`) for writes from other processes, such as a second app instance or the `sqlite3` CLI, and tells the window when it finds one.
 - The window also refreshes when it regains focus.
-- Both refreshes are skipped while an input, textarea, select or editable element has focus, so text you're typing is never replaced.
+- Both refreshes are skipped while an input, textarea, select or editable element has focus, so text you're typing is never replaced. "Has focus" means the focused element itself is an `input`, `textarea`, `select` or `[contenteditable]`. A skipped refresh is dropped, not retried, so the change arrives with the next poll hit or focus. The 10-second check runs only while the window is open.
 - Focusing any field in the ticket modal triggers a refresh before you start typing.
 - Refreshes wait behind any pending saves so they don't conflict with them.
 
@@ -107,23 +128,37 @@ Source: `src/views/DashboardView.vue`, with `src/components/ProjectToolbar.vue`.
 
 ### 2.1 Title strip
 
-From left to right:
+From left to right. The title sits at the left; everything else is one cluster at the right edge.
 
 | Control | Behavior |
 |---------|----------|
 | **Project Tracker** title | Static |
+| **Offline Mode** badge | Shown only while the machine has no network interface up (`navigator.onLine` is false; it follows the browser's `online` / `offline` events, so a captive portal doesn't trigger it). Outlined in the danger color. Tooltip: "No network. Local boards and tickets still work; GitHub features wait for a connection." Not clickable (`src/components/OfflineBadge.vue`) |
+| **📊 Metrics** | Toggles a popover table for exactly the projects the filtered list shows (`src/components/MetricsPanel.vue`): tickets closed and PRs merged per time window, PRs open, agents running, plus a totals row. Details below the table |
 | **Open In** picker | See 1.6 |
 | **Theme** picker | See 1.5 |
-| **Add** | Opens the native folder dialog, adds the chosen folder to the scan directories, then runs a full scan. Disabled while a scan is running |
+| **Add** | Opens the native folder dialog (title "Choose a project folder", folders only, single selection, can create a folder). Cancelling does nothing. Choosing a folder adds it to the scan directories, saves, then rescans every scan directory. A dialog failure shows as an error banner. Disabled while a scan is running |
 | **Dirs** | Shows or hides the Scan directories panel (2.2) |
-| **📊 Metrics** | Popover table for exactly the projects the filtered list shows (`src/components/MetricsPanel.vue`): tickets closed and PRs merged per time window, PRs open, agents running, plus a totals row. Follows every list filter (metric tiles, status, priority, search, hidden) through the shared `projectMatchesFilters` (`src/shared/projectFilters.ts`); reloads 300 ms after filters settle; a 0-match filter shows "No projects match the current filters." **↻** pulls fresh numbers. Its open state is remembered per view |
-| **Scan** / **Scanning...** | Rescans every scan directory. Disabled while scanning or when there are no scan directories. Tooltip: "A '.git' must be present in order for the project to appear." (see 5) |
-| Scan progress + **Cancel** | While a scan runs, shows "Scanned N folders" and the folder being read (ellipsized, full path on hover; "Scanning..." until the first update). **Cancel** stops the scan, keeps nothing and shows "Scan cancelled." |
+| Scan progress + **Cancel** | Only while a scan runs. Muted text to the left of **Cancel** shows "Scanned N folders" ("Scanned 1 folder" in the singular) followed by the folder being read. The text is at most 320px wide on one line; the folder path ellipsizes and the full path is the tooltip. Before the first progress update it reads "Scanning..." with no path. **Cancel** stops the scan, saves nothing (the previous list, scan directories and issues stay as they were, including a folder passed in from the first-launch modal), clears any error, and shows the notice "Scan cancelled." |
+| **Scan** / **Scanning...** | Rescans every scan directory. Disabled while scanning or when there are no scan directories. Tooltip: "A '.git' must be present in order for the project to appear." (see 5). On finish the notice is "Scan found N projects." ("1 project" in the singular), or "Scan finished with N issues." ("1 issue") when any folder failed; the failures then list in the Scan issues panel (2.7). A scan that throws shows its message as an error banner and saves nothing. Only one scan runs at a time |
+
+**📊 Metrics** popover:
+
+- Headed **Metrics** with a **↻** button (tooltip "Pull fresh numbers", disabled while loading). The **📊 Metrics** button is highlighted while the popover is open. Clicking outside closes it.
+- Table columns: **Project**, **Closed** (Today, 7d, Month, Year), **PRs open**, **PRs merged** (Today, 7d, Month, Year), **Agents**. One row per project in the filtered list, ordered by project folder name whatever the list's sort; the project cell shows the folder name with the full path as tooltip.
+- Windows, all in local time: **Today** = since local midnight; **7d** = the last 7×24 hours, rolling; **Month** = since the 1st of the current calendar month; **Year** = since 1 January. PR numbers are GitHub search counts for the repo: open PRs, and PRs merged on or after each window start (`electron/metrics.ts`).
+- A project with no GitHub repo, or whose PR fetch failed, shows one "—" across the five PR cells; its tooltip is "No GitHub repo", the fetch error, or "PR fetch failed". **Agents** shows "—" with tooltip "Could not list processes" when processes can't be listed.
+- A **Total** row sums every column (Dashboard only, and only when there are rows). Its PR cells collapse to "—" (tooltip "A repository failed to load") when any repo's fetch failed; projects without a repo don't block the total. Its Agents cell is "—" when any row's is.
+- Under the table, one line per project with no closing lane: "No closing lanes set on <name> (lane ⚙ → "Counts as closed")."
+- States: "Loading…" while loading, the error message when the load fails, "No projects match the current filters." for an empty list. Rows are cleared the moment a load starts or the filtered list changes, so stale numbers never show.
+- Follows every list filter (metric tiles, status, priority, search, hidden) through the shared `projectMatchesFilters` (`src/shared/projectFilters.ts`). While open it reloads 300 ms after the filtered list last changed, and each time it is opened.
+- Open state is stored per view and per machine in `localStorage` (`metrics-panel-open:dashboard`, value `1` or `0`). A popover left open reopens and reloads the next time the Dashboard mounts; closing it by clicking outside stores it as closed.
 
 ### 2.2 Scan directories panel (toggled by Dirs)
 
-- Lists each scan directory as a code-formatted path with a **×** button.
-- **×** opens a dialog, "Would you like to delete this item?", with **Cancel** and **Delete**. Escape or clicking the backdrop cancels.
+- The panel sits at the top of the page content, above the metric tiles, under the heading **Scan directories**. It is closed each time the Dashboard opens; **Dirs** has no highlighted state.
+- Each scan directory is a row with a **×** button on the left (tooltip "Remove <path>") and the path in code formatting, in the order the directories were added.
+- **×** opens a dialog with the small heading "Remove scan directory", the title "Would you like to delete this item?", the path in code formatting, and **Cancel** and **Delete** (danger-styled). Escape or clicking the backdrop cancels. **Delete** closes the dialog and saves at once; no scan runs.
 - Despite the label, **Delete** only archives. Nothing is destroyed:
   - the directory leaves the scan list
   - its projects stay in SQLite with `projects.archived = 1`, along with their notes, status, priority, Hidden and Third-party marks and ticket boards
@@ -134,24 +169,31 @@ From left to right:
 
 ### 2.3 Notices and errors
 
-See 1.7. Dashboard notices include "Scan found N projects.", "Scan finished with N issues.", "Scan cancelled." and "Updated GitHub data for X."
+See 1.7.
+
+- Dashboard notices: "Scan found N projects." / "Scan found 1 project."; "Scan finished with N issues." / "Scan finished with 1 issue."; "Scan cancelled."; "Updated GitHub data for <folder name>."; the Open In notices (1.6).
+- Dashboard errors: "Scan failed for <path>: <message>" (first-launch scan only, 2.8); "This project has no linked GitHub repository."; the GitHub messages in 2.6; any other failure's own message.
 
 ### 2.4 Metric tiles
 
-Eight clickable counters. Clicking a tile applies its filter, and clicking it again turns the filter off.
+Eight clickable counters in one row of 8 equal columns, in the table's order. Each shows its label above a large number. Counts always cover every non-archived project and ignore the current filters. Only one tile is selected at a time; the selected tile is filled with the accent color.
+
+Clicking a tile replaces both the status and the priority filter with the tile's own (table below); clicking the selected tile again deselects it and clears both. Tiles never touch the search box or the sort.
 
 | Tile | Counts | Clicking it |
 |------|--------|-------------|
 | Total | every project | clears the status and priority filters |
 | Visible | projects that aren't hidden | clears the status and priority filters |
-| Active | status = active | sets the status filter to Active |
-| Ongoing | status = ongoing | sets the status filter to Ongoing |
-| Completed | status = completed | sets the status filter to Completed |
-| High Priority | priority = high and not hidden | sets the priority filter to High |
-| Third Party | third-party and not hidden | shows only third-party projects |
-| Hidden | status hidden or path in the hidden list | sets the status filter to Hidden, which shows the hidden projects |
+| Active | status = active | sets the status filter to Active and clears the priority filter |
+| Ongoing | status = ongoing | sets the status filter to Ongoing and clears the priority filter |
+| Completed | status = completed | sets the status filter to Completed and clears the priority filter |
+| High Priority | priority = high and not hidden | sets the priority filter to High and clears the status filter |
+| Third Party | third-party and not hidden | clears the status and priority filters and shows only projects on the third-party list (hidden ones left out) |
+| Hidden | status hidden or path in the hidden list | sets the status filter to Hidden and clears the priority filter. This lists projects whose status is hidden; a project that is only on the hidden list with another status is counted by the tile but not listed |
 
-The selected tile is highlighted. Changing a filter by hand in the toolbar deselects the tile.
+**Total** and **Visible** list the same projects: with no status ticked, hidden projects are left out, so **Total**'s number can be higher than the cards it shows.
+
+Ticking or unticking a box in the **All Statuses** or **All Priorities** dropdown deselects the tile and keeps the filters as they now stand; deselecting **Third Party** this way also drops its third-party-only rule. Typing in the search box, changing the sort or flipping Asc/Desc leaves the tile selected.
 
 **Active** is selected when the Dashboard opens, and again each time you come back from a board, since the view remounts.
 
@@ -159,80 +201,104 @@ The selected tile is highlighted. Changing a filter by hand in the toolbar desel
 
 From left to right:
 
-- **Search box**: "Search projects, paths, notes". It matches the display name, name, path and notes, ignoring case.
-- **All Statuses** dropdown: a checkbox for each status (Active, Ongoing, Paused, Completed, Archived, Hidden, Unknown). The button reads "Any" or "N selected" and is highlighted when a status is selected.
+- **Search box** (a search-type input, placeholder "Search projects, paths, notes"). The list filters on every keystroke. A project matches when the typed text, taken as one literal string (spaces included, not trimmed, case ignored), appears in its display name, folder name, path or notes. Search combines with the status, priority and third-party filters: a project must pass all of them.
+- **All Statuses** dropdown: a checkbox for each status (Active, Ongoing, Paused, Completed, Archived, Hidden, Unknown). The button reads "Any" when nothing is ticked, otherwise "N selected" ("1 selected" for one), and is highlighted when a status is selected.
 - **All Priorities** dropdown: checkboxes for High, Medium, Low and None, labeled the same way.
-- **Sort** select: Priority (the default), Alphabetical, or Status.
-  - Status order: active, ongoing, paused, completed, archived, hidden, unknown.
-  - Ties are broken by display name.
-- **Asc / Desc** toggle: Desc by default. It's highlighted when set to anything but the default.
-- **Clear**: resets the search, status filter, priority filter and metric tile. Disabled when no filter is set.
+- Clicking a dropdown's button opens or closes its menu; the menu stays open while boxes are ticked, and both menus can be open together. Ticked values within one dropdown are OR-ed; the two dropdowns are AND-ed.
+- **Sort** select: Priority (the default), Alphabetical, or Status. Highlighted when it isn't Priority.
+  - Under **Desc** (the default): Priority runs high, medium, low, none; Status runs active, ongoing, paused, completed, archived, hidden, unknown; Alphabetical runs Z to A by display name. **Asc** reverses each.
+  - Ties are broken by display name, and the direction applies to the tie-break too: A to Z under Asc, Z to A under Desc. So the default view (Priority, Desc) lists each priority group Z to A.
+  - Names compare with the locale's collation (`localeCompare`).
+- **Asc / Desc** button: shows the current direction ("Asc" or "Desc"), Desc by default, flips on click. Highlighted when it reads Asc.
+- **Clear**: empties the search box, both dropdown filters and the metric tile. It leaves the sort field and direction alone. Highlighted when any of those four is set, disabled otherwise.
 - Clicking outside the toolbar closes both dropdowns.
 - Hidden projects are left out unless Hidden is ticked in the status filter.
+- Nothing in the toolbar is saved. Search, filters, sort, direction, the open Dirs panel and the expanded card all reset each time the Dashboard opens (launch, reload, or coming back from a board), with the **Active** tile selected again.
 
 ### 2.6 Project list
 
-The list is a grid of cards. When a card in the right-hand column is expanded, it swaps places with the card to its left so it can span the full row.
+- The list is a grid of cards with a 14px gap. The column count follows the window width: as many equal columns as fit with each card at least 460px wide (1 column at the minimum window width, about 2 at the default 1280px, 3 or more on wide windows). (`src/styles/dashboard.css`)
+- Only one card is expanded at a time; expanding another collapses the first. The expanded card spans the full row at any column count.
+- Before drawing, an expanded card at an even position in the sorted list (2nd, 4th, 6th…) moves one place earlier, ahead of the card before it. This is the right-hand card of a row when there are two columns; the rule is the same at every column count.
+- Cards show a pointer cursor and an accent border on hover.
 
 #### Collapsed card
 
-- **Display name**: the project's path relative to its scan directory when the project is nested (for example `apps/web`), otherwise the folder name.
+- **Display name**: the project's path relative to its scan directory when that relative path has more than one segment (for example `apps/web`), otherwise the folder name. When several scan directories contain the project, the longest one is used. A project under no scan directory shows its folder name.
 - **Full path** in code formatting.
-- **Action buttons**, top right:
-  - **▤** opens the project's Board (section 3).
-  - **⌁** opens the project in the Open In app (1.6). If the launch fails, `cd "<path>"` is copied to the clipboard and a notice says so.
-- **Tags**: source (first-party or third-party), status, priority, then where present the package manager (bun, pnpm, yarn or npm), `git`, `package.json` and `readme`.
+- **Action buttons**, top right; neither expands the card:
+  - **▤** (tooltip "Open ticket board") opens the project's Board (section 3).
+  - **⌁** (tooltip "Open in <App>", naming the Open In choice) opens the project folder in that app. Notices and the failure fallback are in 1.6.
+- **Tags**, as lowercase pills in this order: the source value (`first-party` or `third-party`), the status value (`active`, `ongoing`, …), "<priority> priority" (for example "high priority", "none priority"), then where present the package manager (`bun`, `pnpm`, `yarn` or `npm`), `git`, `package.json` and `readme`.
 - **GitHub row**:
+  - Clicks inside the GitHub row never expand or collapse the card.
   - **GitHub** link to the repo in the system browser, or "No GitHub repo".
-  - **Refresh GitHub** button (shows Updating… while loading). It fetches the repo's metadata, using `GITHUB_TOKEN`, `GH_TOKEN` or `gh auth token` so private repos work.
+  - **Refresh GitHub** button, shown only when the project has a GitHub URL. It fetches the repo's metadata, using a token so private repos work. While it runs the button reads "Updating..." and is disabled; several projects can refresh at once. On success the data is saved with the project (so it's there after a restart) and the notice is "Updated GitHub data for <folder name>."
+  - Nothing is fetched until the button is clicked; until then the row shows only the link and the button.
   - Once fetched, the row shows:
-    - ⎇ default branch
-    - **N open**, linking to `/pulls`; the count is GitHub's `open_issues_count`
-    - ★ stars and ⑂ forks
-    - "pushed <date>"
-  - GitHub errors say what to do: private repo with no token, token rejected, rate limited, other HTTP failure.
+    - ⎇ default branch (tooltip "Default branch")
+    - **N open** (tooltip "View open pull requests"), linking to `<repo URL>/pulls`; the count is GitHub's `open_issues_count`
+    - ★ stars (tooltip "Stars") and ⑂ forks (tooltip "Forks")
+    - "pushed <date>" (tooltip "Last push") with the date in the system locale's short form, for example "Dec 4, 2026"; left out when GitHub reports no push date
+  - GitHub errors show as an error banner, matched in this order (`electron/githubRequest.ts`):
+    - no response within 10 seconds, or no connection at all: "Offline Mode"
+    - 401 with no token: "GitHub needs a sign-in for this. Run gh auth login or set GITHUB_TOKEN."
+    - 404 with no token: "Repository not found. If it is private, sign in with the GitHub CLI (gh auth login) or set GITHUB_TOKEN."
+    - 404 with a token: "Repository not found on GitHub."
+    - 401 with a token: "GitHub rejected the token. Re-run gh auth login or update GITHUB_TOKEN."
+    - 403: "GitHub rate limit reached. Try again in a while."
+    - any other non-2xx: "GitHub request failed (HTTP <status>)."
+  - Token lookup order: `GITHUB_TOKEN`, then `GH_TOKEN`, then `gh auth token`, trying `gh` on the PATH, `/opt/homebrew/bin/gh`, then `/usr/local/bin/gh` (5-second limit each). A token, once found, is kept until the app quits; a missing token is looked up again on every call. (`electron/github.ts`)
   - **Offline**: every local feature keeps working. An "Offline Mode" badge shows in the header bar while the network is down. Manual GitHub actions say "Offline Mode"; background pulls on board open (issues, PR states) stay silent and retry on the next board open.
-- Clicking anywhere else on the card expands or collapses it. Escape collapses it.
+- Clicking the card outside its buttons, GitHub row, tab bar and tab content expands or collapses it. Escape collapses the expanded card; when the remove-directory dialog is open, Escape closes that dialog first and leaves the card alone.
+- An expanded card shows three tabs: **Details** (selected the first time a card is expanded), **README** and **Metrics**. Each card remembers its last tab until the Dashboard is left.
 
 #### Expanded card, Details tab
 
 - **Status** select with the 7 statuses. Choosing Hidden adds the path to the hidden list, and choosing anything else removes it.
 - **Priority** select: High, Medium, Low, None.
-- **Notes** textarea. It saves when the field loses focus.
+- **Notes** textarea (placeholder "Notes"). It saves when the field loses focus with changed text.
 - **Third-party** checkbox: adds the path to or removes it from the third-party list.
-- **Hidden** checkbox: adds the path to or removes it from the hidden list. Hiding sets the status to hidden, and un-hiding sets it to unknown.
+- **Hidden** checkbox: ticked when the status is hidden or the path is on the hidden list. Toggling it adds the path to or removes it from the hidden list, and sets the status to unknown if it was hidden, otherwise to hidden.
+- Status, priority and both checkboxes save at once on change. A project hidden while Hidden isn't ticked in the status filter leaves the list straight away.
 
 #### Expanded card, README tab
 
-- Reads the first `README*` file in the project folder, ignoring case. It's loaded once and kept for the session.
-- States: "Loading README...", an error message, "No README found.", or the rendered file with its filename above it.
+- Reads the first `README*` file in the project folder, ignoring case. It's read when the **README** tab is clicked. A README that was found is kept until the app reloads; a missing README or a failed read is tried again on the next click of the tab.
+- States: "Loading README...", an error message (in the destructive color), "No README found.", or the rendered file with its filename above it.
+- The panel is at most 520px high and scrolls.
 - A small built-in renderer handles headings (#, ## and ###), bullet lists, fenced code blocks, inline code, bold, italics and http(s) links. Output is sanitized with DOMPurify.
+  - Line by line: a line starting with three backticks opens or closes a code block (the language tag is ignored, content is shown verbatim); `#`, `##` or `###` plus a space makes an h1–h3; a line starting `- ` or `* ` is a bullet (no nesting, no numbered lists); a blank line ends a list; every other non-blank line is its own paragraph.
+  - Inline: `` `code` ``, `**bold**`, `*italic*`, `[text](http(s)://url)`. All other markdown and any raw HTML show as plain text. Links open in the system browser.
 
 #### Expanded card, Metrics tab
 
-- `src/components/CardMetrics.vue`, loaded each time the card expands.
-- Bar charts for **Tickets closed** and **PRs merged** per time window (plain CSS bars). Without a closing lane it says "No lane counts as closed — set one in lane settings"; without a repo or on a failed fetch it says why.
-- Tiles for **PRs open** and **Agents running** ("—" when processes can't be listed), and an "Updated <time>" line.
+- `src/components/CardMetrics.vue`, loaded each time the card is expanded, whichever tab is showing; switching tabs doesn't reload it. States: "Loading metrics…", the error message, or "No metrics returned for this project".
+- Two bar charts (plain CSS bars), **Tickets closed** and **PRs merged**, each with four bars labeled Today, 7d, Month, Year (windows as in 2.1) and the count above each bar. Bar height is the count as a share of that chart's largest count; a non-zero count is at least 2px high and a zero count has no bar.
+- Without a closing lane the first chart is replaced by "No lane counts as closed — set one in lane settings". Without PR numbers the second is replaced by "No GitHub repo" (muted), or the fetch error or "PR fetch failed" (in the error color).
+- Tiles: **PRs open** (only when PR numbers loaded) and **Agents running** ("—" with tooltip "Could not list processes" when processes can't be listed). Below: "Updated <local time of the load>".
 - **Agents running** (here and in the 📊 panel) = distinct tickets with a live app-launched agent, i.e. a `claude`/`codex`/`hermes` process whose args carry the ticket session name `--name <N>-<Lane>`, attributed to the project (worktrees included) by cwd (`electron/metrics.ts`). Orchestrators, `codex app-server` daemons, manual and headless sessions don't count; agents without `--name` support (Codex, Hermes) aren't counted either.
 
 #### Empty state
 
-When nothing matches: "No projects match the current view. Adjust filters or add another scan directory."
+When no project passes the filters, a centered panel spanning the full grid shows the heading "No projects match the current view." and the line "Adjust filters or add another scan directory."
 
 ### 2.7 Scan issues panel
 
-- Shown when the last scan recorded failures. Each one lists the path and the error, such as permission denied, path missing, or "Path is not a directory."
+- Shown below the project list, under the heading **Scan issues**, when the last saved scan recorded failures. Each row shows the path in code formatting and the error text beneath it, such as permission denied, path missing, or "Path is not a directory." The list is saved with the scan, so it stays until the next successful scan replaces it; it has no dismiss button.
 
 ### 2.8 First-launch modal
 
 - Shown when there are no scan directories, nothing has been scanned, and the snapshot holds at most the single seed project.
-- Header "First launch", title "Choose your projects folder".
-- **Path input** (placeholder `/Users/you/Code`) and a **Browse** button that opens the native folder dialog.
-- **Skip** closes the modal for the session, and the seed project `sample-app` stays visible.
-- **Scan Folder** / **Scanning...** scans the chosen path.
-  - While it runs, the same progress line and **Cancel** button as the header replace **Skip**.
-  - The modal closes on success.
-  - If the scan finds no projects and has failures, an error banner shows the first failure and the modal stays open so you can try again.
+- Small heading "First launch", title "Choose your projects folder", body "Select the folder where your local projects live. You can skip this and use the seed snapshot until you scan."
+- **Path input** (placeholder `/Users/you/Code`): a path can be typed or pasted. **Browse** opens the native folder dialog and fills the input.
+- Neither Escape nor a click on the backdrop closes the modal.
+- **Skip** closes the modal until the Dashboard is next opened; it comes back on the next launch (or on returning from a board) while the first-launch conditions still hold. The seed project `sample-app` stays visible.
+- **Scan Folder** / **Scanning...** is disabled while the input is empty or a scan runs. It scans the entered path; the folder joins the scan directories only when the scan is saved.
+  - While it runs, the same progress text and **Cancel** button as the title strip replace **Skip**. Cancelling keeps the modal open and adds nothing.
+  - On success the modal closes and the usual scan notice shows.
+  - If the scan finds no projects and has failures, nothing is saved, the error banner reads "Scan failed for <path>: <message>" for the first failure, and the modal stays open so you can try again.
+  - A scan that finds no projects and has no failures counts as success: the folder is saved as a scan directory and the modal closes.
 
 ---
 
