@@ -93,6 +93,12 @@ describe('reportCsv', () => {
     })
     expect(reportCsv(data)).toBe('Day,Items,Summary\n2026-08-01,3,"Fix a, b; Say ""hi""; Two\nlines"\n')
   })
+
+  it('keeps a title that starts like a formula from running in a spreadsheet', () => {
+    const day = localIso(2026, 8, 1)
+    const data = buildReportData({ items: [item(1, '=HYPERLINK("x")', day)], today: '2026-08-01' })
+    expect(reportCsv(data)).toBe('Day,Items,Summary\n2026-08-01,1,"\'=HYPERLINK(""x"")"\n')
+  })
 })
 
 describe('reportHtml', () => {

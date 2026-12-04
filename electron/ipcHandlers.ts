@@ -196,7 +196,8 @@ const reportPullRequests = async (githubUrl: string | undefined, range: ReportRa
   if (!range.start) return { pullRequests: { openedAt: [], mergedAt: [] } }
   try {
     const { owner, repo } = parseGithubRepo(githubUrl)
-    return { pullRequests: await pullRequestTimestamps(owner, repo, range.start, range.end, requestGithub) }
+    const pullRequests = await pullRequestTimestamps(owner, repo, range.start, range.end, requestGithub)
+    return { pullRequests }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return { unavailableReason: message || 'PR fetch failed' }

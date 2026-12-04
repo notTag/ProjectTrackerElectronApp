@@ -106,6 +106,14 @@ export const monthSlices = (fromDay: string, toDay: string): [string, string][] 
   return slices
 }
 
+const narrowerSlices = (fromDay: string, toDay: string): [string, string][] => {
+  const months = monthSlices(fromDay, toDay)
+  if (months.length > 1) return months
+  const days: [string, string][] = []
+  for (let day = fromDay; day <= toDay; day = addDays(day, 1)) days.push([day, day])
+  return days
+}
+
 const searchPullRequestDates = async (
   repoQuery: string,
   field: PullRequestDateField,
@@ -124,12 +132,12 @@ const searchPullRequestDates = async (
     const firstError = response.errors?.[0]
     if (firstError || !response.data) throw new Error(firstError?.message ?? 'GitHub returned no pull requests.')
     const page = response.data.search
-    const slices = monthSlices(fromDay, toDay)
-    const isOverSearchCap = page.issueCount > GITHUB_SEARCH_RESULT_CAP && slices.length > 1
+    const isOverSearchCap = page.issueCount > GITHUB_SEARCH_RESULT_CAP && fromDay < toDay
     if (isOverSearchCap) {
       const sliceTimestamps: string[] = []
-      for (const [sliceFrom, sliceTo] of slices) {
-        sliceTimestamps.push(...(await searchPullRequestDates(repoQuery, field, sliceFrom, sliceTo, requestGithub)))
+      for (const [sliceFrom, sliceTo] of narrowerSlices(fromDay, toDay)) {
+        const timestampsInSlice = await searchPullRequestDates(repoQuery, field, sliceFrom, sliceTo, requestGithub)
+        sliceTimestamps.push(...timestampsInSlice)
       }
       return sliceTimestamps
     }
@@ -159,9 +167,9 @@ export const pullRequestTimestamps = async (
 
 export const firstCommitDay = async (projectPath: string): Promise<string | undefined> => {
   try {
-    const authorDates = await runForOutput('git', ['-C', projectPath, 'log', '--reverse', '--format=%aI'])
-    const firstAuthorDate = authorDates.split('\n')[0]
-    return firstAuthorDate ? localDay(new Date(firstAuthorDate)) : undefined
+    const rootAuthorDates = await runForOutput('git', ['-C', projectPath, 'log', '--max-parents=0', '--format=%aI', 'HEAD'])
+    const rootDays = rootAuthorDates.split('\n').filter(Boolean).map((authorDate) => localDay(new Date(authorDate)))
+    return rootDays.sort()[0]
   } catch {
     return undefined
   }

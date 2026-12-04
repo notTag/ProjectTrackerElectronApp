@@ -2,7 +2,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net,
 // electron-updater exposes `autoUpdater` as a lazy getter on a CommonJS module,
 // which Node's ESM named-export detection cannot see. Default import or bust.
 import electronUpdater from 'electron-updater'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -245,11 +246,15 @@ const registerIpc = () => {
         height: 1200,
         webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false }
       })
+      const reportDirectory = mkdtempSync(path.join(os.tmpdir(), 'project-tracker-report-'))
+      const reportHtmlPath = path.join(reportDirectory, 'report.html')
       try {
-        await reportWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+        writeFileSync(reportHtmlPath, html, 'utf8')
+        await reportWindow.loadFile(reportHtmlPath)
         return await reportWindow.webContents.printToPDF({ printBackground: true, pageSize: 'Letter' })
       } finally {
         reportWindow.destroy()
+        rmSync(reportDirectory, { recursive: true, force: true })
       }
     }
   })

@@ -158,6 +158,20 @@ describe('pullRequestTimestamps', () => {
     ])
   })
 
+  it('splits a single month past the cap into days', async () => {
+    const requestGithub = async <T,>(_path: string, body?: unknown) => {
+      const { search } = (body as { variables: SearchVariables }).variables
+      const isMultiDay = search.endsWith('2026-06-09..2026-06-11')
+      return pageOf(isMultiDay ? 1500 : 1, [{ createdAt: search, mergedAt: search }], null) as T
+    }
+    const { openedAt } = await pullRequestTimestamps('o', 'r', '2026-06-10', '2026-06-10', requestGithub)
+    expect(openedAt).toEqual([
+      'repo:o/r is:pr created:2026-06-09..2026-06-09',
+      'repo:o/r is:pr created:2026-06-10..2026-06-10',
+      'repo:o/r is:pr created:2026-06-11..2026-06-11'
+    ])
+  })
+
   it('cuts a range into calendar months', () => {
     expect(monthSlices('2026-01-15', '2026-03-02')).toEqual([
       ['2026-01-15', '2026-01-31'],

@@ -149,9 +149,13 @@ export const daysWithItems = (data: ReportData) => data.days.filter((day) => day
 
 export const daySummary = (day: ReportDay) => day.items.map((item) => item.title).join('; ')
 
+const SPREADSHEET_FORMULA_START = /^[=+\-@\t\r]/
+
 const csvField = (value: string | number) => {
   const text = String(value)
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  const inertText = SPREADSHEET_FORMULA_START.test(text) ? `'${text}` : text
+  const needsQuotes = /[",\r\n]/.test(inertText)
+  return needsQuotes ? `"${inertText.replace(/"/g, '""')}"` : inertText
 }
 
 export const reportCsv = (data: ReportData) => {
@@ -201,13 +205,17 @@ const chartSvg = (data: ReportData) => {
   const yOf = (count: number) => CHART.top + plotHeight - (count / yMax) * plotHeight
   const indexOfDay = (day: string) => dayCountBetween(data.days[0].day, day)
   const clampIndex = (index: number) => Math.min(dayCount - 1, Math.max(0, index))
+  const halfBandWidth = dayCount > 1 ? xSpacing / 2 : plotWidth / 2
+  const firstYear = data.days[0].day.slice(0, 4)
+  const lastYear = data.days[dayCount - 1].day.slice(0, 4)
+  const chartDate = firstYear === lastYear ? shortDate : longDate
 
   const sprintBands = data.sprints.map((sprint, position) => {
-    const bandStart = xOf(clampIndex(indexOfDay(sprint.start))) - xSpacing / 2
-    const bandEnd = xOf(clampIndex(indexOfDay(sprint.end))) + xSpacing / 2
+    const bandStart = xOf(clampIndex(indexOfDay(sprint.start))) - halfBandWidth
+    const bandEnd = xOf(clampIndex(indexOfDay(sprint.end))) + halfBandWidth
     const left = Math.max(CHART.left, bandStart)
     const width = Math.min(CHART.left + plotWidth, bandEnd) - left
-    const fullLabel = `Sprint ${sprint.number} · ${shortDate(sprint.start)} – ${shortDate(sprint.end)}`
+    const fullLabel = `Sprint ${sprint.number} · ${chartDate(sprint.start)} – ${chartDate(sprint.end)}`
     const fitsFullLabel = fullLabel.length * APPROXIMATE_CHARACTER_WIDTH <= width
     const label = fitsFullLabel ? fullLabel : `S${sprint.number}`
     const fill = position % 2 === 0 ? '#eef2f7' : '#f8f9fb'
@@ -224,7 +232,7 @@ const chartSvg = (data: ReportData) => {
   const xLabelEvery = Math.max(1, Math.ceil(dayCount / MAX_X_LABELS))
   const xTicks = data.days.flatMap((day, index) =>
     index % xLabelEvery === 0
-      ? [`<text x="${xOf(index)}" y="${CHART.top + plotHeight + 16}" text-anchor="middle" class="tick">${shortDate(day.day)}</text>`]
+      ? [`<text x="${xOf(index)}" y="${CHART.top + plotHeight + 16}" text-anchor="middle" class="tick">${chartDate(day.day)}</text>`]
       : []
   )
 
@@ -298,8 +306,10 @@ const REPORT_STYLE = `
 
 export const reportHtml = (data: ReportData, projectName: string, prUnavailableReason?: string) => {
   const filledDays = daysWithItems(data)
-  const unavailableNote = data.hasPullRequests ? '' : `<p class="note">PR data unavailable: ${escapeHtml(prUnavailableReason ?? 'PR fetch failed')}</p>`
-  const chartSection = data.days.length > 0 ? `${chartSvg(data)}${legendHtml(data.hasPullRequests)}${unavailableNote}` : '<p>No completed items.</p>'
+  const escapedUnavailableReason = escapeHtml(prUnavailableReason ?? 'PR fetch failed')
+  const unavailableNote = data.hasPullRequests ? '' : `<p class="note">PR data unavailable: ${escapedUnavailableReason}</p>`
+  const chartWithLegend = () => `${chartSvg(data)}${legendHtml(data.hasPullRequests)}${unavailableNote}`
+  const chartSection = data.days.length > 0 ? chartWithLegend() : '<p>No completed items.</p>'
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>${escapeHtml(projectName)} report</title><style>${REPORT_STYLE}</style></head>
 <body>
