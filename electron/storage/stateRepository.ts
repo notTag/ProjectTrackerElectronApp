@@ -614,7 +614,7 @@ export class StateRepository {
       const activeId = this.ensureActiveWorkflow(projectPath)
       const doomedWorkflow = this.workflowRow(projectPath, workflowId)
       const isActive = workflowId === activeId
-      const doomedLaneIds = isActive ? this.liveLaneIds(projectPath) : this.storedLaneIds(doomedWorkflow)
+      const doomedLaneIds = [...this.storedLaneIds(doomedWorkflow), ...(isActive ? this.liveLaneIds(projectPath) : [])]
       if (isActive) this.fallBackToDefaultWorkflow(projectPath)
       this.run('DELETE FROM workflows WHERE project_path = ? AND id = ?', [projectPath, workflowId])
       this.moveOrphanedTicketsToNoStatus(projectPath, doomedLaneIds)
@@ -642,7 +642,7 @@ export class StateRepository {
     if (orphanLaneIds.length === 0) return
     const placeholders = orphanLaneIds.map(() => '?').join(', ')
     this.run(
-      `UPDATE tickets SET lane_id = ?, closed_at = NULL, updated_at = ?
+      `UPDATE tickets SET lane_id = ?, updated_at = ?
        WHERE project_path = ? AND lane_id IN (${placeholders})`,
       [UNASSIGNED_LANE_ID, new Date().toISOString(), projectPath, ...orphanLaneIds]
     )

@@ -636,7 +636,8 @@ describe('row-level writes', () => {
   describe('deleteWorkflow', () => {
     const opsBoard = (userDataPath: string) => {
       const { repository, projectPath } = seededRepository(userDataPath)
-      const opsId = repository.cloneWorkflow(projectPath, 'Ops').boards?.[projectPath]?.activeWorkflowId ?? ''
+      const clonedState = repository.cloneWorkflow(projectPath, 'Ops')
+      const opsId = clonedState.boards?.[projectPath]?.activeWorkflowId ?? ''
       repository.createSwimLane(projectPath, { id: 'ops-queue', name: 'Ops queue', agentPrompt: '', agentFilePath: '' })
       repository.saveActiveWorkflow(projectPath)
       repository.createTicket(projectPath, { id: 'ops-ticket', laneId: 'ops-queue', title: 'Ops', description: '', createdAt: '2026-01-03T00:00:00.000Z' })
@@ -678,7 +679,8 @@ describe('row-level writes', () => {
       const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
       database.prepare("UPDATE tickets SET closed_at = '2026-01-04T00:00:00.000Z' WHERE id = 'ops-ticket'").run()
       const [defaultRow] = database.prepare("SELECT lanes_json FROM workflows WHERE id = 'default'").all()
-      const defaultLaneIds = JSON.parse(String(defaultRow.lanes_json)).map((lane: { id: string }) => lane.id)
+      const defaultLanes: { id: string }[] = JSON.parse(String(defaultRow.lanes_json))
+      const defaultLaneIds = defaultLanes.map((lane) => lane.id)
 
       const deleted = repository.deleteWorkflow(projectPath, opsId)
 

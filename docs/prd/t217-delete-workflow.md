@@ -23,7 +23,7 @@ No. The change adds one row button that follows the existing inline confirm patt
 ## Decisions
 1. **Deleting the active workflow auto-switches to the default** rather than being blocked. This happens inside the delete transaction, so there is no separate `switchWorkflow` call and no Save/Discard prompt. The active workflow's unsaved lane edits are discarded with it.
 2. **Orphaned tickets go to No Status (`unassigned`)** rather than blocking the delete. "Orphaned" means the ticket's `lane_id` is in the deleted workflow's lanes and in no remaining workflow (the default's lanes after the switch, plus every other row's `lanes_json`). Tickets in lanes another workflow still has stay where they are and stay hidden or shown as they are today.
-3. **Moved tickets get `closed_at = NULL`.** No Status never closes a ticket, which matches the unflag rule in `replaceLiveLanes`.
+3. **`closed_at` is left to the `tickets_closed_at_on_move` trigger.** A move into a non-closing No Status clears it; app code never writes the column.
 4. **The confirm shows the ticket count from `workflowTicketCount`**, which counts all tickets in that workflow's lanes, including ones that are not orphaned. The ticket asks for this number. It reads as "how much sits in this workflow", and only the orphaned subset moves.
 5. **Lane prompt files on disk (`SwimlaneAgentPrompt/<lane>/…`) are left alone.** Other workflows or store entries may share them.
 
@@ -38,7 +38,7 @@ In `electron/storage/stateRepository.ts`, all in one `this.transaction`:
 5. If the target is active: load the `default` row (missing → throw `The default workflow is missing; it can't take over this board.`) and call `replaceLiveLanes(projectPath, DEFAULT_WORKFLOW_ID, default.lanes_json)`.
 6. `DELETE FROM workflows WHERE project_path = ? AND id = ?`.
 7. `remainingLaneIds` = live `swim_lanes` ids ∪ ids in the remaining rows' `lanes_json`.
-8. `orphanLaneIds = deletedLaneIds − remainingLaneIds − {UNASSIGNED_LANE_ID}`. For those lanes: `UPDATE tickets SET lane_id = 'unassigned', closed_at = NULL, updated_at = <now> WHERE project_path = ? AND lane_id IN (…)`.
+8. `orphanLaneIds = deletedLaneIds − remainingLaneIds − {UNASSIGNED_LANE_ID}`. For those lanes: `UPDATE tickets SET lane_id = 'unassigned', updated_at = <now> WHERE project_path = ? AND lane_id IN (…)`.
 9. Return `this.getState()`.
 - Leaves `workflow_store` untouched.
 - Reuse `parseLaneRows` for `lanes_json`. Don't add a new parser.
