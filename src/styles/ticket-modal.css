@@ -203,6 +203,7 @@
 }
 
 .lane-modal hr,
+.ticket-modal hr,
 .ui-demo-panel hr {
   width: 100%;
   margin: 4px 0;
@@ -733,6 +734,10 @@ span.ticket-image-thumb {
 .graph-rule.drop-before::before { top: 2px; }
 .graph-rule.drop-after::after { bottom: -4px; }
 .graph-rule-add { margin-top: 8px; }
+.next-lane-rules { display: grid; }
+.next-lane-rules > .graph-rule-add { justify-self: start; }
+.next-lane-rules-header { display: flex; gap: 6px; padding-right: 36px; font-size: 12px; color: var(--color-text-muted); }
+.next-lane-rules-header span, .next-lane-rule input, .next-lane-rule select { flex: 1; min-width: 0; }
 .graph-list-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; margin-top: 8px; white-space: normal; }
 .modal-backdrop.graph-ticket-panel { left: auto; top: 150px; bottom: 0; right: 0; width: min(440px, 45vw); padding: 0; background: transparent; align-items: stretch; }
 .graph-ticket-panel .ticket-modal { width: 100%; max-height: 100%; border-radius: 0; overflow-y: auto; }
