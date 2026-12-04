@@ -68,7 +68,7 @@ const copyToBoard = async (version: WorkflowStoreVersion) => {
           v-if="pendingActionOf(version.id) === 'restore'"
           ref="confirmButtonRef"
           type="button"
-          class="secondary danger swimlane-store-button"
+          class="secondary danger workflow-row-button"
           :aria-label="`Confirm restore v${version.versionNumber}`"
           :title="restoreBlockedReason || RESTORE_TITLE"
           :disabled="Boolean(restoreBlockedReason)"
@@ -81,7 +81,7 @@ const copyToBoard = async (version: WorkflowStoreVersion) => {
         <button
           v-else
           type="button"
-          class="secondary swimlane-store-button"
+          class="secondary workflow-row-button"
           :aria-label="`Restore v${version.versionNumber}`"
           :title="restoreBlockedReason || RESTORE_TITLE"
           :disabled="Boolean(restoreBlockedReason)"
@@ -92,7 +92,7 @@ const copyToBoard = async (version: WorkflowStoreVersion) => {
       </template>
       <button
         type="button"
-        class="secondary swimlane-store-button"
+        class="secondary workflow-row-button"
         :aria-label="`Copy v${version.versionNumber} to this board`"
         :title="copyBlockedReason || COPY_TITLE"
         :disabled="Boolean(copyBlockedReason)"
