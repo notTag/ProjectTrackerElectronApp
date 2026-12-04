@@ -18,8 +18,9 @@ watch(
 )
 
 function saveRows(nextRows: NextLaneRule[]) {
-  rows.value = nextRows
-  emit('update:rules', nextRows.length ? nextRows : undefined)
+  const plainRows = copyRows(nextRows)
+  rows.value = plainRows
+  emit('update:rules', plainRows.length ? copyRows(plainRows) : undefined)
 }
 function editRow(index: number, edit: Partial<NextLaneRule>) {
   const nextRows = rows.value.map((row, rowIndex) => (rowIndex === index ? { ...row, ...edit } : row))
