@@ -16,6 +16,7 @@ import type {
   TicketWritePatch
 } from '../src/shared/projectTypes.js'
 import type { IpcChannel, PageFindResult, ProjectTrackerBridge } from '../src/shared/bridgeApi.js'
+import type { ReportRequest } from '../src/shared/metricsReport.js'
 
 // Copy of src/shared/plainJson.ts: a sandboxed preload can only require('electron').
 const toPlainJson = <T,>(value: T): T => {
@@ -147,6 +148,7 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('lane:ensure-markdown-files', { projectPath, laneId }),
   fetchProjectGithub: (githubUrl: string) => invokePlain('project:fetch-github', githubUrl),
   getMetrics: (projectPaths: string[]) => invokePlain('metrics:get', { projectPaths }),
+  generateMetricsReport: (request: ReportRequest) => invokePlain('metrics:report', request),
   fetchProjectGithubIssues: (githubUrl: string, since?: string) =>
     invokePlain('project:fetch-github-issues', { githubUrl, since }),
   fetchTicketPullRequest: (githubUrl: string, branchName: string, pullRequestUrl?: string) =>
