@@ -682,6 +682,18 @@ export class StateRepository {
     })
   }
 
+  inactiveWorkflowLanes(projectPath: string): { name: string; lanes: SwimLane[] }[] {
+    const [project] = this.select('SELECT active_workflow_id FROM projects WHERE path = ?', [projectPath])
+    const activeId = asText(project?.active_workflow_id)
+    const workflowRows = this.select('SELECT id, name, lanes_json FROM workflows WHERE project_path = ?', [projectPath])
+    return workflowRows
+      .filter((row) => String(row.id) !== activeId)
+      .map((row) => ({
+        name: String(row.name),
+        lanes: this.promptLanesOf(projectPath, parseLaneRows(String(row.lanes_json)))
+      }))
+  }
+
   private storeLinkOf(workflowRow: Row): Pick<WorkflowSummary, 'storeEntryId' | 'publishedAt' | 'updatePending'> {
     const storeEntryId = asText(workflowRow.entry_id)
     if (!storeEntryId) return {}

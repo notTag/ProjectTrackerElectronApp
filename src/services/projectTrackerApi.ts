@@ -1,3 +1,4 @@
+import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { toPlainJson } from '@/shared/plainJson'
 import type {
   AgentRetryEvent,
@@ -85,6 +86,14 @@ export const projectTrackerApi = {
 
   deleteLane(projectPath: string, laneId: string): Promise<void> {
     return bridge().deleteLane(projectPath, laneId)
+  },
+
+  lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null> {
+    return bridge().lanePromptFolderStatus(projectPath, laneId)
+  },
+
+  trashLanePromptFolder(projectPath: string, laneName: string): Promise<void> {
+    return bridge().trashLanePromptFolder(projectPath, laneName)
   },
 
   activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState> {
