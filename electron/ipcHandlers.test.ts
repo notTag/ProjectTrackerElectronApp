@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createSeedState, type MachineSettings } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
+import { runningAgentsByProject } from './metrics.js'
 import { StateRepository } from './storage/stateRepository.js'
+
+vi.mock('./metrics.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./metrics.js')>()
+  return { ...actual, runningAgentsByProject: vi.fn(actual.runningAgentsByProject) }
+})
 
 const createdRoots: string[] = []
 const openedTerminalTabs = vi.fn(async () => undefined)
@@ -155,6 +161,46 @@ describe('workflow-store:* handlers (#204)', () => {
     const updated = (await call('workflow-store:get-update', { projectPath: targetPath, workflowId: targetFlow?.id })) as State
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v3')
     expect(reviewFlowOf(updated, targetPath)?.updatePending).toBe(false)
+  })
+
+  it('lists history, restores an old version and copies one to a board (#205)', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+    writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    const history = call('workflow-store:history', { entryId: entry.id }) as { id: string; versionNumber: number }[]
+    const firstVersion = history[1]
+    expect(history.map((version) => version.versionNumber)).toEqual([2, 1])
+
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    await call('workflow-store:restore', { projectPath: sourcePath, workflowId, versionId: firstVersion.id })
+    expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+    expect(call('workflow-store:history', { entryId: entry.id })).toHaveLength(3)
+
+    const copied = (await call('workflow-store:add', {
+      projectPath: targetPath,
+      entryId: entry.id,
+      versionId: firstVersion.id
+    })) as State
+    const copy = copied.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'Review Flow (v1)')
+    expect(copy?.storeEntryId).toBeUndefined()
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+  })
+
+  it('rejects malformed history, restore and versioned add payloads, and restore while agents run (#205)', async () => {
+    const { call, sourcePath } = setUp()
+    expect(() => call('workflow-store:history', {})).toThrow('Invalid workflow history payload.')
+    await expect(call('workflow-store:restore', { projectPath: sourcePath, workflowId: 'w' })).rejects.toThrow(
+      'Invalid workflow restore payload.'
+    )
+    await expect(call('workflow-store:add', { projectPath: sourcePath, entryId: 'e', versionId: 1 })).rejects.toThrow(
+      'Invalid workflow store add payload.'
+    )
+    vi.mocked(runningAgentsByProject).mockResolvedValueOnce({ [sourcePath]: 1 })
+    await expect(
+      call('workflow-store:restore', { projectPath: sourcePath, workflowId: 'w', versionId: 'v' })
+    ).rejects.toThrow('Restore is unavailable while agents are running')
   })
 
   it('adds over a prompt file that is only the lane\'s app-written copy', async () => {

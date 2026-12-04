@@ -17,6 +17,7 @@ import type {
   TerminalTab,
   Ticket,
   WorkflowStoreEntry,
+  WorkflowStoreVersion,
   WorkflowSummary
 } from '@/shared/projectTypes'
 
@@ -135,8 +136,16 @@ export const projectTrackerApi = {
     return bridge().deleteWorkflowStoreEntry(entryId)
   },
 
-  addWorkflowFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState> {
-    return bridge().addWorkflowFromStore(projectPath, entryId)
+  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState> {
+    return bridge().addWorkflowFromStore(projectPath, entryId, versionId)
+  },
+
+  listWorkflowStoreHistory(entryId: string): Promise<WorkflowStoreVersion[]> {
+    return bridge().listWorkflowStoreHistory(entryId)
+  },
+
+  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<ProjectTrackerState> {
+    return bridge().restoreWorkflowStoreVersion(projectPath, workflowId, versionId)
   },
 
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {

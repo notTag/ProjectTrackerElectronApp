@@ -200,6 +200,16 @@ CREATE TABLE IF NOT EXISTS workflow_store (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS workflow_store_versions (
+  id TEXT PRIMARY KEY,
+  entry_id TEXT NOT NULL REFERENCES workflow_store(id) ON DELETE CASCADE,
+  lanes_json TEXT NOT NULL,
+  prompts_json TEXT NOT NULL DEFAULT '{}',
+  published_by_project_path TEXT NOT NULL,
+  published_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS workflow_versions_by_entry ON workflow_store_versions (entry_id, published_at);
 CREATE INDEX IF NOT EXISTS tickets_by_board ON tickets (project_path, lane_id);
 CREATE INDEX IF NOT EXISTS tickets_by_assignee ON tickets (assignee_id);
 CREATE INDEX IF NOT EXISTS tickets_by_external_id ON tickets (external_id);

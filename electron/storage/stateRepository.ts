@@ -34,6 +34,7 @@ import {
   type User,
   type WorkflowLane,
   type WorkflowStoreEntry,
+  type WorkflowStoreVersion,
   type WorkflowSummary
 } from '../../src/shared/projectTypes.js'
 import {
@@ -238,6 +239,7 @@ export class StateRepository {
     this.transaction(() => {
       this.db.exec(SCHEMA_SQL)
       this.addMissingColumns()
+      this.backfillWorkflowVersions()
       this.db.exec(CLOSED_AT_TRIGGERS_SQL)
       this.seedClosingLanesOnce()
       this.copyOrchestratorOverridesOnce()
@@ -851,7 +853,59 @@ export class StateRepository {
       const prompts = promptFiles.read(this.promptLanesOf(projectPath, storedRows))
       const publishedAt = new Date().toISOString()
       const entryId = this.upsertWorkflowStoreEntry(projectPath, workflow, sharedLanes, prompts, publishedAt)
+      this.recordWorkflowVersion(this.workflowStoreEntryRow(entryId), projectPath)
       this.markWorkflowSynced(projectPath, workflowId, entryId, publishedAt, workflowFingerprint(sharedLanes, prompts))
+    })
+    return this.getState()
+  }
+
+  listWorkflowStoreHistory(entryId: string): WorkflowStoreVersion[] {
+    const oldestFirst = this.select(
+      `SELECT id, lanes_json, published_by_project_path, published_at FROM workflow_store_versions
+       WHERE entry_id = ? ORDER BY published_at, rowid`,
+      [entryId]
+    )
+    const newestIndex = oldestFirst.length - 1
+    const versions = oldestFirst.map((row, index) => ({
+      id: String(row.id),
+      versionNumber: index + 1,
+      publishedAt: String(row.published_at),
+      publishedByProjectPath: String(row.published_by_project_path),
+      laneCount: parseLaneRows(String(row.lanes_json)).length,
+      isCurrent: index === newestIndex
+    }))
+    return versions.reverse()
+  }
+
+  restoreWorkflowStoreVersion(
+    projectPath: string,
+    workflowId: string,
+    versionId: string,
+    promptFiles: WorkflowPromptFiles
+  ): ProjectTrackerState {
+    this.transaction(() => {
+      const activeId = this.ensureActiveWorkflow(projectPath)
+      const workflow = this.workflowRow(projectPath, workflowId)
+      const entryId = asText(workflow.store_entry_id)
+      if (!entryId) throw new Error('This workflow is not published.')
+      const version = this.historyVersion(entryId, versionId)
+      if (version.isCurrent) throw new Error('This version is already current.')
+      const summary = this.workflowSummaries(projectPath).find((candidate) => candidate.id === workflowId)
+      if (summary?.updatePending) throw new Error('The store has a newer version of this workflow. Get the update first.')
+      const isActive = workflowId === activeId
+      if (this.hasUnpublishedEdits(projectPath, workflow, isActive, promptFiles)) {
+        throw new Error("Save or publish this workflow's edits before restoring.")
+      }
+      const restored = this.workflowVersionPayload(versionId)
+      const restoredAt = new Date().toISOString()
+      this.run('UPDATE workflow_store SET lanes_json = ?, prompts_json = ?, updated_at = ? WHERE id = ?', [
+        String(restored.lanes_json),
+        String(restored.prompts_json),
+        restoredAt,
+        entryId
+      ])
+      this.recordWorkflowVersion(this.workflowStoreEntryRow(entryId), projectPath)
+      this.applyWorkflowStoreEntry(projectPath, workflow, isActive, promptFiles)
     })
     return this.getState()
   }
@@ -867,24 +921,81 @@ export class StateRepository {
     return this.getState()
   }
 
-  addWorkflowFromStore(projectPath: string, entryId: string, promptFiles: WorkflowPromptFiles): ProjectTrackerState {
+  addWorkflowFromStore(
+    projectPath: string,
+    entryId: string,
+    promptFiles: WorkflowPromptFiles,
+    versionId?: string
+  ): ProjectTrackerState {
     this.transaction(() => {
       const entry = this.workflowStoreEntryRow(entryId)
       this.ensureActiveWorkflow(projectPath)
-      const [linked] = this.select('SELECT name FROM workflows WHERE project_path = ? AND store_entry_id = ?', [
-        projectPath,
-        entryId
-      ])
-      if (linked) throw new Error(`This workflow is already on this board as "${String(linked.name)}".`)
-      const name = requiredWorkflowName(String(entry.name))
+      const isVersionCopy = versionId !== undefined
+      if (!isVersionCopy) this.assertWorkflowNotOnBoard(projectPath, entryId)
+      const source = isVersionCopy ? this.versionCopySource(entry, versionId) : entry
+      const name = requiredWorkflowName(String(source.name))
       this.assertWorkflowNameFree(projectPath, name)
       const workflowId = randomUUID()
       const noStatusRows = parseLaneRows(this.unassignedLaneRowJson(projectPath))
-      const lanesJson = this.boardLanesJson(projectPath, entry, noStatusRows)
+      const lanesJson = this.boardLanesJson(projectPath, source, noStatusRows)
       this.insertWorkflowRow(projectPath, workflowId, name, lanesJson)
-      this.syncPromptsFromEntry(projectPath, workflowId, entry, lanesJson, [], promptFiles)
+      if (isVersionCopy) this.writePromptsFromEntry(projectPath, source, lanesJson, [], promptFiles)
+      else this.syncPromptsFromEntry(projectPath, workflowId, entry, lanesJson, [], promptFiles)
     })
     return this.getState()
+  }
+
+  private assertWorkflowNotOnBoard(projectPath: string, entryId: string) {
+    const [linked] = this.select('SELECT name FROM workflows WHERE project_path = ? AND store_entry_id = ?', [
+      projectPath,
+      entryId
+    ])
+    if (linked) throw new Error(`This workflow is already on this board as "${String(linked.name)}".`)
+  }
+
+  private versionCopySource(entry: Row, versionId: string): Row {
+    const version = this.historyVersion(String(entry.id), versionId)
+    const payload = this.workflowVersionPayload(versionId)
+    return {
+      ...entry,
+      name: `${String(entry.name)} (v${version.versionNumber})`,
+      lanes_json: payload.lanes_json,
+      prompts_json: payload.prompts_json
+    }
+  }
+
+  private historyVersion(entryId: string, versionId: string): WorkflowStoreVersion {
+    const version = this.listWorkflowStoreHistory(entryId).find((candidate) => candidate.id === versionId)
+    if (!version) throw new Error("That version is not in this workflow's history.")
+    return version
+  }
+
+  private workflowVersionPayload(versionId: string): Row {
+    const [payload] = this.select('SELECT lanes_json, prompts_json FROM workflow_store_versions WHERE id = ?', [versionId])
+    return payload
+  }
+
+  private recordWorkflowVersion(entry: Row, publishedByProjectPath: string) {
+    this.run(
+      `INSERT INTO workflow_store_versions (id, entry_id, lanes_json, prompts_json, published_by_project_path, published_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        randomUUID(),
+        String(entry.id),
+        String(entry.lanes_json),
+        String(entry.prompts_json),
+        publishedByProjectPath,
+        String(entry.updated_at)
+      ]
+    )
+  }
+
+  private backfillWorkflowVersions() {
+    const unversionedEntries = this.select(
+      `SELECT * FROM workflow_store entry
+       WHERE NOT EXISTS (SELECT 1 FROM workflow_store_versions version WHERE version.entry_id = entry.id)`
+    )
+    for (const entry of unversionedEntries) this.recordWorkflowVersion(entry, String(entry.origin_project_path))
   }
 
   boardsWithWorkflowUpdates(): string[] {
@@ -1021,13 +1132,23 @@ export class StateRepository {
     replacedLanes: SwimLane[],
     promptFiles: WorkflowPromptFiles
   ) {
+    const fingerprint = this.writePromptsFromEntry(projectPath, entry, lanesJson, replacedLanes, promptFiles)
+    this.markWorkflowSynced(projectPath, workflowId, String(entry.id), String(entry.updated_at), fingerprint)
+  }
+
+  private writePromptsFromEntry(
+    projectPath: string,
+    entry: Row,
+    lanesJson: string,
+    replacedLanes: SwimLane[],
+    promptFiles: WorkflowPromptFiles
+  ): string {
     const laneRows = parseLaneRows(lanesJson)
     const promptLanes = this.promptLanesOf(projectPath, laneRows)
     const publishedPrompts = parseJson<PromptsByLaneId>(String(entry.prompts_json), {})
     promptFiles.write(promptLanes, publishedPrompts, replacedLanes)
     const writtenPrompts = promptFiles.read(promptLanes)
-    const fingerprint = workflowFingerprint(sharedWorkflowLanes(laneRows), writtenPrompts)
-    this.markWorkflowSynced(projectPath, workflowId, String(entry.id), String(entry.updated_at), fingerprint)
+    return workflowFingerprint(sharedWorkflowLanes(laneRows), writtenPrompts)
   }
 
   lane(projectPath: string, laneId: string): SwimLane | undefined {

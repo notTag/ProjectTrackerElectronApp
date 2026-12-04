@@ -25,6 +25,7 @@ import type {
   Ticket,
   TicketWritePatch,
   WorkflowStoreEntry,
+  WorkflowStoreVersion,
   WorkflowSummary
 } from './projectTypes.js'
 
@@ -61,6 +62,8 @@ export const IPC_CHANNELS = [
   'workflow-store:delete',
   'workflow-store:add',
   'workflow-store:get-update',
+  'workflow-store:history',
+  'workflow-store:restore',
   'project:update',
   'projects:scan',
   'projects:scan-cancel',
@@ -132,7 +135,9 @@ export interface ProjectTrackerBridge {
   listWorkflowStore(): Promise<WorkflowStoreEntry[]>
   publishWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState>
-  addWorkflowFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
+  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
+  listWorkflowStoreHistory(entryId: string): Promise<WorkflowStoreVersion[]>
+  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<ProjectTrackerState>
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   addLaneFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>

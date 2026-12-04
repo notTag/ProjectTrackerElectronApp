@@ -2038,4 +2038,143 @@ describe('workflow store (#204)', () => {
 
     expect(summaryOf(repository.getState(), sourcePath, 'Release Flow')).toMatchObject({ unsaved: true, updatePending: true })
   })
+
+  describe('publish history (#205)', () => {
+    const versionRows = (userDataPath: string) => {
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      const rows = database.prepare('SELECT * FROM workflow_store_versions ORDER BY published_at, rowid').all()
+      database.close()
+      return rows
+    }
+
+    const publishTwice = (userDataPath: string) => {
+      const boards = sharedBoards(userDataPath)
+      const { repository, sourcePath, releaseId, sourcePrompts, sourceFiles } = boards
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+      repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+      sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '' })
+      vi.setSystemTime(new Date('2026-12-02T00:00:00.000Z'))
+      repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+      const [entry] = repository.listWorkflowStore()
+      const [second, first] = repository.listWorkflowStoreHistory(entry.id)
+      return { ...boards, entry, first, second }
+    }
+
+    it('keeps every publish as a version, newest first, marking the current one', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, entry } = publishTwice(userDataPath)
+
+      expect(repository.listWorkflowStoreHistory(entry.id)).toEqual([
+        expect.objectContaining({
+          versionNumber: 2,
+          publishedAt: '2026-12-02T00:00:00.000Z',
+          publishedByProjectPath: sourcePath,
+          laneCount: 2,
+          isCurrent: true
+        }),
+        expect.objectContaining({ versionNumber: 1, publishedAt: '2026-12-01T00:00:00.000Z', isCurrent: false })
+      ])
+      const prompts = versionRows(userDataPath).map((row) => JSON.parse(String(row.prompts_json)).prd.agent)
+      expect(prompts).toEqual(['# PRD agent', '# PRD agent v2'])
+    })
+
+    it('restores an old version from another linked board as a new current version', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, otherPath, sourcePrompts, sourceFiles, otherPrompts, otherFiles, entry, first } =
+        publishTwice(userDataPath)
+      repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+      const otherReleaseId = summaryOf(repository.getState(), otherPath, 'Release Flow')?.id ?? ''
+      vi.setSystemTime(new Date('2026-12-03T00:00:00.000Z'))
+
+      const restored = repository.restoreWorkflowStoreVersion(otherPath, otherReleaseId, first.id, otherFiles)
+
+      const history = repository.listWorkflowStoreHistory(entry.id)
+      expect(history.map((version) => version.versionNumber)).toEqual([3, 2, 1])
+      expect(history[0]).toMatchObject({ publishedByProjectPath: otherPath, publishedAt: '2026-12-03T00:00:00.000Z' })
+      expect(storeRows(userDataPath)[0]).toMatchObject({ updated_at: '2026-12-03T00:00:00.000Z' })
+      expect(otherPrompts.get('PRD')?.agent).toBe('# PRD agent')
+      expect(summaryOf(restored, otherPath, 'Release Flow')).toMatchObject({ updatePending: false })
+      expect(repository.boardsWithWorkflowUpdates()).toEqual([sourcePath])
+      repository.pullWorkflowUpdates(sourcePath, sourceFiles)
+      expect(sourcePrompts.get('PRD')?.agent).toBe('# PRD agent')
+    })
+
+    it('refuses to restore the current version, a foreign version, or over unpublished edits', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, releaseId, sourcePrompts, sourceFiles, first, second } = publishTwice(userDataPath)
+      const restore = (versionId: string) =>
+        repository.restoreWorkflowStoreVersion(sourcePath, releaseId, versionId, sourceFiles)
+
+      expect(() => restore(second.id)).toThrow('already current')
+      expect(() => restore('ghost')).toThrow("not in this workflow's history")
+
+      sourcePrompts.set('PRD', { agent: '# unpublished', orchestrator: '' })
+      expect(() => restore(first.id)).toThrow('Save or publish')
+      sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '' })
+
+      repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/spec/' })
+      expect(() => restore(first.id)).toThrow('Save or publish')
+      expect(versionRows(userDataPath)).toHaveLength(2)
+    })
+
+    it('refuses to restore while the board is behind the store', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherPrompts, otherFiles, entry, first } =
+        publishTwice(userDataPath)
+      repository.addWorkflowFromStore(otherPath, entry.id, otherFiles)
+      const otherReleaseId = summaryOf(repository.getState(), otherPath, 'Release Flow')?.id ?? ''
+      otherPrompts.set('PRD', { agent: '# local', orchestrator: '' })
+      vi.setSystemTime(new Date('2026-12-03T00:00:00.000Z'))
+      repository.restoreWorkflowStoreVersion(sourcePath, releaseId, first.id, sourceFiles)
+      repository.pullWorkflowUpdates(otherPath, otherFiles)
+
+      expect(() => repository.restoreWorkflowStoreVersion(otherPath, otherReleaseId, first.id, otherFiles)).toThrow(
+        'Get the update first'
+      )
+    })
+
+    it('copies a version onto a board as a new unlinked workflow', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, sourcePrompts, sourceFiles, entry, first } = publishTwice(userDataPath)
+
+      const copied = repository.addWorkflowFromStore(sourcePath, entry.id, sourceFiles, first.id)
+
+      const copy = summaryOf(copied, sourcePath, 'Release Flow (v1)')
+      expect(copy?.lanes.map((lane) => lane.id)).toEqual(['idea', 'prd'])
+      expect(copy?.storeEntryId).toBeUndefined()
+      expect(sourcePrompts.get('PRD')?.agent).toBe('# PRD agent')
+      expect(() => repository.addWorkflowFromStore(sourcePath, entry.id, sourceFiles, first.id)).toThrow('already exists')
+      expect(() => repository.addWorkflowFromStore(sourcePath, entry.id, sourceFiles, 'ghost')).toThrow(
+        "not in this workflow's history"
+      )
+    })
+
+    it('deletes the history with the store entry', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, entry } = publishTwice(userDataPath)
+
+      repository.deleteWorkflowStoreEntry(entry.id)
+
+      expect(versionRows(userDataPath)).toEqual([])
+    })
+
+    it('backfills one version for a store entry published before history existed, once', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, sourcePath, releaseId, sourceFiles } = sharedBoards(userDataPath)
+      repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+      repository.close()
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      database.exec('DELETE FROM workflow_store_versions')
+      database.close()
+
+      new StateRepository(userDataPath).close()
+      const reopened = new StateRepository(userDataPath)
+
+      const [entry] = reopened.listWorkflowStore()
+      expect(reopened.listWorkflowStoreHistory(entry.id)).toEqual([
+        expect.objectContaining({ versionNumber: 1, publishedAt: entry.updatedAt, publishedByProjectPath: sourcePath })
+      ])
+    })
+  })
 })

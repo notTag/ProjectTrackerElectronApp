@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
 import { formatDateTime } from '@/components/board/boardFormat'
 import InfoTip from '@/components/InfoTip.vue'
 import { useRowConfirm } from '@/components/rowConfirm'
 import SwimlaneStoreSection from '@/components/SwimlaneStoreSection.vue'
+import WorkflowHistoryList from '@/components/WorkflowHistoryList.vue'
 import WorkflowStoreSection from '@/components/WorkflowStoreSection.vue'
 import {
   activeWorkflow,
@@ -12,6 +13,7 @@ import {
   workflowBlockedTitle,
   workflowNameProblem,
   workflowTicketCount,
+  type WorkflowStoreVersion,
   type WorkflowSummary
 } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
@@ -111,6 +113,27 @@ const getUpdate = async (workflow: WorkflowSummary) => {
   await store.getWorkflowUpdate(props.projectPath, workflow.id)
 }
 
+const historyWorkflowId = ref<string | null>(null)
+const historyVersions = ref<WorkflowStoreVersion[]>([])
+const historyWorkflow = computed(() => workflows.value.find((workflow) => workflow.id === historyWorkflowId.value))
+
+const historyTitle = (workflow: WorkflowSummary) =>
+  workflow.storeEntryId ? 'Show every published version of this workflow' : 'Publish this workflow to start its history'
+
+const loadHistory = async () => {
+  const entryId = historyWorkflow.value?.storeEntryId
+  historyVersions.value = entryId ? await store.listWorkflowStoreHistory(entryId) : []
+}
+
+const toggleHistory = async (workflow: WorkflowSummary) => {
+  const isOpen = historyWorkflowId.value === workflow.id
+  historyWorkflowId.value = isOpen ? null : workflow.id
+  historyVersions.value = []
+  if (!isOpen) await loadHistory()
+}
+
+watch(() => historyWorkflow.value?.publishedAt, loadHistory)
+
 const select = async (workflowId: string) => {
   if (workflowId === active.value.id || agentsRunning.value) return
   emit('close')
@@ -144,61 +167,77 @@ const submitDraft = async () => {
     <section class="modal workflows-modal" role="dialog" aria-modal="true" aria-labelledby="workflows-modal-title">
       <h2 id="workflows-modal-title">Workflows <InfoTip :text="WORKFLOWS_INFO" /></h2>
       <ul ref="listRef" class="workflows-list" aria-label="Workflows">
-        <li v-for="workflow in workflows" :key="workflow.id" class="workflow-row">
-          <button
-            type="button"
-            class="theme-option"
-            :class="{ selected: workflow.id === active.id }"
-            :aria-current="workflow.id === active.id"
-            :disabled="agentsRunning && workflow.id !== active.id"
-            :title="workflowTitle(workflow.id)"
-            @click="select(workflow.id)"
-          >
-            <span class="theme-name">
-              {{ workflow.name }}
-              <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
-            </span>
-            <span v-if="ticketCountOf(workflow.id) > 0" class="workflow-ticket-count">{{ ticketCountOf(workflow.id) }}</span>
-            <span v-if="workflow.id === active.id" class="theme-check">✓</span>
-          </button>
-          <template v-if="workflow.updatePending">
+        <template v-for="workflow in workflows" :key="workflow.id">
+          <li class="workflow-row">
             <button
-              v-if="pendingActionOf(workflow.id) === 'update'"
-              ref="updateConfirmRef"
               type="button"
-              class="secondary danger workflow-row-button"
-              :aria-label="`Confirm get update for ${workflow.name}`"
-              :title="getUpdateTitle"
-              :disabled="agentsRunning"
-              @click="getUpdate(workflow)"
-              @blur="cancelUpdateConfirm"
-              @keydown.escape.stop="cancelUpdateConfirm"
+              class="theme-option"
+              :class="{ selected: workflow.id === active.id }"
+              :aria-current="workflow.id === active.id"
+              :disabled="agentsRunning && workflow.id !== active.id"
+              :title="workflowTitle(workflow.id)"
+              @click="select(workflow.id)"
             >
-              ✓
+              <span class="theme-name">
+                {{ workflow.name }}
+                <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
+              </span>
+              <span v-if="ticketCountOf(workflow.id) > 0" class="workflow-ticket-count">{{ ticketCountOf(workflow.id) }}</span>
+              <span v-if="workflow.id === active.id" class="theme-check">✓</span>
+            </button>
+            <template v-if="workflow.updatePending">
+              <button
+                v-if="pendingActionOf(workflow.id) === 'update'"
+                ref="updateConfirmRef"
+                type="button"
+                class="secondary danger workflow-row-button"
+                :aria-label="`Confirm get update for ${workflow.name}`"
+                :title="getUpdateTitle"
+                :disabled="agentsRunning"
+                @click="getUpdate(workflow)"
+                @blur="cancelUpdateConfirm"
+                @keydown.escape.stop="cancelUpdateConfirm"
+              >
+                ✓
+              </button>
+              <button
+                v-else
+                type="button"
+                class="secondary danger workflow-row-button"
+                :aria-label="`Get update for ${workflow.name}`"
+                :title="getUpdateTitle"
+                :disabled="agentsRunning"
+                @click="askToGetUpdate(workflow)"
+              >
+                Get update
+              </button>
+            </template>
+            <button
+              type="button"
+              class="secondary workflow-row-button"
+              :aria-label="`${publishLabel(workflow)} ${workflow.name}`"
+              :title="publishTitle(workflow)"
+              :disabled="Boolean(publishBlockedReason(workflow))"
+              @click="publish(workflow)"
+            >
+              {{ publishLabel(workflow) }}
             </button>
             <button
-              v-else
               type="button"
-              class="secondary danger workflow-row-button"
-              :aria-label="`Get update for ${workflow.name}`"
-              :title="getUpdateTitle"
-              :disabled="agentsRunning"
-              @click="askToGetUpdate(workflow)"
+              class="secondary workflow-row-button"
+              :aria-label="`History of ${workflow.name}`"
+              :aria-expanded="historyWorkflowId === workflow.id && Boolean(workflow.storeEntryId)"
+              :title="historyTitle(workflow)"
+              :disabled="!workflow.storeEntryId"
+              @click="toggleHistory(workflow)"
             >
-              Get update
+              History
             </button>
-          </template>
-          <button
-            type="button"
-            class="secondary workflow-row-button"
-            :aria-label="`${publishLabel(workflow)} ${workflow.name}`"
-            :title="publishTitle(workflow)"
-            :disabled="Boolean(publishBlockedReason(workflow))"
-            @click="publish(workflow)"
-          >
-            {{ publishLabel(workflow) }}
-          </button>
-        </li>
+          </li>
+          <li v-if="historyWorkflowId === workflow.id && workflow.storeEntryId" class="workflow-history-row">
+            <WorkflowHistoryList :project-path="projectPath" :workflow="workflow" :versions="historyVersions" />
+          </li>
+        </template>
       </ul>
       <form v-if="draftAction" class="workflow-create" @submit.prevent="submitDraft">
         <input
