@@ -40,7 +40,7 @@ import {
   openWithApp,
   run
 } from './launchers.js'
-import { metricWindows, prCounts, runningAgentsByProject } from './metrics.js'
+import { firstCommitDay, metricWindows, prCounts, pullRequestTimestamps, runningAgentsByProject } from './metrics.js'
 import { openProjectIn } from './openIn.js'
 import {
   defaultConfigHostLister,
@@ -85,6 +85,20 @@ import {
   saveTicketImageBytes
 } from './ticketImages.js'
 import type { IpcChannel } from '../src/shared/bridgeApi.js'
+import {
+  buildReportData,
+  isReportDay,
+  localDay,
+  reportCsv,
+  reportFileName,
+  reportHtml,
+  reportRange,
+  type PullRequestTimestamps,
+  type ReportFormat,
+  type ReportRange,
+  type ReportRequest,
+  type ReportResult
+} from '../src/shared/metricsReport.js'
 import { toPlainJson } from '../src/shared/plainJson.js'
 import {
   availableAgents,
@@ -140,6 +154,8 @@ export interface HandlerDependencies {
   openPath: (targetPath: string) => Promise<string>
   listSshConfigHosts?: ConfigHostLister
   commandRunners?: Record<string, TerminalCommandRunner>
+  pickSavePath?: (defaultName: string, format: ReportFormat) => Promise<string | null>
+  renderPdf?: (html: string) => Promise<Uint8Array>
 }
 
 type TerminalCommandRunner = (projectPath: string, tabs: TerminalTab[]) => Promise<unknown>
@@ -161,6 +177,31 @@ export const normalizePath = (value: string) => path.resolve(value).split(path.s
 const WARP_CONFIG_LIFETIME_MS = 60_000
 
 const requestGithub = createGithubRequest(fetch, resolveGithubToken, APP_NAME)
+
+const isOptionalReportDay = (value: unknown): value is string | undefined => value === undefined || isReportDay(value)
+
+const parseReportRequest = (payload: unknown): ReportRequest => {
+  const { projectPath, format, start, end } = (payload ?? {}) as Record<string, unknown>
+  if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
+  if (format !== 'csv' && format !== 'pdf') throw new Error('Invalid report format.')
+  if (!isOptionalReportDay(start) || !isOptionalReportDay(end)) throw new Error('Invalid report date.')
+  if (start && end && start > end) throw new Error('Report start date is after its end date.')
+  return { projectPath, format, start, end }
+}
+
+type ReportPullRequests = { pullRequests: PullRequestTimestamps } | { pullRequests?: undefined; unavailableReason: string }
+
+const reportPullRequests = async (githubUrl: string | undefined, range: ReportRange): Promise<ReportPullRequests> => {
+  if (!githubUrl) return { unavailableReason: 'No GitHub repo' }
+  if (!range.start) return { pullRequests: { openedAt: [], mergedAt: [] } }
+  try {
+    const { owner, repo } = parseGithubRepo(githubUrl)
+    return { pullRequests: await pullRequestTimestamps(owner, repo, range.start, range.end, requestGithub) }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { unavailableReason: message || 'PR fetch failed' }
+  }
+}
 
 const isInsideAny = (target: string, parents: string[]) =>
   parents.some((parent) => target === parent || target.startsWith(`${parent}/`))
@@ -913,6 +954,37 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         prs: prs[index],
         agentsRunning: agentCounts ? agentCounts[project.projectPath] : null
       }))
+    },
+
+    'metrics:report': async (payload, { repository }): Promise<ReportResult> => {
+      const request = parseReportRequest(payload)
+      const projectPath = normalizePath(request.projectPath)
+      const completedWork = repository.completedWorkOf(projectPath)
+      if (!completedWork) throw new Error('Unknown project.')
+      const { pickSavePath, renderPdf } = dependencies
+      if (!pickSavePath || !renderPdf) throw new Error('Reports can only be saved from the desktop app.')
+
+      const defaultName = reportFileName(completedWork.name, request.format, request.start, request.end)
+      const savePath = await pickSavePath(defaultName, request.format)
+      if (!savePath) return { cancelled: true }
+
+      const today = localDay(new Date())
+      const reportInput = { items: completedWork.items, start: request.start, end: request.end, today }
+      if (request.format === 'csv') {
+        writeFileSync(savePath, reportCsv(buildReportData(reportInput)), 'utf8')
+        return { path: savePath }
+      }
+
+      const range = reportRange(completedWork.items, today, request.start, request.end)
+      const [pullRequestResult, sprintStartDay] = await Promise.all([
+        reportPullRequests(completedWork.githubUrl, range),
+        firstCommitDay(projectPath)
+      ])
+      const data = buildReportData({ ...reportInput, pullRequests: pullRequestResult.pullRequests, firstCommitDay: sprintStartDay })
+      const unavailableReason = 'unavailableReason' in pullRequestResult ? pullRequestResult.unavailableReason : undefined
+      const pdf = await renderPdf(reportHtml(data, completedWork.name, unavailableReason))
+      writeFileSync(savePath, pdf)
+      return { path: savePath }
     },
 
     'project:fetch-github': async (githubUrl) => {

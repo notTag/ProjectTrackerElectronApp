@@ -1,3 +1,4 @@
+import type { ReportRequest } from '@/shared/metricsReport'
 import { toPlainJson } from '@/shared/plainJson'
 import type {
   AgentRetryEvent,
@@ -284,6 +285,14 @@ export const projectTrackerApi = {
 
   getMetrics(projectPaths: string[]) {
     return bridge().getMetrics(projectPaths)
+  },
+
+  canGenerateMetricsReport() {
+    return Boolean(window.projectTracker?.generateMetricsReport)
+  },
+
+  generateMetricsReport(request: ReportRequest) {
+    return bridge().generateMetricsReport!(toPlainJson(request))
   },
 
   fetchProjectGithubIssues(githubUrl: string, since?: string) {

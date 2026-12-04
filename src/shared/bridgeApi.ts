@@ -27,6 +27,7 @@ import type {
   WorkflowStoreEntry,
   WorkflowSummary
 } from './projectTypes.js'
+import type { ReportRequest, ReportResult } from './metricsReport.js'
 
 // Channels both transports carry: Electron IPC (preload.cts) and the local web
 // server (electron/web/server.ts). The handlers for them live in
@@ -79,6 +80,7 @@ export const IPC_CHANNELS = [
   'app:database-path',
   'terminal:tabs-alive',
   'metrics:get',
+  'metrics:report',
   'project:fetch-github',
   'ticket:fetch-pull-request',
   'project:fetch-github-issues',
@@ -100,6 +102,7 @@ export interface ProjectTrackerBridge {
   stopFindInPage?(): Promise<void>
   onFindResult?(callback: (result: PageFindResult) => void): () => void
   setNativeTheme?(type: 'light' | 'dark'): Promise<void>
+  generateMetricsReport?(request: ReportRequest): Promise<ReportResult>
 
   getProjectState(): Promise<ProjectTrackerState>
   saveProjectState(state: ProjectTrackerState): Promise<ProjectTrackerState>

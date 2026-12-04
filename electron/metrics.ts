@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 
+import { addDays, localDay, type PullRequestTimestamps } from '../src/shared/metricsReport.js'
 import type { MetricWindows, ProjectPrMetrics } from '../src/shared/projectTypes.js'
 
 // Local time on purpose: "today" and "this month" mean the user's calendar,
@@ -67,6 +68,102 @@ export const prCounts = async (
       month: counts.month.issueCount,
       year: counts.year.issueCount
     }
+  }
+}
+
+type GithubRequest = <T>(apiPath: string, body?: unknown) => Promise<T>
+type PullRequestDateField = 'created' | 'merged'
+
+interface PullRequestSearchPage {
+  issueCount: number
+  pageInfo: { hasNextPage: boolean; endCursor: string | null }
+  nodes: { createdAt?: string; mergedAt?: string | null }[]
+}
+
+interface PullRequestSearchResponse {
+  data?: { search: PullRequestSearchPage }
+  errors?: { message: string }[]
+}
+
+const GITHUB_SEARCH_RESULT_CAP = 1000
+const PULL_REQUEST_DATES_QUERY = `query($search: String!, $cursor: String) {
+  search(query: $search, type: ISSUE, first: 100, after: $cursor) {
+    issueCount
+    pageInfo { hasNextPage endCursor }
+    nodes { ... on PullRequest { createdAt mergedAt } }
+  }
+}`
+
+export const monthSlices = (fromDay: string, toDay: string): [string, string][] => {
+  const slices: [string, string][] = []
+  for (let sliceStart = fromDay; sliceStart <= toDay; ) {
+    const [year, month] = sliceStart.split('-').map(Number)
+    const lastDayOfMonth = localDay(new Date(year, month, 0))
+    const sliceEnd = lastDayOfMonth < toDay ? lastDayOfMonth : toDay
+    slices.push([sliceStart, sliceEnd])
+    sliceStart = addDays(sliceEnd, 1)
+  }
+  return slices
+}
+
+const searchPullRequestDates = async (
+  repoQuery: string,
+  field: PullRequestDateField,
+  fromDay: string,
+  toDay: string,
+  requestGithub: GithubRequest
+): Promise<string[]> => {
+  const search = `${repoQuery} ${field}:${fromDay}..${toDay}`
+  const timestamps: string[] = []
+  let cursor: string | null = null
+  do {
+    const response: PullRequestSearchResponse = await requestGithub('/graphql', {
+      query: PULL_REQUEST_DATES_QUERY,
+      variables: { search, cursor }
+    })
+    const firstError = response.errors?.[0]
+    if (firstError || !response.data) throw new Error(firstError?.message ?? 'GitHub returned no pull requests.')
+    const page = response.data.search
+    const slices = monthSlices(fromDay, toDay)
+    const isOverSearchCap = page.issueCount > GITHUB_SEARCH_RESULT_CAP && slices.length > 1
+    if (isOverSearchCap) {
+      const sliceTimestamps: string[] = []
+      for (const [sliceFrom, sliceTo] of slices) {
+        sliceTimestamps.push(...(await searchPullRequestDates(repoQuery, field, sliceFrom, sliceTo, requestGithub)))
+      }
+      return sliceTimestamps
+    }
+    const pageTimestamps = page.nodes.map((node) => (field === 'created' ? node.createdAt : node.mergedAt))
+    timestamps.push(...pageTimestamps.filter((timestamp): timestamp is string => Boolean(timestamp)))
+    cursor = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null
+  } while (cursor)
+  return timestamps
+}
+
+export const pullRequestTimestamps = async (
+  owner: string,
+  repo: string,
+  fromDay: string,
+  toDay: string,
+  requestGithub: GithubRequest
+): Promise<PullRequestTimestamps> => {
+  const repoQuery = `repo:${owner}/${repo} is:pr`
+  const utcSafeFrom = addDays(fromDay, -1)
+  const utcSafeTo = addDays(toDay, 1)
+  const [openedAt, mergedAt] = await Promise.all([
+    searchPullRequestDates(repoQuery, 'created', utcSafeFrom, utcSafeTo, requestGithub),
+    searchPullRequestDates(repoQuery, 'merged', utcSafeFrom, utcSafeTo, requestGithub)
+  ])
+  return { openedAt, mergedAt }
+}
+
+export const firstCommitDay = async (projectPath: string): Promise<string | undefined> => {
+  try {
+    const authorDates = await runForOutput('git', ['-C', projectPath, 'log', '--reverse', '--format=%aI'])
+    const firstAuthorDate = authorDates.split('\n')[0]
+    return firstAuthorDate ? localDay(new Date(firstAuthorDate)) : undefined
+  } catch {
+    return undefined
   }
 }
 

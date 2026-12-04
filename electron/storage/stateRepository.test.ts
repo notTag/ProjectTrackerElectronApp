@@ -1637,6 +1637,28 @@ describe('closed_at triggers (#27)', () => {
     expect(repository.closedTicketMetrics([projectPath], windows)).toEqual([])
     cli.close()
   })
+
+  it('lists completed work only from closing lanes, only for visible, non-archived projects', () => {
+    const { repository, projectPath, cli } = setUp()
+    cli.exec(`
+      UPDATE tickets SET lane_id = 'in-dev', pull_request_url = 'https://github.com/o/r/pull/9',
+        pull_request_merged_at = '2026-11-08T10:00:00.000Z' WHERE id = 'ticket-a';
+      UPDATE tickets SET closed_at = '2026-11-09T10:00:00.000Z' WHERE id = 'ticket-a';
+    `)
+    const completedWork = repository.completedWorkOf(projectPath)
+    expect(completedWork?.items).toEqual([
+      expect.objectContaining({
+        closedAt: '2026-11-09T10:00:00.000Z',
+        pullRequestUrl: 'https://github.com/o/r/pull/9',
+        pullRequestMergedAt: '2026-11-08T10:00:00.000Z'
+      })
+    ])
+    expect(repository.completedWorkOf('/not/a/project')).toBeUndefined()
+
+    cli.exec(`UPDATE projects SET archived = 1`)
+    expect(repository.completedWorkOf(projectPath)).toBeUndefined()
+    cli.close()
+  })
 })
 
 describe('snapshots', () => {

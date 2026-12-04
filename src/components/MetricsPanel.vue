@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { projectTrackerApi } from '@/services/projectTrackerApi'
 import { METRIC_WINDOWS, prCounts, prUnavailableReason } from '@/shared/metrics'
+import type { ReportFormat } from '@/shared/metricsReport'
 import type { MetricWindowCounts, ProjectMetrics, ProjectPrMetrics } from '@/shared/projectTypes'
 
 const props = defineProps<{
@@ -128,6 +129,46 @@ const totals = computed(() => {
   }
 })
 const showTotals = computed(() => props.scope === 'dashboard' && rows.value.length > 0)
+
+const canGenerateReport = computed(
+  () => Boolean(props.inline) && props.projectPaths.length === 1 && projectTrackerApi.canGenerateMetricsReport()
+)
+const reportFormOpen = ref(false)
+const reportFormat = ref<ReportFormat>('pdf')
+const reportStart = ref('')
+const reportEnd = ref('')
+const reportRunning = ref(false)
+const reportSavedPath = ref('')
+const reportError = ref('')
+const reportRangeReversed = computed(() => Boolean(reportStart.value && reportEnd.value && reportStart.value > reportEnd.value))
+
+const openReportForm = () => {
+  reportFormOpen.value = true
+  reportSavedPath.value = ''
+  reportError.value = ''
+}
+
+const generateReport = async () => {
+  reportRunning.value = true
+  reportSavedPath.value = ''
+  reportError.value = ''
+  try {
+    const result = await projectTrackerApi.generateMetricsReport({
+      projectPath: props.projectPaths[0],
+      format: reportFormat.value,
+      start: reportStart.value || undefined,
+      end: reportEnd.value || undefined
+    })
+    if ('path' in result) {
+      reportSavedPath.value = result.path
+      reportFormOpen.value = false
+    }
+  } catch (error) {
+    reportError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    reportRunning.value = false
+  }
+}
 </script>
 
 <template>
@@ -189,6 +230,28 @@ const showTotals = computed(() => props.scope === 'dashboard' && rows.value.leng
           No closing lanes set on {{ row.name }} (lane ⚙ → "Counts as closed").
         </p>
       </template>
+      <div v-if="canGenerateReport" class="metrics-report">
+        <button v-if="!reportFormOpen" class="secondary" @click="openReportForm">Generate report</button>
+        <form v-else class="metrics-report-form" aria-label="Report options" @submit.prevent="generateReport">
+          <fieldset class="metrics-report-format">
+            <legend>File type</legend>
+            <label><input v-model="reportFormat" type="radio" value="pdf" /> PDF</label>
+            <label><input v-model="reportFormat" type="radio" value="csv" /> CSV</label>
+          </fieldset>
+          <label>Start <input v-model="reportStart" type="date" :max="reportEnd || undefined" /></label>
+          <label>End <input v-model="reportEnd" type="date" :min="reportStart || undefined" /></label>
+          <p class="field-hint">Leave a date empty to keep that side open.</p>
+          <p v-if="reportRangeReversed" class="metrics-error">Start date is after end date.</p>
+          <div class="metrics-report-actions">
+            <button type="submit" :disabled="reportRunning || reportRangeReversed">
+              {{ reportRunning ? 'Generating…' : 'Generate' }}
+            </button>
+            <button type="button" class="secondary" :disabled="reportRunning" @click="reportFormOpen = false">Cancel</button>
+          </div>
+        </form>
+        <p v-if="reportSavedPath" class="field-hint">Saved to {{ reportSavedPath }}</p>
+        <p v-if="reportError" class="metrics-error">{{ reportError }}</p>
+      </div>
     </section>
   </div>
 </template>

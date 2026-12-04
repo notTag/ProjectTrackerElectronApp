@@ -36,6 +36,7 @@ import {
   type WorkflowStoreEntry,
   type WorkflowSummary
 } from '../../src/shared/projectTypes.js'
+import type { CompletedItem } from '../../src/shared/metricsReport.js'
 import {
   asBool,
   asText,
@@ -94,6 +95,12 @@ export type PromptsByLaneId = Record<string, LanePrompts>
 export interface WorkflowPromptFiles {
   read: (lanes: SwimLane[]) => PromptsByLaneId
   write: (lanes: SwimLane[], prompts: PromptsByLaneId, replacedLanes: SwimLane[]) => void
+}
+
+export interface CompletedWork {
+  name: string
+  githubUrl?: string
+  items: CompletedItem[]
 }
 
 export interface ClosedTicketMetrics {
@@ -1089,6 +1096,35 @@ export class StateRepository {
       hasClosingLanes: asBool(row.has_closing_lanes),
       closed: { today: Number(row.today), week: Number(row.week), month: Number(row.month), year: Number(row.year) }
     }))
+  }
+
+  completedWorkOf(projectPath: string): CompletedWork | undefined {
+    const [project] = this.select(
+      `SELECT projects.name, projects.github_url
+       FROM projects
+       JOIN project_members ON project_members.project_path = projects.path AND project_members.user_id = ?
+       WHERE projects.archived = 0 AND projects.path = ?`,
+      [this.userId, projectPath]
+    )
+    if (!project) return undefined
+    const ticketRows = this.select(
+      `SELECT number, title, closed_at, pull_request_url, pull_request_merged_at
+       FROM tickets
+       WHERE project_path = ? AND closed_at IS NOT NULL
+       ORDER BY number`,
+      [projectPath]
+    )
+    return {
+      name: String(project.name),
+      githubUrl: asText(project.github_url),
+      items: ticketRows.map((row) => ({
+        number: Number(row.number),
+        title: String(row.title),
+        closedAt: String(row.closed_at),
+        pullRequestUrl: asText(row.pull_request_url),
+        pullRequestMergedAt: asText(row.pull_request_merged_at)
+      }))
+    }
   }
 
   upsertProject(project: ProjectRecord) {

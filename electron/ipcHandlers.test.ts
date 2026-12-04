@@ -452,3 +452,63 @@ describe('orchestrator machine payload (#165)', () => {
     await expect(call('lane:auto-run', payload)).rejects.toThrow('Invalid Auto Run orchestrator.')
   })
 })
+
+describe('metrics:report', () => {
+  const setUpReport = (savePath: string | null) => {
+    const { repository, sourcePath } = setUp()
+    const pickSavePath = vi.fn(async () => savePath)
+    const renderPdf = vi.fn(async (html: string) => new TextEncoder().encode(html))
+    const handlers = createIpcHandlers({
+      homeDirectory: tmpdir(),
+      attachmentsRoot: tmpdir(),
+      startedAt: new Date().toISOString(),
+      databasePath: '',
+      pickDirectory: async () => null,
+      writeClipboard: () => undefined,
+      openPath: async () => '',
+      pickSavePath,
+      renderPdf
+    })
+    const report = (payload: unknown) => handlers['metrics:report'](payload, { repository } as unknown as CallContext)
+    return { report, pickSavePath, renderPdf, sourcePath }
+  }
+
+  const reportFile = (extension: string) => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'metrics-report-test-'))
+    createdRoots.push(directory)
+    return path.join(directory, `report.${extension}`)
+  }
+
+  it('rejects bad formats, bad dates and a start after the end', async () => {
+    const { report, sourcePath, pickSavePath } = setUpReport(null)
+    await expect(report({ projectPath: sourcePath, format: 'xlsx' })).rejects.toThrow('Invalid report format.')
+    await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-13-01' })).rejects.toThrow('Invalid report date.')
+    await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-07-02', end: '2026-07-01' })).rejects.toThrow(
+      'Report start date is after its end date.'
+    )
+    await expect(report({ projectPath: '/not/a/project', format: 'csv' })).rejects.toThrow('Unknown project.')
+    expect(pickSavePath).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing when the save dialog is cancelled', async () => {
+    const { report, sourcePath, renderPdf } = setUpReport(null)
+    await expect(report({ projectPath: sourcePath, format: 'pdf' })).resolves.toEqual({ cancelled: true })
+    expect(renderPdf).not.toHaveBeenCalled()
+  })
+
+  it('offers a default name and writes the CSV to the chosen path', async () => {
+    const savePath = reportFile('csv')
+    const { report, sourcePath, pickSavePath } = setUpReport(savePath)
+    await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-06-09' })).resolves.toEqual({ path: savePath })
+    expect(pickSavePath).toHaveBeenCalledWith('Source-report-2026-06-09_all.csv', 'csv')
+    expect(readFileSync(savePath, 'utf8')).toBe('Day,Items,Summary\n')
+  })
+
+  it('renders the PDF from the report HTML', async () => {
+    const savePath = reportFile('pdf')
+    const { report, sourcePath, renderPdf } = setUpReport(savePath)
+    await report({ projectPath: sourcePath, format: 'pdf' })
+    expect(renderPdf).toHaveBeenCalledWith(expect.stringContaining('Source — Completed work report'))
+    expect(readFileSync(savePath, 'utf8')).toContain('<!DOCTYPE html>')
+  })
+})

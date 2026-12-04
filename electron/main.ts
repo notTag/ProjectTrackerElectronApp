@@ -228,7 +228,30 @@ const registerIpc = () => {
       return result.filePaths[0]
     },
     writeClipboard: (text) => clipboard.writeText(text),
-    openPath: (folderPath) => shell.openPath(folderPath)
+    openPath: (folderPath) => shell.openPath(folderPath),
+    pickSavePath: async (defaultName, format) => {
+      const options = {
+        title: 'Save report',
+        defaultPath: path.join(app.getPath('downloads'), defaultName),
+        filters: [{ name: format.toUpperCase(), extensions: [format] }]
+      } satisfies Electron.SaveDialogOptions
+      const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+      return result.canceled || !result.filePath ? null : result.filePath
+    },
+    renderPdf: async (html) => {
+      const reportWindow = new BrowserWindow({
+        show: false,
+        width: 900,
+        height: 1200,
+        webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false }
+      })
+      try {
+        await reportWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+        return await reportWindow.webContents.printToPDF({ printBackground: true, pageSize: 'Letter' })
+      } finally {
+        reportWindow.destroy()
+      }
+    }
   })
 
   for (const channel of IPC_CHANNELS) {
