@@ -9,6 +9,7 @@ import WorkflowStoreSection from '@/components/WorkflowStoreSection.vue'
 import {
   activeWorkflow,
   boardWorkflows,
+  DEFAULT_WORKFLOW_ID,
   workflowBlockedTitle,
   workflowNameProblem,
   workflowTicketCount,
@@ -96,19 +97,45 @@ const getUpdateTitle = computed(() =>
     ? workflowBlockedTitle('Get update', runningItems.value)
     : "Replace this board's lanes and prompts with the store version. Local edits to this workflow are lost."
 )
-const { start: startUpdateConfirm, cancel: cancelUpdateConfirm, pendingActionOf } = useRowConfirm()
+const { start: startRowConfirm, cancel: cancelRowConfirm, pendingActionOf } = useRowConfirm()
 const updateConfirmRef = ref<HTMLButtonElement[]>([])
 
 const askToGetUpdate = async (workflow: WorkflowSummary) => {
-  startUpdateConfirm(workflow.id, 'update')
+  startRowConfirm(workflow.id, 'update')
   await nextTick()
   updateConfirmRef.value[0]?.focus()
 }
 
 const getUpdate = async (workflow: WorkflowSummary) => {
-  cancelUpdateConfirm()
+  cancelRowConfirm()
   if (agentsRunning.value) return
   await store.getWorkflowUpdate(props.projectPath, workflow.id)
+}
+
+const deleteConfirmRef = ref<HTMLButtonElement[]>([])
+
+const ticketsSentence = (ticketCount: number) => {
+  if (ticketCount === 0) return 'No tickets sit in its lanes.'
+  const ticketNoun = ticketCount === 1 ? 'ticket sits' : 'tickets sit'
+  return `${ticketCount} ${ticketNoun} in its lanes; any in lanes no other workflow has move to No status.`
+}
+
+const deleteTitle = (workflow: WorkflowSummary) => {
+  if (agentsRunning.value) return workflowBlockedTitle('Deleting a workflow', runningItems.value)
+  const fallbackSentence = workflow.id === active.value.id ? ' The board switches to Development Workflow first.' : ''
+  return `Delete ${workflow.name}? ${ticketsSentence(ticketCountOf(workflow.id))}${fallbackSentence}`
+}
+
+const askToDelete = async (workflow: WorkflowSummary) => {
+  startRowConfirm(workflow.id, 'delete')
+  await nextTick()
+  deleteConfirmRef.value[0]?.focus()
+}
+
+const deleteWorkflow = async (workflow: WorkflowSummary) => {
+  cancelRowConfirm()
+  if (agentsRunning.value) return
+  await store.deleteWorkflow(props.projectPath, workflow.id)
 }
 
 const select = async (workflowId: string) => {
@@ -171,8 +198,8 @@ const submitDraft = async () => {
               :title="getUpdateTitle"
               :disabled="agentsRunning"
               @click="getUpdate(workflow)"
-              @blur="cancelUpdateConfirm"
-              @keydown.escape.stop="cancelUpdateConfirm"
+              @blur="cancelRowConfirm"
+              @keydown.escape.stop="cancelRowConfirm"
             >
               ✓
             </button>
@@ -198,6 +225,33 @@ const submitDraft = async () => {
           >
             {{ publishLabel(workflow) }}
           </button>
+          <template v-if="workflow.id !== DEFAULT_WORKFLOW_ID">
+            <button
+              v-if="pendingActionOf(workflow.id) === 'delete'"
+              ref="deleteConfirmRef"
+              type="button"
+              class="secondary danger workflow-row-button"
+              :aria-label="`Confirm delete ${workflow.name}`"
+              :title="deleteTitle(workflow)"
+              :disabled="agentsRunning"
+              @click="deleteWorkflow(workflow)"
+              @blur="cancelRowConfirm"
+              @keydown.escape.stop="cancelRowConfirm"
+            >
+              ✓
+            </button>
+            <button
+              v-else
+              type="button"
+              class="secondary danger workflow-row-button"
+              :aria-label="`Delete ${workflow.name}`"
+              :title="deleteTitle(workflow)"
+              :disabled="agentsRunning"
+              @click="askToDelete(workflow)"
+            >
+              Delete
+            </button>
+          </template>
         </li>
       </ul>
       <form v-if="draftAction" class="workflow-create" @submit.prevent="submitDraft">
