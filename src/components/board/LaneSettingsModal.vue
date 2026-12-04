@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { laneModalExpanded, laneModalSectionsOpen, lanePromptView, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
@@ -38,7 +38,8 @@ import {
 } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
 import { useBoardContext } from './boardContext'
-import { ipcErrorMessage } from './boardFormat'
+import { lanePublishButton } from './lanePublishButton'
+import { useRowConfirm } from '@/components/rowConfirm'
 
 const props = defineProps<{ lane: SwimLane }>()
 const emit = defineEmits<{ close: []; delete: [lane: SwimLane] }>()
@@ -173,7 +174,8 @@ watch(
 )
 
 type LanePromptPatch = Partial<Omit<SwimLane, 'id'>>
-const uncommittedPrompts: Partial<Record<LaneMarkdownKind, { lane: SwimLane; patch: LanePromptPatch }>> = {}
+const uncommittedPrompts = reactive<Partial<Record<LaneMarkdownKind, { lane: SwimLane; patch: LanePromptPatch }>>>({})
+const hasUncommittedPrompts = computed(() => Object.keys(uncommittedPrompts).length > 0)
 
 const lanePromptPatch = (kind: LaneMarkdownKind, text: string): LanePromptPatch =>
   kind === 'agent' ? { agentPrompt: text } : orchestratorPromptPatch(text)
@@ -203,14 +205,26 @@ watch(
 onBeforeUnmount(commitTypedPrompts)
 
 const laneStoreStatus = ref<LaneStoreStatus>(idleLaneStoreStatus())
-const saveLaneToStore = async (lane: SwimLane) => {
+const laneStoreLink = computed(() => board.value.laneStoreLinks?.[props.lane.id])
+const getUpdateConfirm = useRowConfirm()
+
+const publishButton = computed(() => lanePublishButton(laneStoreLink.value, hasUncommittedPrompts.value))
+
+const runLaneStoreAction = async (lane: SwimLane, action: () => Promise<boolean>, doneMessage: string) => {
+  const succeeded = await action()
+  if (props.lane.id !== lane.id) return
+  laneStoreStatus.value = succeeded ? { savedMessage: doneMessage, error: '' } : { savedMessage: '', error: store.error ?? '' }
+}
+
+const publishLane = (lane: SwimLane) => {
+  const doneMessage = laneStoreLink.value ? 'Republished' : 'Published'
   commitTypedPrompts()
-  try {
-    await store.saveLaneToStore(projectPath.value, lane.id)
-    if (props.lane.id === lane.id) laneStoreStatus.value = { savedMessage: 'Saved to store', error: '' }
-  } catch (error) {
-    if (props.lane.id === lane.id) laneStoreStatus.value = { savedMessage: '', error: ipcErrorMessage(error) }
-  }
+  return runLaneStoreAction(lane, () => store.publishLane(projectPath.value, lane.id), doneMessage)
+}
+
+const getLaneUpdate = (lane: SwimLane) => {
+  getUpdateConfirm.cancel()
+  return runLaneStoreAction(lane, () => store.getLaneUpdate(projectPath.value, lane.id), 'Updated from the store')
 }
 
 const onLanePromptInput = (lane: SwimLane, kind: LaneMarkdownKind, event: Event) => {
@@ -673,11 +687,35 @@ defineExpose({
           </button>
           <button
             class="secondary"
-            title="Save this lane's settings and prompts to the Swimlane Store, to add to any board's workflow"
-            @click="saveLaneToStore(lane)"
+            :aria-label="`${publishButton.label} ${lane.name}`"
+            :title="publishButton.title"
+            :disabled="publishButton.disabled"
+            @click="publishLane(lane)"
           >
-            Save to Store
+            {{ publishButton.label }}
           </button>
+          <template v-if="laneStoreLink?.updatePending">
+            <button
+              v-if="getUpdateConfirm.pendingActionOf(lane.id)"
+              class="secondary danger"
+              :aria-label="`Confirm get update for ${lane.name}`"
+              title="Replace this lane's settings and prompts with the store version. Local edits are lost."
+              @click="getLaneUpdate(lane)"
+              @blur="getUpdateConfirm.cancel"
+              @keydown.escape.stop="getUpdateConfirm.cancel"
+            >
+              ✓
+            </button>
+            <button
+              v-else
+              class="secondary danger"
+              :aria-label="`Get update for ${lane.name}`"
+              title="Replace this lane's settings and prompts with the store version. Local edits are lost."
+              @click="getUpdateConfirm.start(lane.id, 'update')"
+            >
+              Get update
+            </button>
+          </template>
         </template>
         <span v-else class="field-hint">This column always exists — it holds tickets with no status.</span>
         <span v-if="laneStoreStatus.error" class="field-hint field-error">{{ laneStoreStatus.error }}</span>

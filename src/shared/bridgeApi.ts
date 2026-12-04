@@ -4,6 +4,7 @@ import type {
   TicketWorktreeRequest,
   GithubIssueLists,
   LaneStoreEntry,
+  LaneStoreVersion,
   LaneWritePatch,
   LaneMarkdownContext,
   LaneMarkdownKind,
@@ -53,9 +54,12 @@ export const IPC_CHANNELS = [
   'workflow:clone',
   'workflow:summaries',
   'lane-store:list',
-  'lane-store:save',
+  'lane-store:publish',
   'lane-store:delete',
   'lane-store:add',
+  'lane-store:history',
+  'lane-store:restore',
+  'lane-store:get-update',
   'workflow-store:list',
   'workflow-store:publish',
   'workflow-store:delete',
@@ -127,14 +131,17 @@ export interface ProjectTrackerBridge {
   cloneWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
   workflowSummaries(projectPath: string): Promise<WorkflowSummary[]>
   listLaneStore(): Promise<LaneStoreEntry[]>
-  saveLaneToStore(projectPath: string, laneId: string): Promise<LaneStoreEntry>
-  deleteLaneStoreEntry(entryId: string): Promise<void>
+  publishLane(projectPath: string, laneId: string): Promise<ProjectTrackerState>
+  deleteLaneStoreEntry(entryId: string): Promise<ProjectTrackerState>
+  laneStoreHistory(entryId: string): Promise<LaneStoreVersion[]>
+  restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<ProjectTrackerState>
+  getLaneUpdate(projectPath: string, laneId: string): Promise<ProjectTrackerState>
   listWorkflowStore(): Promise<WorkflowStoreEntry[]>
   publishWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState>
   addWorkflowFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
-  addLaneFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
+  addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>
   onExternalChange(callback: () => void): () => void
   scanProjectDirectories(scanDirectories: string[], hiddenPaths: string[], thirdPartyPaths: string[]): Promise<ScanResult>

@@ -6,6 +6,7 @@ import type {
   Clearable,
   LaneMarkdownKind,
   LaneStoreEntry,
+  LaneStoreVersion,
   ProjectRecord,
   ProjectTrackerState,
   ProjectWritePatch,
@@ -111,16 +112,28 @@ export const projectTrackerApi = {
     return bridge().listLaneStore()
   },
 
-  saveLaneToStore(projectPath: string, laneId: string): Promise<LaneStoreEntry> {
-    return bridge().saveLaneToStore(projectPath, laneId)
+  publishLane(projectPath: string, laneId: string): Promise<ProjectTrackerState> {
+    return bridge().publishLane(projectPath, laneId)
   },
 
-  deleteLaneStoreEntry(entryId: string): Promise<void> {
+  deleteLaneStoreEntry(entryId: string): Promise<ProjectTrackerState> {
     return bridge().deleteLaneStoreEntry(entryId)
   },
 
-  addLaneFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState> {
-    return bridge().addLaneFromStore(projectPath, entryId)
+  laneStoreHistory(entryId: string): Promise<LaneStoreVersion[]> {
+    return bridge().laneStoreHistory(entryId)
+  },
+
+  restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<ProjectTrackerState> {
+    return bridge().restoreLaneStoreVersion(projectPath, entryId, versionId)
+  },
+
+  getLaneUpdate(projectPath: string, laneId: string): Promise<ProjectTrackerState> {
+    return bridge().getLaneUpdate(projectPath, laneId)
+  },
+
+  addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState> {
+    return bridge().addLaneFromStore(projectPath, entryId, versionId)
   },
 
   listWorkflowStore(): Promise<WorkflowStoreEntry[]> {

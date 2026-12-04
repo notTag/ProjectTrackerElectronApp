@@ -31,6 +31,13 @@ export interface ProjectBoard {
   // Read-only here: written only through the workflow:* channels, never diffed.
   workflows?: WorkflowSummary[]
   activeWorkflowId?: string
+  laneStoreLinks?: Record<string, LaneStoreLink>
+}
+
+export interface LaneStoreLink {
+  storeEntryId: string
+  publishedAt: string
+  updatePending: boolean
 }
 
 export interface WorkflowLane {
@@ -65,6 +72,16 @@ export interface LaneStoreEntry {
   name: string
   createdAt: string
   updatedAt: string
+  linkedBoardCount: number
+}
+
+export interface LaneStoreVersion {
+  id: string
+  entryId: string
+  publishedAt: string
+  publishedByProjectPath: string
+  publishedByName: string
+  isCurrent: boolean
 }
 
 // A board that never swapped or created a workflow has no workflow rows; it is
@@ -73,7 +90,7 @@ export const DEFAULT_WORKFLOW_ID = 'default'
 
 export const DEFAULT_WORKFLOW_NAME = 'Development Workflow'
 
-export type WorkflowAction = 'Create' | 'Save' | 'Clone' | 'Switching workflows' | 'Get update' | 'Adding a workflow'
+export type WorkflowAction = 'Create' | 'Save' | 'Clone' | 'Switching workflows' | 'Get update' | 'Adding a workflow' | 'Adding a lane' | 'Restore'
 
 const LISTED_RUNNING_ITEMS_LIMIT = 5
 

@@ -13,8 +13,7 @@ import {
   ensureDefaultLaneMarkdown,
   readLaneMarkdown,
   readLaneMarkdownContext,
-  resolveAgentMarkdownPath,
-  writeMissingLaneMarkdown
+  resolveAgentMarkdownPath
 } from './agentMarkdown.js'
 import { runAgentHeadlessWithRetry } from './agentRun.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
@@ -261,12 +260,20 @@ const withPromptFiles = <Result>(
   }
 }
 
+const pullSharedWorkflowUpdates = (repository: StateRepository, projectPaths: string[]) =>
+  pullSharedUpdates(repository, projectPaths, (projectPath, promptFiles) => repository.pullWorkflowUpdates(projectPath, promptFiles))
+
+const pullSharedLaneUpdates = (repository: StateRepository, projectPaths: string[]) =>
+  pullSharedUpdates(repository, projectPaths, (projectPath, promptFiles) => repository.pullLaneUpdates(projectPath, promptFiles))
+
 const assertNoAgentsRunning = async (projectPath: string, action: WorkflowAction) => {
   const runningAgents = await runningAgentsByProject([projectPath])
   if (runningAgents[projectPath]) throw new Error(workflowBlockedTitle(action, []))
 }
 
-const pullSharedWorkflowUpdates = async (repository: StateRepository, projectPaths: string[]) => {
+type SharedUpdatePull = (projectPath: string, promptFiles: WorkflowPromptFiles) => void
+
+const pullSharedUpdates = async (repository: StateRepository, projectPaths: string[], pull: SharedUpdatePull) => {
   const scanDirectories = scanDirectoriesOf(repository)
   const scannedPaths = projectPaths.filter((projectPath) => isInsideAny(projectPath, scanDirectories))
   if (scannedPaths.length === 0) return
@@ -275,7 +282,7 @@ const pullSharedWorkflowUpdates = async (repository: StateRepository, projectPat
   const idlePaths = scannedPaths.filter((projectPath) => !runningAgents[projectPath])
   for (const projectPath of idlePaths) {
     try {
-      withPromptFiles(repository, projectPath, (promptFiles) => repository.pullWorkflowUpdates(projectPath, promptFiles))
+      withPromptFiles(repository, projectPath, (promptFiles) => pull(projectPath, promptFiles))
     } catch {
       continue
     }
@@ -395,6 +402,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   return {
     'project-state:get': async (_payload, { repository }) => {
       await pullSharedWorkflowUpdates(repository, repository.boardsWithWorkflowUpdates())
+      await pullSharedLaneUpdates(repository, repository.boardsWithLaneUpdates())
       return toPlainJson(repository.getState())
     },
 
@@ -536,7 +544,11 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const normalized = normalizePath(projectPath)
       const boardHasUpdates = repository.boardsWithWorkflowUpdates().includes(normalized)
       if (boardHasUpdates) await pullSharedWorkflowUpdates(repository, [normalized])
-      return toPlainJson(repository.activateWorkflow(normalized, workflowId, saveFirst === true))
+      const activated = repository.activateWorkflow(normalized, workflowId, saveFirst === true)
+      const laneUpdatesWaiting = repository.boardsWithLaneUpdates().includes(normalized)
+      if (!laneUpdatesWaiting) return toPlainJson(activated)
+      await pullSharedLaneUpdates(repository, [normalized])
+      return toPlainJson(repository.getState())
     },
 
     'workflow:createEmpty': (payload, { repository }) => {
@@ -565,41 +577,61 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     'lane-store:list': (_payload, { repository }) => toPlainJson(repository.listLaneStore()),
 
-    'lane-store:save': (payload, { repository }) => {
+    'lane-store:publish': (payload, { repository }) => {
       const { projectPath, laneId } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown }
-      if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid lane store save payload.')
+      if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid lane publish payload.')
       const normalized = assertScannedProjectPath(repository, projectPath)
-      const lane = repository.lane(normalized, laneId)
-      if (!lane) throw new Error(`Lane ${laneId} does not exist.`)
-      const markdown = readLanePrompts(scanDirectoriesOf(repository), normalized, lane)
-      return toPlainJson(repository.saveLaneToStore(normalized, laneId, markdown))
+      const { promptFiles } = workflowPromptFiles(repository, normalized)
+      return toPlainJson(repository.publishLane(normalized, laneId, promptFiles))
     },
 
     'lane-store:delete': (payload, { repository }) => {
       const { entryId } = (payload ?? {}) as { entryId?: unknown }
       if (typeof entryId !== 'string') throw new Error('Invalid lane store delete payload.')
-      repository.deleteLaneStoreEntry(entryId)
+      return toPlainJson(repository.deleteLaneStoreEntry(entryId))
     },
 
-    'lane-store:add': (payload, { repository }) => {
-      const { projectPath, entryId } = (payload ?? {}) as { projectPath?: unknown; entryId?: unknown }
-      if (typeof projectPath !== 'string' || typeof entryId !== 'string') throw new Error('Invalid lane store add payload.')
-      const normalized = assertScannedProjectPath(repository, projectPath)
-      const writtenFiles: string[] = []
-      try {
-        repository.addLaneFromStore(normalized, entryId, (prompts) => {
-          const laneFolder = { projectPath: normalized, laneName: prompts.laneName }
-          for (const kind of ['agent', 'orchestrator'] as const) {
-            const markdown = kind === 'agent' ? prompts.agentMarkdown : prompts.orchestratorMarkdown
-            const written = writeMissingLaneMarkdown({ ...laneFolder, kind }, markdown)
-            if (written) writtenFiles.push(written)
-          }
-        })
-      } catch (error) {
-        for (const filePath of writtenFiles) rmSync(filePath, { force: true })
-        throw error
+    'lane-store:add': async (payload, { repository }) => {
+      const { projectPath, entryId, versionId } = (payload ?? {}) as { projectPath?: unknown; entryId?: unknown; versionId?: unknown }
+      const versionIdValid = versionId === undefined || typeof versionId === 'string'
+      if (typeof projectPath !== 'string' || typeof entryId !== 'string' || !versionIdValid) {
+        throw new Error('Invalid lane store add payload.')
       }
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      await assertNoAgentsRunning(normalized, 'Adding a lane')
+      return toPlainJson(
+        withPromptFiles(repository, normalized, (promptFiles) =>
+          repository.addLaneFromStore(normalized, entryId, promptFiles, versionId)
+        )
+      )
+    },
+
+    'lane-store:history': (payload, { repository }) => {
+      const { entryId } = (payload ?? {}) as { entryId?: unknown }
+      if (typeof entryId !== 'string') throw new Error('Invalid lane store history payload.')
+      return toPlainJson(repository.laneStoreHistory(entryId))
+    },
+
+    'lane-store:restore': async (payload, { repository }) => {
+      const { projectPath, entryId, versionId } = (payload ?? {}) as { projectPath?: unknown; entryId?: unknown; versionId?: unknown }
+      if (typeof projectPath !== 'string' || typeof entryId !== 'string' || typeof versionId !== 'string') {
+        throw new Error('Invalid lane store restore payload.')
+      }
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      await assertNoAgentsRunning(normalized, 'Restore')
+      repository.restoreLaneStoreVersion(normalized, entryId, versionId)
+      await pullSharedLaneUpdates(repository, [normalized])
       return toPlainJson(repository.getState())
+    },
+
+    'lane-store:get-update': async (payload, { repository }) => {
+      const { projectPath, laneId } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown }
+      if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid lane update payload.')
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      await assertNoAgentsRunning(normalized, 'Get update')
+      return toPlainJson(
+        withPromptFiles(repository, normalized, (promptFiles) => repository.forceLaneUpdate(normalized, laneId, promptFiles))
+      )
     },
 
     'workflow-store:list': (_payload, { repository }) => toPlainJson(repository.listWorkflowStore()),
