@@ -1,18 +1,22 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 
-import { savedMachineRef, type MachineTestResult, type SavedMachine } from '@/shared/projectTypes'
+import { type MachineOption, type MachineTestResult, type SavedMachine } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 
 type MachineDraft = { id?: string; name: string; host: string; user: string; port: number | ''; keyPath: string }
+type TestOutput = { text: string; failed: boolean }
 
 const EMPTY_DRAFT: MachineDraft = { name: '', host: '', user: '', port: '', keyPath: '' }
+const EMPTY_OUTPUT: TestOutput = { text: '', failed: false }
 
 const machines = useMachinesStore()
 const draft = ref<MachineDraft | null>(null)
 const configPathDraft = ref('')
 const actionError = ref<string | null>(null)
-const testResults = reactive<Record<string, MachineTestResult | 'testing'>>({})
+const selectedRef = ref('')
+const testRunning = ref(false)
+const testOutput = ref<TestOutput>(EMPTY_OUTPUT)
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -71,18 +75,32 @@ const saveConfigPath = () =>
     configPathDraft.value = machines.settings.sshConfigPath
   })
 
-const testMachine = async (machineRef: string) => {
-  testResults[machineRef] = 'testing'
-  try {
-    testResults[machineRef] = await machines.testMachine(machineRef)
-  } catch (error) {
-    testResults[machineRef] = { ok: false, message: messageOf(error) }
-  }
+const keepOrFirstRemoteRef = (options: MachineOption[]) => {
+  const selectionStillListed = options.some((option) => option.ref === selectedRef.value)
+  if (!selectionStillListed) selectedRef.value = options[0]?.ref ?? ''
 }
 
-const testResultOf = (machineRef: string) => {
-  const result = testResults[machineRef]
-  return result === 'testing' || result === undefined ? undefined : result
+watch(() => machines.remoteOptions, keepOrFirstRemoteRef, { immediate: true })
+watch(selectedRef, () => {
+  testOutput.value = EMPTY_OUTPUT
+})
+
+const outputOf = (result: MachineTestResult): TestOutput =>
+  result.ok ? { text: 'Success!', failed: false } : { text: `Err: ${result.message}`, failed: true }
+
+const testSelectedMachine = async () => {
+  const testedRef = selectedRef.value
+  testRunning.value = true
+  testOutput.value = { text: `Testing ${machines.labelOf(testedRef)}…`, failed: false }
+  let finishedOutput: TestOutput
+  try {
+    finishedOutput = outputOf(await machines.testMachine(testedRef))
+  } catch (error) {
+    finishedOutput = outputOf({ ok: false, message: messageOf(error) })
+  } finally {
+    testRunning.value = false
+  }
+  if (selectedRef.value === testedRef) testOutput.value = finishedOutput
 }
 </script>
 
@@ -99,21 +117,6 @@ const testResultOf = (machineRef: string) => {
         <span class="machine-row-destination">{{ destinationOf(machine) }}</span>
         <button type="button" class="secondary" @click="startEdit(machine)">Edit</button>
         <button type="button" class="secondary" @click="removeSavedMachine(machine)">Remove</button>
-        <button
-          type="button"
-          class="secondary"
-          :disabled="testResults[savedMachineRef(machine.id)] === 'testing'"
-          @click="testMachine(savedMachineRef(machine.id))"
-        >
-          Test connection
-        </button>
-        <span
-          v-if="testResultOf(savedMachineRef(machine.id))"
-          class="field-hint machine-test-result"
-          :class="{ 'field-error': !testResultOf(savedMachineRef(machine.id))?.ok }"
-        >
-          {{ testResultOf(savedMachineRef(machine.id))?.message }}
-        </span>
       </li>
       <li v-if="machines.settings.machines.length === 0" class="field-hint">No machines yet.</li>
     </ul>
@@ -143,19 +146,31 @@ const testResultOf = (machineRef: string) => {
     <ul class="machine-list">
       <li v-for="alias in machines.settings.configHosts" :key="alias" class="machine-row">
         <span class="machine-row-name">{{ alias }}</span>
-        <button type="button" class="secondary" :disabled="testResults[alias] === 'testing'" @click="testMachine(alias)">
-          Test connection
-        </button>
-        <span
-          v-if="testResultOf(alias)"
-          class="field-hint machine-test-result"
-          :class="{ 'field-error': !testResultOf(alias)?.ok }"
-        >
-          {{ testResultOf(alias)?.message }}
-        </span>
       </li>
       <li v-if="machines.settings.configHosts.length === 0" class="field-hint">No hosts in this file.</li>
     </ul>
+
+    <h3>Test connection</h3>
+    <div class="machine-test-row">
+      <select v-model="selectedRef" aria-label="Machine to test" :disabled="machines.remoteOptions.length === 0">
+        <option v-for="option in machines.remoteOptions" :key="option.ref" :value="option.ref">{{ option.label }}</option>
+      </select>
+      <button
+        type="button"
+        class="secondary"
+        :disabled="testRunning || machines.remoteOptions.length === 0"
+        @click="testSelectedMachine"
+      >
+        Test connection
+      </button>
+    </div>
+    <p v-if="machines.remoteOptions.length === 0" class="field-hint">No machines yet.</p>
+    <pre
+      v-else
+      class="machine-test-console"
+      :class="{ 'field-error': testOutput.failed }"
+      aria-live="polite"
+    >{{ testOutput.text }}</pre>
 
     <p v-if="actionError" class="field-hint field-error" role="alert">{{ actionError }}</p>
   </section>
