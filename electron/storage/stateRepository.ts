@@ -153,7 +153,9 @@ const workflowLanesOf = (laneRows: Row[]): WorkflowLane[] =>
     .sort(byPositionThenId)
     .map((row) => ({ id: String(row.id), name: String(row.name) }))
 
-const COLUMNS_OUTSIDE_WORKFLOW_EDITS = new Set(['project_path', 'agent_file_path', 'orchestrator_file_path'])
+const MACHINE_LANE_COLUMNS = ['auto_run_host', 'auto_run_remote_paths_json', 'orchestrator_host']
+const BOARD_LANE_COLUMNS = [...MACHINE_LANE_COLUMNS, 'agent_file_path', 'orchestrator_file_path']
+const COLUMNS_OUTSIDE_WORKFLOW_EDITS = new Set(['project_path', ...BOARD_LANE_COLUMNS])
 
 const sameLaneRows = (liveRows: Row[], storedRows: Row[]): boolean => {
   if (liveRows.length !== storedRows.length) return false
@@ -165,14 +167,14 @@ const sameLaneRows = (liveRows: Row[], storedRows: Row[]): boolean => {
   })
 }
 
-const MACHINE_LANE_COLUMNS = ['auto_run_host', 'auto_run_remote_paths_json', 'orchestrator_host']
-const BOARD_LANE_COLUMNS = [...MACHINE_LANE_COLUMNS, 'agent_file_path', 'orchestrator_file_path']
-
 const withoutColumns = (row: Row, columns: string[]): Row =>
   Object.fromEntries(Object.entries(row).filter(([column]) => !columns.includes(column)))
 
 const onlyColumns = (row: Row | undefined, columns: string[]): Row =>
   Object.fromEntries(Object.entries(row ?? {}).filter(([column]) => columns.includes(column)))
+
+const machinesByLaneId = (laneRows: Row[]): Map<string, Row> =>
+  new Map(laneRows.map((row) => [String(row.id), onlyColumns(row, MACHINE_LANE_COLUMNS)]))
 
 const sharedWorkflowLanes = (laneRows: Row[]): Row[] =>
   laneRows
@@ -569,6 +571,7 @@ export class StateRepository {
       ])
       if (!target) throw new Error(`Workflow ${workflowId} does not exist.`)
       if (saveFirst) this.snapshotLanesInto(projectPath, activeId)
+      else this.keepLiveMachinesIn(projectPath, activeId)
       this.replaceLiveLanes(projectPath, workflowId, String(target.lanes_json))
     })
     return this.getState()
@@ -703,8 +706,9 @@ export class StateRepository {
   }
 
   private replaceLiveLanes(projectPath: string, workflowId: string, lanesJson: string) {
+    const liveMachinesByLaneId = machinesByLaneId(this.liveLaneRows(projectPath))
     this.run('DELETE FROM swim_lanes WHERE project_path = ?', [projectPath])
-    this.insertLaneRows(projectPath, lanesJson)
+    this.insertLaneRows(projectPath, lanesJson, liveMachinesByLaneId)
     // The insert trigger closes tickets in the target's closing lanes; this
     // is the unflag half, matching swim_lanes_closed_at_on_flag.
     this.run(
@@ -758,6 +762,23 @@ export class StateRepository {
     return JSON.stringify(rows)
   }
 
+  private liveLaneRows(projectPath: string): Row[] {
+    return this.select('SELECT * FROM swim_lanes WHERE project_path = ?', [projectPath])
+  }
+
+  private keepLiveMachinesIn(projectPath: string, workflowId: string) {
+    const [workflow] = this.select('SELECT lanes_json FROM workflows WHERE project_path = ? AND id = ?', [projectPath, workflowId])
+    const snapshotRows = parseLaneRows(String(workflow?.lanes_json ?? ''))
+    if (snapshotRows.length === 0) return
+    const liveMachinesByLaneId = machinesByLaneId(this.liveLaneRows(projectPath))
+    const rowsWithLiveMachines = snapshotRows.map((row) => ({ ...row, ...liveMachinesByLaneId.get(String(row.id)) }))
+    this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [
+      JSON.stringify(rowsWithLiveMachines),
+      projectPath,
+      workflowId
+    ])
+  }
+
   private snapshotLanesInto(projectPath: string, workflowId: string): string {
     const lanesJson = this.laneRowsJson(projectPath)
     this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [lanesJson, projectPath, workflowId])
@@ -766,11 +787,14 @@ export class StateRepository {
 
   // Columns come from the snapshot's keys, so only real swim_lanes columns are
   // let into the SQL: lanes_json is plain text an outside writer could edit.
-  private insertLaneRows(projectPath: string, lanesJson: string) {
+  private insertLaneRows(projectPath: string, lanesJson: string, keptColumnsByLaneId: Map<string, Row>) {
     // ponytail: JSON.parse throws on corrupt text, rolling the swap back instead of emptying the board.
     const rows = JSON.parse(lanesJson) as Row[]
     if (!Array.isArray(rows)) throw new Error('Workflow lanes are not a list.')
-    for (const row of rows) this.insertLaneRow({ ...row, project_path: projectPath })
+    for (const row of rows) {
+      const keptColumns = keptColumnsByLaneId.get(String(row.id))
+      this.insertLaneRow({ ...row, ...keptColumns, project_path: projectPath })
+    }
   }
 
   private insertLaneRow(laneRow: Row) {

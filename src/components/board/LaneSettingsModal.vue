@@ -591,6 +591,7 @@ defineExpose({
               Machine
               <MachineSelect
                 :model-value="lane.autoRunHost ?? ''"
+                inherit-label="Ticket's last machine"
                 @update:model-value="editLane(lane, { autoRunHost: $event })"
               />
             </label>
