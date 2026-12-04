@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import MachineSettings from '@/components/machines/MachineSettings.vue'
 import { savedMachineRef, type MachineSettings as MachineSettingsData, type MachineTestResult } from '@/shared/projectTypes'
+import { useMachinesStore } from '@/stores/machines'
 import { api } from '@/stores/projectsApiMock'
 
 vi.mock('@/services/projectTrackerApi', async () => ({
@@ -112,6 +113,18 @@ describe('MachineSettings test connection', () => {
     await testButtonOf(wrapper)[0].trigger('click')
 
     await wrapper.find('select').setValue('pc')
+    finishTest({ ok: true, message: 'Connected.' })
+    await flushPromises()
+
+    expect(wrapper.find('pre').text()).toBe('')
+  })
+
+  it('clears the console and drops an in-flight result when the selected machine is edited', async () => {
+    const wrapper = await mountWith(SETTINGS)
+    const finishTest = deferredTest()
+    await testButtonOf(wrapper)[0].trigger('click')
+
+    useMachinesStore().settings = { ...SETTINGS, machines: [{ ...SAVED_BOX, host: '198.51.100.9' }] }
     finishTest({ ok: true, message: 'Connected.' })
     await flushPromises()
 

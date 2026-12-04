@@ -504,7 +504,7 @@
 }
 
 .machine-test-console.field-error {
-  color: #f48771;
+  color: var(--color-destructive);
 }
 
 .machine-form,

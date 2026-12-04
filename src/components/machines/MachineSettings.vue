@@ -81,15 +81,22 @@ const keepOrFirstRemoteRef = (options: MachineOption[]) => {
 }
 
 watch(() => machines.remoteOptions, keepOrFirstRemoteRef, { immediate: true })
-watch(selectedRef, () => {
+let latestTestRun = 0
+const resetTestOutput = () => {
+  latestTestRun += 1
   testOutput.value = EMPTY_OUTPUT
-})
+}
+
+watch(selectedRef, resetTestOutput)
+watch(() => machines.settings, resetTestOutput)
 
 const outputOf = (result: MachineTestResult): TestOutput =>
   result.ok ? { text: 'Success!', failed: false } : { text: `Err: ${result.message}`, failed: true }
 
 const testSelectedMachine = async () => {
   const testedRef = selectedRef.value
+  latestTestRun += 1
+  const testRun = latestTestRun
   testRunning.value = true
   testOutput.value = { text: `Testing ${machines.labelOf(testedRef)}…`, failed: false }
   let finishedOutput: TestOutput
@@ -100,7 +107,7 @@ const testSelectedMachine = async () => {
   } finally {
     testRunning.value = false
   }
-  if (selectedRef.value === testedRef) testOutput.value = finishedOutput
+  if (testRun === latestTestRun) testOutput.value = finishedOutput
 }
 </script>
 
@@ -164,7 +171,7 @@ const testSelectedMachine = async () => {
         Test connection
       </button>
     </div>
-    <p v-if="machines.remoteOptions.length === 0" class="field-hint">No machines yet.</p>
+    <p v-if="machines.loaded && machines.remoteOptions.length === 0" class="field-hint">No machines yet.</p>
     <pre
       v-else
       class="machine-test-console"
