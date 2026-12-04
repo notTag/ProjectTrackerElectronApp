@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('workflow-store:add', { projectPath, entryId }),
   getWorkflowUpdate: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:get-update', { projectPath, workflowId }),
+  deleteWorkflow: (projectPath: string, workflowId: string) => invokePlain('workflow:delete', { projectPath, workflowId }),
   updateProject: (path: string, patch: ProjectWritePatch) => invokePlain('project:update', { path, patch }),
   // The IPC event object is withheld so the renderer never gets ipcRenderer access.
   onExternalChange: (callback: () => void) => {

@@ -477,9 +477,34 @@
   color: var(--color-text-muted);
 }
 
-.machine-test-result {
-  flex-basis: 100%;
+.machine-test-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.machine-test-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.machine-test-console {
+  height: calc(4 * 1.4em + 12px);
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  overflow-y: auto;
+  border-radius: 4px;
+  color: #d4d4d4;
+  background: #1e1e1e;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.8rem;
+  line-height: 1.4;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.machine-test-console.field-error {
+  color: var(--color-destructive);
 }
 
 .machine-form,

@@ -52,6 +52,7 @@ export const IPC_CHANNELS = [
   'workflow:createEmpty',
   'workflow:save',
   'workflow:clone',
+  'workflow:delete',
   'workflow:summaries',
   'lane-store:list',
   'lane-store:publish',
@@ -141,6 +142,7 @@ export interface ProjectTrackerBridge {
   deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState>
   addWorkflowFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
+  deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>
   onExternalChange(callback: () => void): () => void

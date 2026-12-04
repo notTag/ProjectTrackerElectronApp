@@ -569,6 +569,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(repository.cloneWorkflow(normalizePath(projectPath), name))
     },
 
+    'workflow:delete': async (payload, { repository }) => {
+      const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
+      if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow delete payload.')
+      const normalized = normalizePath(projectPath)
+      await assertNoAgentsRunning(normalized, 'Deleting a workflow')
+      return toPlainJson(repository.deleteWorkflow(normalized, workflowId))
+    },
+
     'workflow:summaries': (payload, { repository }) => {
       const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
       if (typeof projectPath !== 'string') throw new Error('Invalid workflow summaries payload.')
