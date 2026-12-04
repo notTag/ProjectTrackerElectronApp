@@ -18,6 +18,7 @@ import {
 } from './agentMarkdown.js'
 import { runAgentHeadlessWithRetry } from './agentRun.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
+import { promptFolderStatus, trashPromptFolder, type TrashItem } from './lanePromptFolder.js'
 import { createGithubRequest } from './githubRequest.js'
 import {
   LANE_PATCH_KEYS,
@@ -138,6 +139,7 @@ export interface HandlerDependencies {
   // Opens a file or folder in its default app: Open In on non-mac, and ticket
   // images. Resolves to an error message, empty on success (shell.openPath's shape).
   openPath: (targetPath: string) => Promise<string>
+  trashItem: TrashItem
   listSshConfigHosts?: ConfigHostLister
   commandRunners?: Record<string, TerminalCommandRunner>
 }
@@ -526,6 +528,22 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       repository.deleteSwimLane(normalizePath(projectPath), laneId)
     },
 
+    'lane:prompt-folder-status': (payload, { repository }) => {
+      const { projectPath, laneId } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown }
+      if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid prompt folder payload.')
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      const lane = repository.lane(normalized, laneId)
+      if (!lane) return null
+      return toPlainJson(promptFolderStatus(repository, normalized, lane.name, lane.id))
+    },
+
+    'lane:trash-prompt-folder': async (payload, { repository }) => {
+      const { projectPath, laneName } = (payload ?? {}) as { projectPath?: unknown; laneName?: unknown }
+      if (typeof projectPath !== 'string' || typeof laneName !== 'string') throw new Error('Invalid prompt folder payload.')
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      await trashPromptFolder(repository, normalized, laneName, dependencies.trashItem)
+    },
+
     'workflow:activate': async (payload, { repository }) => {
       const { projectPath, workflowId, saveFirst } = (payload ?? {}) as {
         projectPath?: unknown
@@ -555,6 +573,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow clone payload.')
       return toPlainJson(repository.cloneWorkflow(normalizePath(projectPath), name))
+    },
+
+    'workflow:delete': async (payload, { repository }) => {
+      const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
+      if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow delete payload.')
+      const normalized = normalizePath(projectPath)
+      await assertNoAgentsRunning(normalized, 'Deleting a workflow')
+      return toPlainJson(repository.deleteWorkflow(normalized, workflowId))
     },
 
     'workflow:summaries': (payload, { repository }) => {

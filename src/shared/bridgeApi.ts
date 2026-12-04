@@ -47,10 +47,13 @@ export const IPC_CHANNELS = [
   'lane:update',
   'lane:reorder',
   'lane:delete',
+  'lane:prompt-folder-status',
+  'lane:trash-prompt-folder',
   'workflow:activate',
   'workflow:createEmpty',
   'workflow:save',
   'workflow:clone',
+  'workflow:delete',
   'workflow:summaries',
   'lane-store:list',
   'lane-store:save',
@@ -89,6 +92,17 @@ export const IPC_CHANNELS = [
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]
 
+export interface LanePromptFolderUser {
+  kind: 'workflow' | 'lane'
+  name: string
+}
+
+export interface LanePromptFolderStatus {
+  folder: string
+  exists: boolean
+  sharedWith?: LanePromptFolderUser
+}
+
 export type PageFindResult = { activeMatchOrdinal: number; matches: number; finalUpdate: boolean }
 
 // window.projectTracker. The preload and src/services/webBridge.ts both
@@ -120,6 +134,8 @@ export interface ProjectTrackerBridge {
   updateLane(projectPath: string, laneId: string, patch: LaneWritePatch): Promise<SwimLane>
   reorderLanes(projectPath: string, laneIds: string[]): Promise<void>
   deleteLane(projectPath: string, laneId: string): Promise<void>
+  lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null>
+  trashLanePromptFolder(projectPath: string, laneName: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
   activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState>
   createEmptyWorkflow(projectPath: string, name: string, saveFirst: boolean): Promise<ProjectTrackerState>
@@ -134,6 +150,7 @@ export interface ProjectTrackerBridge {
   deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState>
   addWorkflowFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
+  deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   addLaneFromStore(projectPath: string, entryId: string): Promise<ProjectTrackerState>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>
   onExternalChange(callback: () => void): () => void

@@ -5,6 +5,7 @@ import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
+import FullAutoToggle from './FullAutoToggle.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
@@ -170,6 +171,9 @@ const editTicket = (ticket: Ticket, patch: TicketPatch) => {
   if (editsOpenTicket) rememberValuesBeforeEdit(ticket, patch)
   void store.updateTicket(projectPath.value, ticket.id, patch)
 }
+
+const TICKET_FULL_AUTO_EXPLANATION =
+  "Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
 
 const editTicketLabels = (ticket: Ticket, value: string) => editTicket(ticket, { labels: parseLabels(value) })
 
@@ -339,7 +343,7 @@ const openTicketOverrideId = computed(() => {
 })
 
 const showsWhoRunsIt = computed(
-  () => !hidesModalField('agent') || !hidesModalField('model') || !hidesModalField('fullAuto') || !hidesModalField('machine')
+  () => !hidesModalField('agent') || !hidesModalField('model') || !hidesModalField('machine')
 )
 
 const machineOfTicket = (ticket: Ticket) => effectiveMachine(ticket, laneOfTicket(ticket))
@@ -505,6 +509,12 @@ defineExpose({
           #{{ ticket.number }} · Created {{ formatDate(ticket.createdAt) }}
           <template v-if="ticket.updatedAt"> · Updated {{ formatDateTime(ticket.updatedAt) }}</template>
         </p>
+        <FullAutoToggle
+          v-if="!hidesModalField('fullAuto')"
+          :pressed="Boolean(ticket.fullAuto)"
+          :explanation="TICKET_FULL_AUTO_EXPLANATION"
+          @toggle="editTicket(ticket, { fullAuto: !ticket.fullAuto })"
+        />
         <div ref="modalFieldsMenuRef" class="filter-menu">
           <button
             type="button"
@@ -837,18 +847,6 @@ defineExpose({
                 :agent="findAgent(agents, ticket.agentId)"
                 placeholder="CLI default"
                 @update:model-value="editTicket(ticket, { model: $event || undefined })"
-              />
-            </label>
-            <label v-if="!hidesModalField('fullAuto')" class="checkbox-label">
-              <input
-                type="checkbox"
-                :checked="Boolean(ticket.fullAuto)"
-                aria-labelledby="ticket-full-auto-label"
-                @change="editTicket(ticket, { fullAuto: ($event.target as HTMLInputElement).checked })"
-              />
-              <span id="ticket-full-auto-label">Full auto</span>
-              <InfoTip
-                text="Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
               />
             </label>
             <label v-if="!hidesModalField('machine')">

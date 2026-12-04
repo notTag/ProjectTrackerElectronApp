@@ -261,12 +261,12 @@ describe('ticketShellCommand', () => {
       'autoRunModel',
       'autoRunMachine',
       'worktrees',
-      'fullAuto',
       'nextLane',
       'agentSetsVersion',
       'closesTicket'
     ])
-    const sectionedFieldCount = ['agent', 'orchestrator', 'autoRun'].flatMap(fieldIdsIn).length
+    expect(fieldIdsIn('header')).toEqual(['fullAuto'])
+    const sectionedFieldCount = ['header', 'agent', 'orchestrator', 'autoRun'].flatMap(fieldIdsIn).length
     expect(sectionedFieldCount).toBe(LANE_MODAL_FIELDS.length)
   })
 
@@ -279,8 +279,10 @@ describe('ticketShellCommand', () => {
     expect(fieldIdsIn('links')).toEqual(['externalLinks', 'images'])
     expect(fieldIdsIn('checklist')).toEqual(['checklist'])
     expect(fieldIdsIn('time')).toEqual(['laneTimes'])
-    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'fullAuto', 'machine', 'nextLane', 'lastAgentRun'])
-    const sectionedFieldCount = ['details', 'git', 'links', 'checklist', 'time', 'agent'].flatMap(fieldIdsIn).length
+    expect(fieldIdsIn('agent')).toEqual(['agent', 'model', 'machine', 'nextLane', 'lastAgentRun'])
+    expect(fieldIdsIn('header')).toEqual(['fullAuto'])
+    const sectionedFieldCount = ['header', 'details', 'git', 'links', 'checklist', 'time', 'agent']
+      .flatMap(fieldIdsIn).length
     expect(sectionedFieldCount).toBe(TICKET_MODAL_FIELDS.length)
   })
 
