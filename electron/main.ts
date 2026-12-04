@@ -256,7 +256,8 @@ const registerIpc = () => {
         reportWindow.destroy()
         rmSync(reportDirectory, { recursive: true, force: true })
       }
-    }
+    },
+    trashItem: (targetPath) => shell.trashItem(targetPath)
   })
 
   for (const channel of IPC_CHANNELS) {
