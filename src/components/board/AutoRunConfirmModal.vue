@@ -104,20 +104,38 @@ const confirm = () =>
   <div class="modal-backdrop" @click.self="emit('close')">
     <section class="modal" role="alertdialog" aria-labelledby="auto-run-confirm-question">
       <p class="eyebrow">Auto Run · {{ lane.name }}</p>
-      <p id="auto-run-confirm-question" class="auto-run-question">
-        Run {{ ticketCount }} separate
-        <select v-model="agentId" aria-label="Agent" @change="changeAgent">
-          <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
-        </select>
-        agents with
-        <ModelField
-          v-model="model"
-          :agent="findAgent(agents, agentId)"
-          placeholder="CLI default"
+      <section class="auto-run-section">
+        <p id="auto-run-confirm-question" class="auto-run-question">
+          Run {{ ticketCount }} separate
+          <select v-model="agentId" aria-label="Agent" @change="changeAgent">
+            <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
+          </select>
+          agents with
+          <ModelField
+            v-model="model"
+            :agent="findAgent(agents, agentId)"
+            placeholder="CLI default"
+          />
+          for {{ ticketCount }} tickets?
+        </p>
+        <p class="auto-run-question">
+          <label>
+            Ticket agents run on
+            <MachineSelect v-model="laneMachine" />
+          </label>
+        </p>
+        <ul v-if="ticketOverrides.length" class="field-hint auto-run-machine-overrides">
+          <li v-for="override in ticketOverrides" :key="override">{{ override }}</li>
+        </ul>
+        <RemotePathField
+          v-for="machineRef in remoteMachinesInRun"
+          :key="machineRef"
+          :project-path="projectPath"
+          :machine-ref="machineRef"
         />
-        for {{ ticketCount }} tickets?
-      </p>
-      <section v-if="!isHeadless" class="auto-run-orchestrator">
+        <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
+      </section>
+      <section v-if="!isHeadless" class="auto-run-section auto-run-orchestrator">
         <p class="eyebrow">Orchestrator</p>
         <div class="auto-run-orchestrator-fields">
           <label>
@@ -141,33 +159,19 @@ const confirm = () =>
           </label>
         </div>
       </section>
-      <p class="auto-run-question">
-        Each {{ isHeadless ? 'runs' : 'opens in its own' }}
-        <select v-model="terminalId" aria-label="Shell">
-          <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
-            {{ terminal.label }}
-          </option>
-          <option :value="HEADLESS_AUTO_RUN_ID">Headless</option>
-        </select>
-        {{ isHeadless ? 'in the background.' : 'tab.' }}
-      </p>
-      <p class="auto-run-question">
-        <label>
-          Ticket agents run on
-          <MachineSelect v-model="laneMachine" />
-        </label>
-      </p>
-      <ul v-if="ticketOverrides.length" class="field-hint auto-run-machine-overrides">
-        <li v-for="override in ticketOverrides" :key="override">{{ override }}</li>
-      </ul>
-      <RemotePathField
-        v-for="machineRef in remoteMachinesInRun"
-        :key="machineRef"
-        :project-path="projectPath"
-        :machine-ref="machineRef"
-      />
-      <p class="field-hint">{{ placementHint }}</p>
-      <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
+      <section class="auto-run-section">
+        <p class="auto-run-question">
+          Each {{ isHeadless ? 'runs' : 'opens in its own' }}
+          <select v-model="terminalId" aria-label="Shell">
+            <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
+              {{ terminal.label }}
+            </option>
+            <option :value="HEADLESS_AUTO_RUN_ID">Headless</option>
+          </select>
+          {{ isHeadless ? 'in the background.' : 'tab.' }}
+        </p>
+        <p class="field-hint">{{ placementHint }}</p>
+      </section>
       <p v-for="blocker in blockersOutsidePathFields" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
       <div class="modal-actions">
         <button class="secondary" @click="emit('close')">Cancel</button>
