@@ -270,9 +270,15 @@ describe('Auto Run orchestrator', () => {
 
     it('gives a read-only DB query scoped to the project, and forbids writes', () => {
       expect(prompt).toContain(`sqlite3 -readonly "${TRACKER_DATABASE_PATH}" '`)
-      const scopedSql = "WHERE project_path = '/Users/me/Code/it''s-mine' AND number IN (12, 13);"
+      const scopedSql = `WHERE project_path = '/Users/me/Code/it''s-mine' AND (lane_id = '${inDev.id}' OR number IN (<FOLLOWED>));`
       expect(prompt).toContain(shellQuote(scopedSql).slice(1))
       expect(prompt).toContain('Never write to the database')
+    })
+
+    it('watches the whole lane, so tickets handed in after launch are followed too', () => {
+      expect(prompt).toContain('Watch this lane, not a fixed list.')
+      expect(prompt).toContain(`Followed tickets: start with 12, 13. Every pass, each ticket the ticket query shows in the ${inDev.id} lane joins them`)
+      expect(prompt).toContain(`5. When no ticket is left in the ${inDev.id} lane and every followed ticket is done`)
     })
 
     it('points both DB queries at the database the app opened', () => {
