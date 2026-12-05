@@ -53,7 +53,7 @@ describe('LaneSettingsModal Full auto', () => {
   it('explains itself on hover and to screen readers', () => {
     const toggle = mountLane(laneWith(false)).get('.full-auto-toggle')
     const explanation = toggle.get(`#${toggle.attributes('aria-describedby')}`)
-    expect(toggle.attributes('title')).toContain("start the next lane's agent")
+    expect(toggle.attributes('title')).toContain('moves to its Next Lane when it completes')
     expect(explanation.text()).toBe(toggle.attributes('title'))
   })
 

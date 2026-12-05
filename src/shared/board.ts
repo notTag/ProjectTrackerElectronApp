@@ -423,7 +423,7 @@ export const keepParkedLaneIds = (stored: ProjectBoard | undefined, edited: Proj
 
 export const addTicketToBoard = (
   board: ProjectBoard,
-  input: { id?: string; laneId: string; title: string; description: string; moveToLaneId?: string; moveOnComplete?: boolean }
+  input: { id?: string; laneId: string; title: string; description: string; moveToLaneId?: string }
 ): ProjectBoard => {
   const { id = crypto.randomUUID(), ...fields } = input
   const ticket = { id, number: nextTicketNumber(board), createdAt: new Date().toISOString(), ...fields }
@@ -465,7 +465,6 @@ export const cloneTicketOnBoard = (
     number: nextTicketNumber(board),
     createdAt: new Date().toISOString(),
     title: cloneTitleOf(source),
-    moveOnComplete: false
   }
   return { ...board, tickets: [...board.tickets, clone] }
 }
@@ -475,9 +474,7 @@ export const getBoard = (state: ProjectTrackerState, projectPath: string): Proje
 
 // Deleting a lane never deletes work: its tickets move to the unassigned column,
 // which always exists, so this holds even when the last lane is removed.
-// Tickets and lanes whose Next Lane was the deleted lane lose that target. A
-// ticket whose resolved Next Lane changes is disarmed: it never starts moving
-// to a lane the user didn't pick (e.g. the No status lane's default).
+// Tickets and lanes whose Next Lane was the deleted lane lose that target.
 const withoutLane = (ticket: Ticket, laneId: string): Ticket => {
   const laneFixed = ticket.laneId === laneId ? { ...ticket, laneId: UNASSIGNED_LANE_ID } : ticket
   const rulesFixed = withoutRulesToLane(laneFixed, laneId)
@@ -500,11 +497,6 @@ export const removeLaneFromBoard = (board: ProjectBoard, laneId: string): Projec
   // Another workflow may still hold this lane, so with several workflows its
   // tickets are parked like on a swap: No status now, back in it on swap back.
   const parksTickets = boardWorkflows(board).length > 1
-  const tickets = board.tickets.map((ticket) => {
-    const targetBefore = effectiveNextLaneId(ticket, boardLaneById(board, ticket.laneId))
-    const fixed = parksTickets ? ticket : withoutLane(ticket, laneId)
-    const targetAfter = effectiveNextLaneId(fixed, boardLaneById(laneBoard, fixed.laneId))
-    return targetAfter === targetBefore ? fixed : { ...fixed, moveOnComplete: false }
-  })
+  const tickets = parksTickets ? board.tickets : board.tickets.map((ticket) => withoutLane(ticket, laneId))
   return { ...laneBoard, tickets }
 }

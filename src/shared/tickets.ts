@@ -169,9 +169,8 @@ export interface Ticket {
   // Absolute paths of image copies under <userData>/attachments/<ticketId>/. Absent means none.
   images?: string[]
   // The ticket's own Next Lane, overriding its lane's. Cleared once a completion
-  // move lands, so the ticket then inherits; moveOnComplete is what arms it.
+  // move lands, so the ticket then inherits; Full auto is what arms it.
   moveToLaneId?: string
-  moveOnComplete?: boolean
   nextLaneRules?: NextLaneRule[]
   // Free text, one rule per line or bullet, confirmed by a person or an agent.
   // With rules, the ticket completes only once they pass AND the checklist does.
@@ -179,7 +178,7 @@ export interface Ticket {
   // The lane the rules were confirmed in. They pass only while the ticket still
   // sits there, so any move resets them without clearing code (like agentRunBadge).
   moveRulesPassedLaneId?: string
-  // The lane where the ticket completed but nothing moved it (it was unarmed).
+  // The lane where the ticket completed but nothing moved it (Full auto was off).
   readyLaneId?: string
   // The release this ticket ships in, MAJOR.MINOR.PATCH. Absent means unset.
   version?: string

@@ -117,7 +117,7 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
       <span
         v-if="fullAuto"
         class="full-auto-badge"
-        title="Full auto: the next lane's agent starts when this one moves the ticket on"
+        title="Full auto: moves to its Next Lane on completion and starts the next lane's agent"
       >auto</span>
       <span
         v-if="readyLaneName"

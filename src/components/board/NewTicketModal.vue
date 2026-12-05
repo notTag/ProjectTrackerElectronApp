@@ -14,7 +14,7 @@ export type TicketDraftSave = {
   laneId: string
   title: string
   description: string
-  completion: { moveToLaneId?: string; moveOnComplete: boolean }
+  completion: { moveToLaneId?: string }
   files: File[]
 }
 </script>
@@ -87,8 +87,7 @@ const saveTicketDraft = () => {
   // inheriting if the lane's Next Lane changes later.
   const overridesLaneDefault = resolvedNextLaneId !== laneNextLaneId(draft.laneId)
   const completion = {
-    moveToLaneId: overridesLaneDefault && resolvedNextLaneId ? resolvedNextLaneId : undefined,
-    moveOnComplete: Boolean(resolvedNextLaneId)
+    moveToLaneId: overridesLaneDefault && resolvedNextLaneId ? resolvedNextLaneId : undefined
   }
   emit('save', {
     laneId: draft.laneId,

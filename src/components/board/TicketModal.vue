@@ -174,7 +174,7 @@ const editTicket = (ticket: Ticket, patch: TicketPatch) => {
 }
 
 const TICKET_FULL_AUTO_EXPLANATION =
-  "Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
+  "Same as a lane's Full auto, but for this ticket in every lane it enters: it moves to its Next Lane when it completes, and the next lane's agent starts on it."
 
 const editTicketLabels = (ticket: Ticket, value: string) => editTicket(ticket, { labels: parseLabels(value) })
 
@@ -376,17 +376,11 @@ const openTicketLaneDefaultLabel = computed(() => {
   return laneDefaultId ? `Lane default: ${laneName(laneDefaultId)}` : 'None'
 })
 
-// Picking a lane arms it — the checkbox starts ticked. Picking the lane default
-// (or the lane it already inherits) drops the override, so the ticket follows
-// later changes to its lane's Next Lane; it stays armed only if there is one.
+// Picking the lane default (or the lane it already inherits) drops the override,
+// so the ticket follows later changes to its lane's Next Lane.
 const setMoveToLane = (ticket: Ticket, laneId: string) => {
-  const laneDefaultId = laneNextLaneId(ticket.laneId)
-  const overridesLaneDefault = laneId !== '' && laneId !== laneDefaultId
-  if (overridesLaneDefault) {
-    editTicket(ticket, { moveToLaneId: laneId, moveOnComplete: true })
-    return
-  }
-  editTicket(ticket, { moveToLaneId: undefined, moveOnComplete: Boolean(laneDefaultId) })
+  const overridesLaneDefault = laneId !== '' && laneId !== laneNextLaneId(ticket.laneId)
+  editTicket(ticket, { moveToLaneId: overridesLaneDefault ? laneId : undefined })
 }
 
 const ticketCommand = (ticket: Ticket) => {
@@ -870,7 +864,7 @@ defineExpose({
             <label for="ticket-next-lane-select">
               <span>
                 <span id="ticket-next-lane-label">Next Lane</span> <InfoTip
-                  text="Where this ticket goes when its checklist is done or ▶ Run succeeds. Defaults to the lane's Next Lane."
+                  text="Where this ticket goes when its checklist is done or ▶ Run succeeds. It moves only while Full auto is on, for the ticket or its lane. Defaults to the lane's Next Lane."
                 />
               </span>
               <select
@@ -884,14 +878,6 @@ defineExpose({
                   {{ lane.name }}
                 </option>
               </select>
-            </label>
-            <label v-if="openTicketNextLaneId" class="checkbox-label">
-              <input
-                type="checkbox"
-                :checked="Boolean(ticket.moveOnComplete)"
-                @change="editTicket(ticket, { moveOnComplete: ($event.target as HTMLInputElement).checked })"
-              />
-              Move to Next Lane: {{ laneName(openTicketNextLaneId) }}
             </label>
           </div>
           <label v-if="showsMoveRules">
