@@ -25,6 +25,7 @@ import {
   laneHasAgentWork,
   newAgentSessionId,
   orchestratorAgentChoice,
+  orchestratorPollActive,
   orchestratorPromptContext,
   ticketMachinesHost,
   RESUME_PROMPT,
@@ -310,7 +311,11 @@ export async function autoRunLane(
     if (runByTicketId.size > 0) await store.updateBoard(path, agentRunsUpdate(runByTicketId))
     const ticketLaunches = launches.map((entry) => entry.launch)
     const builtOrchestrator = await orchestrator
-    const reusesOpenOrchestrator = await isTabOpen(targetId, builtOrchestrator?.title)
+    const lane = store.board(path).lanes.find((boardLane) => boardLane.id === laneId)
+    const ticketMachineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
+    const runsAllLocal = ![orchestratorMachine, ...ticketMachineRefs].some(isRemoteMachine)
+    const canReuseOrchestrator = runsAllLocal && lane !== undefined && orchestratorPollActive(lane)
+    const reusesOpenOrchestrator = canReuseOrchestrator && (await isTabOpen(targetId, builtOrchestrator?.title))
     const orchestratorLaunch = reusesOpenOrchestrator ? undefined : builtOrchestrator
     const launchedOrchestratorMachine = orchestratorLaunch ? orchestratorMachine : LOCAL_MACHINE
     const { runDirectories } = await projectTrackerApi.autoRunLane(
@@ -326,7 +331,7 @@ export async function autoRunLane(
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
     const orchestratorOnMachine = remoteMachinesNote([orchestratorMachine])
     const launchedOrchestratorNote = orchestratorLaunch ? ` plus an orchestrator tab${orchestratorOnMachine}` : ''
-    const orchestratorNote = reusesOpenOrchestrator ? ' for the lane orchestrator already open' : launchedOrchestratorNote
+    const orchestratorNote = reusesOpenOrchestrator ? ' (handed to the lane orchestrator already open)' : launchedOrchestratorNote
     const machineNote = remoteMachinesNote(ticketLaunches.map((launch) => launch.machine ?? LOCAL_MACHINE))
     store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${machineNote}${worktreeNote}.`
     const withRunIn = (ticket: Ticket, directory: string): Ticket => {

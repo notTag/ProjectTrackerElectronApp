@@ -33,14 +33,34 @@ const ORCHESTRATOR_TAB_TITLE_PREFIX = 'AUTORUN-ORCHESTRATOR-'
 // even when every one is a surrogate pair.
 const ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS = 100
 
+const PROJECT_FOLDER_MAX_CODE_POINTS = 30
+
 const singleLine = (text: string): string => text.replace(/\p{Cc}/gu, ' ').trim()
+
+const firstCodePoints = (text: string, count: number): string => Array.from(text).slice(0, count).join('')
+
+const shortPathHash = (path: string): string => {
+  let hash = 0x811c9dc5
+  for (const character of path) {
+    hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193) >>> 0
+  }
+  return hash.toString(16).padStart(8, '0').slice(0, 6)
+}
+
+const projectTitleSuffix = (projectPath: string): string => {
+  const pathSegments = projectPath.split('/').filter(Boolean)
+  const lastSegment = pathSegments.at(-1) ?? ''
+  const projectFolder = firstCodePoints(singleLine(lastSegment), PROJECT_FOLDER_MAX_CODE_POINTS)
+  if (!projectFolder) return ''
+  return ` · ${projectFolder}#${shortPathHash(projectPath)}`
+}
 
 export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>, projectPath: string): string => {
   const laneSlug = singleLine(lane.name).toUpperCase().replace(/\s+/g, '-') || 'LANE'
-  const projectFolder = singleLine(projectPath.split('/').filter(Boolean).at(-1) ?? '')
-  const projectSuffix = projectFolder ? ` · ${projectFolder}` : ''
-  const codePoints = Array.from(`${ORCHESTRATOR_TAB_TITLE_PREFIX}${laneSlug}${projectSuffix}`)
-  return codePoints.slice(0, ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS).join('')
+  const projectSuffix = projectTitleSuffix(projectPath)
+  const reservedCodePoints = Array.from(`${ORCHESTRATOR_TAB_TITLE_PREFIX}${projectSuffix}`).length
+  const laneSlugRoom = ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS - reservedCodePoints
+  return `${ORCHESTRATOR_TAB_TITLE_PREFIX}${firstCodePoints(laneSlug, laneSlugRoom)}${projectSuffix}`
 }
 
 interface TerminalTabRecipes {
@@ -158,8 +178,11 @@ const WARP_NO_SESSION_NOTE = ' — no session id: report its agent as unknown an
 
 const FOLLOWED_TICKETS_PLACEHOLDER = '<FOLLOWED>'
 
-const watchedTicketsWhere = (projectPath: string, laneId: string): string =>
-  `WHERE project_path = ${sqlStringLiteral(projectPath)} AND (lane_id = ${sqlStringLiteral(laneId)} OR number IN (${FOLLOWED_TICKETS_PLACEHOLDER}));`
+const watchedTicketsWhere = (projectPath: string, laneId: string): string => {
+  const laneLiteral = sqlStringLiteral(laneId)
+  const runningInLane = `(lane_id = ${laneLiteral} AND json_extract(agent_run_json, '$.laneId') = ${laneLiteral})`
+  return `WHERE project_path = ${sqlStringLiteral(projectPath)} AND (${runningInLane} OR number IN (${FOLLOWED_TICKETS_PLACEHOLDER}));`
+}
 
 const warpTabSection = (context: OrchestratorPromptContext, laneId: string): string => {
   const handoffSql = [

@@ -67,10 +67,17 @@ describe('Auto Run orchestrator', () => {
     })
 
     it('names the project folder, so same-named lanes on two boards never share a title', () => {
-      const appTitle = orchestratorTabTitle({ name: 'Merge Request' }, '/Users/me/Code/app/')
-      const siteTitle = orchestratorTabTitle({ name: 'Merge Request' }, '/Users/me/Code/site')
-      expect(appTitle).toBe('AUTORUN-ORCHESTRATOR-MERGE-REQUEST · app')
-      expect(siteTitle).toBe('AUTORUN-ORCHESTRATOR-MERGE-REQUEST · site')
+      const workTitle = orchestratorTabTitle({ name: 'Merge Request' }, '/Users/me/work/app/')
+      const ossTitle = orchestratorTabTitle({ name: 'Merge Request' }, '/Users/me/oss/app')
+      expect(workTitle).toMatch(/^AUTORUN-ORCHESTRATOR-MERGE-REQUEST · app#[0-9a-f]{6}$/)
+      expect(ossTitle).toMatch(/^AUTORUN-ORCHESTRATOR-MERGE-REQUEST · app#[0-9a-f]{6}$/)
+      expect(workTitle).not.toBe(ossTitle)
+    })
+
+    it('keeps the project suffix when a long lane name is cut', () => {
+      const title = orchestratorTabTitle({ name: 'x'.repeat(150) }, '/Users/me/Code/app')
+      expect(Array.from(title).length).toBeLessThanOrEqual(100)
+      expect(title).toMatch(/ · app#[0-9a-f]{6}$/)
     })
 
     it('stays within what main accepts for a long lane name', () => {
@@ -277,7 +284,7 @@ describe('Auto Run orchestrator', () => {
 
     it('gives a read-only DB query scoped to the project, and forbids writes', () => {
       expect(prompt).toContain(`sqlite3 -readonly "${TRACKER_DATABASE_PATH}" '`)
-      const scopedSql = `WHERE project_path = '/Users/me/Code/it''s-mine' AND (lane_id = '${inDev.id}' OR number IN (<FOLLOWED>));`
+      const scopedSql = `WHERE project_path = '/Users/me/Code/it''s-mine' AND ((lane_id = '${inDev.id}' AND json_extract(agent_run_json, '$.laneId') = '${inDev.id}') OR number IN (<FOLLOWED>));`
       expect(prompt).toContain(shellQuote(scopedSql).slice(1))
       expect(prompt).toContain('Never write to the database')
     })
@@ -458,7 +465,7 @@ describe('Auto Run orchestrator', () => {
     it('sends a waiting orchestrator when the lane never polls', () => {
       const neverPolls = { ...inDev, orchestratorPollActive: false, orchestratorPollMinutes: 1 }
       const launch = buildOrchestratorLaunch(neverPolls, entries, DEFAULT_AGENT, context('ghostty'))
-      expect(launch.title).toBe("AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it's-mine")
+      expect(launch.title).toBe("AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it's-mine#177f3d")
       expect(launch.command).toContain('do not poll, sleep, loop or schedule wake-ups')
       expect(launch.command).toContain('only when a message from a ticket agent arrives')
       expect(launch.command).not.toContain('sleep 60')
@@ -481,8 +488,8 @@ describe('Auto Run orchestrator', () => {
 
     it("runs the run's agent with the prompt single-quoted, under the lane's orchestrator title", () => {
       const launch = buildOrchestratorLaunch(inDev, entries, DEFAULT_AGENT, context('ghostty'))
-      expect(launch.title).toBe("AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it's-mine")
-      expect(launch.command.startsWith("claude --name 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it'\\''s-mine' '")).toBe(true)
+      expect(launch.title).toBe("AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it's-mine#177f3d")
+      expect(launch.command.startsWith("claude --name 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it'\\''s-mine#177f3d' '")).toBe(true)
       expect(launch.command).toContain("it'\\''s-mine")
     })
   })

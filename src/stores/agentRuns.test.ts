@@ -59,7 +59,7 @@ describe('full auto handoff', () => {
     await flushLaunches()
 
     const [, , , , orchestrator] = api.autoRunLane.mock.calls[0]
-    expect(orchestrator.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app')
+    expect(orchestrator.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94')
     expect(orchestrator.command).toContain('#7')
     expect(orchestrator.command).toContain('Ping me on Slack.')
   })
@@ -73,10 +73,26 @@ describe('full auto handoff', () => {
     await store.refresh()
     await flushLaunches()
 
-    expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', ['AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app'])
+    expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', ['AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94'])
     const [, , launches, , orchestrator] = api.autoRunLane.mock.calls[0]
     expect(launches).toHaveLength(1)
     expect(orchestrator).toBeUndefined()
+  })
+
+  it('opens a new orchestrator when the lane never polls, since an open one would never see the ticket', async () => {
+    const neverPolls = stateWithTicketIn('dev')
+    const devLane = getBoard(neverPolls, PROJECT_PATH).lanes.find((lane) => lane.id === 'dev')!
+    devLane.orchestratorPollActive = false
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    api.refreshProjectState.mockResolvedValue(neverPolls)
+    api.terminalTabsAlive.mockResolvedValue(['alive'])
+
+    await store.refresh()
+    await flushLaunches()
+
+    const [, , , , orchestrator] = api.autoRunLane.mock.calls[0]
+    expect(orchestrator.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94')
   })
 
   it('launches In Development from ticket data when a ticket skips PRD with no agent run', async () => {
