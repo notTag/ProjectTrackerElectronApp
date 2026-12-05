@@ -62,19 +62,26 @@ describe('Auto Run orchestrator', () => {
 
   describe('orchestratorTabTitle', () => {
     it('upper-cases the lane name and joins whitespace runs with one hyphen', () => {
-      expect(orchestratorTabTitle({ name: 'In Development' })).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT')
-      expect(orchestratorTabTitle({ name: '  merge \t request\n' })).toBe('AUTORUN-ORCHESTRATOR-MERGE-REQUEST')
+      expect(orchestratorTabTitle({ name: 'In Development' }, '')).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT')
+      expect(orchestratorTabTitle({ name: '  merge \t request\n' }, '')).toBe('AUTORUN-ORCHESTRATOR-MERGE-REQUEST')
+    })
+
+    it('names the project folder, so same-named lanes on two boards never share a title', () => {
+      const appTitle = orchestratorTabTitle({ name: 'Merge Request' }, '/Users/me/Code/app/')
+      const siteTitle = orchestratorTabTitle({ name: 'Merge Request' }, '/Users/me/Code/site')
+      expect(appTitle).toBe('AUTORUN-ORCHESTRATOR-MERGE-REQUEST · app')
+      expect(siteTitle).toBe('AUTORUN-ORCHESTRATOR-MERGE-REQUEST · site')
     })
 
     it('stays within what main accepts for a long lane name', () => {
-      const title = orchestratorTabTitle({ name: '🚀'.repeat(300) })
+      const title = orchestratorTabTitle({ name: '🚀'.repeat(300) }, '/code/app')
       expect(title.length).toBeLessThanOrEqual(200)
       expect(title.startsWith('AUTORUN-ORCHESTRATOR-🚀')).toBe(true)
       expect(title).not.toMatch(/\p{Cc}/u)
     })
 
     it('never ends on a bare prefix', () => {
-      expect(orchestratorTabTitle({ name: '   ' })).toBe('AUTORUN-ORCHESTRATOR-LANE')
+      expect(orchestratorTabTitle({ name: '   ' }, '')).toBe('AUTORUN-ORCHESTRATOR-LANE')
     })
   })
 
@@ -451,7 +458,7 @@ describe('Auto Run orchestrator', () => {
     it('sends a waiting orchestrator when the lane never polls', () => {
       const neverPolls = { ...inDev, orchestratorPollActive: false, orchestratorPollMinutes: 1 }
       const launch = buildOrchestratorLaunch(neverPolls, entries, DEFAULT_AGENT, context('ghostty'))
-      expect(launch.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT')
+      expect(launch.title).toBe("AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it's-mine")
       expect(launch.command).toContain('do not poll, sleep, loop or schedule wake-ups')
       expect(launch.command).toContain('only when a message from a ticket agent arrives')
       expect(launch.command).not.toContain('sleep 60')
@@ -474,8 +481,8 @@ describe('Auto Run orchestrator', () => {
 
     it("runs the run's agent with the prompt single-quoted, under the lane's orchestrator title", () => {
       const launch = buildOrchestratorLaunch(inDev, entries, DEFAULT_AGENT, context('ghostty'))
-      expect(launch.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT')
-      expect(launch.command.startsWith("claude --name 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT' '")).toBe(true)
+      expect(launch.title).toBe("AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it's-mine")
+      expect(launch.command.startsWith("claude --name 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it'\\''s-mine' '")).toBe(true)
       expect(launch.command).toContain("it'\\''s-mine")
     })
   })

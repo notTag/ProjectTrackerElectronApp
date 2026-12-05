@@ -33,10 +33,15 @@ const ORCHESTRATOR_TAB_TITLE_PREFIX = 'AUTORUN-ORCHESTRATOR-'
 // even when every one is a surrogate pair.
 const ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS = 100
 
-export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>): string => {
-  const singleLineName = lane.name.replace(/\p{Cc}/gu, ' ').trim()
-  const laneSlug = singleLineName.toUpperCase().replace(/\s+/g, '-') || 'LANE'
-  const codePoints = Array.from(`${ORCHESTRATOR_TAB_TITLE_PREFIX}${laneSlug}`)
+const singleLine = (text: string): string => text.replace(/\p{Cc}/gu, ' ').trim()
+
+// The project folder keeps two boards' same-named lanes from sharing one title:
+// the app reuses whichever orchestrator tab has this lane's title.
+export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>, projectPath: string): string => {
+  const laneSlug = singleLine(lane.name).toUpperCase().replace(/\s+/g, '-') || 'LANE'
+  const projectFolder = singleLine(projectPath.split('/').filter(Boolean).at(-1) ?? '')
+  const projectSuffix = projectFolder ? ` · ${projectFolder}` : ''
+  const codePoints = Array.from(`${ORCHESTRATOR_TAB_TITLE_PREFIX}${laneSlug}${projectSuffix}`)
   return codePoints.slice(0, ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS).join('')
 }
 
@@ -310,7 +315,9 @@ const renderOrchestratorPrompt = (
       `   Close this lane's tab only after the ticket query shows the ticket has left the ${parts.laneId} lane, never on a done message alone:`,
       '   re-run the ticket query first. Close handoff tabs only once the ticket is done: they are the next lane\'s running agents.',
       '   A merged ticket still in this lane keeps its tab: report it instead. Never close when more than one open tab matches the title.',
-      `5. When no ticket is left in the ${parts.laneId} lane and every followed ticket is done, print a final summary (each ticket: final lane, PR url and state), stop polling and any background processes you started, and stay open.`,
+      `5. When no ticket is left in the ${parts.laneId} lane and every followed ticket is done, print a final summary (each ticket: final lane, PR url and state) once.`,
+      '   Then stay on watch: keep running the ticket query on the same schedule, printing nothing until a ticket enters this lane again, then carry on from step 2.',
+      '   You are this lane\'s only orchestrator: while your tab is open the app hands later tickets to you instead of opening another.',
       '   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.'
     ].join('\n'),
     laneInstructionsSection(lane)
@@ -439,7 +446,7 @@ export const buildOrchestratorLaunch = (
   model?: string
 ): TerminalTab => {
   const prompt = orchestratorPrompt(lane, entries, context)
-  const title = orchestratorTabTitle(lane)
+  const title = orchestratorTabTitle(lane, context.projectPath)
   return { command: agentShellCommand(agent, prompt, { model, sessionName: title }), title }
 }
 

@@ -59,9 +59,24 @@ describe('full auto handoff', () => {
     await flushLaunches()
 
     const [, , , , orchestrator] = api.autoRunLane.mock.calls[0]
-    expect(orchestrator.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT')
+    expect(orchestrator.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app')
     expect(orchestrator.command).toContain('#7')
     expect(orchestrator.command).toContain('Ping me on Slack.')
+  })
+
+  it("hands tickets to the lane's open orchestrator instead of opening another", async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    api.refreshProjectState.mockResolvedValue(stateWithTicketIn('dev'))
+    api.terminalTabsAlive.mockResolvedValue(['alive'])
+
+    await store.refresh()
+    await flushLaunches()
+
+    expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', ['AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app'])
+    const [, , launches, , orchestrator] = api.autoRunLane.mock.calls[0]
+    expect(launches).toHaveLength(1)
+    expect(orchestrator).toBeUndefined()
   })
 
   it('launches In Development from ticket data when a ticket skips PRD with no agent run', async () => {
