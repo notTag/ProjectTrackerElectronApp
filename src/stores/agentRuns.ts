@@ -253,9 +253,6 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
   }
 }
 
-// One orchestrator per lane: it watches the whole lane, so a later launch into
-// a lane whose orchestrator tab is still open hands its tickets to that one.
-// A terminal that can't list tabs reports 'unknown' and gets a new orchestrator.
 const isTabOpen = async (terminalId: string, title: string | undefined): Promise<boolean> => {
   if (!title) return false
   try {

@@ -35,8 +35,6 @@ const ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS = 100
 
 const singleLine = (text: string): string => text.replace(/\p{Cc}/gu, ' ').trim()
 
-// The project folder keeps two boards' same-named lanes from sharing one title:
-// the app reuses whichever orchestrator tab has this lane's title.
 export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>, projectPath: string): string => {
   const laneSlug = singleLine(lane.name).toUpperCase().replace(/\s+/g, '-') || 'LANE'
   const projectFolder = singleLine(projectPath.split('/').filter(Boolean).at(-1) ?? '')
@@ -160,8 +158,6 @@ const WARP_NO_SESSION_NOTE = ' — no session id: report its agent as unknown an
 
 const FOLLOWED_TICKETS_PLACEHOLDER = '<FOLLOWED>'
 
-// One orchestrator watches its whole lane: tickets handed in after launch show
-// up in the next query, so a later handoff never needs an orchestrator of its own.
 const watchedTicketsWhere = (projectPath: string, laneId: string): string =>
   `WHERE project_path = ${sqlStringLiteral(projectPath)} AND (lane_id = ${sqlStringLiteral(laneId)} OR number IN (${FOLLOWED_TICKETS_PLACEHOLDER}));`
 
