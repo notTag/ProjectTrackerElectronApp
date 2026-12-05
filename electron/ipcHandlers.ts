@@ -70,6 +70,7 @@ import {
   WARP_TAB_CONFIG_PREFIX,
   WARP_WINDOW_COUNT_ARGS,
   orchestratorTab,
+  missingTitleMeansGone,
   tabLiveness,
   tabTitlesOsascriptArgs,
   usableTabTitle,
@@ -1024,7 +1025,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (!listArgs) return tabLiveness(undefined, titles)
       const listing = await run('osascript', listArgs).catch(() => undefined)
       const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
-      return tabLiveness(openTitles, titles)
+      return tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
     },
 
     // Computed live on every call: nothing is cached or stored, so an open of the
