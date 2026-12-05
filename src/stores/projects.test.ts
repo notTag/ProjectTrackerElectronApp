@@ -182,30 +182,32 @@ describe('Move to on completion', () => {
     mockEntityWrites()
   })
 
-  const armedStore = ({ fullAuto = false } = {}) => {
+  const armedStore = ({ laneFullAuto = false } = {}) => {
     const store = useProjectsStore()
     const state = stateWithTicketIn('prd')
     const prdLane = getBoard(state, PROJECT_PATH).lanes.find((lane) => lane.id === 'prd')!
-    prdLane.fullAuto = fullAuto
+    prdLane.fullAuto = laneFullAuto
     const ticket = getBoard(state, PROJECT_PATH).tickets[0]
-    Object.assign(ticket, { moveToLaneId: 'dev', moveOnComplete: true, checklist: [{ text: 'a', done: false }] })
+    Object.assign(ticket, { moveToLaneId: 'dev', fullAuto: !laneFullAuto, checklist: [{ text: 'a', done: false }] })
     store.state = state
     return { store, ticket }
   }
   const storedTicket = (store: ReturnType<typeof useProjectsStore>) => store.board(PROJECT_PATH).tickets[0]
 
-  it('moves the ticket and disarms it when ▶ Run succeeds, in one write', async () => {
+  it('moves the ticket when ▶ Run succeeds, in one write', async () => {
     const { store, ticket } = armedStore()
     api.runTicketAgent.mockResolvedValue({ output: 'ok', succeeded: true })
 
     await store.runTicketAgent(PROJECT_PATH, ticket, 'claude', 'prompt')
 
-    expect(storedTicket(store)).toMatchObject({ laneId: 'dev', moveToLaneId: undefined, moveOnComplete: false })
-    // The first write is the running record; the result, move and disarm share the second.
+    expect(storedTicket(store)).toMatchObject({ laneId: 'dev', moveToLaneId: undefined })
+    // The first write is the running record; the result and move share the second.
     expect(api.updateTicket).toHaveBeenCalledTimes(2)
     expect(api.saveProjectState).not.toHaveBeenCalled()
     expect(store.notice).toBe('Moved #7 to In Development.')
     expect(store.error).toBeNull()
+    await flushLaunches()
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
   })
 
   it('records a blocked ▶ Run as blocked and leaves the ticket in its lane', async () => {
@@ -214,7 +216,7 @@ describe('Move to on completion', () => {
 
     await store.runTicketAgent(PROJECT_PATH, ticket, 'claude', 'prompt')
 
-    expect(storedTicket(store)).toMatchObject({ laneId: 'prd', moveOnComplete: true })
+    expect(storedTicket(store)).toMatchObject({ laneId: 'prd' })
     expect(storedTicket(store).agentRun).toMatchObject({ status: 'blocked', succeeded: false })
     expect(store.error).toBe("Agent on #7 is blocked — see the ticket's last run.")
   })
@@ -261,11 +263,11 @@ describe('Move to on completion', () => {
 
     await store.runTicketAgent(PROJECT_PATH, ticket, 'claude', 'prompt')
 
-    expect(storedTicket(store)).toMatchObject({ laneId: 'prd', moveOnComplete: true })
+    expect(storedTicket(store)).toMatchObject({ laneId: 'prd' })
   })
 
   it('moves on a checklist ticked done in this window, and full auto hands the move off', async () => {
-    const { store } = armedStore({ fullAuto: true })
+    const { store } = armedStore({ laneFullAuto: true })
 
     await store.updateTicket(PROJECT_PATH, 'ticket-1', { checklist: [{ text: 'a', done: true }] })
     await flushLaunches()
@@ -284,10 +286,11 @@ describe('Move to on completion', () => {
 
     await store.refresh()
 
-    expect(storedTicket(store)).toMatchObject({ laneId: 'dev', moveOnComplete: false })
+    expect(storedTicket(store)).toMatchObject({ laneId: 'dev' })
     expect(api.updateTicket).toHaveBeenCalledTimes(1)
-    expect(api.updateTicket.mock.calls[0][1]).toMatchObject({ laneId: 'dev', moveOnComplete: false })
+    expect(api.updateTicket.mock.calls[0][1]).toMatchObject({ laneId: 'dev' })
     expect(api.saveProjectState).not.toHaveBeenCalled()
+    await flushLaunches()
   })
 })
 

@@ -132,11 +132,9 @@ export interface CompletionMove {
 // Completed = the move gate (checklist + rules) just started passing, or the
 // caller saw it finish another way (a successful ▶ Run, passed in
 // alsoCompletedIds; with rules, only while they pass). A transition, not a
-// state: a ticket already passing in previousBoard stays put. An unarmed
-// completion is stamped as readyLaneId for the card label instead, and cleared
-// once the gate stops passing. Every completed ticket with Next Lane armed is
-// disarmed, even when it is already in its target lane or that lane is gone,
-// so a later re-completion never moves it.
+// state: a ticket already passing in previousBoard stays put. Without Full auto
+// (ticket's or lane's) a completion is stamped as readyLaneId for the card label
+// instead, and cleared once the gate stops passing.
 export const completionMoves = (
   previousBoard: ProjectBoard,
   nextBoard: ProjectBoard,
@@ -164,19 +162,19 @@ export const completionMoves = (
     const currentLane = boardLaneById(nextBoard, ticket.laneId)
     const hiddenByWorkflow = currentLane === undefined
     if (hiddenByWorkflow || !isJustCompleted(ticket)) return ticket
-    if (!ticket.moveOnComplete) {
+    if (!isFullAuto(ticket, currentLane)) {
       if (ticket.readyLaneId === ticket.laneId) return ticket
       return { ...ticket, readyLaneId: ticket.laneId, updatedAt: at }
     }
     const toLaneId = effectiveNextLaneId(ticket, currentLane)
     const toLane = toLaneId ? boardLaneById(nextBoard, toLaneId) : undefined
     const movesLane = toLane !== undefined && toLane.id !== ticket.laneId
-    const disarmed = { ...ticket, moveOnComplete: false, updatedAt: at }
-    if (!movesLane) return disarmed
+    if (!movesLane) return ticket
     // The override is spent once it lands: from here the ticket inherits its new
     // lane's Next Lane instead of pointing at the lane it already sits in.
     const moved = {
-      ...disarmed,
+      ...ticket,
+      updatedAt: at,
       laneId: toLane.id,
       moveToLaneId: undefined,
       moveRulesPassedLaneId: undefined,

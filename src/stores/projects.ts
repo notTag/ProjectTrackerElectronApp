@@ -568,7 +568,7 @@ export const useProjectsStore = defineStore('projects', {
       laneId: string,
       title: string,
       description = '',
-      completion: { moveToLaneId?: string; moveOnComplete?: boolean } = {}
+      completion: { moveToLaneId?: string } = {}
     ): Promise<string | null> {
       const ticketId = crypto.randomUUID()
       // Built inside the mutate callback so the ticket number is derived from the
@@ -705,7 +705,7 @@ export const useProjectsStore = defineStore('projects', {
           this.state = freshState
           this.loaded = true
           if (settledState === freshState) return
-          // ticket:update carries the disarmed Move to along with the new lane.
+          // ticket:update carries the cleared Move to along with the new lane.
           this.state = settledState
           try {
             for (const projectPath of Object.keys(settledState.boards ?? {})) {

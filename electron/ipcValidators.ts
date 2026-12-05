@@ -62,7 +62,7 @@ const TICKET_PATCH_FIELDS: Record<keyof TicketWritePatch, true> = {
   laneId: true, title: true, description: true, updatedAt: true, labels: true, branchName: true,
   worktreePath: true, pullRequestUrl: true, pullRequestState: true, pullRequestMergedAt: true,
   assigneeId: true, checklist: true, agentId: true, model: true, agentRun: true, externalId: true,
-  externalUrl: true, fullAuto: true, externalLinks: true, moveToLaneId: true, moveOnComplete: true, version: true,
+  externalUrl: true, fullAuto: true, externalLinks: true, moveToLaneId: true, version: true,
   images: true, moveRules: true, moveRulesPassedLaneId: true, readyLaneId: true,
   lanePosition: true, lanePositionLaneId: true, machine: true, nextLaneRules: true
 }

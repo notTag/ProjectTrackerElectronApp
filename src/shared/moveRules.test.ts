@@ -140,18 +140,18 @@ describe('full auto', () => {
   describe('completionMoves', () => {
     const steps = (...done: boolean[]) => done.map((isDone, index) => ({ text: `step ${index}`, done: isDone }))
     const armed = (overrides: Partial<Ticket> = {}) =>
-      ticket({ moveToLaneId: 'dev', moveOnComplete: true, checklist: steps(true, false), ...overrides })
+      ticket({ moveToLaneId: 'dev', fullAuto: true, checklist: steps(true, false), ...overrides })
     const completed = (overrides: Partial<Ticket> = {}) => armed({ checklist: steps(true, true), ...overrides })
     const movesBetween = (before: Ticket, after: Ticket, alsoCompletedIds: string[] = [], at?: string) =>
       completionMoves(boardWith([before]), boardWith([after]), alsoCompletedIds, at)
 
-    it('moves a ticket whose checklist just went all-done, disarms it and clears the spent override', () => {
+    it('moves a ticket whose checklist just went all-done and clears the spent override, keeping Full auto on', () => {
       const { board, moves } = movesBetween(armed(), completed(), [], '2026-02-02T00:00:00.000Z')
       expect(moves.map((move) => `${move.ticket.number}->${move.toLane.name}`)).toEqual(['7->DEV'])
       expect(board.tickets[0]).toMatchObject({
         laneId: 'dev',
         moveToLaneId: undefined,
-        moveOnComplete: false,
+        fullAuto: true,
         updatedAt: '2026-02-02T00:00:00.000Z'
       })
     })
@@ -162,24 +162,24 @@ describe('full auto', () => {
       expect(movesBetween(noChecklist, noChecklist).moves).toEqual([])
     })
 
-    it('does not move a ticket already all-done before, or one with the checkbox off', () => {
+    it('does not move a ticket already all-done before, or one with Full auto off', () => {
       const alreadyDone = movesBetween(completed(), completed({ title: 'Renamed' }))
       expect(alreadyDone.moves).toEqual([])
       expect(alreadyDone.board.tickets[0].laneId).toBe('prd')
 
-      const unchecked = movesBetween(armed({ moveOnComplete: false }), completed({ moveOnComplete: false }))
+      const unchecked = movesBetween(armed({ fullAuto: false }), completed({ fullAuto: false }))
       expect(unchecked.moves).toEqual([])
       expect(unchecked.board.tickets[0].laneId).toBe('prd')
     })
 
-    it('does not move when the target lane is gone or is the current lane, but still disarms', () => {
+    it('does not move when the target lane is gone or is the current lane', () => {
       const deletedTarget = movesBetween(armed({ moveToLaneId: 'gone' }), completed({ moveToLaneId: 'gone' }))
       expect(deletedTarget.moves).toEqual([])
-      expect(deletedTarget.board.tickets[0]).toMatchObject({ laneId: 'prd', moveOnComplete: false })
+      expect(deletedTarget.board.tickets[0]).toMatchObject({ laneId: 'prd' })
 
       const sameLane = movesBetween(armed({ moveToLaneId: 'prd' }), completed({ moveToLaneId: 'prd' }))
       expect(sameLane.moves).toEqual([])
-      expect(sameLane.board.tickets[0]).toMatchObject({ laneId: 'prd', moveOnComplete: false })
+      expect(sameLane.board.tickets[0]).toMatchObject({ laneId: 'prd' })
     })
 
     it('ignores PR state: completion alone moves an armed ticket', () => {
@@ -204,7 +204,7 @@ describe('full auto', () => {
 
     it('clears Move to on tickets targeting a deleted lane', () => {
       const board = removeLaneFromBoard(boardWith([armed()]), 'dev')
-      expect(board.tickets[0]).toMatchObject({ moveToLaneId: undefined, moveOnComplete: false, laneId: 'prd' })
+      expect(board.tickets[0]).toMatchObject({ moveToLaneId: undefined, laneId: 'prd' })
     })
 
     it('moves an armed ticket with no override to its lane\'s Next Lane; an override wins', () => {
@@ -222,8 +222,17 @@ describe('full auto', () => {
       expect(overridden.moves.map((move) => move.toLane.id)).toEqual(['dev'])
     })
 
-    it('does not move an unarmed ticket even when its lane has a Next Lane', () => {
-      const unarmed = { moveToLaneId: undefined, moveOnComplete: false }
+    it('moves a ticket in a Full auto lane without its own Full auto', () => {
+      const laneArmed = { moveToLaneId: undefined, fullAuto: false }
+      const { moves } = completionMoves(
+        boardWith([armed(laneArmed)], { nextLaneId: 'dev', fullAuto: true }),
+        boardWith([completed(laneArmed)], { nextLaneId: 'dev', fullAuto: true })
+      )
+      expect(moves.map((move) => move.toLane.id)).toEqual(['dev'])
+    })
+
+    it('does not move a ticket without Full auto even when its lane has a Next Lane', () => {
+      const unarmed = { moveToLaneId: undefined, fullAuto: false }
       const { moves } = completionMoves(
         boardWith([armed(unarmed)], { nextLaneId: 'dev' }),
         boardWith([completed(unarmed)], { nextLaneId: 'dev' })
@@ -277,7 +286,7 @@ describe('full auto', () => {
     })
 
     describe('ready to move', () => {
-      const unarmed = { moveToLaneId: undefined, moveOnComplete: false }
+      const unarmed = { moveToLaneId: undefined, fullAuto: false }
       const nextLane = { nextLaneId: 'dev' }
 
       it('stamps an unarmed completion and labels it with the target lane', () => {
@@ -350,17 +359,6 @@ describe('full auto', () => {
     const removed = removeLaneFromBoard(board, 'dev')
     expect(removed.lanes.map((each) => each.nextLaneId)).toEqual([undefined, undefined])
     expect(removed.unassignedLane?.nextLaneId).toBeUndefined()
-  })
-
-  it('removeLaneFromBoard disarms tickets whose resolved Next Lane changed, and keeps the rest armed', () => {
-    const inheriting = ticket({ id: 'a', laneId: 'prd', moveOnComplete: true })
-    const ownTarget = ticket({ id: 'b', laneId: 'prd', moveToLaneId: 'dev', moveOnComplete: true })
-    const board: ProjectBoard = {
-      ...boardWith([inheriting, ownTarget], { nextLaneId: 'dev' }),
-      unassignedLane: { ...createUnassignedLane(), nextLaneId: 'empty' }
-    }
-    const removed = removeLaneFromBoard(board, 'prd')
-    expect(removed.tickets.map((each) => each.moveOnComplete)).toEqual([false, true])
   })
 
   it('keeps a ticket on its existing branch and drops its worktree path from the prompt when worktrees are on', () => {

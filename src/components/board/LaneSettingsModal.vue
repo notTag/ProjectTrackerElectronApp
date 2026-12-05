@@ -70,7 +70,7 @@ const orchestratorPromptTip =
   `\n\n${orchestratorPromptTokenHelp()}`
 const markdownFileTip = 'Additional context, added after the prompt at launch. It does not replace the prompt. .md or .txt.'
 const LANE_FULL_AUTO_EXPLANATION =
-  "Full auto: start the next lane's agent when this lane's agent moves a ticket on. Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane sets where a ticket moves when its checklist is done."
+  "Full auto: a ticket moves to its Next Lane when it completes, and the next lane's agent starts on it. Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Off: completed tickets stay put and show ready →."
 
 const contextFileError = (filePath: string | undefined) =>
   isContextFilePath(filePath ?? '') ? '' : 'Must end in .md or .txt, or it is skipped at launch.'
