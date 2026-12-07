@@ -5,6 +5,7 @@ import {
   itermOsascriptArgs,
   orchestratorTab,
   tabLiveness,
+  missingTitleMeansGone,
   tabTitlesOsascriptArgs,
   terminalOsascriptArgs,
   warpLaunchConfigYaml,
@@ -322,10 +323,20 @@ describe('tab liveness', () => {
     expect(lines.join('\n')).not.toMatch(/activate|launch|close|keystroke/)
   })
 
-  // Their tab names follow the agent's own title escapes, so a live tab would read as gone.
-  it('has no listing for terminals whose tab names the agent overwrites, Warp, or an unknown id', () => {
-    expect(tabTitlesOsascriptArgs('iterm2')).toBeUndefined()
-    expect(tabTitlesOsascriptArgs('ghostty')).toBeUndefined()
+  it('lists Ghostty tab names and iTerm2 session names', () => {
+    const ghosttyLines = (tabTitlesOsascriptArgs('ghostty') ?? []).filter((arg) => arg !== '-e')
+    const itermLines = (tabTitlesOsascriptArgs('iterm2') ?? []).filter((arg) => arg !== '-e')
+    expect(ghosttyLines).toContain('set end of titles to name of t')
+    expect(itermLines).toContain('set end of titles to name of s')
+  })
+
+  it('treats a missing title as gone only in Terminal, where the agent cannot rename the tab', () => {
+    expect(tabLiveness(['a'], ['a', 'b'], missingTitleMeansGone('terminal'))).toEqual(['alive', 'gone'])
+    expect(tabLiveness(['a'], ['a', 'b'], missingTitleMeansGone('ghostty'))).toEqual(['alive', 'unknown'])
+    expect(tabLiveness(['a'], ['a', 'b'], missingTitleMeansGone('iterm2'))).toEqual(['alive', 'unknown'])
+  })
+
+  it('has no listing for Warp or an unknown id', () => {
     expect(tabTitlesOsascriptArgs('warp')).toBeUndefined()
     expect(tabTitlesOsascriptArgs('constructor')).toBeUndefined()
   })

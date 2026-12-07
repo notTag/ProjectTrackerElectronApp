@@ -33,11 +33,34 @@ const ORCHESTRATOR_TAB_TITLE_PREFIX = 'AUTORUN-ORCHESTRATOR-'
 // even when every one is a surrogate pair.
 const ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS = 100
 
-export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>): string => {
-  const singleLineName = lane.name.replace(/\p{Cc}/gu, ' ').trim()
-  const laneSlug = singleLineName.toUpperCase().replace(/\s+/g, '-') || 'LANE'
-  const codePoints = Array.from(`${ORCHESTRATOR_TAB_TITLE_PREFIX}${laneSlug}`)
-  return codePoints.slice(0, ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS).join('')
+const PROJECT_FOLDER_MAX_CODE_POINTS = 30
+
+const singleLine = (text: string): string => text.replace(/\p{Cc}/gu, ' ').trim()
+
+const firstCodePoints = (text: string, count: number): string => Array.from(text).slice(0, count).join('')
+
+const shortPathHash = (path: string): string => {
+  let hash = 0x811c9dc5
+  for (const character of path) {
+    hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193) >>> 0
+  }
+  return hash.toString(16).padStart(8, '0').slice(0, 6)
+}
+
+const projectTitleSuffix = (projectPath: string): string => {
+  const pathSegments = projectPath.split('/').filter(Boolean)
+  const lastSegment = pathSegments.at(-1) ?? ''
+  const projectFolder = firstCodePoints(singleLine(lastSegment), PROJECT_FOLDER_MAX_CODE_POINTS)
+  if (!projectFolder) return ''
+  return ` · ${projectFolder}#${shortPathHash(projectPath)}`
+}
+
+export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>, projectPath: string): string => {
+  const laneSlug = singleLine(lane.name).toUpperCase().replace(/\s+/g, '-') || 'LANE'
+  const projectSuffix = projectTitleSuffix(projectPath)
+  const reservedCodePoints = Array.from(`${ORCHESTRATOR_TAB_TITLE_PREFIX}${projectSuffix}`).length
+  const laneSlugRoom = ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS - reservedCodePoints
+  return `${ORCHESTRATOR_TAB_TITLE_PREFIX}${firstCodePoints(laneSlug, laneSlugRoom)}${projectSuffix}`
 }
 
 interface TerminalTabRecipes {
@@ -153,10 +176,18 @@ export const orchestratorPromptContext = (
 // Warp, so its ticket keeps the old hands-off rule.
 const WARP_NO_SESSION_NOTE = ' — no session id: report its agent as unknown and tell the user to close its tab by hand'
 
-const warpTabSection = (context: OrchestratorPromptContext, ticketNumbers: string): string => {
+const FOLLOWED_TICKETS_PLACEHOLDER = '<FOLLOWED>'
+
+const watchedTicketsWhere = (projectPath: string, laneId: string): string => {
+  const laneLiteral = sqlStringLiteral(laneId)
+  const runningInLane = `(lane_id = ${laneLiteral} AND json_extract(agent_run_json, '$.laneId') = ${laneLiteral})`
+  return `WHERE project_path = ${sqlStringLiteral(projectPath)} AND (${runningInLane} OR number IN (${FOLLOWED_TICKETS_PLACEHOLDER}));`
+}
+
+const warpTabSection = (context: OrchestratorPromptContext, laneId: string): string => {
   const handoffSql = [
     "SELECT number, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.sessionId') FROM tickets",
-    `WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND number IN (${ticketNumbers});`
+    watchedTicketsWhere(context.projectPath, laneId)
   ].join(' ')
   const handoffQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(handoffSql)}`
   return [
@@ -172,11 +203,11 @@ const warpTabSection = (context: OrchestratorPromptContext, ticketNumbers: strin
   ].join('\n')
 }
 
-const tabSection = (context: OrchestratorPromptContext, ticketNumbers: string): string => {
+const tabSection = (context: OrchestratorPromptContext, laneId: string): string => {
   if (orchestratorIsRemote(context.placement)) {
     return `Tabs open in ${context.terminalLabel} on the user's Mac: ${reachableFromOrchestrator(context.placement)}`
   }
-  if (context.terminalId === 'warp') return warpTabSection(context, ticketNumbers)
+  if (context.terminalId === 'warp') return warpTabSection(context, laneId)
   const recipes = TERMINAL_TAB_RECIPES[context.terminalId]
   if (!recipes) {
     return [
@@ -187,7 +218,7 @@ const tabSection = (context: OrchestratorPromptContext, ticketNumbers: string): 
   return [
     `Open tab titles in ${context.terminalLabel}:`,
     recipes.listTabs,
-    'A ticket\'s agent is running while a tab with exactly its tab title (listed above) exists. Full auto handoffs',
+    'A ticket\'s agent is running while a tab with exactly its tab title (listed above, or for a ticket that arrived later the tab_title the ticket query shows) exists. Full auto handoffs',
     'open new tabs titled with the later lane and a new session id; only the title listed above counts. Match the whole title: other projects reuse ticket numbers.',
     'A ticket\'s handoff tabs: open tabs titled with a handoff tab listed above, or that title followed by " · " and an 8-character session id, plus any tab_title the ticket query shows and any tab title its agents report to you. Close each by the exact title the tab list shows.',
     '',
@@ -266,8 +297,12 @@ const renderOrchestratorPrompt = (
 ): string => {
   const ticketSql = [
     "SELECT number, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
-    `WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND number IN (${parts.ticketNumbers});`
+    watchedTicketsWhere(context.projectPath, lane.id)
   ].join(' ')
+  const followedTickets = [
+    `Followed tickets: start with ${parts.ticketNumbers}. Every pass, each ticket the ticket query shows in the ${parts.laneId} lane joins them, including ones handed in after you started.`,
+    `Keep following a ticket after it leaves this lane until it is done. In each query, replace ${FOLLOWED_TICKETS_PLACEHOLDER} with the followed tickets that are not done yet (0 when none).`
+  ].join('\n')
   const ticketQuery = `sqlite3 -readonly ${parts.databasePath} ${shellQuote(ticketSql)}`
   const ticketStateSection = orchestratorIsRemote(context.placement)
     ? `Ticket state: ${reachableFromOrchestrator(context.placement)}`
@@ -278,7 +313,8 @@ const renderOrchestratorPrompt = (
     `You are the Auto Run orchestrator for the "${parts.laneName}" lane of ${context.projectPath}.`,
     machineSection,
     'You report only. Never write to the database, never move tickets, never edit files, never answer or message the ticket agents.',
-    ['Watch these tickets until each one is done:', parts.tickets].join('\n'),
+    ['Watch this lane, not a fixed list. Launched with:', parts.tickets].join('\n'),
+    followedTickets,
     ['Board lanes (id — name — agent work):', parts.lanes].join('\n'),
     ticketStateSection,
     [
@@ -289,7 +325,7 @@ const renderOrchestratorPrompt = (
     [
       'Loop:',
       parts.pollStep,
-      '2. On the first pass, and whenever a ticket changed since the last one, print one line per ticket:',
+      '2. On the first pass, and whenever a ticket changed or joined since the last one, print one line per followed ticket:',
       '   #<N> <title> — lane: <name> — agent: running | not running | unknown — open PRs: <urls> — closed/merged PRs: <urls> — needs you: <question or no>',
       '3. Needs you = its description has a "## Open questions" section that is not empty and not "None",',
       `   or its tab is gone while it is still in the ${parts.laneId} lane.`,
@@ -298,7 +334,9 @@ const renderOrchestratorPrompt = (
       `   Close this lane's tab only after the ticket query shows the ticket has left the ${parts.laneId} lane, never on a done message alone:`,
       '   re-run the ticket query first. Close handoff tabs only once the ticket is done: they are the next lane\'s running agents.',
       '   A merged ticket still in this lane keeps its tab: report it instead. Never close when more than one open tab matches the title.',
-      '5. When every ticket is done, print a final summary (each ticket: final lane, PR url and state), stop polling and any background processes you started, and stay open.',
+      `5. When no ticket is left in the ${parts.laneId} lane and every followed ticket is done, print a final summary (each ticket: final lane, PR url and state) once.`,
+      '   Then stay on watch: keep running the ticket query on the same schedule, printing nothing until a ticket enters this lane again, then carry on from step 2.',
+      '   You are this lane\'s only orchestrator: while your tab is open the app hands later tickets to you instead of opening another.',
       '   Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.'
     ].join('\n'),
     laneInstructionsSection(lane)
@@ -358,7 +396,7 @@ const orchestratorPromptParts = (
     tickets: ticketLines.join('\n'),
     ticketNumbers,
     lanes: laneLines.join('\n'),
-    terminal: tabSection(context, ticketNumbers),
+    terminal: tabSection(context, lane.id),
     laneName: lane.name,
     laneId: lane.id,
     pollStep: orchestratorPollStep(lane),
@@ -427,7 +465,7 @@ export const buildOrchestratorLaunch = (
   model?: string
 ): TerminalTab => {
   const prompt = orchestratorPrompt(lane, entries, context)
-  const title = orchestratorTabTitle(lane)
+  const title = orchestratorTabTitle(lane, context.projectPath)
   return { command: agentShellCommand(agent, prompt, { model, sessionName: title }), title }
 }
 
