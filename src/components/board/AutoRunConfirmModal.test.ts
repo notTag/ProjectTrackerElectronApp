@@ -64,4 +64,15 @@ describe('AutoRunConfirmModal machine pick', () => {
     )
     expect(launchedMachines).toEqual([REMOTE_MACHINE, undefined])
   })
+
+  it('splits ticket agent and orchestrator picks into two columns, and drops the orchestrator column when headless', async () => {
+    const wrapper = mountWithRemoteMachine()
+    const columnHeadings = () => wrapper.findAll('.auto-run-column > .eyebrow').map((heading) => heading.text())
+
+    expect(columnHeadings()).toEqual(['Ticket agents', 'Orchestrator'])
+    const shellLabel = wrapper.findAll('label').find((label) => label.text().startsWith('Each opens in its own'))!
+    await shellLabel.find('select').setValue('headless')
+
+    expect(columnHeadings()).toEqual(['Ticket agents'])
+  })
 })

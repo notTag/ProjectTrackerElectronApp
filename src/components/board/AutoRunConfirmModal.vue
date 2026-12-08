@@ -47,6 +47,9 @@ const orchestratorModel = ref(props.lane.orchestratorModel ?? '')
 const terminalId = ref(autoRunTerminal(props.lane).id)
 const isHeadless = computed(() => terminalId.value === HEADLESS_AUTO_RUN_ID)
 const ticketCount = computed(() => props.tickets.length)
+const runTitle = computed(() =>
+  ticketCount.value === 1 ? 'Run 1 ticket agent' : `Run ${ticketCount.value} ticket agents, one per ticket`
+)
 
 const laneMachine = ref(effectiveMachine({}, props.lane))
 const orchestratorMachine = ref(props.lane.orchestratorHost ?? LOCAL_MACHINE)
@@ -102,42 +105,45 @@ const confirm = () =>
 
 <template>
   <div class="modal-backdrop" @click.self="emit('close')">
-    <section class="modal" role="alertdialog" aria-labelledby="auto-run-confirm-question">
+    <section class="modal auto-run-modal" :class="{ 'is-two-column': !isHeadless }" role="alertdialog" aria-labelledby="auto-run-confirm-question">
       <p class="eyebrow">Auto Run · {{ lane.name }}</p>
-      <section class="auto-run-section">
-        <p id="auto-run-confirm-question" class="auto-run-question">
-          Run {{ ticketCount }} separate
-          <select v-model="agentId" aria-label="Agent" @change="changeAgent">
-            <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
-          </select>
-          agents with
-          <ModelField
-            v-model="model"
-            :agent="findAgent(agents, agentId)"
-            placeholder="CLI default"
-          />
-          for {{ ticketCount }} tickets?
-        </p>
-        <p class="auto-run-question">
+      <p id="auto-run-confirm-question" class="auto-run-title">{{ runTitle }}</p>
+      <div class="auto-run-columns">
+        <section class="auto-run-column">
+          <p class="eyebrow">Ticket agents</p>
+          <label>
+            Agent
+            <select v-model="agentId" @change="changeAgent">
+              <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
+            </select>
+          </label>
+          <label>
+            Model
+            <ModelField v-model="model" :agent="findAgent(agents, agentId)" placeholder="CLI default" />
+          </label>
           <label>
             Ticket agents run on
             <MachineSelect v-model="laneMachine" />
           </label>
-        </p>
-        <ul v-if="ticketOverrides.length" class="field-hint auto-run-machine-overrides">
-          <li v-for="override in ticketOverrides" :key="override">{{ override }}</li>
-        </ul>
-        <RemotePathField
-          v-for="machineRef in remoteMachinesInRun"
-          :key="machineRef"
-          :project-path="projectPath"
-          :machine-ref="machineRef"
-        />
-        <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
-      </section>
-      <section v-if="!isHeadless" class="auto-run-section auto-run-orchestrator">
-        <p class="eyebrow">Orchestrator</p>
-        <div class="auto-run-orchestrator-fields">
+          <ul v-if="ticketOverrides.length" class="field-hint auto-run-machine-overrides">
+            <li v-for="override in ticketOverrides" :key="override">{{ override }}</li>
+          </ul>
+          <label>
+            Each {{ isHeadless ? 'runs' : 'opens in its own' }}
+            <span class="auto-run-shell">
+              <select v-model="terminalId" aria-label="Shell">
+                <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
+                  {{ terminal.label }}
+                </option>
+                <option :value="HEADLESS_AUTO_RUN_ID">Headless</option>
+              </select>
+              {{ isHeadless ? 'in the background.' : 'tab.' }}
+            </span>
+          </label>
+          <p class="field-hint">{{ placementHint }}</p>
+        </section>
+        <section v-if="!isHeadless" class="auto-run-column">
+          <p class="eyebrow">Orchestrator</p>
           <label>
             Agent
             <select v-model="orchestratorAgentId" @change="orchestratorModel = ''">
@@ -157,22 +163,18 @@ const confirm = () =>
             Machine
             <MachineSelect v-model="orchestratorMachine" />
           </label>
-        </div>
-      </section>
-      <section class="auto-run-section">
-        <p class="auto-run-question">
-          Each {{ isHeadless ? 'runs' : 'opens in its own' }}
-          <select v-model="terminalId" aria-label="Shell">
-            <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
-              {{ terminal.label }}
-            </option>
-            <option :value="HEADLESS_AUTO_RUN_ID">Headless</option>
-          </select>
-          {{ isHeadless ? 'in the background.' : 'tab.' }}
-        </p>
-        <p class="field-hint">{{ placementHint }}</p>
-      </section>
-      <p v-for="blocker in blockersOutsidePathFields" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
+        </section>
+      </div>
+      <div class="auto-run-launch-checks">
+        <RemotePathField
+          v-for="machineRef in remoteMachinesInRun"
+          :key="machineRef"
+          :project-path="projectPath"
+          :machine-ref="machineRef"
+        />
+        <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
+        <p v-for="blocker in blockersOutsidePathFields" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
+      </div>
       <div class="modal-actions">
         <button class="secondary" @click="emit('close')">Cancel</button>
         <button :disabled="!canRun" @click="confirm">Run</button>
