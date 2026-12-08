@@ -111,7 +111,7 @@
 
 .ticket-modal label,
 .lane-modal label,
-.auto-run-orchestrator label {
+.auto-run-column label {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -771,41 +771,64 @@ span.ticket-image-thumb {
 .page-find span { min-width: 65px; color: var(--color-text-muted); font-size: .8rem; }
 .page-find button { padding: 0 12px; }
 
-.auto-run-question {
+.auto-run-modal.is-two-column {
+  width: min(760px, 100%);
+}
+
+.auto-run-title {
+  margin: 4px 0 16px;
   font-size: 1.05rem;
-  line-height: 2;
 }
 
-.auto-run-question select,
-.auto-run-question input {
-  margin: 0 0.25rem;
+.auto-run-columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-bottom: 12px;
 }
 
-.auto-run-orchestrator {
+.auto-run-column {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin: 12px 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border);
-}
-
-.auto-run-orchestrator-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.auto-run-orchestrator-fields label {
-  flex: 1 1 12rem;
   min-width: 0;
+}
+
+.auto-run-column > p {
+  margin: 0;
+}
+
+.auto-run-column + .auto-run-column {
+  margin-left: 20px;
+  padding-left: 20px;
+  border-left: 1px solid var(--color-border);
 }
 
 /* A long model id or agent name would otherwise hold the select at its
-   min-content width and push the row past the dialog edge. */
-.auto-run-orchestrator-fields :is(select, input) {
+   min-content width and push the column past the dialog edge. */
+.auto-run-column :is(select, input) {
   width: 100%;
   min-width: 0;
+}
+
+.auto-run-shell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .auto-run-columns {
+    grid-auto-flow: row;
+  }
+
+  .auto-run-column + .auto-run-column {
+    margin: 12px 0 0;
+    padding: 12px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+  }
 }
 
 /* The fast-forward glyph is drawn larger than the ⚙ text glyph, so it drops
