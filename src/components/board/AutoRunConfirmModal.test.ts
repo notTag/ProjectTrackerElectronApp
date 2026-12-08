@@ -49,7 +49,8 @@ describe('AutoRunConfirmModal machine pick', () => {
 
   it('runs tickets without their own machine on the picked machine, and keeps a forced Local ticket local', async () => {
     const wrapper = mountWithRemoteMachine()
-    const ticketMachineSelect = wrapper.findAll('select').at(-1)!
+    const ticketMachineLabel = wrapper.findAll('label').find((label) => label.text().startsWith('Ticket agents run on'))!
+    const ticketMachineSelect = ticketMachineLabel.find('select')
     await ticketMachineSelect.setValue(REMOTE_MACHINE)
 
     expect(wrapper.text()).toContain('#2 runs on Local')
