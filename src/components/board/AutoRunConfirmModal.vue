@@ -47,6 +47,9 @@ const orchestratorModel = ref(props.lane.orchestratorModel ?? '')
 const terminalId = ref(autoRunTerminal(props.lane).id)
 const isHeadless = computed(() => terminalId.value === HEADLESS_AUTO_RUN_ID)
 const ticketCount = computed(() => props.tickets.length)
+const runTitle = computed(() =>
+  ticketCount.value === 1 ? 'Run 1 ticket agent' : `Run ${ticketCount.value} ticket agents, one per ticket`
+)
 
 const laneMachine = ref(effectiveMachine({}, props.lane))
 const orchestratorMachine = ref(props.lane.orchestratorHost ?? LOCAL_MACHINE)
@@ -104,7 +107,7 @@ const confirm = () =>
   <div class="modal-backdrop" @click.self="emit('close')">
     <section class="modal auto-run-modal" :class="{ 'is-two-column': !isHeadless }" role="alertdialog" aria-labelledby="auto-run-confirm-question">
       <p class="eyebrow">Auto Run · {{ lane.name }}</p>
-      <p id="auto-run-confirm-question" class="auto-run-title">Run {{ ticketCount }} ticket agents for {{ ticketCount }} tickets</p>
+      <p id="auto-run-confirm-question" class="auto-run-title">{{ runTitle }}</p>
       <div class="auto-run-columns">
         <section class="auto-run-column">
           <p class="eyebrow">Ticket agents</p>
@@ -128,7 +131,7 @@ const confirm = () =>
           <label>
             Each {{ isHeadless ? 'runs' : 'opens in its own' }}
             <span class="auto-run-shell">
-              <select v-model="terminalId">
+              <select v-model="terminalId" aria-label="Shell">
                 <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
                   {{ terminal.label }}
                 </option>
@@ -162,14 +165,16 @@ const confirm = () =>
           </label>
         </section>
       </div>
-      <RemotePathField
-        v-for="machineRef in remoteMachinesInRun"
-        :key="machineRef"
-        :project-path="projectPath"
-        :machine-ref="machineRef"
-      />
-      <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
-      <p v-for="blocker in blockersOutsidePathFields" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
+      <div class="auto-run-launch-checks">
+        <RemotePathField
+          v-for="machineRef in remoteMachinesInRun"
+          :key="machineRef"
+          :project-path="projectPath"
+          :machine-ref="machineRef"
+        />
+        <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
+        <p v-for="blocker in blockersOutsidePathFields" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
+      </div>
       <div class="modal-actions">
         <button class="secondary" @click="emit('close')">Cancel</button>
         <button :disabled="!canRun" @click="confirm">Run</button>

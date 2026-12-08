@@ -784,6 +784,7 @@ span.ticket-image-thumb {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
+  gap: 25px 41px;
   margin-bottom: 12px;
 }
 
@@ -794,14 +795,26 @@ span.ticket-image-thumb {
   min-width: 0;
 }
 
-.auto-run-column > p {
+.auto-run-column > :is(p, ul),
+.auto-run-launch-checks > p {
   margin: 0;
 }
 
 .auto-run-column + .auto-run-column {
-  margin-left: 20px;
-  padding-left: 20px;
+  position: relative;
+}
+
+.auto-run-column + .auto-run-column::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -21px;
   border-left: 1px solid var(--color-border);
+}
+
+.auto-run-launch-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .auto-run-column :is(select, input) {
@@ -821,9 +834,8 @@ span.ticket-image-thumb {
     grid-auto-flow: row;
   }
 
-  .auto-run-column + .auto-run-column {
-    margin: 12px 0 0;
-    padding: 12px 0 0;
+  .auto-run-column + .auto-run-column::before {
+    inset: -13px 0 auto;
     border-left: 0;
     border-top: 1px solid var(--color-border);
   }
