@@ -5,6 +5,8 @@ import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
+import NextLaneRulesTable from './NextLaneRulesTable.vue'
+import FullAutoToggle from './FullAutoToggle.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
@@ -66,6 +68,8 @@ import {
 } from './boardFormat'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
 import AttachmentThumb from './AttachmentThumb.vue'
+import { formatDuration, laneTimeTotals } from '@/shared/laneTime'
+import { useLaneClock } from './laneClock'
 
 const props = defineProps<{
   ticket: Ticket
@@ -121,6 +125,17 @@ const revealImageError = (error: string | null) => {
 }
 watch(imageError, revealImageError, { immediate: true })
 
+const laneClock = useLaneClock()
+const laneTimes = computed(() => laneTimeTotals(props.ticket.laneVisits ?? [], laneClock.value))
+const inactiveWorkflowLaneName = (laneId: string) => {
+  const allWorkflowLanes = boardWorkflows(board.value).flatMap((workflow) => workflow.lanes)
+  return allWorkflowLanes.find((lane) => lane.id === laneId)?.name
+}
+const laneTimeName = (laneId: string) => {
+  if (isTicketOnActiveWorkflow(board.value, { laneId })) return laneName(laneId)
+  return inactiveWorkflowLaneName(laneId) ?? 'Deleted lane'
+}
+
 const modalFieldsMenuRef = ref<HTMLElement | null>(null)
 const closeModalFieldsMenuOnOutsideClick = (event: PointerEvent) => {
   if (modalFieldsMenuRef.value?.contains(event.target as Node)) return
@@ -157,6 +172,9 @@ const editTicket = (ticket: Ticket, patch: TicketPatch) => {
   if (editsOpenTicket) rememberValuesBeforeEdit(ticket, patch)
   void store.updateTicket(projectPath.value, ticket.id, patch)
 }
+
+const TICKET_FULL_AUTO_EXPLANATION =
+  "Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
 
 const editTicketLabels = (ticket: Ticket, value: string) => editTicket(ticket, { labels: parseLabels(value) })
 
@@ -326,7 +344,7 @@ const openTicketOverrideId = computed(() => {
 })
 
 const showsWhoRunsIt = computed(
-  () => !hidesModalField('agent') || !hidesModalField('model') || !hidesModalField('fullAuto') || !hidesModalField('machine')
+  () => !hidesModalField('agent') || !hidesModalField('model') || !hidesModalField('machine')
 )
 
 const machineOfTicket = (ticket: Ticket) => effectiveMachine(ticket, laneOfTicket(ticket))
@@ -492,6 +510,12 @@ defineExpose({
           #{{ ticket.number }} · Created {{ formatDate(ticket.createdAt) }}
           <template v-if="ticket.updatedAt"> · Updated {{ formatDateTime(ticket.updatedAt) }}</template>
         </p>
+        <FullAutoToggle
+          v-if="!hidesModalField('fullAuto')"
+          :pressed="Boolean(ticket.fullAuto)"
+          :explanation="TICKET_FULL_AUTO_EXPLANATION"
+          @toggle="editTicket(ticket, { fullAuto: !ticket.fullAuto })"
+        />
         <div ref="modalFieldsMenuRef" class="filter-menu">
           <button
             type="button"
@@ -772,6 +796,34 @@ defineExpose({
       </details>
 
       <details
+        v-if="!hidesModalField('laneTimes') && laneTimes.length"
+        class="modal-section"
+        :open="ticketModalSectionsOpen.time"
+        @toggle="rememberTicketSectionOpen('time', $event)"
+      >
+        <summary class="eyebrow">Time in lanes</summary>
+        <div class="modal-section-body">
+          <table class="lane-times">
+            <thead>
+              <tr><th>Lane</th><th>Time</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="laneTime in laneTimes" :key="laneTime.laneId" :class="{ 'lane-time-current': laneTime.isCurrent }">
+                <td>
+                  {{ laneTimeName(laneTime.laneId) }}
+                  <span v-if="laneTime.isCurrent" class="lane-time-note">(current)</span>
+                </td>
+                <td>
+                  {{ formatDuration(laneTime.totalMs) }}
+                  <span v-if="laneTime.backfilled" class="lane-time-note">since tracking started</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      <details
         class="modal-section"
         :open="ticketModalSectionsOpen.agent"
         @toggle="rememberTicketSectionOpen('agent', $event)"
@@ -796,18 +848,6 @@ defineExpose({
                 :agent="findAgent(agents, ticket.agentId)"
                 placeholder="CLI default"
                 @update:model-value="editTicket(ticket, { model: $event || undefined })"
-              />
-            </label>
-            <label v-if="!hidesModalField('fullAuto')" class="checkbox-label">
-              <input
-                type="checkbox"
-                :checked="Boolean(ticket.fullAuto)"
-                aria-labelledby="ticket-full-auto-label"
-                @change="editTicket(ticket, { fullAuto: ($event.target as HTMLInputElement).checked })"
-              />
-              <span id="ticket-full-auto-label">Full auto</span>
-              <InfoTip
-                text="Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
               />
             </label>
             <label v-if="!hidesModalField('machine')">
@@ -874,6 +914,14 @@ defineExpose({
             />
             Move rules pass
           </label>
+          <template v-if="!hidesModalField('nextLane')">
+            <hr />
+            <NextLaneRulesTable
+              :rules="ticket.nextLaneRules"
+              :lanes="nextLaneOptionsFor(ticket.laneId)"
+              @update:rules="editTicket(ticket, { nextLaneRules: $event })"
+            />
+          </template>
 
           <p class="field-group-caption">
             Run

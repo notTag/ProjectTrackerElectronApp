@@ -279,6 +279,8 @@ Projects, swim lanes and tickets are stored as shared rows, so every member sees
 | `swim_lanes` | ordered by `position`; `is_unassigned` flags the undeletable No status column |
 | `workflows` | named lane sets per board, full lane rows in `lanes_json` (the stored copy); the active one (`projects.active_workflow_id`) is also live in `swim_lanes` (the working copy), saved back only by Save or Save and switch |
 | `workflow_store` | published workflows shared by every board (#204): lanes without file paths or machine settings, plus each lane's prompt markdown; boards link to an entry through `workflows.store_entry_id` |
+| `lane_store` | published single lanes shared by every board (#146, #206): the lane without file paths or machine settings, plus its prompt markdown; board lanes link to an entry through `swim_lanes.store_entry_id` |
+| `lane_store_versions` | append-only history of every Publish / Republish / Restore of a `lane_store` entry; the newest row is the current version |
 | `tickets` | `assignee_id` is nullable and `ON DELETE SET NULL`, so removing a user releases their tickets rather than deleting the work |
 | `project_paths` | hidden / third-party classification, shared like the project |
 | `user_paths` | scan directories specific to each machine, never shared |

@@ -46,6 +46,7 @@ import {
   type ProjectStatus,
   type ProjectTrackerState,
   type LaneStoreEntry,
+  type LaneStoreVersion,
   type WorkflowStoreEntry,
   type ScanProgress,
   type SwimLane,
@@ -467,33 +468,38 @@ export const useProjectsStore = defineStore('projects', {
       this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
     },
 
-    async saveLaneToStore(projectPath: string, laneId: string): Promise<LaneStoreEntry> {
-      await this.writeBoard(projectPath, boardUpdate(projectPath, (board) => board))
-      const queueSettled = saveQueue.catch(() => undefined)
-      const saved = queueSettled.then(() => projectTrackerApi.saveLaneToStore(projectPath, laneId))
-      saveQueue = saved.then(
-        () => undefined,
-        () => undefined
-      )
-      const entry = await saved
-      await this.loadLaneStore()
-      return entry
+    async publishLane(projectPath: string, laneId: string) {
+      return this.writeLaneStore(projectPath, () => projectTrackerApi.publishLane(projectPath, laneId))
     },
 
     async loadLaneStore() {
       this.laneStoreEntries = await projectTrackerApi.listLaneStore()
     },
 
-    async deleteLaneStoreEntry(entryId: string) {
-      return this.persist(async () => {
-        await projectTrackerApi.deleteLaneStoreEntry(entryId)
-        this.laneStoreEntries = this.laneStoreEntries.filter((entry) => entry.id !== entryId)
-        return []
-      })
+    async deleteLaneStoreEntry(projectPath: string, entryId: string) {
+      return this.writeLaneStore(projectPath, () => projectTrackerApi.deleteLaneStoreEntry(entryId))
     },
 
-    async addLaneFromStore(projectPath: string, entryId: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.addLaneFromStore(projectPath, entryId))
+    async addLaneFromStore(projectPath: string, entryId: string, versionId?: string) {
+      return this.writeLaneStore(projectPath, () => projectTrackerApi.addLaneFromStore(projectPath, entryId, versionId))
+    },
+
+    async laneStoreHistory(entryId: string): Promise<LaneStoreVersion[]> {
+      return projectTrackerApi.laneStoreHistory(entryId)
+    },
+
+    async restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string) {
+      return this.writeLaneStore(projectPath, () => projectTrackerApi.restoreLaneStoreVersion(projectPath, entryId, versionId))
+    },
+
+    async getLaneUpdate(projectPath: string, laneId: string) {
+      return this.writeLaneStore(projectPath, () => projectTrackerApi.getLaneUpdate(projectPath, laneId))
+    },
+
+    async writeLaneStore(projectPath: string, send: () => Promise<ProjectTrackerState>) {
+      const written = await this.writeWorkflow(projectPath, send)
+      await this.loadLaneStore()
+      return written
     },
 
     async loadWorkflowStore() {
@@ -512,12 +518,28 @@ export const useProjectsStore = defineStore('projects', {
       return deleted
     },
 
-    async addWorkflowFromStore(projectPath: string, entryId: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.addWorkflowFromStore(projectPath, entryId))
+    async addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.addWorkflowFromStore(projectPath, entryId, versionId))
+    },
+
+    async listWorkflowStoreHistory(entryId: string) {
+      return projectTrackerApi.listWorkflowStoreHistory(entryId)
+    },
+
+    async restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string) {
+      const restored = await this.writeWorkflow(projectPath, () =>
+        projectTrackerApi.restoreWorkflowStoreVersion(projectPath, workflowId, versionId)
+      )
+      await this.loadWorkflowStore()
+      return restored
     },
 
     async getWorkflowUpdate(projectPath: string, workflowId: string) {
       return this.writeWorkflow(projectPath, () => projectTrackerApi.getWorkflowUpdate(projectPath, workflowId))
+    },
+
+    async deleteWorkflow(projectPath: string, workflowId: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.deleteWorkflow(projectPath, workflowId))
     },
 
     // The identity board write first stores a never-saved board's default
