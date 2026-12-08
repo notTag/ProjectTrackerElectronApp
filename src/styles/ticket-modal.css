@@ -804,8 +804,6 @@ span.ticket-image-thumb {
   border-left: 1px solid var(--color-border);
 }
 
-/* A long model id or agent name would otherwise hold the select at its
-   min-content width and push the column past the dialog edge. */
 .auto-run-column :is(select, input) {
   width: 100%;
   min-width: 0;

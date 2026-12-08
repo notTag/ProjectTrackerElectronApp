@@ -108,7 +108,6 @@ const confirm = () =>
       <div class="auto-run-columns">
         <section class="auto-run-column">
           <p class="eyebrow">Ticket agents</p>
-          <p class="field-hint">{{ ticketCount }} separate agents for {{ ticketCount }} tickets</p>
           <label>
             Agent
             <select v-model="agentId" @change="changeAgent">
