@@ -9,6 +9,7 @@
 - Worktree: `.worktrees/t222`
 - Run on: remote PC (WSL2). The tracker database and the orchestrator were not reachable, so the ticket record was not changed and no messages were sent.
 - Filled in: 2026-12-05
+- Re-run: 2026-12-08 on the remote PC. The details above were already complete; checked them again and made no other change.
 
 ## Context
 - This ticket checks that a lane agent can run from start to finish on a remote machine. The agent gets the ticket prompt, works in the ticket's worktree, commits, and pushes the branch.
