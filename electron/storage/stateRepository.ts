@@ -50,14 +50,12 @@ import {
   decodeBlobs,
   jsonOrNull,
   laneFromRow,
-  laneRowWithInstructionsFolded,
   nextLaneRulesFromJson,
   nextLaneRulesJson,
   parseJson,
   projectFromRow,
   ticketFromRow,
   ticketValues,
-  withLaneInstructionsFoldedInSnapshot,
   withLegacyOrchestratorDefaultFolded,
   withOrchestratorOverridesCopied,
   LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN,
@@ -69,7 +67,6 @@ import {
   CLOSED_AT_TRIGGERS_SQL,
   CLOSING_LANES_SCHEMA_VERSION,
   CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION,
-  LANE_INSTRUCTIONS_FOLDED_SCHEMA_VERSION,
   LANE_VISITS_SCHEMA_VERSION,
   PATH_KIND_HIDDEN,
   PATH_KIND_SCAN,
@@ -282,7 +279,6 @@ export class StateRepository {
       this.copyOrchestratorOverridesOnce()
       this.backfillLaneVisitsOnce()
       this.foldLaneOrchestratorDefaultsOnce()
-      this.foldLaneInstructionsIntoLanePromptsOnce()
       this.renameLegacyDefaultWorkflow()
       this.removeRowsOfDeletedProjects()
       this.backfillLaneStoreVersions()
@@ -411,37 +407,6 @@ export class StateRepository {
       ])
     }
     this.run(`ALTER TABLE swim_lanes DROP COLUMN ${LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN}`)
-  }
-
-  private foldLaneInstructionsIntoLanePromptsOnce() {
-    if (this.storedSchemaVersion() >= LANE_INSTRUCTIONS_FOLDED_SCHEMA_VERSION) return
-    const laneRows = this.select(
-      `SELECT project_path, id, orchestrator_prompt, current_agent_orchestrator_prompt
-       FROM swim_lanes WHERE trim(orchestrator_prompt) <> '' AND store_entry_id IS NULL`
-    )
-    for (const laneRow of laneRows) {
-      const foldedRow = laneRowWithInstructionsFolded(laneRow)
-      if (!foldedRow) continue
-      this.run(
-        `UPDATE swim_lanes SET current_agent_orchestrator_prompt = ?, orchestrator_prompt = '' WHERE project_path = ? AND id = ?`,
-        [String(foldedRow.current_agent_orchestrator_prompt), String(laneRow.project_path), String(laneRow.id)]
-      )
-    }
-    const storeLinkedLanes = this.select('SELECT project_path, id FROM swim_lanes WHERE store_entry_id IS NOT NULL')
-    const storeLinkedLaneIdsOf = (projectPath: string) =>
-      new Set(storeLinkedLanes.filter((lane) => lane.project_path === projectPath).map((lane) => String(lane.id)))
-    const workflows = this.select('SELECT project_path, id, lanes_json FROM workflows')
-    for (const workflow of workflows) {
-      const lanesJson = String(workflow.lanes_json)
-      const storeLinkedLaneIds = storeLinkedLaneIdsOf(String(workflow.project_path))
-      const foldedLanesJson = withLaneInstructionsFoldedInSnapshot(lanesJson, storeLinkedLaneIds)
-      if (foldedLanesJson === lanesJson) continue
-      this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [
-        foldedLanesJson,
-        String(workflow.project_path),
-        String(workflow.id)
-      ])
-    }
   }
 
   private seedAppDefaultOrchestratorPrompt() {

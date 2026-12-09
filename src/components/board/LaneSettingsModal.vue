@@ -184,7 +184,7 @@ const uncommittedPrompts = reactive<Partial<Record<LaneMarkdownKind, { lane: Swi
 const hasUncommittedPrompts = computed(() => Object.keys(uncommittedPrompts).length > 0)
 
 const lanePromptPatch = (kind: LaneMarkdownKind, text: string): LanePromptPatch =>
-  kind === 'agent' ? { agentPrompt: text } : orchestratorPromptPatch(text, props.lane, appDefaultOrchestratorPrompt.value)
+  kind === 'agent' ? { agentPrompt: text } : orchestratorPromptPatch(text, appDefaultOrchestratorPrompt.value)
 
 const commitTypedPrompts = () => {
   for (const kind of ['agent', 'orchestrator'] as const) {

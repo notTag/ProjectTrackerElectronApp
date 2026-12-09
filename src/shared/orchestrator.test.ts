@@ -21,6 +21,7 @@ import {
   ticketTabTitle
 } from './autoRun'
 import { createHash } from 'node:crypto'
+import { promptRules, rulesToPrompt } from './moveRules'
 import {
   buildOrchestratorLaunch,
   laneInstructionsSection,
@@ -209,37 +210,50 @@ describe('Auto Run orchestrator', () => {
       expect(withLaneInstructionsInlined('{{Lane_Instructions}}', steered).endsWith('Close fast.')).toBe(true)
     })
 
-    it('folds old lane instructions into a prompt with or without the token', () => {
+    it('folds old lane instructions into a prompt with or without the token, and keeps the token when there are none', () => {
+      const steered = { ...inDev, orchestratorPrompt: 'Close fast.' }
       const section = laneInstructionsSection('Close fast.')
-      expect(withLaneInstructionsFolded('Watch {{tickets}}\n\n{{lane_instructions}}', 'Close fast.')).toBe(`Watch {{tickets}}\n\n${section}`)
-      expect(withLaneInstructionsFolded('Watch {{tickets}}\n', 'Close fast.')).toBe(`Watch {{tickets}}\n\n${section}`)
+      expect(withLaneInstructionsFolded('Watch {{tickets}}\n\n{{lane_instructions}}', steered)).toBe(`Watch {{tickets}}\n\n${section}`)
+      expect(withLaneInstructionsFolded('Watch {{tickets}}\n', steered)).toBe(`Watch {{tickets}}\n\n${section}`)
+      expect(withLaneInstructionsFolded('Watch {{lane_instructions}}', inDev)).toBe('Watch {{lane_instructions}}')
+    })
+  })
+
+  describe('laneOrchestratorPrompt', () => {
+    it('shows old lane instructions on top of the lane prompt or the app default', () => {
+      const steered = { ...inDev, orchestratorPrompt: 'Close fast.' }
+      const section = laneInstructionsSection('Close fast.')
+      expect(laneOrchestratorPrompt(steered, 'Default {{tickets}}')).toBe(`Default {{tickets}}\n\n${section}`)
+      expect(laneOrchestratorPrompt({ ...steered, currentAgentOrchestratorPrompt: 'Mine {{tickets}}' }, 'Default')).toBe(`Mine {{tickets}}\n\n${section}`)
+    })
+
+    it('launches old lane instructions even when the lane prompt has no token', () => {
+      const steered = { ...inDev, orchestratorPrompt: 'Close fast.', currentAgentOrchestratorPrompt: 'Watch {{ticket_numbers}}' }
+      expect(orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty'))).toContain('Close fast.')
     })
   })
 
   describe('orchestratorPromptPatch', () => {
-    const appDefault = '- Watch {{tickets}}'
+    const appDefault = 'Intro {{tickets}}\n\n- Watch\n  - closely'
 
-    it('saves an edit as the lane prompt with old lane instructions folded in', () => {
-      const steered = { ...inDev, orchestratorPrompt: 'Close fast.' }
-      expect(orchestratorPromptPatch('- Watch {{tickets}}\n- Ping me', inDev, appDefault)).toEqual({
+    it('saves an edit as the lane prompt and clears old lane instructions it now holds', () => {
+      expect(orchestratorPromptPatch('- Watch {{tickets}}\n- Ping me', appDefault)).toEqual({
         currentAgentOrchestratorPrompt: '- Watch {{tickets}}\n- Ping me',
-        orchestratorPrompt: ''
-      })
-      expect(orchestratorPromptPatch('- Watch {{tickets}}\n- Ping me', steered, appDefault)).toEqual({
-        currentAgentOrchestratorPrompt: `- Watch {{tickets}}\n- Ping me\n\n${laneInstructionsSection('Close fast.')}`,
         orchestratorPrompt: ''
       })
     })
 
-    it('clears the lane prompt when the edit is blank or matches the app default', () => {
-      expect(orchestratorPromptPatch(`  ${appDefault}\n`, inDev, appDefault)).toEqual({ currentAgentOrchestratorPrompt: '' })
-      expect(orchestratorPromptPatch(' \n ', inDev, appDefault)).toEqual({ currentAgentOrchestratorPrompt: '' })
+    it('follows the app default when the edit is blank, equal to it, or equal to it rewritten as rules', () => {
+      const followsAppDefault = { currentAgentOrchestratorPrompt: '', orchestratorPrompt: '' }
+      expect(orchestratorPromptPatch(`  ${appDefault}\n`, appDefault)).toEqual(followsAppDefault)
+      expect(orchestratorPromptPatch(' \n ', appDefault)).toEqual(followsAppDefault)
+      expect(orchestratorPromptPatch(rulesToPrompt(promptRules(appDefault)), appDefault)).toEqual(followsAppDefault)
     })
 
     it('a rule added on top of the shown prompt reaches the launched orchestrator prompt', () => {
       const ghostty = { ...context('ghostty', 'Ghostty'), appDefaultPrompt: '- Watch {{ticket_numbers}}' }
       const shownPrompt = laneOrchestratorPrompt(inDev, ghostty.appDefaultPrompt)
-      const patch = orchestratorPromptPatch(`${shownPrompt}\n- Never merge on Fridays`, inDev, ghostty.appDefaultPrompt)
+      const patch = orchestratorPromptPatch(`${shownPrompt}\n- Never merge on Fridays`, ghostty.appDefaultPrompt)
       const launched = orchestratorPrompt({ ...inDev, ...patch }, entries, ghostty)
       expect(launched).toBe(`- Watch ${entries.map(({ launch }) => launch.number).join(', ')}\n- Never merge on Fridays`)
     })

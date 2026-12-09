@@ -2,13 +2,12 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 10
+export const SCHEMA_VERSION = 9
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
 export const LANE_VISITS_SCHEMA_VERSION = 8
 export const APP_DEFAULT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 9
-export const LANE_INSTRUCTIONS_FOLDED_SCHEMA_VERSION = 10
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS schema_meta (

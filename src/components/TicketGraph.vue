@@ -295,7 +295,7 @@ const selectedLanePromptSections = computed((): LanePromptSection[] => {
       title: 'Orchestrator prompt',
       prompt: orchestratorPrompt,
       missingTokens: orchestratorPromptMissingTokens(orchestratorPrompt),
-      patch: (prompt) => orchestratorPromptPatch(prompt, lane, appDefaultPrompt)
+      patch: (prompt) => orchestratorPromptPatch(prompt, appDefaultPrompt)
     }
   ]
 })

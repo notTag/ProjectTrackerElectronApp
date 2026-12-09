@@ -38,8 +38,14 @@ describe('TicketGraph orchestrator prompt', () => {
   it('shows the prompt Lane Settings shows: the lane prompt, else the app default', async () => {
     const ownPrompt = await mountWithLaneSelected(laneWith({ currentAgentOrchestratorPrompt: '- Mine {{tickets}}' }))
     expect(orchestratorSection(ownPrompt).findAll('textarea').map((rule) => rule.element.value)).toEqual(['Mine {{tickets}}'])
-    const appDefault = await mountWithLaneSelected(laneWith({ orchestratorPrompt: '- legacy rule' }))
+    const appDefault = await mountWithLaneSelected(laneWith({}))
     expect(orchestratorSection(appDefault).findAll('textarea').map((rule) => rule.element.value)).toEqual(['Watch {{tickets}}'])
+  })
+
+  it('shows rules saved by older graph versions so they can be edited', async () => {
+    const wrapper = await mountWithLaneSelected(laneWith({ orchestratorPrompt: '- Never merge on Fridays' }))
+    const ruleTexts = orchestratorSection(wrapper).findAll('textarea').map((rule) => rule.element.value)
+    expect(ruleTexts).toContain('Never merge on Fridays')
   })
 
   it('saves an added rule as the lane prompt', async () => {
@@ -55,7 +61,7 @@ describe('TicketGraph orchestrator prompt', () => {
     const lane = laneWith({ currentAgentOrchestratorPrompt: '- Old' })
     const wrapper = await mountWithLaneSelected(lane)
     saveOrchestratorRules(wrapper, appDefaultPrompt)
-    expect(wrapper.emitted('editLane')).toEqual([[lane, { currentAgentOrchestratorPrompt: '' }]])
+    expect(wrapper.emitted('editLane')).toEqual([[lane, { currentAgentOrchestratorPrompt: '', orchestratorPrompt: '' }]])
   })
 
   it('warns when the prompt has no ticket token, like Lane Settings', async () => {
