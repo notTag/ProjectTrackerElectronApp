@@ -32,7 +32,6 @@ import {
   laneHasAgentWork,
   newAgentSessionId,
   orchestratorAgentChoice,
-  orchestratorPollActive,
   orchestratorPromptContext,
   ticketMachinesHost,
   RESUME_PROMPT,
@@ -271,14 +270,20 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
   }
 }
 
-const isTabOpen = async (terminalId: string, title: string | undefined): Promise<boolean> => {
-  if (!title) return false
+const tabLiveness = async (terminalId: string, title: string | undefined): Promise<TabLiveness> => {
+  if (!title) return 'gone'
   try {
     const liveness = await projectTrackerApi.terminalTabsAlive(terminalId, [title])
-    return liveness?.[0] === 'alive'
+    return liveness?.[0] === 'alive' ? 'alive' : 'gone'
   } catch {
-    return false
+    return 'unknown'
   }
+}
+
+const orchestratorNoteFor = (liveness: TabLiveness, launchedOnMachine: string): string => {
+  if (liveness === 'alive') return ' (handed to the lane orchestrator already open)'
+  if (liveness === 'unknown') return ` plus an orchestrator tab${launchedOnMachine} (couldn't check for an open one)`
+  return ` plus an orchestrator tab${launchedOnMachine}`
 }
 
 // With worktrees on, each ticket records the branch and worktree it now
@@ -331,9 +336,9 @@ export async function autoRunLane(
     const lane = store.board(path).lanes.find((boardLane) => boardLane.id === laneId)
     const ticketMachineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
     const runsAllLocal = ![orchestratorMachine, ...ticketMachineRefs].some(isRemoteMachine)
-    const canReuseOrchestrator = runsAllLocal && lane !== undefined && orchestratorPollActive(lane)
-    const reusesOpenOrchestrator = canReuseOrchestrator && (await isTabOpen(targetId, builtOrchestrator?.title))
-    const orchestratorLaunch = reusesOpenOrchestrator ? undefined : builtOrchestrator
+    const canReuseOrchestrator = runsAllLocal && lane !== undefined
+    const orchestratorLiveness = canReuseOrchestrator ? await tabLiveness(targetId, builtOrchestrator?.title) : 'gone'
+    const orchestratorLaunch = orchestratorLiveness === 'alive' ? undefined : builtOrchestrator
     const launchedOrchestratorMachine = orchestratorLaunch ? orchestratorMachine : LOCAL_MACHINE
     const { runDirectories } = await projectTrackerApi.autoRunLane(
       path,
@@ -347,8 +352,7 @@ export async function autoRunLane(
     const tabWord = launches.length === 1 ? 'tab' : 'tabs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
     const orchestratorOnMachine = remoteMachinesNote([orchestratorMachine])
-    const launchedOrchestratorNote = orchestratorLaunch ? ` plus an orchestrator tab${orchestratorOnMachine}` : ''
-    const orchestratorNote = reusesOpenOrchestrator ? ' (handed to the lane orchestrator already open)' : launchedOrchestratorNote
+    const orchestratorNote = builtOrchestrator ? orchestratorNoteFor(orchestratorLiveness, orchestratorOnMachine) : ''
     const machineNote = remoteMachinesNote(ticketLaunches.map((launch) => launch.machine ?? LOCAL_MACHINE))
     store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${machineNote}${worktreeNote}.`
     const withRunIn = (ticket: Ticket, directory: string): Ticket => {

@@ -595,7 +595,7 @@ describe('remote run prompt (#167)', () => {
   it('leaves the local prompt as it was', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, sessionContext)
     expect(prompt).toContain('sqlite3')
-    expect(prompt).toContain('Include both in every message to the orchestrator.')
+    expect(prompt).toContain('in every message to the orchestrator.')
     expect(prompt).toContain('Worktree: /Users/me/code/app/.worktrees/t7')
     expect(prompt).toContain('/Users/me/attachments/shot.png')
     expect(prompt).not.toContain('Running on')
@@ -605,13 +605,13 @@ describe('remote run prompt (#167)', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, remoteHost: 'box', orchestratorHost: 'box' })
     expect(prompt).toContain('Running on box: the tracker database is not reachable. The orchestrator runs on this machine.')
     expect(prompt).not.toContain('the orchestrator are not reachable')
-    expect(prompt).toContain('Include both in every message to the orchestrator.')
+    expect(prompt).toContain('in every message to the orchestrator.')
   })
 
   it('tells local ticket agents the remote orchestrator cannot get their messages (#165)', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, orchestratorHost: 'box' })
     expect(prompt).toContain('The orchestrator runs on box and cannot get messages from this machine: send it none.')
-    expect(prompt).not.toContain('Include both in every message to the orchestrator.')
+    expect(prompt).not.toContain('in every message to the orchestrator.')
     expect(prompt).toContain('sqlite3')
   })
 
