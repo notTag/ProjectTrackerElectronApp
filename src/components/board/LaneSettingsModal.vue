@@ -55,6 +55,7 @@ const {
   savePreferences,
   editLane,
   autoRunTerminal,
+  autoRunAgent,
   orchestratorContextFor,
   nextLaneOptionsFor
 } = useBoardContext()
@@ -134,6 +135,16 @@ const changeLaneAutoRunAgent = (lane: SwimLane, autoRunAgentId: string) => {
   const orchestratorFollowsTicketAgent = !lane.orchestratorAgentId
   const orchestratorModelPatch = orchestratorFollowsTicketAgent ? { orchestratorModel: undefined } : {}
   editLane(lane, { autoRunAgentId, autoRunModel: undefined, ...orchestratorModelPatch })
+}
+
+const pinnedAutoRunAgent = (lane: SwimLane) => (lane.autoRunAgentId ? {} : { autoRunAgentId: autoRunAgent(lane).id })
+
+const editLaneAutoRunModel = (lane: SwimLane, autoRunModel: string) =>
+  editLane(lane, { ...pinnedAutoRunAgent(lane), autoRunModel: autoRunModel || undefined })
+
+const editLaneOrchestratorModel = (lane: SwimLane, orchestratorModel: string) => {
+  const agentPatch = lane.orchestratorAgentId ? {} : pinnedAutoRunAgent(lane)
+  editLane(lane, { ...agentPatch, orchestratorModel: orchestratorModel || undefined })
 }
 
 const openLaneDefaultOrchestratorPrompt = computed(() => {
@@ -562,9 +573,9 @@ defineExpose({
               Model
               <ModelField
                 :model-value="lane.orchestratorModel ?? ''"
-                :agent="findAgent(agents, lane.orchestratorAgentId ?? lane.autoRunAgentId)"
+                :agent="lane.orchestratorAgentId ? findAgent(agents, lane.orchestratorAgentId) : autoRunAgent(lane)"
                 :placeholder="lane.orchestratorAgentId ? 'CLI default' : 'Same as ticket model'"
-                @update:model-value="editLane(lane, { orchestratorModel: $event || undefined })"
+                @update:model-value="editLaneOrchestratorModel(lane, $event)"
               />
             </label>
           </div>
@@ -583,7 +594,7 @@ defineExpose({
             <label v-if="showsLaneField('autoRunAgent', lane.id)">
               Agent
               <select
-                :value="findAgent(agents, lane.autoRunAgentId).id"
+                :value="autoRunAgent(lane).id"
                 @change="changeLaneAutoRunAgent(lane, ($event.target as HTMLSelectElement).value)"
               >
                 <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
@@ -605,9 +616,9 @@ defineExpose({
             Model
             <ModelField
               :model-value="lane.autoRunModel ?? ''"
-              :agent="findAgent(agents, lane.autoRunAgentId)"
+              :agent="autoRunAgent(lane)"
               placeholder="CLI default"
-              @update:model-value="editLane(lane, { autoRunModel: $event || undefined })"
+              @update:model-value="editLaneAutoRunModel(lane, $event)"
             />
           </label>
           <template v-if="showsLaneField('autoRunMachine', lane.id)">

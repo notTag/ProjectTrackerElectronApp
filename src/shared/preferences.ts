@@ -1,3 +1,4 @@
+import type { BoardAutoRunDefaults } from './autoRun.js'
 import type { ProjectTrackerState } from './projects.js'
 
 // What a ticket card can show on the board. Ids are persisted, so renaming one
@@ -105,6 +106,7 @@ export interface BoardPreferences {
   // hiddenLaneModalFields (the eye button in that lane's settings).
   hiddenLaneModalFieldsByLane: Record<string, LaneModalField[]>
   hiddenFilterControls: BoardFilterControl[]
+  autoRunDefaults?: BoardAutoRunDefaults
 }
 
 const ALL_CARD_FIELDS = TICKET_CARD_FIELDS.map((field) => field.id)
