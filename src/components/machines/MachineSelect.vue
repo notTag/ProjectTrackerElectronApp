@@ -4,7 +4,10 @@ import { computed, onMounted } from 'vue'
 import { FORCE_LOCAL_MACHINE, LOCAL_MACHINE } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 
-const props = defineProps<{ modelValue: string; inheritLabel?: string }>()
+const props = withDefaults(defineProps<{ modelValue: string; inheritLabel?: string; localLabel?: string }>(), {
+  inheritLabel: undefined,
+  localLabel: 'Local'
+})
 const emit = defineEmits<{ 'update:modelValue': [machineRef: string] }>()
 
 const machines = useMachinesStore()
@@ -21,7 +24,7 @@ const pick = (event: Event) => emit('update:modelValue', (event.target as HTMLSe
 <template>
   <select :value="modelValue" @change="pick">
     <option v-if="inherits" :value="LOCAL_MACHINE">{{ inheritLabel }}</option>
-    <option :value="localValue">Local</option>
+    <option :value="localValue">{{ localLabel }}</option>
     <option v-for="option in machines.remoteOptions" :key="option.ref" :value="option.ref">{{ option.label }}</option>
     <option v-if="isMissing" :value="modelValue">{{ machines.labelOf(modelValue) }}</option>
   </select>
