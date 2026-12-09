@@ -377,7 +377,7 @@ describe('full auto', () => {
 
   // #124
   it('titles each launch with its own session id and tells the agent both', () => {
-    const orchestrated = { orchestratorName: 'AUTORUN-ORCHESTRATOR-DEV · app#1a2b3c · run-4d5e6f' }
+    const orchestrated = { orchestratorName: 'AUTORUN-ORCHESTRATOR-DEV · app#1a2b3c' }
     const first = buildAutoRunLaunch(ticket(), lane('dev'), DEFAULT_AGENT, orchestrated, true)
     const second = buildAutoRunLaunch(ticket(), lane('dev'), DEFAULT_AGENT, orchestrated, true)
     expect(first.launch.title).not.toBe(second.launch.title)

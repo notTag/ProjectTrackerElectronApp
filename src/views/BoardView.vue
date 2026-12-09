@@ -538,7 +538,12 @@ const launchTerminalAutoRun = async (
   const boardPath = projectPath.value
   const generatedContext = orchestratorContextFor(terminal)
   const orchestratorHost = remoteHostLabel(picks.orchestratorMachine)
-  const orchestratorName = orchestratorSessionName(lane, boardPath)
+  const orchestratorSettings = {
+    orchestratorAgentId: picks.orchestratorAgentId || undefined,
+    orchestratorModel: picks.orchestratorModel
+  }
+  const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents.value)
+  const orchestratorName = orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
   const [agentFileContext, additionalContext, lanesWithAgentFileText] = await Promise.all([
     store.readLaneMarkdownContext(boardPath, lane, 'agent'),
     store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
@@ -560,12 +565,7 @@ const launchTerminalAutoRun = async (
   const remotePaths = machines.remotePathsFor(boardPath, [...machineRefs, picks.orchestratorMachine])
   const ticketHost = ticketMachinesHost(machineRefs.map(remoteHostLabel))
   const placement = { orchestratorHost, ticketHost }
-  const orchestratorContext = { ...generatedContext, placement, additionalContext, lanesWithAgentFileText, orchestratorName }
-  const orchestratorSettings = {
-    orchestratorAgentId: picks.orchestratorAgentId || undefined,
-    orchestratorModel: picks.orchestratorModel
-  }
-  const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents.value)
+  const orchestratorContext = { ...generatedContext, placement, additionalContext, lanesWithAgentFileText }
   const leavesThisMac = Boolean(ticketHost || orchestratorHost)
   const orchestratorLane = leavesThisMac ? { ...lane, orchestratorPollActive: true } : lane
   const orchestrator = buildOrchestratorLaunch(

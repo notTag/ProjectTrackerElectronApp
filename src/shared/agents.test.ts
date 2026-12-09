@@ -581,7 +581,7 @@ describe('remote run prompt (#167)', () => {
     projectPath: '/code/app',
     sessionId: 'abc',
     tabTitle: '7-In-Development',
-    orchestratorName: 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a2b3c · run-4d5e6f'
+    orchestratorName: 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a2b3c'
   }
 
   it('drops every instruction that needs this Mac and says why', () => {
@@ -624,7 +624,7 @@ describe('remote run prompt (#167)', () => {
   it('addresses only its own orchestrator, by exact session name (#234)', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, sessionContext)
     expect(prompt).toContain(
-      'Your session id is abc; your tab is "7-In-Development". Your orchestrator is "AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a2b3c · run-4d5e6f": send orchestrator messages only to it, and never message, resume or wake any other session. Include both in every message to the orchestrator.'
+      'Your session id is abc; your tab is "7-In-Development". Your orchestrator is "AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a2b3c": send orchestrator messages only to it, and never message, resume or wake any other session. Include both in every message to the orchestrator.'
     )
     expect(prompt).not.toContain('No orchestrator is watching')
   })

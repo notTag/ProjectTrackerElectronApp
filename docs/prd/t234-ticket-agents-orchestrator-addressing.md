@@ -71,3 +71,5 @@ Today ticket agents spam unrelated sessions:
 ## Decisions
 
 - R3 adds a per-run session-name tag by default. If dev checks show it changes the tab title, ship R1 + R2 alone and note in the PR that duplicate orchestrator names remain a known limit.
+- Review (2026-12-09): R3 dropped. Auto Run reuses an already-open orchestrator tab (`isTabOpen` in `stores/agentRuns.ts`), so a fresh per-run tag would name a session that doesn't exist. The session name stays the tab title; duplicate live orchestrators of one lane remain a known limit.
+- Review: `orchestratorName` is set only when the orchestrator agent takes a session name (`sessionNameArgs`); otherwise tickets get the R2 line.

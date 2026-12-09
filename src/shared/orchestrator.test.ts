@@ -10,6 +10,7 @@ import {
   UNASSIGNED_LANE_ID
 } from './board'
 import {
+  availableAgents,
   DEFAULT_AGENT,
   shellQuote,
   quotedTrackerDatabasePath,
@@ -612,19 +613,22 @@ describe('Auto Run orchestrator', () => {
 
   describe('buildOrchestratorLaunch', () => {
     it('names the orchestrator session exactly as its ticket agents address it (#234)', () => {
-      const orchestratorName = orchestratorSessionName(inDev, '/code/app', '4d5e6f')
+      const launchContext = { ...context('ghostty'), projectPath: '/code/app' }
+      const orchestratorName = orchestratorSessionName(DEFAULT_AGENT, inDev, launchContext.projectPath)
       const runEntries = [ticket(12, 'First thing')].map((entry) =>
         buildAutoRunLaunch(entry, inDev, DEFAULT_AGENT, { orchestratorName }, true)
       )
-      const launch = buildOrchestratorLaunch(inDev, runEntries, DEFAULT_AGENT, { ...context('ghostty'), orchestratorName })
-      expect(orchestratorName).toBe(`${orchestratorTabTitle(inDev, '/code/app')} · run-4d5e6f`)
+      const launch = buildOrchestratorLaunch(inDev, runEntries, DEFAULT_AGENT, launchContext)
       expect(launch.command).toContain(`--name '${orchestratorName}'`)
       expect(runEntries[0].launch.command).toContain(`Your orchestrator is "${orchestratorName}"`)
-      expect(launch.title).toBe(orchestratorTabTitle(inDev, context('ghostty').projectPath))
     })
 
-    it('gives each run its own orchestrator session name (#234)', () => {
-      expect(orchestratorSessionName(inDev, '/code/app')).not.toBe(orchestratorSessionName(inDev, '/code/app'))
+    it('names no orchestrator when its agent cannot take a session name (#234)', () => {
+      const codex = availableAgents({}).find((agent) => agent.id === 'codex')!
+      const orchestratorName = orchestratorSessionName(codex, inDev, '/code/app')
+      const ticketLaunch = buildAutoRunLaunch(ticket(12, 'First thing'), inDev, DEFAULT_AGENT, { orchestratorName }, true)
+      expect(orchestratorName).toBeUndefined()
+      expect(ticketLaunch.launch.command).toContain('No orchestrator is watching this ticket')
     })
 
     it('sends an orchestrator for a one-ticket run', () => {
