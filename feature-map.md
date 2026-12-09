@@ -90,6 +90,7 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 - The window also refreshes when it regains focus.
 - Both refreshes are skipped while an input, textarea, select or editable element has focus, so text you're typing is never replaced.
 - Focusing any field in the ticket modal triggers a refresh before you start typing.
+- A ticket modal text field you're editing keeps your typed text through any refresh or outside write until you leave it, then saves it; your text wins over an outside write to the same field. Fields you're not editing still update live.
 - Refreshes wait behind any pending saves so they don't conflict with them.
 
 ### 1.9 Auto-update — `electron/autoUpdate.ts`
