@@ -139,6 +139,12 @@ describe('Auto Run orchestrator', () => {
       }
     })
 
+    it('launches the rule-format default without a leading "-" the CLI would read as an option', () => {
+      const launch = buildOrchestratorLaunch(inDev, entries, DEFAULT_AGENT, context('ghostty', 'Ghostty'))
+      expect(launch.command).toContain(" 'Instructions:\n- You are the Auto Run orchestrator")
+      expect(launch.command).not.toContain(" '- ")
+    })
+
     it('fills the current version to a stable launch prompt', () => {
       const launched = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
       const withStableSessionIds = launched.replace(/[0-9a-f]{8}/g, '<id>')

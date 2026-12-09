@@ -72,3 +72,9 @@ The Rules view splits a prompt with `promptRules` and joins it back with `rulesT
 
 ## Open questions
 None.
+
+## As built (after merging the versioned app default)
+- `renderOrchestratorPrompt` / `orchestratorPromptTemplate` no longer exist: the app default is a frozen literal in `src/shared/orchestratorDefaultPrompts.ts`. The rule-format template is `V2`; an untouched V1 app default upgrades to it on start.
+- AC2 is now one check on the literal (placement and poll only fill tokens at launch): `rulesEditRewritesPrompt(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)` and the same after `withLaneInstructionsInlined`, in `src/shared/orchestrator.test.ts`.
+- Lane instructions fill as a `- Lane instructions:` rule. `legacyLaneTemplate` keeps the V1 paragraph heading so old saved per-lane defaults are still recognised.
+- `agentShellCommand` prefixes `Instructions:` to any prompt starting with `-`, so the V2 orchestrator launch is not parsed as a CLI option.

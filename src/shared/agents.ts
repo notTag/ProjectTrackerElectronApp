@@ -323,7 +323,7 @@ export const agentPromptTokenHelp = (): string => {
   return ['Variables:', ...tokenLines, 'Ticket details are added automatically.'].join('\n')
 }
 
-const RULE_LINE_START = /^\s*(?:[-*]\s+)?$/
+const RULE_LINE_START = /^\s*(?:(?:[-*]|\d+[.)])\s+)?$/
 
 const ruleContinuationIndent = (textBeforeToken: string): string =>
   RULE_LINE_START.test(textBeforeToken) ? textBeforeToken.replace(/\S/g, ' ') : ''
@@ -536,7 +536,7 @@ export const agentShellCommand = (agent: Agent, prompt: string, { model, session
     ...nameWords,
     ...sessionWords,
     ...(agent.promptArgs ?? []),
-    shellQuote(prompt)
+    shellQuote(guardAgainstOptionParsing(prompt))
   ]
   return commandWords.join(' ')
 }

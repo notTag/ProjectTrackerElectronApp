@@ -5,7 +5,11 @@ import { rulesEditRewritesPrompt } from './moveRules'
 
 const PROMPTS_DIRECTORY = join(__dirname, '../../SwimlaneAgentPrompt')
 
-const promptFilePaths = readdirSync(PROMPTS_DIRECTORY).flatMap((laneFolder) => {
+const laneFolders = readdirSync(PROMPTS_DIRECTORY, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+
+const promptFilePaths = laneFolders.flatMap((laneFolder) => {
   const laneDirectory = join(PROMPTS_DIRECTORY, laneFolder)
   const markdownFiles = readdirSync(laneDirectory).filter((fileName) => fileName.endsWith('.md'))
   return markdownFiles.map((fileName) => join(laneFolder, fileName))
