@@ -4,6 +4,8 @@ import {
   type Ticket
 } from './tickets'
 import {
+  type ProjectBoard,
+  type WorkflowSummary,
   UNASSIGNED_LANE_ID
 } from './board'
 import {
@@ -12,7 +14,8 @@ import {
   skippedRunsNotice,
   splitRunnable,
   ticketsToRun,
-  ticketTabTitle
+  ticketTabTitle,
+  workflowMoveSplit
 } from './autoRun'
 
 describe('ticketsToRun', () => {
@@ -162,5 +165,48 @@ describe('ticketTabTitle', () => {
 
   it('drops the title when the prefix fills the budget', () => {
     expect(ticketTabTitle({ number: 5, title: 'Fix' }, { id: 'x', name: 'L'.repeat(40) })).toBe(`5-${'L'.repeat(40)}`)
+  })
+})
+
+describe('workflowMoveSplit', () => {
+  const lane = (id: string) => ({ id, name: id, position: 0, agentPrompt: '' })
+  const ship: WorkflowSummary = { id: 'ship', name: 'Ship', lanes: [lane('qa'), lane('prod')], unsaved: false }
+  const build: WorkflowSummary = { id: 'build', name: 'Build', lanes: [lane('idea'), lane('dev')], unsaved: false }
+  const board = {
+    lanes: build.lanes,
+    tickets: [],
+    workflows: [build, ship],
+    activeWorkflowId: 'build'
+  } as unknown as ProjectBoard
+  const ticketIn = (id: string, laneId: string) => ({ id, laneId }) as Ticket
+  const idle = () => false
+  const idsOf = (tickets: Ticket[]) => tickets.map((ticket) => ticket.id)
+
+  it('moves every ticket that is outside the workflow and idle', () => {
+    const tickets = [ticketIn('a', 'idea'), ticketIn('b', 'dev')]
+    const split = workflowMoveSplit(board, ship, tickets, idle)
+    expect(idsOf(split.movable)).toEqual(['a', 'b'])
+    expect(split.skipped).toEqual([])
+  })
+
+  it('skips a ticket whose lane is already in the workflow', () => {
+    const tickets = [ticketIn('a', 'idea'), ticketIn('b', 'qa')]
+    const split = workflowMoveSplit(board, ship, tickets, idle)
+    expect(idsOf(split.movable)).toEqual(['a'])
+    expect(split.skipped).toEqual([{ ticket: tickets[1], reason: 'holdsTicketLane' }])
+  })
+
+  it('skips a ticket with a running agent', () => {
+    const tickets = [ticketIn('a', 'idea'), ticketIn('b', 'dev')]
+    const split = workflowMoveSplit(board, ship, tickets, (ticket) => ticket.id === 'b')
+    expect(idsOf(split.movable)).toEqual(['a'])
+    expect(split.skipped).toEqual([{ ticket: tickets[1], reason: 'agentRunning' }])
+  })
+
+  it('skips every ticket when none can move', () => {
+    const tickets = [ticketIn('a', 'idea'), ticketIn('b', 'dev')]
+    const split = workflowMoveSplit(board, build, tickets, idle)
+    expect(split.movable).toEqual([])
+    expect(split.skipped.map((skip) => skip.reason)).toEqual(['holdsTicketLane', 'holdsTicketLane'])
   })
 })

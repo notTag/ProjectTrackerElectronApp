@@ -34,6 +34,7 @@ const emit = defineEmits<{
   newTicket: [laneId: string]
   newLane: []
   toggleSelected: [ticketId: string]
+  ticketMenu: [point: { x: number; y: number }, ticketId: string]
 }>()
 
 const {
@@ -290,6 +291,7 @@ defineExpose({
             @drag-start="startTicketDrag"
             @drag-end="endTicketDrag"
             @move="moveTicketByKeyboard(ticket, $event)"
+            @context-menu="(point, ticketId) => emit('ticketMenu', point, ticketId)"
           />
         </LaneCardList>
 

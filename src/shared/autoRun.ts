@@ -1,6 +1,7 @@
 import type { SwimLane, Ticket, TicketAgentRun } from './tickets.js'
 import { type Agent, type TicketPromptContext, newAgentSessionId, singleLineText, ticketAgentPrompt, ticketSessionName, ticketShellCommand } from './agents.js'
 import { isRemoteMachine } from './machines.js'
+import { type ProjectBoard, type WorkflowSummary, workflowMoveBlock } from './board.js'
 
 // Long enough for a real terminal run to be well under way; past it, a tab
 // nobody can see is presumed gone.
@@ -18,6 +19,32 @@ export interface AgentRetryEvent {
 
 export const runningAgentRuns = (tickets: Ticket[]): Ticket[] =>
   tickets.filter((ticket) => ticket.agentRun?.status === 'running' && ticket.agentRun.laneId === ticket.laneId)
+
+export const isAgentRunningOn = (agentRunning: Record<string, boolean>, ticket: Ticket): boolean =>
+  Boolean(agentRunning[ticket.id]) || runningAgentRuns([ticket]).length > 0
+
+export type WorkflowMoveSkipReason = 'holdsTicketLane' | 'agentRunning'
+
+export interface WorkflowMoveSplit {
+  movable: Ticket[]
+  skipped: { ticket: Ticket; reason: WorkflowMoveSkipReason }[]
+}
+
+export const workflowMoveSplit = (
+  board: ProjectBoard,
+  workflow: WorkflowSummary,
+  tickets: Ticket[],
+  isRunning: (ticket: Ticket) => boolean
+): WorkflowMoveSplit => {
+  const split: WorkflowMoveSplit = { movable: [], skipped: [] }
+  for (const ticket of tickets) {
+    const alreadyInWorkflow = workflowMoveBlock(board, workflow, ticket) === 'holdsTicketLane'
+    if (alreadyInWorkflow) split.skipped.push({ ticket, reason: 'holdsTicketLane' })
+    else if (isRunning(ticket)) split.skipped.push({ ticket, reason: 'agentRunning' })
+    else split.movable.push(ticket)
+  }
+  return split
+}
 
 // A headless run lives in the main process, so one started before this app
 // launch died with the old process. A tab outlives the app, so only its
