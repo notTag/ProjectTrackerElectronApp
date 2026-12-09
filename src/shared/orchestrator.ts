@@ -1,7 +1,7 @@
 import type { SwimLane } from './tickets.js'
 import { type ProjectBoard, getUnassignedLane } from './board.js'
 import { laneHasAgentWork } from './moveRules.js'
-import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
+import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, indentContinuationLines, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
 import { type AutoRunLaunchEntry, type TerminalTab, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
 
 export const DEFAULT_ORCHESTRATOR_POLL_MINUTES = 2
@@ -233,10 +233,17 @@ const tabSection = (context: OrchestratorPromptContext, laneId: string): string 
 const LANE_INSTRUCTIONS_PRECEDENCE =
   'These override the Loop above (e.g. which tabs to close), but never the report-only rule or the rule to close a tab only after its ticket has left this lane.'
 
+const RULE_CONTINUATION_INDENT = '  '
+
+const asRule = (section: string): string => `- ${indentContinuationLines(section, RULE_CONTINUATION_INDENT)}`
+
+const asRuleWithBody = (heading: string, body: string): string =>
+  [asRule(heading), RULE_CONTINUATION_INDENT + indentContinuationLines(body, RULE_CONTINUATION_INDENT)].join('\n')
+
 const laneInstructionsSection = (lane: SwimLane): string => {
   const laneInstructions = lane.orchestratorPrompt?.trim() ?? ''
   if (!laneInstructions) return ''
-  return ['Lane instructions', LANE_INSTRUCTIONS_PRECEDENCE, laneInstructions].join('\n')
+  return [asRuleWithBody('Lane instructions:', LANE_INSTRUCTIONS_PRECEDENCE), laneInstructions].join('\n')
 }
 
 export const ORCHESTRATOR_PROMPT_TOKENS = {
@@ -299,32 +306,32 @@ const renderOrchestratorPrompt = (
     "SELECT number, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
     watchedTicketsWhere(context.projectPath, lane.id)
   ].join(' ')
-  const followedTickets = [
+  const followedTickets = asRuleWithBody(
     `Followed tickets: start with ${parts.ticketNumbers}. Every pass, each ticket the ticket query shows in the ${parts.laneId} lane joins them, including ones handed in after you started.`,
     `Keep following a ticket after it leaves this lane until it is done. In each query, replace ${FOLLOWED_TICKETS_PLACEHOLDER} with the followed tickets that are not done yet (0 when none).`
-  ].join('\n')
+  )
   const ticketQuery = `sqlite3 -readonly ${parts.databasePath} ${shellQuote(ticketSql)}`
   const ticketStateSection = orchestratorIsRemote(context.placement)
-    ? `Ticket state: ${reachableFromOrchestrator(context.placement)}`
-    : ['Ticket state (read-only):', ticketQuery].join('\n')
-  const machineSection = isLocalPlacement(context.placement) ? '' : parts.machine
+    ? asRule(`Ticket state: ${reachableFromOrchestrator(context.placement)}`)
+    : asRuleWithBody('Ticket state (read-only):', ticketQuery)
+  const machineSection = isLocalPlacement(context.placement) ? '' : asRule(parts.machine)
 
   return [
-    `You are the Auto Run orchestrator for the "${parts.laneName}" lane of ${context.projectPath}.`,
+    asRule(`You are the Auto Run orchestrator for the "${parts.laneName}" lane of ${context.projectPath}.`),
     machineSection,
-    'You report only. Never write to the database, never move tickets, never edit files, never answer or message the ticket agents.',
-    ['Watch this lane, not a fixed list. Launched with:', parts.tickets].join('\n'),
+    asRule('You report only. Never write to the database, never move tickets, never edit files, never answer or message the ticket agents.'),
+    asRuleWithBody('Watch this lane, not a fixed list. Launched with:', parts.tickets),
     followedTickets,
-    ['Board lanes (id — name — agent work):', parts.lanes].join('\n'),
+    asRuleWithBody('Board lanes (id — name — agent work):', parts.lanes),
     ticketStateSection,
-    [
+    asRuleWithBody(
       'PR state per ticket (use the branch_name from the database when it differs from the one above):',
       'gh pr list --head <branch> --state all --json number,url,state'
-    ].join('\n'),
-    parts.terminal,
+    ),
+    asRule(parts.terminal),
+    asRule('Loop:'),
+    parts.pollStep,
     [
-      'Loop:',
-      parts.pollStep,
       '2. On the first pass, and whenever a ticket changed or joined since the last one, print one line per followed ticket:',
       '   #<N> <title> — lane: <name> — agent: running | not running | unknown — open PRs: <urls> — closed/merged PRs: <urls> — needs you: <question or no>',
       '3. Needs you = its description has a "## Open questions" section that is not empty and not "None",',
@@ -342,7 +349,7 @@ const renderOrchestratorPrompt = (
     laneInstructionsSection(lane)
   ]
     .filter(Boolean)
-    .join('\n\n')
+    .join('\n')
 }
 
 const orchestratorPollStep = (lane: SwimLane): string => {

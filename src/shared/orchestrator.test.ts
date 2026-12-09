@@ -34,6 +34,7 @@ import {
   orchestratorTabTitle,
   steppedOrchestratorPoll
 } from './orchestrator'
+import { rulesEditRewritesPrompt } from './moveRules'
 
 describe('Auto Run orchestrator', () => {
   const lane = (id: string, name: string, agentPrompt = ''): SwimLane => ({ id, name, agentPrompt, agentFilePath: '' })
@@ -107,6 +108,24 @@ describe('Auto Run orchestrator', () => {
 
   describe('orchestratorPromptTemplate', () => {
     const allTokens = Object.values(ORCHESTRATOR_PROMPT_TOKENS)
+
+    it('round-trips through the Rules view for every placement, poll setting, terminal and lane instructions', () => {
+      const placements: (MachinePlacement | undefined)[] = [undefined, { orchestratorHost: 'box' }, { ticketHost: 'box' }]
+      const pollSettings = [{ orchestratorPollActive: true }, { orchestratorPollActive: false }]
+      const laneInstructions = [undefined, '- Close tabs fast.\n- Report merged tickets.\n  Even late ones.']
+      const terminals = [context('ghostty', 'Ghostty'), context('warp', 'Warp'), context('unknown', 'Unknown')]
+      for (const placement of placements) {
+        for (const pollSetting of pollSettings) {
+          for (const orchestratorPrompt of laneInstructions) {
+            for (const terminal of terminals) {
+              const configuredLane = { ...inDev, ...pollSetting, orchestratorPrompt }
+              const template = orchestratorPromptTemplate(configuredLane, { ...terminal, placement })
+              expect(rulesEditRewritesPrompt(template)).toBe(false)
+            }
+          }
+        }
+      }
+    })
 
     it('holds every launch-time token in place of the lane name, id and poll step', () => {
       const template = orchestratorPromptTemplate(inDev, context('ghostty', 'Ghostty'))
@@ -392,7 +411,7 @@ describe('Auto Run orchestrator', () => {
       const noSession = [{ ...entries[0], sessionId: undefined }]
       const ticketLine = orchestratorPrompt(inDev, noSession, context('warp', 'Warp'))
         .split('\n')
-        .find((line) => line.startsWith('- #12 ')) ?? ''
+        .find((line) => line.startsWith('  - #12 ')) ?? ''
       expect(ticketLine).toContain('no session id: report its agent as unknown and tell the user to close its tab by hand')
     })
 
@@ -409,11 +428,11 @@ describe('Auto Run orchestrator', () => {
       const steered = { ...inDev, orchestratorPrompt: '  Poll every 2 minutes.\n' }
       const withInstructions = orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty'))
       const expectedSection = [
-        'Lane instructions',
-        'These override the Loop above (e.g. which tabs to close), but never the report-only rule or the rule to close a tab only after its ticket has left this lane.',
+        '- Lane instructions:',
+        '  These override the Loop above (e.g. which tabs to close), but never the report-only rule or the rule to close a tab only after its ticket has left this lane.',
         'Poll every 2 minutes.'
       ].join('\n')
-      expect(withInstructions).toBe(`${prompt}\n\n${expectedSection}`)
+      expect(withInstructions).toBe(`${prompt}\n${expectedSection}`)
     })
 
     it('is unchanged by an empty or whitespace-only orchestrator prompt', () => {
@@ -580,9 +599,11 @@ describe('Auto Run orchestrator', () => {
         })
 
         it('puts the facts right after the built-in prompt\'s first line', () => {
-          const [firstLine, factBlock] = builtInPrompt.split('\n\n')
-          expect(firstLine).toMatch(/^You are the Auto Run orchestrator/)
-          expect(factBlock).toBe(facts.join('\n'))
+          const [firstLine, ...followingLines] = builtInPrompt.split('\n')
+          const factBlock = followingLines.slice(0, facts.length).join('\n')
+          const expectedFactRule = `- ${facts.join('\n  ')}`
+          expect(firstLine).toMatch(/^- You are the Auto Run orchestrator/)
+          expect(factBlock).toBe(expectedFactRule)
         })
 
         it('swaps the ticket query and tab recipes for not-reachable facts only when the orchestrator is remote', () => {
