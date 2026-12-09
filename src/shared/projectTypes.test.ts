@@ -115,6 +115,7 @@ const RUNTIME_EXPORTS_BEFORE_SPLIT = [
   'orchestratorPromptContext',
   'orchestratorPromptMissingTokens',
   'orchestratorPromptTokenHelp',
+  'orchestratorSessionName',
   'orchestratorTabTitle',
   'orderedIds',
   'parseLabels',

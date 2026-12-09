@@ -64,6 +64,11 @@ export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>, projectPath: 
   return `${ORCHESTRATOR_TAB_TITLE_PREFIX}${firstCodePoints(laneSlug, laneSlugRoom)}${projectSuffix}`
 }
 
+const newRunTag = (): string => crypto.randomUUID().slice(0, 6)
+
+export const orchestratorSessionName = (lane: Pick<SwimLane, 'name'>, projectPath: string, runTag = newRunTag()): string =>
+  `${orchestratorTabTitle(lane, projectPath)} · run-${runTag}`
+
 interface TerminalTabRecipes {
   listTabs: string
   closeTab: string
@@ -152,6 +157,7 @@ export interface OrchestratorPromptContext {
   databasePath?: string
   placement?: MachinePlacement
   appDefaultPrompt: string
+  orchestratorName?: string
 }
 
 const THIS_MAC = 'this Mac'
@@ -518,7 +524,8 @@ export const buildOrchestratorLaunch = (
 ): TerminalTab => {
   const prompt = orchestratorPrompt(lane, entries, context)
   const title = orchestratorTabTitle(lane, context.projectPath)
-  return { command: agentShellCommand(agent, prompt, { model, sessionName: title }), title }
+  const sessionName = context.orchestratorName ?? title
+  return { command: agentShellCommand(agent, prompt, { model, sessionName }), title }
 }
 
 export interface AgentChoice {

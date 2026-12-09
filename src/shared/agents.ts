@@ -137,11 +137,20 @@ export interface TicketPromptContext {
   agentFileContext?: LaneMarkdownContext
   remoteHost?: string
   orchestratorHost?: string
+  orchestratorName?: string
 }
 
+const NO_ORCHESTRATOR_INSTRUCTION = 'No orchestrator is watching this ticket: send no messages to other sessions.'
+
+const orchestratorAddressInstruction = (orchestratorName: string): string =>
+  `Your orchestrator is "${orchestratorName}": send orchestrator messages only to it, and never message, resume or wake any other session.`
+
 const sessionIdentityInstruction = (context: TicketPromptContext): string => {
-  if (!context.sessionId || !context.tabTitle) return ''
-  return `Your session id is ${context.sessionId}; your tab is "${context.tabTitle}". Include both in every message to the orchestrator.`
+  if (!context.orchestratorName) return NO_ORCHESTRATOR_INSTRUCTION
+  const orchestratorAddress = orchestratorAddressInstruction(context.orchestratorName)
+  if (!context.sessionId || !context.tabTitle) return orchestratorAddress
+  const ownIdentity = `Your session id is ${context.sessionId}; your tab is "${context.tabTitle}".`
+  return `${ownIdentity} ${orchestratorAddress} Include both in every message to the orchestrator.`
 }
 
 // Only fields that carry a value become lines, so a bare ticket stays a short

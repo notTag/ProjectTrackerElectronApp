@@ -38,6 +38,7 @@ import {
   orchestratorPromptMissingTokens,
   orchestratorPromptTokenHelp,
   withLaneInstructionsInlined,
+  orchestratorSessionName,
   orchestratorTabTitle,
   steppedOrchestratorPoll
 } from './orchestrator'
@@ -610,6 +611,22 @@ describe('Auto Run orchestrator', () => {
   })
 
   describe('buildOrchestratorLaunch', () => {
+    it('names the orchestrator session exactly as its ticket agents address it (#234)', () => {
+      const orchestratorName = orchestratorSessionName(inDev, '/code/app', '4d5e6f')
+      const runEntries = [ticket(12, 'First thing')].map((entry) =>
+        buildAutoRunLaunch(entry, inDev, DEFAULT_AGENT, { orchestratorName }, true)
+      )
+      const launch = buildOrchestratorLaunch(inDev, runEntries, DEFAULT_AGENT, { ...context('ghostty'), orchestratorName })
+      expect(orchestratorName).toBe(`${orchestratorTabTitle(inDev, '/code/app')} · run-4d5e6f`)
+      expect(launch.command).toContain(`--name '${orchestratorName}'`)
+      expect(runEntries[0].launch.command).toContain(`Your orchestrator is "${orchestratorName}"`)
+      expect(launch.title).toBe(orchestratorTabTitle(inDev, context('ghostty').projectPath))
+    })
+
+    it('gives each run its own orchestrator session name (#234)', () => {
+      expect(orchestratorSessionName(inDev, '/code/app')).not.toBe(orchestratorSessionName(inDev, '/code/app'))
+    })
+
     it('sends an orchestrator for a one-ticket run', () => {
       const oneTicket = entries.slice(0, 1)
       const launch = buildOrchestratorLaunch(inDev, oneTicket, DEFAULT_AGENT, context('ghostty'))
