@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import WorkflowHistoryList from '@/components/WorkflowHistoryList.vue'
 import WorkflowStoreSection from '@/components/WorkflowStoreSection.vue'
 import WorkflowsModal from '@/components/WorkflowsModal.vue'
+import { UNASSIGNED_LANE_NAME } from '@/shared/board'
 import {
   createSeedState,
   getBoard,
@@ -166,13 +167,26 @@ describe('WorkflowsModal delete buttons', () => {
     const release = workflowSummary({ id: 'release', name: 'Release' })
     const html = await renderWith(WorkflowsModal, { workflows: [workflowSummary({}), release] })
     expect(html).not.toContain('aria-label="Delete Development Workflow"')
-    expect(html).toMatch(/aria-label="Delete Release" title="Delete Release\?[^"]*"(?! disabled)/)
+    expect(html).toMatch(/aria-label="Delete Release" title="You are deleting Release\.[^"]*"(?! disabled)/)
   })
 
-  it('warns that deleting the active workflow falls back to the default', async () => {
+  it('says only that no tickets sit in an empty workflow', async () => {
+    const empty = workflowSummary({ id: 'empty', name: 'Empty', lanes: [] })
+    const html = await renderWith(WorkflowsModal, { workflows: [workflowSummary({}), empty] })
+    expect(html).toContain('aria-label="Delete Empty" title="You are deleting Empty. No tickets sit in its swimlanes."')
+  })
+
+  it('warns that deleting the active workflow reopens finished tickets in No status and falls back to the default', async () => {
     const release = workflowSummary({ id: 'release', name: 'Release', lanes: [{ id: 'todo', name: 'Todo' }] })
     const html = await renderWith(WorkflowsModal, { workflows: [release, workflowSummary({})] })
-    expect(html).toMatch(/aria-label="Delete Release" title="Delete Release\? 1 ticket sits in its lanes; [^"]*The board switches to Development Workflow first\."/)
+    expect(html).toMatch(
+      new RegExp(
+        'aria-label="Delete Release" title="You are deleting Release\\. 1 ticket sits in its swimlanes\\. ' +
+          'Those in swimlanes no other workflow has will appear in the (&quot;|")' + UNASSIGNED_LANE_NAME + '(&quot;|") swimlane after deletion, ' +
+          'and finished ones will count as open again\\. Tickets in shared swimlanes stay where they are\\. ' +
+          'The board switches to Development Workflow first\\."'
+      )
+    )
   })
 
   it('disables Delete while an agent runs on the board', async () => {
