@@ -45,7 +45,18 @@ export const routedNextLaneRules = (
   ]
 }
 
-const withoutRulesToLane = <T extends { nextLaneRules?: NextLaneRule[] }>(owner: T, laneId: string): T => {
+export const NEXT_LANE_REPORT_PATTERN = /^[\s*`_>-]*NEXT LANE:[\s*`]*([^\s*`]+?)[\s*`.]*$/i
+
+const isFenceLine = (line: string): boolean => line.trim().startsWith('```')
+
+export const reportedNextLaneId = (output: string, allowedLaneIds: string[]): string | undefined => {
+  const reportLines = output.split('\n').filter((line) => !isFenceLine(line))
+  const reportedIds = reportLines.flatMap((line) => line.match(NEXT_LANE_REPORT_PATTERN)?.[1] ?? [])
+  const lastReportedId = reportedIds.at(-1)
+  return lastReportedId && allowedLaneIds.includes(lastReportedId) ? lastReportedId : undefined
+}
+
+const withoutRulesToLane =<T extends { nextLaneRules?: NextLaneRule[] }>(owner: T, laneId: string): T => {
   if (!owner.nextLaneRules) return owner
   const keptRules = owner.nextLaneRules.filter((row) => row.laneId !== laneId)
   return { ...owner, nextLaneRules: keptRules }
