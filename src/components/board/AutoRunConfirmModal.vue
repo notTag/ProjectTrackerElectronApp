@@ -23,8 +23,6 @@ const emit = defineEmits<{ close: []; confirm: [picks: AutoRunPicks] }>()
 const { agents, autoRunDefaults, openInStore, projectPath } = useBoardContext()
 const machines = useMachinesStore()
 
-// The button only asks; the dialog starts on the lane's settings, then the
-// board's, and lets this one run pick differently without changing either.
 const startPicks = autoRunStartPicks(props.lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
 const agentId = ref(startPicks.agentId)
 const model = ref(startPicks.model)

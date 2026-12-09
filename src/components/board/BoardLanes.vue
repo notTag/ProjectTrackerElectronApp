@@ -13,6 +13,7 @@ import {
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
+import { autoRunStartsHeadless } from '@/shared/autoRun'
 import { useBoardContext } from './boardContext'
 import { useLaneDrag } from './useLaneDrag'
 import { useLaneResize } from './useLaneResize'
@@ -45,7 +46,8 @@ const {
   laneName,
   laneOfTicket,
   autoRunTerminal,
-  autoRunAgent
+  autoRunAgent,
+  autoRunDefaults
 } = useBoardContext()
 
 const boardColumns = computed(() => laneColumns(board.value.lanes))
@@ -125,9 +127,10 @@ const {
 })
 
 const autoRunTooltip = (lane: SwimLane) => {
-  const terminalLabel = autoRunTerminal(lane).label
   const agentName = autoRunAgent(lane).name
   const ticketCount = props.autoRunTicketCount(lane)
+  if (autoRunStartsHeadless(lane, autoRunDefaults.value)) return `Auto Run ${ticketCount} — headless, running ${agentName}`
+  const terminalLabel = autoRunTerminal(lane).label
   return `Auto Run ${ticketCount} — one ${terminalLabel} tab per ticket, running ${agentName}`
 }
 

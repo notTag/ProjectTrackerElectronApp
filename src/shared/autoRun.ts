@@ -17,7 +17,6 @@ export const HEADLESS_AUTO_RUN_ID = 'headless'
 export type AutoRunPicks = {
   agentId: string
   model: string
-  // '' = same as the ticket agent, matching an absent lane.orchestratorAgentId.
   orchestratorAgentId: string
   orchestratorModel: string
   terminalId: string
@@ -83,10 +82,50 @@ export const autoRunTerminalFor = (
   lane: Pick<SwimLane, 'autoRunTerminalId'>,
   defaults: BoardAutoRunDefaults,
   pickerTargetId: string
-): OpenInTarget => resolveAutoRunTerminal(lane.autoRunTerminalId ?? launchableBoardTerminalId(defaults), pickerTargetId)
+): OpenInTarget => {
+  const laneOrBoardTerminalId = lane.autoRunTerminalId || launchableBoardTerminalId(defaults)
+  return resolveAutoRunTerminal(laneOrBoardTerminalId, pickerTargetId)
+}
+
+export const autoRunStartsHeadless = (lane: Pick<SwimLane, 'autoRunTerminalId'>, defaults: BoardAutoRunDefaults) =>
+  !lane.autoRunTerminalId && defaults.terminalId === HEADLESS_AUTO_RUN_ID
 
 export const autoRunAgentFor = (lane: Pick<SwimLane, 'autoRunAgentId'>, defaults: BoardAutoRunDefaults, agents: Agent[]): Agent =>
   findAgent(agents, lane.autoRunAgentId || defaults.agentId)
+
+const laneModelAgentId = (lane: Pick<SwimLane, 'autoRunAgentId'>, agents: Agent[]) => findAgent(agents, lane.autoRunAgentId).id
+
+const laneOrchestratorModelAgentId = (lane: Pick<SwimLane, 'autoRunAgentId' | 'orchestratorAgentId'>, agents: Agent[]) =>
+  findAgent(agents, lane.orchestratorAgentId || lane.autoRunAgentId).id
+
+export const autoRunModelFor = (
+  lane: Pick<SwimLane, 'autoRunAgentId' | 'autoRunModel'>,
+  defaults: BoardAutoRunDefaults,
+  agents: Agent[]
+): string | undefined => {
+  const agent = autoRunAgentFor(lane, defaults, agents)
+  const boardAgent = findAgent(agents, defaults.agentId)
+  const laneModel = agent.id === laneModelAgentId(lane, agents) ? lane.autoRunModel : undefined
+  const boardModel = agent.id === boardAgent.id ? defaults.model : undefined
+  return laneModel || boardModel || undefined
+}
+
+export const autoRunOrchestratorFor = (
+  lane: Pick<SwimLane, 'autoRunAgentId' | 'orchestratorAgentId' | 'orchestratorModel'>,
+  defaults: BoardAutoRunDefaults,
+  agents: Agent[]
+): Pick<AutoRunPicks, 'orchestratorAgentId' | 'orchestratorModel'> => {
+  const agent = autoRunAgentFor(lane, defaults, agents)
+  const boardAgent = findAgent(agents, defaults.agentId)
+  const orchestratorAgentId = lane.orchestratorAgentId || defaults.orchestratorAgentId || ''
+  const orchestratorAgent = findAgent(agents, orchestratorAgentId || agent.id)
+  const boardOrchestratorAgent = findAgent(agents, defaults.orchestratorAgentId || boardAgent.id)
+  const laneModelFits = orchestratorAgent.id === laneOrchestratorModelAgentId(lane, agents)
+  const boardModelFits = orchestratorAgent.id === boardOrchestratorAgent.id
+  const laneModel = laneModelFits ? lane.orchestratorModel : undefined
+  const boardModel = boardModelFits ? defaults.orchestratorModel : undefined
+  return { orchestratorAgentId, orchestratorModel: laneModel || boardModel || '' }
+}
 
 export const autoRunStartPicks = (
   lane: SwimLane,
@@ -95,24 +134,15 @@ export const autoRunStartPicks = (
   pickerTargetId: string
 ): AutoRunPicks => {
   const agent = autoRunAgentFor(lane, defaults, agents)
-  const boardAgent = findAgent(agents, defaults.agentId)
-  const boardModel = agent.id === boardAgent.id ? defaults.model : undefined
-  const model = lane.autoRunModel || boardModel || agent.defaultModel || ''
-
-  const orchestratorAgentId = lane.orchestratorAgentId || defaults.orchestratorAgentId || ''
-  const orchestratorAgent = findAgent(agents, orchestratorAgentId || agent.id)
-  const boardOrchestratorAgent = findAgent(agents, defaults.orchestratorAgentId || boardAgent.id)
-  const boardOrchestratorModel = orchestratorAgent.id === boardOrchestratorAgent.id ? defaults.orchestratorModel : undefined
-  const orchestratorModel = lane.orchestratorModel || boardOrchestratorModel || ''
-
-  const startsHeadless = !lane.autoRunTerminalId && defaults.terminalId === HEADLESS_AUTO_RUN_ID
-  const terminalId = startsHeadless ? HEADLESS_AUTO_RUN_ID : autoRunTerminalFor(lane, defaults, pickerTargetId).id
+  const model = autoRunModelFor(lane, defaults, agents) || agent.defaultModel || ''
+  const orchestrator = autoRunOrchestratorFor(lane, defaults, agents)
+  const terminal = autoRunTerminalFor(lane, defaults, pickerTargetId)
+  const terminalId = autoRunStartsHeadless(lane, defaults) ? HEADLESS_AUTO_RUN_ID : terminal.id
 
   return {
     agentId: agent.id,
     model,
-    orchestratorAgentId,
-    orchestratorModel,
+    ...orchestrator,
     terminalId,
     machine: effectiveMachine({}, { autoRunHost: lane.autoRunHost || defaults.machine }),
     orchestratorMachine: lane.orchestratorHost || defaults.orchestratorMachine || LOCAL_MACHINE

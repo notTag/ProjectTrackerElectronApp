@@ -93,8 +93,6 @@ export const useBoardContext = () => {
     databasePath: store.databasePath
   })
 
-  // An unconfigured lane follows the board default, then the Open In picker when
-  // that is a terminal, so the first click uses a terminal the user is known to have.
   const autoRunTerminal = (lane: SwimLane) => autoRunTerminalFor(lane, autoRunDefaults.value, openInStore.selectedId)
 
   const autoRunAgent = (lane: SwimLane) => autoRunAgentFor(lane, autoRunDefaults.value, agents.value)

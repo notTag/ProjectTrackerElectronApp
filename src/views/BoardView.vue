@@ -8,7 +8,7 @@ import MetricsPanel from '@/components/MetricsPanel.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
 import AutoRunDefaultsSettings from '@/components/board/AutoRunDefaultsSettings.vue'
-import { HEADLESS_AUTO_RUN_ID, type AutoRunPicks } from '@/shared/autoRun'
+import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunPicks } from '@/shared/autoRun'
 import BoardFilters from '@/components/board/BoardFilters.vue'
 import BoardLanes from '@/components/board/BoardLanes.vue'
 import BoardTitlebar from '@/components/board/BoardTitlebar.vue'
@@ -59,6 +59,8 @@ const {
   board,
   laneColumns,
   agents,
+  autoRunDefaults,
+  openInStore,
   laneIsHidden,
   editLane,
   promptContext,
@@ -377,9 +379,10 @@ const autoRunConfirmLaneId = ref<string | null>(null)
 const autoRunConfirmLane = computed(() => laneColumns.value.find((lane) => lane.id === autoRunConfirmLaneId.value))
 
 const rememberMachines = (lane: SwimLane, picks: AutoRunPicks) => {
-  const ticketMachineChanged = (lane.autoRunHost ?? LOCAL_MACHINE) !== picks.machine
+  const startPicks = autoRunStartPicks(lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
+  const ticketMachineChanged = startPicks.machine !== picks.machine
   const isHeadless = picks.terminalId === HEADLESS_AUTO_RUN_ID
-  const orchestratorMachineChanged = !isHeadless && (lane.orchestratorHost ?? LOCAL_MACHINE) !== picks.orchestratorMachine
+  const orchestratorMachineChanged = !isHeadless && startPicks.orchestratorMachine !== picks.orchestratorMachine
   const patch: Partial<SwimLane> = {
     ...(ticketMachineChanged && { autoRunHost: picks.machine }),
     ...(orchestratorMachineChanged && { orchestratorHost: picks.orchestratorMachine })

@@ -20,11 +20,20 @@ const ticketAgent = computed(() => findAgent(agents.value, autoRunDefaults.value
 const orchestratorAgentId = computed(() => autoRunDefaults.value.orchestratorAgentId ?? '')
 const orchestratorAgent = computed(() => findAgent(agents.value, orchestratorAgentId.value || ticketAgent.value.id))
 
+const savedDefaults = computed(() => preferences.value.autoRunDefaults ?? {})
 const saveDefaults = (next: BoardAutoRunDefaults) => savePreferences({ ...preferences.value, autoRunDefaults: next })
-const setDefault = (key: keyof AutoRunPicks, value: string) => saveDefaults(withAutoRunDefault(autoRunDefaults.value, key, value))
+const setDefault = (key: keyof AutoRunPicks, value: string) => {
+  const next = withAutoRunDefault(savedDefaults.value, key, value)
+  saveDefaults(next)
+}
+const setTicketAgent = (agentId: string) => {
+  const next = withAutoRunDefaultAgent(savedDefaults.value, agentId)
+  saveDefaults(next)
+}
 const setOrchestratorAgent = (agentId: string) => {
-  const withAgent = withAutoRunDefault(autoRunDefaults.value, 'orchestratorAgentId', agentId)
-  saveDefaults(withAutoRunDefault(withAgent, 'orchestratorModel', ''))
+  const withAgent = withAutoRunDefault(savedDefaults.value, 'orchestratorAgentId', agentId)
+  const next = withAutoRunDefault(withAgent, 'orchestratorModel', '')
+  saveDefaults(next)
 }
 const selectedValue = (event: Event) => (event.target as HTMLSelectElement).value
 </script>
@@ -39,7 +48,7 @@ const selectedValue = (event: Event) => (event.target as HTMLSelectElement).valu
           Agent
           <select
             :value="autoRunDefaults.agentId ?? ''"
-            @change="saveDefaults(withAutoRunDefaultAgent(autoRunDefaults, selectedValue($event)))"
+            @change="setTicketAgent(selectedValue($event))"
           >
             <option value="">App default</option>
             <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>

@@ -239,6 +239,23 @@ describe('autoRunStartPicks', () => {
     expect(picks.orchestratorModel).toBe('')
   })
 
+  it("drops a lane model picked for another agent when the board's agent takes over", () => {
+    const laneModelOnly = { ...emptyLane, autoRunModel: 'opus', orchestratorModel: 'opus' }
+    const picks = autoRunStartPicks(laneModelOnly, { agentId: 'codex' }, agents, 'ghostty')
+    expect(picks).toMatchObject({ agentId: 'codex', model: 'gpt', orchestratorModel: '' })
+  })
+
+  it('keeps a lane model when no board agent overrides the agent it was picked for', () => {
+    const laneModelOnly = { ...emptyLane, autoRunModel: 'opus', orchestratorModel: 'haiku' }
+    const picks = autoRunStartPicks(laneModelOnly, {}, agents, 'ghostty')
+    expect(picks).toMatchObject({ model: 'opus', orchestratorModel: 'haiku' })
+  })
+
+  it('treats an empty lane shell as unset', () => {
+    const blankShellLane = { ...emptyLane, autoRunTerminalId: '' }
+    expect(autoRunTerminalFor(blankShellLane, { terminalId: 'warp' }, 'ghostty').id).toBe('warp')
+  })
+
   it('starts headless from a Headless board default, but a launch falls back to the Open In terminal', () => {
     const headlessDefaults = { terminalId: HEADLESS_AUTO_RUN_ID }
     expect(autoRunStartPicks(emptyLane, headlessDefaults, agents, 'ghostty').terminalId).toBe(HEADLESS_AUTO_RUN_ID)
