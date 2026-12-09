@@ -21,8 +21,9 @@ import {
   orchestratorPollActive,
   orchestratorPollMinutes,
   orchestratorPromptMissingTokens,
-  defaultOrchestratorPrompt,
-  APP_ORCHESTRATOR_PROMPT_PATCH,
+  laneOrchestratorPrompt,
+  laneUsesAppDefaultPrompt,
+  withLaneInstructionsInlined,
   agentPromptTokenHelp,
   orchestratorPromptTokenHelp,
   plural,
@@ -66,7 +67,7 @@ const agentPromptTip =
   'Instructions given to the agent each time it starts on a ticket in this lane. Saved with the lane. The Agent markdown file below is additional context added after this text at launch; it can hold the instructions on its own.' +
   `\n\n${agentPromptTokenHelp()}`
 const orchestratorPromptTip =
-  "Instructions for this lane's orchestrator session, which dispatches and monitors ticket agents. Edits apply to this lane; Save as default keeps the text as the lane's default, Reset to default goes back to it, and Restore app default drops it for the app-generated prompt. With no default saved, the app generates the prompt." +
+  "Instructions for this lane's orchestrator session, which dispatches and monitors ticket agents. A lane without its own prompt uses the app default, one prompt shared by every lane in every project. Editing the text gives this lane its own prompt; Save as app default makes the text the app default for every lane without its own prompt, and Restore app default drops this lane's own prompt." +
   '\n\nThe Agent Orchestrator markdown file below (default SwimlaneAgentPrompt/<lane>/AgentOrchestratorPrompt.md) is additional prompt context added after this text at launch. It does not replace it.' +
   `\n\n${orchestratorPromptTokenHelp()}`
 const markdownFileTip = 'Additional context, added after the prompt at launch. It does not replace the prompt. .md or .txt.'
@@ -147,32 +148,19 @@ const editLaneOrchestratorModel = (lane: SwimLane, orchestratorModel: string) =>
   editLane(lane, { ...agentPatch, orchestratorModel: orchestratorModel || undefined })
 }
 
-const openLaneDefaultOrchestratorPrompt = computed(() => {
-  const context = orchestratorContextFor(autoRunTerminal(props.lane))
-  return defaultOrchestratorPrompt(props.lane, context)
-})
+const appDefaultOrchestratorPrompt = computed(() => orchestratorContextFor(autoRunTerminal(props.lane)).appDefaultPrompt)
 
-const openLaneCurrentOrchestratorPrompt = computed(() => {
-  const currentPrompt = props.lane.currentAgentOrchestratorPrompt ?? ''
-  return currentPrompt.trim() ? currentPrompt : ''
-})
+const openLaneUsesAppDefault = computed(() => laneUsesAppDefaultPrompt(props.lane))
 
-const openLaneHasSavedOrchestratorDefault = computed(() => {
-  const savedDefault = props.lane.defaultAgentOrchestratorPrompt ?? ''
-  return savedDefault.trim() !== ''
-})
-
-const openLaneOrchestratorPrompt = computed(
-  () => openLaneCurrentOrchestratorPrompt.value || openLaneDefaultOrchestratorPrompt.value
-)
+const openLaneOrchestratorPrompt = computed(() => laneOrchestratorPrompt(props.lane, appDefaultOrchestratorPrompt.value))
 
 const openLaneMissingOrchestratorTokens = computed(() => orchestratorPromptMissingTokens(openLaneOrchestratorPrompt.value))
 
 const orchestratorPromptPatch = (text: string): Partial<Omit<SwimLane, 'id'>> => {
   const trimmedText = text.trim()
-  const matchesDefault = trimmedText === openLaneDefaultOrchestratorPrompt.value.trim()
-  if (!trimmedText || matchesDefault) return { currentAgentOrchestratorPrompt: '' }
-  return { currentAgentOrchestratorPrompt: text, orchestratorPrompt: '' }
+  const matchesAppDefault = trimmedText === appDefaultOrchestratorPrompt.value.trim()
+  if (!trimmedText || matchesAppDefault) return { currentAgentOrchestratorPrompt: '' }
+  return { currentAgentOrchestratorPrompt: withLaneInstructionsInlined(text, props.lane), orchestratorPrompt: '' }
 }
 
 const lanePromptSources: Record<LaneMarkdownKind, () => string> = {
@@ -184,9 +172,9 @@ const lanePromptDraft = ref<Record<LaneMarkdownKind, string>>({ agent: '', orche
 type LaneStoreStatus = { savedMessage: string; error: string }
 const idleLaneStoreStatus = (): LaneStoreStatus => ({ savedMessage: '', error: '' })
 
-const openLaneOrchestratorDiffersFromDefault = computed(() => {
+const openLaneOrchestratorDiffersFromAppDefault = computed(() => {
   const typedPrompt = lanePromptDraft.value.orchestrator.trim()
-  return typedPrompt !== '' && typedPrompt !== openLaneDefaultOrchestratorPrompt.value.trim()
+  return typedPrompt !== '' && typedPrompt !== appDefaultOrchestratorPrompt.value.trim()
 })
 
 for (const kind of ['agent', 'orchestrator'] as const) {
@@ -267,15 +255,17 @@ const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) =
   editLane(lane, lanePromptPatch(kind, text))
 }
 
-const saveOrchestratorPromptAsDefault = (lane: SwimLane) => {
+const saveOrchestratorPromptAsAppDefault = async (lane: SwimLane) => {
   delete uncommittedPrompts.orchestrator
   const typedPrompt = lanePromptDraft.value.orchestrator
-  editLane(lane, { defaultAgentOrchestratorPrompt: typedPrompt, currentAgentOrchestratorPrompt: '', orchestratorPrompt: '' })
+  const saved = await store.saveDefaultOrchestratorPrompt(typedPrompt)
+  if (!saved) return
+  editLane(lane, { currentAgentOrchestratorPrompt: '' })
 }
 
 const restoreAppOrchestratorPrompt = (lane: SwimLane) => {
   delete uncommittedPrompts.orchestrator
-  editLane(lane, APP_ORCHESTRATOR_PROMPT_PATCH)
+  editLane(lane, { currentAgentOrchestratorPrompt: '' })
 }
 
 // BoardView's single Escape handler calls this at its place in the order.
@@ -435,6 +425,9 @@ defineExpose({
               </span>
               <PromptViewToggle v-model="lanePromptView.orchestrator" label="Orchestrator prompt" @before-switch="commitTypedPrompts" />
             </span>
+            <span class="field-hint lane-prompt-source">
+              {{ openLaneUsesAppDefault ? 'Uses the app default' : "This lane's own prompt" }}
+            </span>
             <template v-if="lanePromptView.orchestrator === 'rules'">
               <PromptRulesEditor
                 :key="lane.id"
@@ -464,30 +457,25 @@ defineExpose({
           <div
             v-if="
               showsLaneField('orchestratorPrompt', lane.id) &&
-              (openLaneOrchestratorDiffersFromDefault || openLaneCurrentOrchestratorPrompt || openLaneHasSavedOrchestratorDefault)
+              (openLaneOrchestratorDiffersFromAppDefault || !openLaneUsesAppDefault)
             "
             class="lane-prompt-actions"
           >
             <button
-              v-if="openLaneOrchestratorDiffersFromDefault"
+              v-if="openLaneOrchestratorDiffersFromAppDefault"
               class="secondary lane-prompt-save-default"
               type="button"
-              @click="saveOrchestratorPromptAsDefault(lane)"
+              title="Every lane without its own prompt uses this, in every project"
+              @mousedown.prevent
+              @click="saveOrchestratorPromptAsAppDefault(lane)"
             >
-              Save as default
+              Save as app default
             </button>
             <button
-              v-if="openLaneCurrentOrchestratorPrompt"
-              class="secondary lane-prompt-reset"
-              type="button"
-              @click="editLane(lane, { currentAgentOrchestratorPrompt: '' })"
-            >
-              Reset to default
-            </button>
-            <button
-              v-if="openLaneHasSavedOrchestratorDefault"
+              v-if="!openLaneUsesAppDefault"
               class="secondary lane-prompt-restore-app-default"
               type="button"
+              @mousedown.prevent
               @click="restoreAppOrchestratorPrompt(lane)"
             >
               Restore app default

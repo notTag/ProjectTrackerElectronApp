@@ -232,7 +232,7 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
       const remoteHostLabels = machineRefs.map((machineRef) => (isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined))
       const ticketHost = ticketMachinesHost(remoteHostLabels)
       const orchestratorLane = ticketHost ? { ...toLane, orchestratorPollActive: true } : toLane
-      const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.databasePath)
+      const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath)
       const generatedContext = { ...boardContext, placement: { ticketHost } }
       const orchestratorPicks = autoRunOrchestratorFor(toLane, autoRunDefaults, agents)
       const orchestratorSettings = {

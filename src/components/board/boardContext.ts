@@ -98,7 +98,7 @@ export const useBoardContext = () => {
   const autoRunAgent = (lane: SwimLane) => autoRunAgentFor(lane, autoRunDefaults.value, agents.value)
 
   const orchestratorContextFor = (terminal: OpenInTarget) =>
-    orchestratorPromptContext(board.value, projectPath.value, terminal, store.databasePath)
+    orchestratorPromptContext(board.value, projectPath.value, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath)
 
   return {
     store,
