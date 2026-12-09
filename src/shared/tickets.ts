@@ -26,7 +26,6 @@ export interface SwimLane {
   orchestratorPrompt?: string
   orchestratorFilePath?: string
   currentAgentOrchestratorPrompt?: string
-  defaultAgentOrchestratorPrompt?: string
   // What the lane's Auto Run button launches: which agent works each ticket and
   // which terminal hosts the tabs. Absent means the defaults.
   autoRunAgentId?: string

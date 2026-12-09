@@ -1,4 +1,4 @@
-import { createSeedState, type ProjectTrackerState, type Ticket } from '@/shared/projectTypes'
+import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, type ProjectTrackerState, type Ticket } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 
@@ -44,6 +44,7 @@ export const stateWithTicketIn = (laneId: string): ProjectTrackerState => {
   }
   return {
     ...createSeedState(),
+    defaultAgentOrchestratorPrompt: CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
     boards: {
       [PROJECT_PATH]: {
         lanes: [

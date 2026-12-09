@@ -90,7 +90,7 @@ export const useBoardContext = () => {
   const autoRunTerminal = (lane: SwimLane) => resolveAutoRunTerminal(lane.autoRunTerminalId, openInStore.selectedId)
 
   const orchestratorContextFor = (terminal: OpenInTarget) =>
-    orchestratorPromptContext(board.value, projectPath.value, terminal, store.databasePath)
+    orchestratorPromptContext(board.value, projectPath.value, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath)
 
   return {
     store,

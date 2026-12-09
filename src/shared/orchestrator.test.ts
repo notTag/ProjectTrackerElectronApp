@@ -20,20 +20,23 @@ import {
   buildAutoRunLaunch,
   ticketTabTitle
 } from './autoRun'
+import { createHash } from 'node:crypto'
 import {
-  APP_ORCHESTRATOR_PROMPT_PATCH,
   buildOrchestratorLaunch,
-  defaultOrchestratorPrompt,
+  laneUsesAppDefaultPrompt,
+  legacyLaneTemplate,
+  legacySavedDefaultIsTemplate,
   type MachinePlacement,
   ORCHESTRATOR_PROMPT_TOKENS,
   placementFacts,
   orchestratorPrompt,
   orchestratorPromptMissingTokens,
-  orchestratorPromptTemplate,
   orchestratorPromptTokenHelp,
+  withLaneInstructionsInlined,
   orchestratorTabTitle,
   steppedOrchestratorPoll
 } from './orchestrator'
+import { CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS, upgradedOrchestratorDefaultPrompt } from './orchestratorDefaultPrompts'
 
 describe('Auto Run orchestrator', () => {
   const lane = (id: string, name: string, agentPrompt = ''): SwimLane => ({ id, name, agentPrompt, agentFilePath: '' })
@@ -57,7 +60,8 @@ describe('Auto Run orchestrator', () => {
     projectPath: "/Users/me/Code/it's-mine",
     lanes: boardLanes,
     terminalId,
-    terminalLabel
+    terminalLabel,
+    appDefaultPrompt: CURRENT_ORCHESTRATOR_DEFAULT_PROMPT
   })
 
   describe('orchestratorTabTitle', () => {
@@ -105,32 +109,65 @@ describe('Auto Run orchestrator', () => {
     })
   })
 
-  describe('orchestratorPromptTemplate', () => {
+  describe('app default prompt', () => {
     const allTokens = Object.values(ORCHESTRATOR_PROMPT_TOKENS)
+    const FROZEN_VERSION_HASHES = ['8055d357cef189695670c373dfb816f51fdcf51af8c44e3d71ead983cf589fff']
+    const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
-    it('holds every launch-time token in place of the lane name, id and poll step', () => {
-      const template = orchestratorPromptTemplate(inDev, context('ghostty', 'Ghostty'))
-      expect(template).toContain('"{{lane_name}}" lane')
+    it('never changes a frozen version: a new template is appended', () => {
+      const knownVersions = ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS.slice(0, FROZEN_VERSION_HASHES.length)
+      expect(knownVersions.map(sha256)).toEqual(FROZEN_VERSION_HASHES)
+    })
+
+    it('upgrades only an untouched older version to the latest', () => {
+      const versions = ['old {{tickets}}', 'new {{tickets}}']
+      expect(upgradedOrchestratorDefaultPrompt('old {{tickets}}', versions)).toBe('new {{tickets}}')
+      expect(upgradedOrchestratorDefaultPrompt('old {{tickets}} edited', versions)).toBe('old {{tickets}} edited')
+      expect(upgradedOrchestratorDefaultPrompt('new {{tickets}}', versions)).toBe('new {{tickets}}')
+      expect(upgradedOrchestratorDefaultPrompt(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)).toBe(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)
+    })
+
+    it('fills to the same prompt the launch code produced before the template moved to the DB', () => {
+      const launched = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
+      const withStableSessionIds = launched.replace(/[0-9a-f]{8}/g, '<id>')
+      expect(withStableSessionIds).toMatchSnapshot()
+    })
+
+    it('holds launch-time tokens in place of everything lane-, board- and machine-specific', () => {
+      const template = CURRENT_ORCHESTRATOR_DEFAULT_PROMPT
+      expect(template).toContain('"{{lane_name}}" lane of {{project_path}}.')
       expect(template).toContain('still in the {{lane_id}} lane')
-      expect(template).toContain('has left the {{lane_id}} lane')
       expect(template).toContain('Loop:\n{{poll_step}}\n2.')
-      expect(template).not.toContain('In Development')
-      expect(template).not.toContain('sleep')
-      const optionalTokens: string[] = [ORCHESTRATOR_PROMPT_TOKENS.nextLane, ORCHESTRATOR_PROMPT_TOKENS.nextLaneId, ORCHESTRATOR_PROMPT_TOKENS.machine]
-      const templateTokens = allTokens.filter((token) => !optionalTokens.includes(token))
-      for (const token of templateTokens) expect(template).toContain(token)
-      expect(template).not.toContain('osascript')
+      expect(template).toContain('\n\n{{ticket_state}}\n\n')
+      expect(template.endsWith('{{lane_instructions}}')).toBe(true)
+      const optionalTokens: string[] = [
+        ORCHESTRATOR_PROMPT_TOKENS.nextLane,
+        ORCHESTRATOR_PROMPT_TOKENS.nextLaneId,
+        ORCHESTRATOR_PROMPT_TOKENS.machine,
+        ORCHESTRATOR_PROMPT_TOKENS.databasePath
+      ]
+      for (const token of allTokens.filter((token) => !optionalTokens.includes(token))) expect(template).toContain(token)
+      for (const bakedIn of ['sleep', 'osascript', 'sqlite3', 'In Development', '/Users']) expect(template).not.toContain(bakedIn)
+    })
+
+    it('fills lane instructions, and leaves no blank lines behind when a lane has none', () => {
+      const steered = { ...inDev, orchestratorPrompt: 'Poll every 2 minutes.' }
+      const steeredPrompt = orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty'))
+      expect(steeredPrompt).toContain('Lane instructions')
+      expect(steeredPrompt.endsWith('Poll every 2 minutes.')).toBe(true)
+      const plainPrompt = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
+      expect(plainPrompt).not.toMatch(/\n{3,}/)
+      expect(plainPrompt.endsWith('Keep any open questions as the last thing on screen.')).toBe(true)
+    })
+
+    it('fills the project path and the local ticket query', () => {
+      const launched = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
+      expect(launched).toContain(`"In Development" lane of /Users/me/Code/it's-mine.`)
+      expect(launched).toContain(`Ticket state (read-only):\nsqlite3 -readonly ${quotedTrackerDatabasePath()} `)
     })
 
     it('does not require the lane or poll tokens', () => {
       expect(orchestratorPromptMissingTokens('{{tickets}} {{ticket_numbers}}')).toEqual([])
-    })
-
-    it('includes existing lane instructions', () => {
-      const steered = { ...inDev, orchestratorPrompt: 'Poll every 2 minutes.' }
-      const template = orchestratorPromptTemplate(steered, context('ghostty', 'Ghostty'))
-      expect(template).toContain('Lane instructions')
-      expect(template).toContain('Poll every 2 minutes.')
     })
 
     it('reports only the missing ticket tokens', () => {
@@ -141,14 +178,40 @@ describe('Auto Run orchestrator', () => {
     })
   })
 
+  describe('legacy saved lane defaults', () => {
+    const projectPath = "/Users/me/Code/it's-mine"
+
+    it('recognises the old per-lane template, database path token or literal', () => {
+      const savedTemplate = legacyLaneTemplate('in-dev', projectPath, '')
+      expect(savedTemplate).toContain('sqlite3 -readonly {{database_path}} ')
+      expect(legacySavedDefaultIsTemplate(`${savedTemplate}\n`, 'in-dev', projectPath, '')).toBe(true)
+      const withLiteralPath = savedTemplate.split('{{database_path}}').join(quotedTrackerDatabasePath())
+      expect(legacySavedDefaultIsTemplate(withLiteralPath, 'in-dev', projectPath, '')).toBe(true)
+    })
+
+    it('treats an edited default, another lane or other lane instructions as custom', () => {
+      const savedTemplate = legacyLaneTemplate('in-dev', projectPath, '')
+      expect(legacySavedDefaultIsTemplate(`${savedTemplate} Also ping me.`, 'in-dev', projectPath, '')).toBe(false)
+      expect(legacySavedDefaultIsTemplate(savedTemplate, 'in-pr', projectPath, '')).toBe(false)
+      expect(legacySavedDefaultIsTemplate(savedTemplate, 'in-dev', projectPath, 'Close fast.')).toBe(false)
+    })
+
+    it('inlines old lane instructions when a lane takes its own prompt', () => {
+      const steered = { ...inDev, orchestratorPrompt: 'Close fast.' }
+      const inlined = withLaneInstructionsInlined('Watch {{tickets}}\n\n{{lane_instructions}}', steered)
+      expect(inlined).toContain('Lane instructions')
+      expect(inlined.endsWith('Close fast.')).toBe(true)
+      expect(withLaneInstructionsInlined('Watch {{tickets}}', steered)).toBe('Watch {{tickets}}')
+    })
+  })
+
   describe('orchestratorPrompt with a current prompt', () => {
     const ghostty = context('ghostty', 'Ghostty')
     const generated = orchestratorPrompt(inDev, entries, ghostty)
 
-    it('filling the unedited template gives the generated prompt', () => {
+    it('a current prompt equal to the app default runs the same prompt', () => {
       for (const terminalContext of [ghostty, context('warp', 'Warp')]) {
-        const template = orchestratorPromptTemplate(inDev, terminalContext)
-        const overridden = { ...inDev, currentAgentOrchestratorPrompt: template }
+        const overridden = { ...inDev, currentAgentOrchestratorPrompt: CURRENT_ORCHESTRATOR_DEFAULT_PROMPT }
         expect(orchestratorPrompt(overridden, entries, terminalContext)).toBe(orchestratorPrompt(inDev, entries, terminalContext))
       }
     })
@@ -196,15 +259,19 @@ describe('Auto Run orchestrator', () => {
       expect(orchestratorPrompt(lane, entries, ghostty)).toBe(generated)
     })
 
-    it('runs current, else default, else the generated prompt', () => {
-      const withDefault = { ...inDev, defaultAgentOrchestratorPrompt: 'Default {{ticket_numbers}}' }
-      const withBoth = { ...withDefault, currentAgentOrchestratorPrompt: 'Current {{ticket_numbers}}' }
-      const withBlankCurrent = { ...withDefault, currentAgentOrchestratorPrompt: '  ' }
-      const withBlankDefault = { ...inDev, defaultAgentOrchestratorPrompt: ' \n ' }
-      expect(orchestratorPrompt(withBoth, entries, ghostty)).toBe('Current 12, 13')
-      expect(orchestratorPrompt(withDefault, entries, ghostty)).toBe('Default 12, 13')
-      expect(orchestratorPrompt(withBlankCurrent, entries, ghostty)).toBe('Default 12, 13')
-      expect(orchestratorPrompt(withBlankDefault, entries, ghostty)).toBe(generated)
+    it("runs the lane's own prompt, else the app default from the context", () => {
+      const appDefaultContext = { ...ghostty, appDefaultPrompt: 'App {{ticket_numbers}}' }
+      const withCurrent = { ...inDev, currentAgentOrchestratorPrompt: 'Current {{ticket_numbers}}' }
+      const withBlankCurrent = { ...inDev, currentAgentOrchestratorPrompt: ' \n\t ' }
+      expect(orchestratorPrompt(withCurrent, entries, appDefaultContext)).toBe('Current 12, 13')
+      expect(orchestratorPrompt(withBlankCurrent, entries, appDefaultContext)).toBe('App 12, 13')
+      expect(orchestratorPrompt(inDev, entries, appDefaultContext)).toBe('App 12, 13')
+    })
+
+    it('uses the app default only for a blank lane prompt', () => {
+      expect(laneUsesAppDefaultPrompt(inDev)).toBe(true)
+      expect(laneUsesAppDefaultPrompt({ ...inDev, currentAgentOrchestratorPrompt: '  ' })).toBe(true)
+      expect(laneUsesAppDefaultPrompt({ ...inDev, currentAgentOrchestratorPrompt: 'Mine {{tickets}}' })).toBe(false)
     })
 
     it('appends the context file after the prompt under its own header', () => {
@@ -229,29 +296,10 @@ describe('Auto Run orchestrator', () => {
       expect(filled).not.toContain('{{')
     })
 
-    it('restoring the app default runs the generated prompt again', () => {
-      const saved = { ...inDev, currentAgentOrchestratorPrompt: 'Current {{tickets}}', defaultAgentOrchestratorPrompt: 'Default {{tickets}}' }
-      const restored = { ...saved, ...APP_ORCHESTRATOR_PROMPT_PATCH }
-      expect(restored.defaultAgentOrchestratorPrompt).toBe('')
-      expect(orchestratorPrompt(restored, entries, ghostty)).toBe(generated)
-      expect(defaultOrchestratorPrompt(restored, ghostty)).toBe(orchestratorPromptTemplate(inDev, ghostty))
-    })
-
     it('skips a blank or absent context file', () => {
       const blankContext = { filePath: '/code/app/notes.md', content: ' \n ' }
       expect(orchestratorPrompt(inDev, entries, { ...ghostty, additionalContext: blankContext })).toBe(generated)
       expect(orchestratorPrompt(inDev, entries, { ...ghostty, additionalContext: undefined })).toBe(generated)
-    })
-  })
-
-  describe('defaultOrchestratorPrompt', () => {
-    const ghostty = context('ghostty', 'Ghostty')
-
-    it('is the saved default, else the generated template, and never the current prompt', () => {
-      const edited = { ...inDev, currentAgentOrchestratorPrompt: 'Current {{tickets}}' }
-      const withDefault = { ...edited, defaultAgentOrchestratorPrompt: 'Default {{tickets}}' }
-      expect(defaultOrchestratorPrompt(withDefault, ghostty)).toBe('Default {{tickets}}')
-      expect(defaultOrchestratorPrompt(edited, ghostty)).toBe(orchestratorPromptTemplate(inDev, ghostty))
     })
   })
 
@@ -310,12 +358,6 @@ describe('Auto Run orchestrator', () => {
       const launched = orchestratorPrompt(savedLane, entries, { ...context('ghostty', 'Ghostty'), databasePath })
       expect(launched.split(shellQuote(databasePath)).length - 1).toBe(2)
       expect(launched).not.toContain(TRACKER_DATABASE_PATH)
-    })
-
-    it('keeps the database path a token in the lane template', () => {
-      const template = orchestratorPromptTemplate(inDev, { ...context('ghostty', 'Ghostty'), databasePath: '/tmp/smoke/project-tracker.sqlite' })
-      expect(template).toContain('sqlite3 -readonly {{database_path}} ')
-      expect(template).not.toContain('/tmp/smoke')
     })
 
     it('leaves the no-write rule out of a saved prompt that dropped it', () => {
@@ -429,7 +471,6 @@ describe('Auto Run orchestrator', () => {
       const linked = { ...inDev, orchestratorFilePath: 'SwimlaneAgentPrompt/In-Dev/AgentOrchestratorPrompt.md' }
       const launchContext = context('ghostty', 'Ghostty')
       expect(orchestratorPrompt(linked, entries, launchContext)).toBe(prompt)
-      expect(orchestratorPromptTemplate(linked, launchContext)).toBe(orchestratorPromptTemplate(inDev, launchContext))
       expect(ticketAgentPrompt(ticket(12, 'First thing'), linked)).toBe(ticketAgentPrompt(ticket(12, 'First thing'), inDev))
     })
 
@@ -477,13 +518,6 @@ describe('Auto Run orchestrator', () => {
       const launch = buildOrchestratorLaunch(polling, entries, DEFAULT_AGENT, context('ghostty'))
       expect(launch.command).toContain('every 3 minutes (sleep 180)')
       expect(launch.command).not.toContain('do not poll')
-    })
-
-    it('previews the poll step as a token, so the template is the same whatever the poll setting', () => {
-      const neverPolls = { ...inDev, orchestratorPollActive: false }
-      const template = orchestratorPromptTemplate(neverPolls, context('ghostty'))
-      expect(template).toContain('{{poll_step}}')
-      expect(template).toBe(orchestratorPromptTemplate(inDev, context('ghostty')))
     })
 
     it("runs the run's agent with the prompt single-quoted, under the lane's orchestrator title", () => {
@@ -579,10 +613,9 @@ describe('Auto Run orchestrator', () => {
           }
         })
 
-        it('puts the facts right after the built-in prompt\'s first line', () => {
-          const [firstLine, factBlock] = builtInPrompt.split('\n\n')
-          expect(firstLine).toMatch(/^You are the Auto Run orchestrator/)
-          expect(factBlock).toBe(facts.join('\n'))
+        it('appends the facts to the app default, which has no {{machine}}', () => {
+          expect(builtInPrompt.startsWith('You are the Auto Run orchestrator')).toBe(true)
+          expect(builtInPrompt.endsWith(`\n\n${facts.join('\n')}`)).toBe(true)
         })
 
         it('swaps the ticket query and tab recipes for not-reachable facts only when the orchestrator is remote', () => {

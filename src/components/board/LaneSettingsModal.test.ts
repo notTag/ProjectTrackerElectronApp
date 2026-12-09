@@ -7,13 +7,15 @@ import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/s
 import LaneSettingsModal from './LaneSettingsModal.vue'
 
 const editLane = vi.fn()
+const saveDefaultOrchestratorPrompt = vi.fn(async () => undefined)
+const APP_DEFAULT = 'App default {{tickets}} {{ticket_numbers}}'
 const emptyBoard = { lanes: [], tickets: [] }
 const preferences = ref({ hiddenLaneModalFields: [] as string[], hiddenLaneModalFieldsByLane: {} as Record<string, string[]> })
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { projectPath: '/project' } }) }))
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
-    store: new Proxy({}, { get: () => async () => undefined }),
+    store: new Proxy({ saveDefaultOrchestratorPrompt }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }),
     projectPath: computed(() => '/project'),
     board: computed(() => emptyBoard),
     agents: computed(() => []),
@@ -23,7 +25,7 @@ vi.mock('./boardContext', () => ({
     nextLaneOptionsFor: () => [],
     autoRunTerminal: () => ({ id: 'terminal', label: 'Terminal' }),
     orchestratorContextFor: (terminal: { id: string; label: string }) =>
-      orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, '/project.sqlite')
+      orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, APP_DEFAULT, '/project.sqlite')
   })
 }))
 
@@ -64,5 +66,49 @@ describe('LaneSettingsModal Full auto', () => {
 
   it('no longer has the body checkbox', () => {
     expect(mountLane(laneWith(true)).find('#lane-full-auto-label').exists()).toBe(false)
+  })
+})
+
+describe('LaneSettingsModal orchestrator prompt source', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    editLane.mockClear()
+    saveDefaultOrchestratorPrompt.mockClear()
+    preferences.value = { hiddenLaneModalFields: [], hiddenLaneModalFieldsByLane: {} }
+  })
+
+  const ownPromptLane = (): SwimLane => ({ ...laneWith(false), currentAgentOrchestratorPrompt: 'Mine {{tickets}} {{ticket_numbers}}' })
+  const buttonLabels = (wrapper: ReturnType<typeof mountLane>) => wrapper.findAll('.lane-prompt-actions button').map((button) => button.text())
+
+  it('says a lane without its own prompt uses the app default, and shows it', () => {
+    const wrapper = mountLane(laneWith(false))
+    expect(wrapper.get('.lane-prompt-source').text()).toBe('Uses the app default')
+    expect((wrapper.get('#lane-orchestrator-prompt').element as HTMLTextAreaElement).value).toBe(APP_DEFAULT)
+    expect(wrapper.find('.lane-prompt-actions').exists()).toBe(false)
+  })
+
+  it("says a lane with its own prompt runs it, and offers only Restore app default", () => {
+    const wrapper = mountLane(ownPromptLane())
+    expect(wrapper.get('.lane-prompt-source').text()).toBe("This lane's own prompt")
+    expect(buttonLabels(wrapper)).toEqual(['Save as app default', 'Restore app default'])
+    expect(wrapper.text()).not.toContain('Reset to default')
+  })
+
+  it('Restore app default clears only the lane prompt', async () => {
+    const lane = ownPromptLane()
+    await mountLane(lane).get('.lane-prompt-restore-app-default').trigger('click')
+    expect(editLane).toHaveBeenCalledWith(lane, { currentAgentOrchestratorPrompt: '' })
+    expect(saveDefaultOrchestratorPrompt).not.toHaveBeenCalled()
+  })
+
+  it('Save as app default writes the typed text app-wide and clears the lane prompt', async () => {
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    const typedPrompt = 'New default {{tickets}} {{ticket_numbers}}'
+    await wrapper.get('#lane-orchestrator-prompt').setValue(typedPrompt)
+    await wrapper.get('.lane-prompt-save-default').trigger('click')
+    await Promise.resolve()
+    expect(saveDefaultOrchestratorPrompt).toHaveBeenCalledWith(typedPrompt)
+    expect(editLane).toHaveBeenCalledWith(lane, { currentAgentOrchestratorPrompt: '' })
   })
 })
