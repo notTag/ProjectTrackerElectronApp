@@ -49,7 +49,7 @@ At today's scale (a few hundred tickets per board) none of these costs is notice
 | S5 | `tickets.closed_at` (trigger-maintained) | existing denormalization | keep |
 | S6 | `swim_lanes.is_unassigned` ↔ `id = 'unassigned'` | normalize | skip |
 | S7 | Lane-scoped stamps: `tickets.move_rules_passed_lane_id`, `ready_lane_id`, `lane_position_lane_id`, `agent_run_json.laneId` | none | keep |
-| S8 | `lane_store.name`, `workflow_store.name` ↔ `name` inside the JSON payload | existing denormalization | keep |
+| S8 | `lane_store.name` ↔ `name` inside `lane_json`; `workflow_store.name` is the only copy | existing denormalization | keep |
 | S9 | `tickets.images_json` (absolute paths) | normalize | skip |
 | S10 | Other JSON list/object columns | normalize into child tables | skip |
 | S11 | Dormant columns `orchestrator_prompt_override`, `waits_for_pull_request_merge` | cleanup | skip |
@@ -59,12 +59,16 @@ At today's scale (a few hundred tickets per board) none of these costs is notice
 
 ### D1. Hidden is stored twice: `projects.status = 'hidden'` and `project_paths(kind='hidden')`
 - **Direction:** normalize.
-- **Problem today:** `isProjectHidden` (`src/shared/projectFilters.ts:12`) is `status === 'hidden' || hiddenPaths.includes(path)`. Both writers, `setStatus` and `toggleHidden` (`src/stores/projects.ts:975`, `:998`), flip the two copies separately:
+- **Problem today:** `isProjectHidden` (`src/shared/projectFilters.ts:12`) is `status === 'hidden' || hiddenPaths.includes(path)`. `setStatus` (`src/stores/projects.ts:975`) keeps both copies in step: it adds or removes the path to match the chosen status. `toggleHidden` (`:998`) updates them separately:
   - `toggleHidden` adds or removes the path based on `hiddenPaths`, then flips the status based on `status`.
   - When the copies disagree (status set to `hidden` by an agent or the `sqlite3` CLI, older data, or a hidden-path entry edited on its own), clicking the Hidden checkbox swaps which copy says hidden. The project stays hidden, so the checkbox looks broken.
   - Concrete case: `UPDATE projects SET status='hidden'` from the CLI → Dashboard → untick Hidden → the path gets added, status becomes `unknown` → still hidden.
   - The scanner and scan merge (`projectScanner.ts`, `mergeScannedProjects`) treat hidden paths as subtrees (`isInsideAny`), but `isProjectHidden` matches exact paths only. A project under a hidden parent directory is carried over as hidden yet shows as visible.
-- **Proposed change:** make `project_paths(kind='hidden')` the only store. Stop writing `status = 'hidden'`. `isProjectHidden` uses the same subtree rule as the scanner. The "hidden" status filter chip becomes a derived pseudo-status (the filter already handles `hiddenFilterOn` separately).
+- **Proposed change:** make `project_paths(kind='hidden')` the only store. Stop writing `status = 'hidden'`. `isProjectHidden` uses the same subtree rule as the scanner. The "hidden" status filter chip becomes a derived pseudo-status:
+    - `matchesStatus` in `projectMatchesFilters` treats `'hidden'` as `isProjectHidden`, not as `project.status === 'hidden'`. Without this, ticking only the hidden chip shows an empty list, because every hidden project now has status `unknown`.
+    - `setStatus('hidden')` from the status dropdown writes the path and leaves the status alone.
+  - Outside writers (agents, the `sqlite3` CLI, an older app during the overlap release) may still write `status = 'hidden'`. On load, move any such row into `project_paths` and reset its status, so these later writes still hide the project instead of being ignored.
+  - Un-hiding a project that is hidden only because of a hidden parent directory: removing its exact path does nothing. The Hidden checkbox is shown ticked and disabled, with the parent path named, so the user un-hides the parent.
   - Migration (one-time, versioned like `seedClosingLanesOnce`): `INSERT OR IGNORE INTO project_paths (kind, path) SELECT 'hidden', path FROM projects WHERE status = 'hidden'; UPDATE projects SET status = 'unknown' WHERE status = 'hidden';`
 - **Migration risk:** low. The data moves into the copy that already exists, and the projects stay hidden. The project's status from before it was hidden is lost, but today's toggle already overwrites it with `unknown`. Keep `'hidden'` in `ProjectStatus` and `ipcValidators` for one release so an older app sharing the file still validates.
 - **Recommendation:** **do.**
@@ -76,8 +80,8 @@ At today's scale (a few hundred tickets per board) none of these costs is notice
   - `toggleThirdParty` (`src/stores/projects.ts:1018`) only edits `thirdPartyPaths`. The Dashboard checkbox (`DashboardView.vue:649`) reads the paths, while the meta label (`DashboardView.vue:540`) reads `project.source`.
   - Concrete case: tick Third-party on a project → the checkbox says third-party, the label still says `first-party` until the next scan.
   - The predicates also disagree: the scanner uses subtrees, while `isProjectThirdParty` (`projectFilters.ts:15`) matches exact paths. A project under a third-party parent folder is labelled `third-party` but missing from the "third-party only" filter and the dashboard count.
-  - `source` is also used to pick the first first-party project on the first scan (`src/shared/projects.ts:137`).
-- **Proposed change:** derive `source` when reading, from `project_paths(kind='third_party')` with the subtree rule. Use one shared predicate for the scanner, the filter, the count and the label. Stop trusting the stored column: keep it written for older readers, since migrations are additive only, but never read it.
+  - `source` is also used to pick the first first-party project on the first scan (`src/shared/projects.ts:136`).
+- **Proposed change:** derive `source` when reading, from `project_paths(kind='third_party')` with the subtree rule. Use one shared predicate for the scanner, the filter, the count and the label. A project marked third-party only through a parent directory shows its Third-party checkbox ticked and disabled, naming the parent, the same as D1. Stop trusting the stored column: keep it written for older readers, since migrations are additive only, but never read it.
 - **Migration risk:** low. No data moves, because the paths table is already the input. Labels may change for projects whose stored `source` was stale, and that change is the fix.
 - **Recommendation:** **do.**
 
@@ -122,7 +126,8 @@ At today's scale (a few hundred tickets per board) none of these costs is notice
 - **Recommendation:** keep.
 
 ### S8. Store `name` columns
-- `lane_store.name` and `workflow_store.name` copy the name inside the payload so `ORDER BY lower(name)` works without parsing JSON. The only writer (`writeLaneStorePayload` / `upsertWorkflowStoreEntry`) sets both together.
+- `lane_store.name` copies the name inside `lane_json` so `ORDER BY lower(name)` works without parsing JSON. Its only writer, `writeLaneStorePayload`, sets both together, except that an empty payload name keeps the old column value (`COALESCE(NULLIF(?, ''), name)`). That difference is intended: it keeps a list label.
+- `workflow_store.name` is not a copy. `lanes_json` and `prompts_json` hold no workflow name, and the column is the only place it is stored (`upsertWorkflowStoreEntry` writes it from `workflow.name`).
 - **Recommendation:** keep.
 
 ### S9. `tickets.images_json` stores absolute paths
@@ -174,10 +179,12 @@ JSON columns:
 
 ## Follow-up tickets (created in Backlog)
 1. **#231 Hidden projects: one source of truth (`project_paths`)** (from D1). Migrate `status='hidden'` rows into `project_paths(kind='hidden')`, stop writing the status, and make `isProjectHidden` use the scanner's subtree rule. Acceptance:
-   - Toggling Hidden always flips visibility, even when the copies started out disagreeing.
+   - Toggling Hidden on a project's own path always flips visibility, even when the copies started out disagreeing.
+   - The "hidden" status filter chip lists hidden projects.
+   - `status = 'hidden'` written from outside the app still hides the project after the next load.
    - A project under a hidden parent directory shows as hidden.
 2. **#232 Third-party: derive `source` from `project_paths`** (from D2). Use one subtree predicate for the scanner, filter, count and label, and read `source` from the paths, not the stored column. Acceptance:
-   - Toggling Third-party updates the meta label at once.
+   - Toggling Third-party on a project's own path updates the meta label at once.
    - A project under a third-party parent directory is counted and filtered as third-party.
 
 ## Open questions
