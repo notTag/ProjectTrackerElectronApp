@@ -65,26 +65,26 @@ describe('ticketShellCommand', () => {
   it('leads with the lane prompt, then the ticket', () => {
     const command = ticketShellCommand(ticket(), lane({ agentPrompt: 'Ship small diffs.' }))
     expect(command).toBe(
-      "claude --name '7-In-Development' 'Ship small diffs.\n\nTicket #7: Add the thing\nStatus: In Development\n\nMake it work.'"
+      "claude --name '7-In-Development' 'Ship small diffs.\n\nTicket #7: Add the thing\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.'"
     )
   })
 
   it('puts an agent\'s prompt flags between the CLI and the prompt', () => {
     const hermes = availableAgents({}).find((agent) => agent.id === 'hermes')
     const command = ticketShellCommand(ticket({ description: '' }), lane(), hermes)
-    expect(command).toBe("hermes chat -q 'Ticket #7: Add the thing\nStatus: In Development'")
+    expect(command).toBe("hermes chat -q 'Ticket #7: Add the thing\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
   })
 
   it('hands opencode its TUI prompt on --prompt, not as the project-dir positional', () => {
     const opencode = availableAgents({}).find((agent) => agent.id === 'opencode')
     const command = ticketShellCommand(ticket({ description: '' }), lane(), opencode)
-    expect(command).toBe("opencode --prompt 'Ticket #7: Add the thing\nStatus: In Development'")
+    expect(command).toBe("opencode --prompt 'Ticket #7: Add the thing\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
   })
 
   it('leaves agents with no session-name flag unnamed', () => {
     const codex = availableAgents({}).find((agent) => agent.id === 'codex')
     const command = ticketShellCommand(ticket({ description: '' }), lane(), codex)
-    expect(command).toBe("codex 'Ticket #7: Add the thing\nStatus: In Development'")
+    expect(command).toBe("codex 'Ticket #7: Add the thing\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
   })
 
   it('shell-quotes a session name the same way as the prompt', () => {
@@ -102,14 +102,14 @@ describe('ticketShellCommand', () => {
 
   it('omits an empty lane prompt and description rather than leaving blank gaps', () => {
     const command = ticketShellCommand(ticket({ description: '   ' }), lane())
-    expect(command).toBe("claude --name '7-In-Development' 'Ticket #7: Add the thing\nStatus: In Development'")
+    expect(command).toBe("claude --name '7-In-Development' 'Ticket #7: Add the thing\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
   })
 
   it('never starts the prompt with "-", which a CLI would parse as an option', () => {
     const bulletLane = lane({ agentPrompt: '- Create a PRD.\n- Add it to the ticket.' })
     const prompt = ticketAgentPrompt(ticket(), bulletLane)
     expect(prompt).toBe(
-      'Instructions:\n- Create a PRD.\n- Add it to the ticket.\n\nTicket #7: Add the thing\nStatus: In Development\n\nMake it work.'
+      'Instructions:\n- Create a PRD.\n- Add it to the ticket.\n\nTicket #7: Add the thing\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.'
     )
     const flagLikeLane = lane({ agentPrompt: '--dry-run first.' })
     expect(ticketAgentPrompt(ticket(), flagLikeLane)).toMatch(/^Instructions:\n--dry-run first\./)
@@ -181,7 +181,7 @@ describe('ticketShellCommand', () => {
 
   it('leaves a prompt that does not start with "-" unchanged', () => {
     const prompt = ticketAgentPrompt(ticket(), lane({ agentPrompt: 'Ship it.' }))
-    expect(prompt).toBe('Ship it.\n\nTicket #7: Add the thing\nStatus: In Development\n\nMake it work.')
+    expect(prompt).toBe('Ship it.\n\nTicket #7: Add the thing\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.')
   })
 
   it('carries every filled-in ticket field as context', () => {
@@ -379,7 +379,7 @@ describe('ticketShellCommand', () => {
 
   it("escapes a description's own single quotes so the shell string stays closed", () => {
     const command = ticketShellCommand(ticket({ description: "don't break" }), lane())
-    expect(command).toBe("claude --name '7-In-Development' 'Ticket #7: Add the thing\nStatus: In Development\n\ndon'\\''t break'")
+    expect(command).toBe("claude --name '7-In-Development' 'Ticket #7: Add the thing\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\ndon'\\''t break'")
   })
   it("uses a ticket's own branch, else a short one from its number and first title words", () => {
     expect(ticketBranchName(ticket({ branchName: 'feat/mine' }))).toBe('feat/mine')
@@ -468,7 +468,7 @@ describe('semantic version', () => {
   it('tells the agent how to set the version only in lanes with the toggle on', () => {
     const context = { projectPath: "/code/o'brien" }
     const unchanged = ticketAgentPrompt(ticket(), lane(), context)
-    expect(unchanged).toBe('Ticket #7: Add the thing\nStatus: In PR\n\nMake it work.')
+    expect(unchanged).toBe('Ticket #7: Add the thing\nStatus: In PR\n\nNo orchestrator is watching this ticket: send no messages to other sessions.\n\nMake it work.')
 
     const prompt = ticketAgentPrompt(ticket(), lane({ agentSetsVersion: true }), context)
     expect(prompt).toContain("Make it work.\n\nSemantic version: you decide whether this ticket's work needs a version")
@@ -577,7 +577,12 @@ describe('remote run prompt (#167)', () => {
     images: ['/Users/me/attachments/shot.png'],
     moveRules: 'tests pass'
   }
-  const sessionContext = { projectPath: '/code/app', sessionId: 'abc', tabTitle: '7-In-Development' }
+  const sessionContext = {
+    projectPath: '/code/app',
+    sessionId: 'abc',
+    tabTitle: '7-In-Development',
+    orchestratorName: 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a2b3c'
+  }
 
   it('drops every instruction that needs this Mac and says why', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, remoteHost: 'box' })
@@ -612,7 +617,25 @@ describe('remote run prompt (#167)', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, orchestratorHost: 'box' })
     expect(prompt).toContain('The orchestrator runs on box and cannot get messages from this machine: send it none.')
     expect(prompt).not.toContain('in every message to the orchestrator.')
+    expect(prompt).not.toContain('Your orchestrator is')
     expect(prompt).toContain('sqlite3')
+  })
+
+  it('addresses only its own orchestrator, by exact session name (#234)', () => {
+    const prompt = ticketAgentPrompt(remoteTicket, remoteLane, sessionContext)
+    expect(prompt).toContain(
+      'Your session id is abc; your tab is "7-In-Development". Your orchestrator is "AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a2b3c": send orchestrator messages only to it, and never message, resume or wake any other session. Include both, and "ticket #7", in every message to the orchestrator.'
+    )
+    expect(prompt).not.toContain('No orchestrator is watching')
+  })
+
+  it('tells a ticket with no orchestrator to message nobody (#234)', () => {
+    const { orchestratorName, ...manualRun } = sessionContext
+    const prompt = ticketAgentPrompt(remoteTicket, remoteLane, manualRun)
+    expect(orchestratorName).toBeTruthy()
+    expect(prompt).toContain('No orchestrator is watching this ticket: send no messages to other sessions.')
+    expect(prompt).not.toContain('Your orchestrator is')
+    expect(prompt).not.toContain('in every message to the orchestrator.')
   })
 
   it('keeps the not-reachable wording when the orchestrator is elsewhere (#165)', () => {

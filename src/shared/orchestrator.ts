@@ -64,6 +64,15 @@ export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>, projectPath: 
   return `${ORCHESTRATOR_TAB_TITLE_PREFIX}${firstCodePoints(laneSlug, laneSlugRoom)}${projectSuffix}`
 }
 
+export const orchestratorSessionName = (
+  orchestratorAgent: Agent,
+  lane: Pick<SwimLane, 'name'>,
+  projectPath: string
+): string | undefined => {
+  if (!orchestratorAgent.sessionNameArgs?.length) return undefined
+  return orchestratorTabTitle(lane, projectPath)
+}
+
 interface TerminalTabRecipes {
   listTabs: string
   closeTab: string

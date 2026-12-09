@@ -23,6 +23,7 @@ import {
   isRemoteMachine,
   launchOnMachine,
   LOCAL_MACHINE,
+  orchestratorSessionName,
   findAgent,
   homeRelativeRemotePath,
   finishedRunStatus,
@@ -219,10 +220,17 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
       const model = autoRunModelFor(toLane, autoRunDefaults, agents)
       const terminal = autoRunTerminalFor(toLane, autoRunDefaults, pickerTargetId)
       const useWorktrees = autoRunUsesWorktrees(toLane, laneHandoffs[0].ticket)
+      const orchestratorPicks = autoRunOrchestratorFor(toLane, autoRunDefaults, agents)
+      const orchestratorSettings = {
+        orchestratorAgentId: orchestratorPicks.orchestratorAgentId || undefined,
+        orchestratorModel: orchestratorPicks.orchestratorModel
+      }
+      const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents)
+      const orchestratorName = orchestratorSessionName(orchestratorChoice.agent, toLane, projectPath)
       const launches = laneHandoffs.map(({ ticket }) => {
         const machineRef = machineOf(ticket)
         const remoteHost = isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined
-        const promptContext = { ...store.promptContextFor(ticket, projectPath), agentFileContext, remoteHost }
+        const promptContext = { ...store.promptContextFor(ticket, projectPath), agentFileContext, remoteHost, orchestratorName }
         const launch = buildAutoRunLaunch(ticket, toLane, agent, promptContext, useWorktrees, model)
         return launchOnMachine(launch, machineRef)
       })
@@ -233,12 +241,6 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
       const orchestratorLane = ticketHost ? { ...toLane, orchestratorPollActive: true } : toLane
       const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath)
       const generatedContext = { ...boardContext, placement: { ticketHost } }
-      const orchestratorPicks = autoRunOrchestratorFor(toLane, autoRunDefaults, agents)
-      const orchestratorSettings = {
-        orchestratorAgentId: orchestratorPicks.orchestratorAgentId || undefined,
-        orchestratorModel: orchestratorPicks.orchestratorModel
-      }
-      const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents)
       const orchestratorFileReads = Promise.all([
         store.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),
         store.lanesWithAgentFileText(projectPath, generatedContext.lanes)
