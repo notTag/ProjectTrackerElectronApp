@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import TicketGraph from '@/components/TicketGraph.vue'
@@ -18,6 +18,8 @@ import DisplaySettings from '@/components/board/DisplaySettings.vue'
 import LaneSettingsModal from '@/components/board/LaneSettingsModal.vue'
 import NewTicketModal, { type TicketDraft, type TicketDraftSave } from '@/components/board/NewTicketModal.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
+import TicketContextMenu, { type MenuPoint } from '@/components/board/TicketContextMenu.vue'
+import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
@@ -31,9 +33,12 @@ import {
   buildAutoRunLaunch,
   buildHeadlessAutoRunEntry,
   buildOrchestratorLaunch,
+  carriedTickets,
   effectiveMachine,
   findAgent,
+  isAgentRunningOn,
   isRemoteMachine,
+  isTicketOnActiveWorkflow,
   joinNotices,
   launchOnMachine,
   LOCAL_MACHINE,
@@ -42,13 +47,15 @@ import {
   ticketMachinesHost,
   splitRunnable,
   ticketsToRun,
+  workflowMoveSplit,
   TICKET_DESCRIPTION_TEMPLATE,
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
   type Agent,
   type GraphPosition,
   type SwimLane,
-  type Ticket
+  type Ticket,
+  type WorkflowSummary
 } from '@/shared/projectTypes'
 
 const router = useRouter()
@@ -137,7 +144,8 @@ const anyModalOpen = computed(
         autoRunConfirmLaneId.value ||
         ticketPendingDeletion.value ||
         lanePendingDeletion.value ||
-        workflowsModalOpen.value
+        workflowsModalOpen.value ||
+        workflowMoveRequest.value
     )
 )
 
@@ -149,6 +157,76 @@ watch(projectPath, () => selectedTicketIds.value.clear())
 const toggleTicketSelected = (ticketId: string) => {
   if (selectedTicketIds.value.has(ticketId)) selectedTicketIds.value.delete(ticketId)
   else selectedTicketIds.value.add(ticketId)
+}
+
+const ticketMenu = ref<{ ticketId: string; position: MenuPoint } | null>(null)
+const ticketMenuTargets = computed(() => {
+  const menu = ticketMenu.value
+  return menu ? carriedTickets(menu.ticketId, selectedTicketIds.value, visibleTickets.value) : []
+})
+
+watch(ticketMenuTargets, (targets) => {
+  if (targets.length === 0) ticketMenu.value = null
+})
+
+const openTicketMenu = (position: MenuPoint, ticketId: string) => {
+  if (anyModalOpen.value) return
+  ticketMenu.value = { ticketId, position }
+}
+
+const focusTicketCard = async (ticketId: string) => {
+  await nextTick()
+  document.querySelector<HTMLElement>(`.ticket[data-ticket-id="${ticketId}"]`)?.focus()
+}
+
+const closeTicketMenu = () => {
+  const menu = ticketMenu.value
+  ticketMenu.value = null
+  if (menu) void focusTicketCard(menu.ticketId)
+}
+
+const END_OF_LANE = { beforeTicketId: null, afterTicketId: null }
+
+const moveMenuTicketsToLane = async (laneId: string) => {
+  const menu = ticketMenu.value
+  if (!menu) return
+  const ticketsOutsideLane = ticketMenuTargets.value.filter((ticket) => ticket.laneId !== laneId)
+  const ticketIdsToMove = ticketsOutsideLane.map((ticket) => ticket.id)
+  ticketMenu.value = null
+  await store.dropTickets(projectPath.value, ticketIdsToMove, laneId, END_OF_LANE)
+  await focusTicketCard(menu.ticketId)
+}
+
+const openMenuTicket = () => {
+  const menu = ticketMenu.value
+  ticketMenu.value = null
+  if (menu) openTicketId.value = menu.ticketId
+}
+
+const workflowMoveRequest = ref<{ workflow: WorkflowSummary; ticketIds: string[] } | null>(null)
+
+const workflowMoveSplitNow = computed(() => {
+  const request = workflowMoveRequest.value
+  if (!request) return null
+  const ticketById = new Map(board.value.tickets.map((ticket) => [ticket.id, ticket]))
+  const requestedTickets = request.ticketIds.flatMap((ticketId) => ticketById.get(ticketId) ?? [])
+  const isRunning = (ticket: Ticket) => isAgentRunningOn(store.agentRunning, ticket)
+  return workflowMoveSplit(board.value, request.workflow, requestedTickets, isRunning)
+})
+
+const requestWorkflowMove = (workflow: WorkflowSummary) => {
+  const ticketIds = ticketMenuTargets.value.map((ticket) => ticket.id)
+  ticketMenu.value = null
+  workflowMoveRequest.value = { workflow, ticketIds }
+}
+
+const confirmWorkflowMove = async (laneId: string) => {
+  const movedIds = workflowMoveSplitNow.value?.movable.map((ticket) => ticket.id) ?? []
+  workflowMoveRequest.value = null
+  if (movedIds.length === 0) return
+  await store.dropTickets(projectPath.value, movedIds, laneId, END_OF_LANE)
+  const leftTheBoard = !isTicketOnActiveWorkflow(board.value, { laneId })
+  if (leftTheBoard) movedIds.forEach((ticketId) => selectedTicketIds.value.delete(ticketId))
 }
 
 const switchBoardView = (view: 'lanes' | 'graph') => {
@@ -207,6 +285,7 @@ const closeModals = () => {
   autoRunConfirmLaneId.value = null
   ticketPendingDeletion.value = null
   lanePendingDeletionId.value = null
+  workflowMoveRequest.value = null
 }
 
 const isFilterShortcut = (event: KeyboardEvent) => {
@@ -224,6 +303,14 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
   }
   if (event.key !== 'Escape') return
   const claimEscape = () => event.preventDefault()
+  if (ticketMenu.value) {
+    closeTicketMenu()
+    return claimEscape()
+  }
+  if (workflowMoveRequest.value) {
+    workflowMoveRequest.value = null
+    return claimEscape()
+  }
   // Claimed before anything else: an unhandled Escape leaves the board.
   if (lanesComponent.value?.cancelDragOnEscape()) return claimEscape()
   if (ticketModalComponent.value?.closeMenuOnEscape()) return claimEscape()
@@ -567,8 +654,30 @@ const launchTerminalAutoRun = async (
       @new-ticket="startTicketDraft"
       @new-lane="laneDraftName = ''"
       @toggle-selected="toggleTicketSelected"
+      @ticket-menu="openTicketMenu"
     />
   </main>
+
+  <TicketContextMenu
+    v-if="ticketMenu && ticketMenuTargets.length > 0"
+    :key="`${ticketMenu.ticketId}:${ticketMenu.position.x}:${ticketMenu.position.y}`"
+    :tickets="ticketMenuTargets"
+    :position="ticketMenu.position"
+    @move-to-lane="moveMenuTicketsToLane"
+    @pick-workflow="requestWorkflowMove"
+    @open="openMenuTicket"
+    @close="closeTicketMenu"
+  />
+
+  <WorkflowMoveDialog
+    v-if="workflowMoveRequest && workflowMoveSplitNow"
+    :board="board"
+    :workflow="workflowMoveRequest.workflow"
+    :tickets="workflowMoveSplitNow.movable"
+    :skipped="workflowMoveSplitNow.skipped"
+    @cancel="workflowMoveRequest = null"
+    @confirm="confirmWorkflowMove"
+  />
 
   <WorkflowsModal v-if="workflowsModalOpen" :project-path="projectPath" @close="workflowsModalOpen = false" />
 
