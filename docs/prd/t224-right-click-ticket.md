@@ -100,7 +100,7 @@ Moving a ticket today means dragging it to another column, or opening the ticket
 
 ## Work location
 - Branch: `t224-right-click-ticket`
-- Worktree: `/home/nicktag/projects/ProjectTracker/.worktrees/t224`
+- Worktree: `/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t224`
 
 ## Open questions
 - None.
