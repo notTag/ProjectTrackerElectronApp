@@ -264,6 +264,74 @@ describe('Move to on completion', () => {
     expect(storedTicket(store)).toMatchObject({ laneId: 'prd', moveOnComplete: true })
   })
 
+  describe('remote ▶ Run with Next Lane rules', () => {
+    const remote = { machine: 'box', remotePath: '~/app' }
+    const routedStore = ({ armed = true } = {}) => {
+      const store = useProjectsStore()
+      const state = stateWithTicketIn('prd')
+      const prdLane = getBoard(state, PROJECT_PATH).lanes.find((lane) => lane.id === 'prd')!
+      Object.assign(prdLane, { nextLaneId: 'dev', nextLaneRules: [{ rule: 'needs rethinking', laneId: 'idea' }] })
+      const ticket = getBoard(state, PROJECT_PATH).tickets[0]
+      Object.assign(ticket, { moveOnComplete: armed })
+      store.state = state
+      return { store, ticket }
+    }
+    const runRemotely = async (store: ReturnType<typeof useProjectsStore>, output: string, result = { succeeded: true }) => {
+      api.runTicketAgent.mockResolvedValue({ output, ...result })
+      await store.runTicketAgent(PROJECT_PATH, storedTicket(store), 'claude', 'prompt', { remote })
+    }
+
+    it('moves to the reported routed lane instead of the default Next Lane', async () => {
+      const { store } = routedStore()
+      await runRemotely(store, 'done\nNEXT LANE: idea\nRUN STATUS: done')
+      expect(storedTicket(store)).toMatchObject({ laneId: 'idea', moveOnComplete: false })
+      expect(api.updateTicket).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      ['an unknown id', 'NEXT LANE: shipping'],
+      ['a missing line', 'done']
+    ])('falls back to the default Next Lane on %s', async (_case, output) => {
+      const { store } = routedStore()
+      await runRemotely(store, output)
+      expect(storedTicket(store).laneId).toBe('dev')
+    })
+
+    it.each([
+      ['blocked', { succeeded: false, blocked: true }],
+      ['failed', { succeeded: false }]
+    ])('writes nothing for a %s run', async (_case, result) => {
+      const { store } = routedStore()
+      await runRemotely(store, 'NEXT LANE: idea', result)
+      expect(storedTicket(store).laneId).toBe('prd')
+      expect(storedTicket(store).moveToLaneId).toBeUndefined()
+    })
+
+    it('writes nothing when the ticket was dragged out of the run lane mid-run', async () => {
+      const { store } = routedStore()
+      api.runTicketAgent.mockImplementation(async () => {
+        storedTicket(store).laneId = 'dev'
+        return { output: 'NEXT LANE: idea', succeeded: true }
+      })
+      await store.runTicketAgent(PROJECT_PATH, storedTicket(store), 'claude', 'prompt', { remote })
+      expect(storedTicket(store).laneId).toBe('dev')
+      expect(storedTicket(store).moveToLaneId).toBeUndefined()
+    })
+
+    it('ignores the line on a local run', async () => {
+      const { store } = routedStore()
+      api.runTicketAgent.mockResolvedValue({ output: 'NEXT LANE: idea', succeeded: true })
+      await store.runTicketAgent(PROJECT_PATH, storedTicket(store), 'claude', 'prompt')
+      expect(storedTicket(store).laneId).toBe('dev')
+    })
+
+    it('sets the target without arming or moving an unarmed ticket', async () => {
+      const { store } = routedStore({ armed: false })
+      await runRemotely(store, 'NEXT LANE: idea')
+      expect(storedTicket(store)).toMatchObject({ laneId: 'prd', moveToLaneId: 'idea', moveOnComplete: false })
+    })
+  })
+
   it('moves on a checklist ticked done in this window, and full auto hands the move off', async () => {
     const { store } = armedStore({ fullAuto: true })
 
