@@ -29,7 +29,8 @@ The ticket has only the title "test" and no description, so it is treated as a s
 - Any change to app behaviour. If this ticket was meant to be a real feature, replace the title and description, and the Idea lane can be rerun.
 
 ## Notes from the run
-- When the agent started, `ListAgents` found no orchestrator session reachable on this machine, so the start and completion messages couldn't be delivered. The orchestrator runs on the other machine; the completion report is also written below so it can be picked up from the branch.
+- First run (session `de65dfbd`): `ListAgents` found no orchestrator session reachable, so the start and completion messages couldn't be delivered. The completion report is also written below so it can be picked up from the branch.
+- Second run (2026-12-08, session `b36d6f69-1dff-48c8-9d41-062c6d47fe6a`, tab `235-Idea-test · b36d6f69`): the metadata from the first run was checked and kept. The orchestrator session `ClaudeBrain` was reachable on the pc, and the start and completion messages were sent to it.
 
 ## Completion report
 - Ticket: #235
