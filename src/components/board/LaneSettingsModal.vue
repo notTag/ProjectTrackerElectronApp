@@ -247,7 +247,8 @@ const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) =
 const saveOrchestratorPromptAsAppDefault = async (lane: SwimLane) => {
   delete uncommittedPrompts.orchestrator
   const typedPrompt = lanePromptDraft.value.orchestrator
-  await store.saveDefaultOrchestratorPrompt(typedPrompt)
+  const saved = await store.saveDefaultOrchestratorPrompt(typedPrompt)
+  if (!saved) return
   editLane(lane, { currentAgentOrchestratorPrompt: '' })
 }
 
@@ -454,6 +455,7 @@ defineExpose({
               class="secondary lane-prompt-save-default"
               type="button"
               title="Every lane without its own prompt uses this, in every project"
+              @mousedown.prevent
               @click="saveOrchestratorPromptAsAppDefault(lane)"
             >
               Save as app default
@@ -462,6 +464,7 @@ defineExpose({
               v-if="!openLaneUsesAppDefault"
               class="secondary lane-prompt-restore-app-default"
               type="button"
+              @mousedown.prevent
               @click="restoreAppOrchestratorPrompt(lane)"
             >
               Restore app default

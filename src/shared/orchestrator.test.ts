@@ -202,6 +202,7 @@ describe('Auto Run orchestrator', () => {
       expect(inlined).toContain('Lane instructions')
       expect(inlined.endsWith('Close fast.')).toBe(true)
       expect(withLaneInstructionsInlined('Watch {{tickets}}', steered)).toBe('Watch {{tickets}}')
+      expect(withLaneInstructionsInlined('{{Lane_Instructions}}', steered).endsWith('Close fast.')).toBe(true)
     })
   })
 

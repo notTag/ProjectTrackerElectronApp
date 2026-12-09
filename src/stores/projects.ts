@@ -328,7 +328,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async saveDefaultOrchestratorPrompt(defaultAgentOrchestratorPrompt: string) {
-      await this.save((currentState) => ({ ...currentState, defaultAgentOrchestratorPrompt }))
+      return this.save((currentState) => ({ ...currentState, defaultAgentOrchestratorPrompt }))
     },
 
     async addLane(projectPath: string, name: string, fields: Partial<Omit<SwimLane, 'id' | 'name'>> = {}) {

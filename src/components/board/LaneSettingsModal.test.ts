@@ -7,7 +7,7 @@ import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/s
 import LaneSettingsModal from './LaneSettingsModal.vue'
 
 const editLane = vi.fn()
-const saveDefaultOrchestratorPrompt = vi.fn(async () => undefined)
+const saveDefaultOrchestratorPrompt = vi.fn(async () => true)
 const APP_DEFAULT = 'App default {{tickets}} {{ticket_numbers}}'
 const emptyBoard = { lanes: [], tickets: [] }
 const preferences = ref({ hiddenLaneModalFields: [] as string[], hiddenLaneModalFieldsByLane: {} as Record<string, string[]> })
@@ -110,5 +110,13 @@ describe('LaneSettingsModal orchestrator prompt source', () => {
     await Promise.resolve()
     expect(saveDefaultOrchestratorPrompt).toHaveBeenCalledWith(typedPrompt)
     expect(editLane).toHaveBeenCalledWith(lane, { currentAgentOrchestratorPrompt: '' })
+  })
+
+  it('Save as app default keeps the lane prompt when the save fails', async () => {
+    saveDefaultOrchestratorPrompt.mockResolvedValueOnce(false)
+    const lane = ownPromptLane()
+    await mountLane(lane).get('.lane-prompt-save-default').trigger('click')
+    await Promise.resolve()
+    expect(editLane).not.toHaveBeenCalled()
   })
 })

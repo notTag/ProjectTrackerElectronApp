@@ -433,7 +433,11 @@ export const laneOrchestratorPrompt = (lane: SwimLane, appDefaultPrompt: string)
   nonBlankPrompt(lane.currentAgentOrchestratorPrompt) || appDefaultPrompt
 
 export const withLaneInstructionsInlined = (prompt: string, lane: SwimLane): string =>
-  replacedToken(prompt, ORCHESTRATOR_PROMPT_TOKENS.laneInstructions, laneInstructionsSection(lane.orchestratorPrompt))
+  fillTokens(
+    prompt,
+    { laneInstructions: ORCHESTRATOR_PROMPT_TOKENS.laneInstructions },
+    { laneInstructions: laneInstructionsSection(lane.orchestratorPrompt) }
+  )
 
 export const legacyLaneTemplate = (laneId: string, projectPath: string, laneInstructions: string): string => {
   const firstTemplate = ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS[0]
