@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { shallowMount } from '@vue/test-utils'
+import { flushPromises, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
@@ -71,5 +71,62 @@ describe('TicketModal Full auto', () => {
 
   it('no longer has the body checkbox', () => {
     expect(mountTicket(ticketWith(true)).find('#ticket-full-auto-label').exists()).toBe(false)
+  })
+})
+
+describe('TicketModal text fields while a refresh lands', () => {
+  const savedTicket = { ...ticketWith(false), description: 'Saved description', title: 'Saved title' }
+  const refreshedCopyOf = (ticket: Ticket, changes: Partial<Ticket> = {}) => ({ ...ticket, ...changes })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    updateTicket.mockClear()
+    preferences.value = { hiddenModalFields: [] }
+  })
+
+  it('keeps the typed description when the ticket refreshes mid-typing, then saves it', async () => {
+    const modal = mountTicket(savedTicket)
+    const description = modal.get('textarea')
+    await description.trigger('focus')
+    await description.setValue('Typed but not saved')
+
+    await modal.setProps({ ticket: refreshedCopyOf(savedTicket) })
+
+    expect((description.element as HTMLTextAreaElement).value).toBe('Typed but not saved')
+    await description.trigger('change')
+    expect(updateTicket).toHaveBeenCalledWith('/project', 't1', { description: 'Typed but not saved' })
+  })
+
+  it('keeps the typed draft over an outside write to the same field', async () => {
+    const modal = mountTicket(savedTicket)
+    const title = modal.get('.ticket-title-input')
+    await title.trigger('focus')
+    await title.setValue('My new title')
+
+    await modal.setProps({ ticket: refreshedCopyOf(savedTicket, { title: 'Agent title' }) })
+
+    expect((title.element as HTMLInputElement).value).toBe('My new title')
+  })
+
+  it('shows outside writes live in fields the user is not editing', async () => {
+    const modal = mountTicket(savedTicket)
+    await modal.get('.ticket-title-input').trigger('focus')
+
+    await modal.setProps({ ticket: refreshedCopyOf(savedTicket, { description: 'Agent description' }) })
+
+    expect((modal.get('textarea').element as HTMLTextAreaElement).value).toBe('Agent description')
+  })
+
+  it('shows the stored value again once the field is left without a change', async () => {
+    const modal = mountTicket(savedTicket)
+    const description = modal.get('textarea')
+    await description.trigger('focus')
+    await description.setValue('Abandoned draft')
+    await modal.setProps({ ticket: refreshedCopyOf(savedTicket, { description: 'Agent description' }) })
+
+    await description.trigger('blur')
+    await flushPromises()
+
+    expect((description.element as HTMLTextAreaElement).value).toBe('Agent description')
   })
 })

@@ -169,11 +169,66 @@ const cancelTicketEdits = () => {
   if (valuesBeforeEdit.size > 0) void store.updateTicket(projectPath.value, ticketId, restorePatch)
 }
 
+let latestFieldSave: Promise<unknown> = Promise.resolve()
+
+const trackFieldSave = (saving: Promise<unknown>) => {
+  latestFieldSave = saving.catch(() => undefined)
+  return saving
+}
+
 const editTicket = (ticket: Ticket, patch: TicketPatch) => {
   const editsOpenTicket = ticket.id === props.ticket.id
   if (editsOpenTicket) rememberValuesBeforeEdit(ticket, patch)
-  void store.updateTicket(projectPath.value, ticket.id, patch)
+  void trackFieldSave(store.updateTicket(projectPath.value, ticket.id, patch))
 }
+
+type DraftField =
+  | 'title'
+  | 'description'
+  | 'labels'
+  | 'version'
+  | 'branchName'
+  | 'worktreePath'
+  | 'pullRequestUrl'
+  | 'moveRules'
+type FieldDraft = { field: DraftField; text: string; focused: boolean }
+
+const fieldDraft = ref<FieldDraft | null>(null)
+
+const textOf = (event: Event) => (event.target as HTMLInputElement | HTMLTextAreaElement).value
+
+const keepsDraftAfterBlur = (draft: FieldDraft) => draft.field === 'version' && versionInvalid.value
+
+const releaseDraft = async (draft: FieldDraft) => {
+  draft.focused = false
+  await latestFieldSave
+  const draftReplaced = fieldDraft.value !== draft
+  if (draftReplaced || keepsDraftAfterBlur(draft)) return
+  fieldDraft.value = null
+}
+
+const draftOf = (field: DraftField) => (fieldDraft.value?.field === field ? fieldDraft.value : null)
+
+const showFieldText = (field: DraftField, input: HTMLInputElement, text: string) => {
+  input.value = text
+  const draft = draftOf(field)
+  if (draft) draft.text = text
+}
+
+const draftBinding = (field: DraftField, storedText: string) => ({
+  value: draftOf(field)?.text ?? storedText,
+  onFocus: (event: Event) => {
+    fieldDraft.value = { field, text: textOf(event), focused: true }
+  },
+  onInput: (event: Event) => {
+    const draft = draftOf(field)
+    if (draft) draft.text = textOf(event)
+  },
+  onBlur: () => {
+    const draft = draftOf(field)
+    if (draft) void releaseDraft(draft)
+  }
+})
 
 const TICKET_FULL_AUTO_EXPLANATION =
   "Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
@@ -204,7 +259,7 @@ const editTicketVersion = (ticket: Ticket, input: HTMLInputElement) => {
   const version = normalizeSemanticVersion(input.value)
   versionInvalid.value = version === null
   if (version === null) return
-  input.value = version ?? ''
+  showFieldText('version', input, version ?? '')
   editTicket(ticket, { version })
 }
 
@@ -212,6 +267,8 @@ const editTicketVersion = (ticket: Ticket, input: HTMLInputElement) => {
 // invalid text the error was about.
 watch(() => props.ticket.version, () => {
   versionInvalid.value = false
+  const versionDraft = draftOf('version')
+  if (versionDraft && !versionDraft.focused) fieldDraft.value = null
 })
 
 // Drafts, errors and the cancel snapshot belong to the ticket they were made
@@ -226,6 +283,7 @@ watch(
       linkDraftInvalid.value = false
     }
     modalFieldsMenuOpen.value = false
+    fieldDraft.value = null
     valuesBeforeEdit.clear()
     pullRequestError.value = null
     versionInvalid.value = false
@@ -237,11 +295,12 @@ watch(
 // A new URL points at a different PR, so the cached state is dropped rather
 // than shown against it until the refresh lands.
 const overridePullRequestUrl = async (ticket: Ticket, rawUrl: string) => {
-  await store.updateTicket(projectPath.value, ticket.id, {
+  const saving = store.updateTicket(projectPath.value, ticket.id, {
     pullRequestUrl: rawUrl.trim() || undefined,
     pullRequestState: undefined,
     pullRequestMergedAt: undefined
   })
+  await trackFieldSave(saving)
   await refreshOpenTicketPullRequest()
 }
 
@@ -543,7 +602,7 @@ defineExpose({
       </div>
       <input
         class="ticket-title-input"
-        :value="ticket.title"
+        v-bind="draftBinding('title', ticket.title)"
         @change="editTicket(ticket, { title: ($event.target as HTMLInputElement).value })"
       />
 
@@ -604,7 +663,7 @@ defineExpose({
           <label v-if="!hidesModalField('description')">
             Description
             <textarea
-              :value="ticket.description"
+              v-bind="draftBinding('description', ticket.description)"
               placeholder="Details, acceptance criteria, links..."
               @change="editTicket(ticket, { description: ($event.target as HTMLTextAreaElement).value })"
             />
@@ -613,7 +672,7 @@ defineExpose({
           <label v-if="!hidesModalField('labels')">
             Labels
             <input
-              :value="formatLabels(ticket.labels)"
+              v-bind="draftBinding('labels', formatLabels(ticket.labels))"
               placeholder="bug, ui, needs-design"
               @change="editTicketLabels(ticket, ($event.target as HTMLInputElement).value)"
             />
@@ -624,7 +683,7 @@ defineExpose({
             Version
             <input
               class="agent-file-path"
-              :value="ticket.version ?? ''"
+              v-bind="draftBinding('version', ticket.version ?? '')"
               placeholder="1.4.0"
               @change="editTicketVersion(ticket, $event.target as HTMLInputElement)"
             />
@@ -645,7 +704,7 @@ defineExpose({
             Branch
             <input
               class="agent-file-path"
-              :value="ticket.branchName ?? ''"
+              v-bind="draftBinding('branchName', ticket.branchName ?? '')"
               placeholder="feat/board-ticket-fields"
               @change="editTicket(ticket, { branchName: trimmedInputValue($event) })"
             />
@@ -655,7 +714,7 @@ defineExpose({
             Worktree
             <input
               class="agent-file-path"
-              :value="ticket.worktreePath ?? ''"
+              v-bind="draftBinding('worktreePath', ticket.worktreePath ?? '')"
               placeholder="/Users/me/Code/my-app-board-ticket-fields"
               @change="
                 editTicket(ticket, { worktreePath: trimmedInputValue($event) })
@@ -690,7 +749,7 @@ defineExpose({
               <input
                 type="url"
                 class="agent-file-path"
-                :value="ticket.pullRequestUrl ?? ''"
+                v-bind="draftBinding('pullRequestUrl', ticket.pullRequestUrl ?? '')"
                 placeholder="Found from the branch; paste https://github.com/owner/repo/pull/123 to override"
                 @change="overridePullRequestUrl(ticket, ($event.target as HTMLInputElement).value)"
               />
@@ -894,7 +953,7 @@ defineExpose({
           <label v-if="showsMoveRules">
             Move rules
             <textarea
-              :value="ticket.moveRules ?? ''"
+              v-bind="draftBinding('moveRules', ticket.moveRules ?? '')"
               placeholder="One rule per line, e.g. PR merged; no open questions"
               @change="editTicket(ticket, { moveRules: ($event.target as HTMLTextAreaElement).value })"
             />
