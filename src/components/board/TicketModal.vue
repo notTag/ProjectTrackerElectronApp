@@ -179,7 +179,8 @@ const trackFieldSave = (saving: Promise<unknown>) => {
 const editTicket = (ticket: Ticket, patch: TicketPatch) => {
   const editsOpenTicket = ticket.id === props.ticket.id
   if (editsOpenTicket) rememberValuesBeforeEdit(ticket, patch)
-  void trackFieldSave(store.updateTicket(projectPath.value, ticket.id, patch))
+  const saving = store.updateTicket(projectPath.value, ticket.id, patch)
+  void trackFieldSave(saving)
 }
 
 type DraftField =
@@ -191,42 +192,43 @@ type DraftField =
   | 'worktreePath'
   | 'pullRequestUrl'
   | 'moveRules'
-type FieldDraft = { field: DraftField; text: string; focused: boolean }
+type FieldDraft = { text: string; focused: boolean }
 
-const fieldDraft = ref<FieldDraft | null>(null)
+const fieldDrafts = ref<Partial<Record<DraftField, FieldDraft>>>({})
 
 const textOf = (event: Event) => (event.target as HTMLInputElement | HTMLTextAreaElement).value
 
-const keepsDraftAfterBlur = (draft: FieldDraft) => draft.field === 'version' && versionInvalid.value
+const keepsDraftAfterBlur = (field: DraftField) => field === 'version' && versionInvalid.value
 
-const releaseDraft = async (draft: FieldDraft) => {
+const releaseDraft = async (field: DraftField, draft: FieldDraft) => {
   draft.focused = false
   await latestFieldSave
-  const draftReplaced = fieldDraft.value !== draft
-  if (draftReplaced || keepsDraftAfterBlur(draft)) return
-  fieldDraft.value = null
+  const draftReplaced = fieldDrafts.value[field] !== draft
+  if (draftReplaced || keepsDraftAfterBlur(field)) return
+  delete fieldDrafts.value[field]
 }
-
-const draftOf = (field: DraftField) => (fieldDraft.value?.field === field ? fieldDraft.value : null)
 
 const showFieldText = (field: DraftField, input: HTMLInputElement, text: string) => {
   input.value = text
-  const draft = draftOf(field)
+  const draft = fieldDrafts.value[field]
   if (draft) draft.text = text
 }
 
+const windowLostFocus = (event: Event) => event.target === document.activeElement
+
 const draftBinding = (field: DraftField, storedText: string) => ({
-  value: draftOf(field)?.text ?? storedText,
+  value: fieldDrafts.value[field]?.text ?? storedText,
   onFocus: (event: Event) => {
-    fieldDraft.value = { field, text: textOf(event), focused: true }
+    fieldDrafts.value[field] = { text: textOf(event), focused: true }
   },
   onInput: (event: Event) => {
-    const draft = draftOf(field)
+    const draft = fieldDrafts.value[field]
     if (draft) draft.text = textOf(event)
   },
-  onBlur: () => {
-    const draft = draftOf(field)
-    if (draft) void releaseDraft(draft)
+  onBlur: (event: Event) => {
+    const draft = fieldDrafts.value[field]
+    if (!draft || windowLostFocus(event)) return
+    void releaseDraft(field, draft)
   }
 })
 
@@ -266,9 +268,9 @@ const editTicketVersion = (ticket: Ticket, input: HTMLInputElement) => {
 // A version written from outside (an agent's sqlite3 UPDATE) replaces whatever
 // invalid text the error was about.
 watch(() => props.ticket.version, () => {
+  if (fieldDrafts.value.version?.focused) return
   versionInvalid.value = false
-  const versionDraft = draftOf('version')
-  if (versionDraft && !versionDraft.focused) fieldDraft.value = null
+  delete fieldDrafts.value.version
 })
 
 // Drafts, errors and the cancel snapshot belong to the ticket they were made
@@ -283,7 +285,7 @@ watch(
       linkDraftInvalid.value = false
     }
     modalFieldsMenuOpen.value = false
-    fieldDraft.value = null
+    fieldDrafts.value = {}
     valuesBeforeEdit.clear()
     pullRequestError.value = null
     versionInvalid.value = false

@@ -129,4 +129,53 @@ describe('TicketModal text fields while a refresh lands', () => {
 
     expect((description.element as HTMLTextAreaElement).value).toBe('Agent description')
   })
+
+  it('keeps a left field showing its draft until its save lands, even after focusing the next field', async () => {
+    let finishSave = () => {}
+    updateTicket.mockImplementationOnce(() => new Promise<undefined>((resolve) => (finishSave = () => resolve(undefined))))
+    const modal = mountTicket(savedTicket)
+    const title = modal.get('.ticket-title-input')
+    await title.trigger('focus')
+    await title.setValue('New title')
+    await title.trigger('blur')
+
+    await modal.get('textarea').trigger('focus')
+    await modal.setProps({ ticket: refreshedCopyOf(savedTicket) })
+
+    expect((title.element as HTMLInputElement).value).toBe('New title')
+    finishSave()
+  })
+
+  it('keeps the draft when the window, not the field, loses focus', async () => {
+    const modal = shallowMount(TicketModal, {
+      props: { ticket: savedTicket, boardView: 'lanes' },
+      attachTo: document.body
+    })
+    const description = modal.get('textarea')
+    ;(description.element as HTMLTextAreaElement).focus()
+    await description.trigger('focus')
+    await description.setValue('Typed before switching windows')
+
+    await description.trigger('blur')
+    await flushPromises()
+    await modal.setProps({ ticket: refreshedCopyOf(savedTicket) })
+
+    expect((description.element as HTMLTextAreaElement).value).toBe('Typed before switching windows')
+    modal.unmount()
+  })
+
+  it('keeps invalid version text after moving to another field', async () => {
+    const modal = mountTicket(savedTicket)
+    const version = modal.get('input[placeholder="1.4.0"]')
+    await version.trigger('focus')
+    await version.setValue('not a version')
+    await version.trigger('change')
+    await version.trigger('blur')
+    await flushPromises()
+
+    await modal.get('textarea').trigger('focus')
+    await modal.setProps({ ticket: refreshedCopyOf(savedTicket) })
+
+    expect((version.element as HTMLInputElement).value).toBe('not a version')
+  })
 })
