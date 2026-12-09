@@ -386,6 +386,48 @@ describe('Auto Run orchestrator', () => {
       expect(terminal).toContain('custom title of t is "<TAB>"')
     })
 
+    describe('holds a close while the user may be typing in the tab', () => {
+      const guarded = (terminalId: string) => orchestratorPrompt(inDev, entries, context(terminalId))
+
+      it('checks idle input against 30 seconds in every scriptable terminal and Warp', () => {
+        for (const terminalId of ['ghostty', 'iterm2', 'terminal', 'warp']) {
+          const terminalPrompt = guarded(terminalId)
+          expect(terminalPrompt).toContain('HIDIdleTime')
+          expect(terminalPrompt).toContain('idle is under 30 seconds')
+          expect(terminalPrompt).toContain("don't close it this pass. A skipped close stays pending")
+          expect(terminalPrompt).toContain('#N tab left open: you were typing in it')
+          expect(terminalPrompt).toContain('A check that errors counts as the user typing.')
+        }
+      })
+
+      it('skips only the focused tab of a frontmost Ghostty or iTerm', () => {
+        expect(guarded('ghostty')).toContain('tell application "Ghostty" to if frontmost then get name of selected tab of front window')
+        expect(guarded('iterm2')).toContain('tell application "iTerm" to if frontmost then get name of current session of current window')
+      })
+
+      it("sends Terminal's ⌘W only to the target tab", () => {
+        const terminal = guarded('terminal')
+        const frontTabCheck = terminal.indexOf('\'if custom title of selected tab of front window is not "<TAB>" then return\'')
+        expect(frontTabCheck).toBeGreaterThan(-1)
+        expect(frontTabCheck).toBeLessThan(terminal.indexOf('keystroke "w"'))
+        expect(terminal).toContain('Closing brings the terminal to the front')
+        expect(terminal).toContain("count it as a skipped close and don't rerun it this pass")
+      })
+
+      it('holds a Warp kill while Warp is frontmost', () => {
+        const warp = guarded('warp')
+        expect(warp).toContain('lsappinfo info -only bundleid "$(lsappinfo front)"')
+        expect(warp.indexOf('HIDIdleTime')).toBeLessThan(warp.indexOf('kill -TERM <pid>'))
+      })
+
+      it('leaves remote and unscriptable orchestrators unguarded', () => {
+        const remote = orchestratorPrompt(inDev, entries, { ...context('ghostty'), placement: { orchestratorHost: 'Hetzner' } })
+        expect(remote).toContain('not reachable from Hetzner')
+        expect(remote).not.toContain('HIDIdleTime')
+        expect(guarded('hyper')).not.toContain('HIDIdleTime')
+      })
+    })
+
     // #106: closing on the done message alone races the agent's lane move.
     it('closes a tab only once its ticket left the lane, and never on an ambiguous title', () => {
       const steered = { ...inDev, orchestratorPrompt: 'Close the tab when the agent says it is done.' }
