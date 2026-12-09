@@ -112,11 +112,17 @@ describe('full auto handoff', () => {
       expect(store.notice).toBe('Auto Run opened 0 tabs plus an orchestrator tab in iTerm2.')
     })
 
-    it.each([
-      ['the terminal cannot tell', () => api.terminalTabsAlive.mockResolvedValue(['unknown'])],
-      ['the check fails', () => api.terminalTabsAlive.mockRejectedValue(new Error('osascript failed'))]
-    ])('opens an orchestrator and says so when %s whether one is open', async (_case, mockLiveness) => {
-      mockLiveness()
+    it('opens an orchestrator without a warning when the terminal reports its title missing', async () => {
+      api.terminalTabsAlive.mockResolvedValue(['unknown'])
+
+      const { store, orchestrator } = await handOffToNeverPollingDev()
+
+      expect(orchestrator).toEqual(orchestratorTab)
+      expect(store.notice).toBe('Auto Run opened 0 tabs plus an orchestrator tab in iTerm2.')
+    })
+
+    it('opens an orchestrator and says so when the open-tab check fails', async () => {
+      api.terminalTabsAlive.mockRejectedValue(new Error('osascript failed'))
 
       const { store, orchestrator } = await handOffToNeverPollingDev()
 

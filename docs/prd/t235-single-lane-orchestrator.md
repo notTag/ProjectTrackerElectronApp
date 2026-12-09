@@ -38,7 +38,7 @@ Secondary: `isTabOpen()` collapses `'unknown'` and IPC errors to `false`, so the
 - Second launch notice contains `(handed to the lane orchestrator already open)`.
 - Second ticket's agent messages the existing orchestrator; it re-gathers, lists the ticket, and closes its tab once the ticket leaves the lane.
 - Orchestrator tab closed before the second move → a new orchestrator opens as today.
-- Liveness `unknown` → orchestrator launches; notice says the open-tab check failed.
+- Liveness `unknown` (Ghostty/iTerm report a missing title this way) → orchestrator launches, plain notice. Check error → launches, notice says the check failed.
 - Polling lanes: unchanged.
 
 ## Tests (`src/stores/agentRuns.test.ts`)

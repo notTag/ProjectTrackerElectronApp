@@ -274,7 +274,7 @@ const tabLiveness = async (terminalId: string, title: string | undefined): Promi
   if (!title) return 'gone'
   try {
     const liveness = await projectTrackerApi.terminalTabsAlive(terminalId, [title])
-    return liveness?.[0] ?? 'unknown'
+    return liveness?.[0] === 'alive' ? 'alive' : 'gone'
   } catch {
     return 'unknown'
   }
