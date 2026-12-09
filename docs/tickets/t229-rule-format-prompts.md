@@ -2,8 +2,8 @@
 
 - Status: Idea → **PRD** (no open questions)
 - Branch: `t229-update-all-orchestrator`
-- Worktree: `.worktrees/t229` (`/home/nicktag/projects/ProjectTracker/.worktrees/t229` on the PC; created by the Idea-lane run)
-- Ticket file: `docs/tickets/t229-rule-format-prompts.md` (this file, on the branch). Copy into the tracker ticket when the DB is reachable: this run was on the PC, so the ticket row was not updated or moved.
+- Worktree: `/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t229` (Mac; an earlier PC run drafted this file at `/home/nicktag/projects/ProjectTracker/.worktrees/t229`)
+- Ticket file: `docs/tickets/t229-rule-format-prompts.md` (this file, on the branch). Copied into the tracker ticket description.
 
 ## Context
 Lane prompts have two views in Swimlane settings: **Text** (textarea) and **Rules** (`PromptRulesEditor`), toggled by `PromptViewToggle` (`src/components/board/LaneSettingsModal.vue:346`, `:425`). The split/join lives in `src/shared/moveRules.ts`:
