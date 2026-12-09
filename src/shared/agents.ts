@@ -328,7 +328,7 @@ const RULE_LINE_START = /^\s*(?:[-*]\s+)?$/
 const ruleContinuationIndent = (textBeforeToken: string): string =>
   RULE_LINE_START.test(textBeforeToken) ? textBeforeToken.replace(/\S/g, ' ') : ''
 
-export const indentContinuationLines = (value: string, indent: string): string =>
+const indentContinuationLines = (value: string, indent: string): string =>
   value
     .split('\n')
     .map((line, lineIndex) => (lineIndex === 0 || !line ? line : `${indent}${line}`))
