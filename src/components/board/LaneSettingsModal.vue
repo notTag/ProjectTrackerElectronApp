@@ -21,6 +21,7 @@ import {
   orchestratorPollActive,
   orchestratorPollMinutes,
   orchestratorPromptMissingTokens,
+  orchestratorPromptPatch,
   defaultOrchestratorPrompt,
   APP_ORCHESTRATOR_PROMPT_PATCH,
   agentPromptTokenHelp,
@@ -157,13 +158,6 @@ const openLaneOrchestratorPrompt = computed(
 
 const openLaneMissingOrchestratorTokens = computed(() => orchestratorPromptMissingTokens(openLaneOrchestratorPrompt.value))
 
-const orchestratorPromptPatch = (text: string): Partial<Omit<SwimLane, 'id'>> => {
-  const trimmedText = text.trim()
-  const matchesDefault = trimmedText === openLaneDefaultOrchestratorPrompt.value.trim()
-  if (!trimmedText || matchesDefault) return { currentAgentOrchestratorPrompt: '' }
-  return { currentAgentOrchestratorPrompt: text, orchestratorPrompt: '' }
-}
-
 const lanePromptSources: Record<LaneMarkdownKind, () => string> = {
   agent: () => props.lane.agentPrompt ?? '',
   orchestrator: () => openLaneOrchestratorPrompt.value
@@ -192,7 +186,7 @@ const uncommittedPrompts = reactive<Partial<Record<LaneMarkdownKind, { lane: Swi
 const hasUncommittedPrompts = computed(() => Object.keys(uncommittedPrompts).length > 0)
 
 const lanePromptPatch = (kind: LaneMarkdownKind, text: string): LanePromptPatch =>
-  kind === 'agent' ? { agentPrompt: text } : orchestratorPromptPatch(text)
+  kind === 'agent' ? { agentPrompt: text } : orchestratorPromptPatch(text, openLaneDefaultOrchestratorPrompt.value)
 
 const commitTypedPrompts = () => {
   for (const kind of ['agent', 'orchestrator'] as const) {

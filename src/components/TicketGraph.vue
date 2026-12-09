@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  defaultOrchestratorPrompt,
+  effectiveOrchestratorPrompt,
   graphPositionRightOf,
   laneGraphPosition,
   laneTransitions,
+  orchestratorPromptMissingTokens,
+  orchestratorPromptPatch,
+  rulesEditRewritesPrompt,
   type GraphPosition,
   type SwimLane,
   type Ticket
@@ -11,9 +16,9 @@ import {
 import { graphPanelStyle } from '@/modalWidth'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
+import { useBoardContext } from '@/components/board/boardContext'
 
-type PromptField = 'agentPrompt' | 'orchestratorPrompt'
-type LaneGraphPatch = Partial<Pick<SwimLane, PromptField | 'nextLaneId' | 'graphPosition'>>
+type LaneGraphPatch = Partial<Pick<SwimLane, 'agentPrompt' | 'currentAgentOrchestratorPrompt' | 'nextLaneId' | 'graphPosition'>>
 
 const props = defineProps<{ projectName: string; lanes: SwimLane[]; boardLanes: SwimLane[]; tickets: Ticket[]; ticketOpen: boolean }>()
 const emit = defineEmits<{ selection: []; editLane: [lane: SwimLane, patch: LaneGraphPatch]; addLane: [position: GraphPosition] }>()
@@ -263,14 +268,42 @@ const selectedLaneDetails = computed(() => {
   return { nextLaneName: laneLabel(nextLaneId), hasNextLane: Boolean(nextLaneId), incoming }
 })
 
-const promptSections: { field: PromptField; title: string }[] = [
-  { field: 'agentPrompt', title: 'Agent prompt' },
-  { field: 'orchestratorPrompt', title: 'Orchestrator prompt' }
-]
+const { autoRunTerminal, orchestratorContextFor } = useBoardContext()
 const agentFileName = (lane: SwimLane) => lane.agentFilePath.trim().split('/').pop()
 
-function saveLanePrompt(lane: SwimLane, field: PromptField, prompt: string) {
-  emit('editLane', lane, { [field]: prompt })
+interface LanePromptSection {
+  title: string
+  prompt: string
+  additionalContextFile?: string
+  missingTokens: string[]
+  patch: (prompt: string) => LaneGraphPatch
+}
+
+const selectedLanePromptSections = computed((): LanePromptSection[] => {
+  const lane = selectedLane.value
+  if (!lane) return []
+  const orchestratorContext = orchestratorContextFor(autoRunTerminal(lane))
+  const orchestratorDefault = defaultOrchestratorPrompt(lane, orchestratorContext)
+  const orchestratorPrompt = effectiveOrchestratorPrompt(lane, orchestratorContext)
+  return [
+    {
+      title: 'Agent prompt',
+      prompt: lane.agentPrompt ?? '',
+      additionalContextFile: agentFileName(lane),
+      missingTokens: [],
+      patch: (prompt) => ({ agentPrompt: prompt })
+    },
+    {
+      title: 'Orchestrator prompt',
+      prompt: orchestratorPrompt,
+      missingTokens: orchestratorPromptMissingTokens(orchestratorPrompt),
+      patch: (prompt) => orchestratorPromptPatch(prompt, orchestratorDefault)
+    }
+  ]
+})
+
+function saveLanePrompt(lane: SwimLane, section: LanePromptSection, prompt: string) {
+  emit('editLane', lane, section.patch(prompt))
 }
 
 function selectLane(id: string | null) {
@@ -339,15 +372,19 @@ function selectLane(id: string | null) {
         <p v-if="!selectedLaneDetails.hasNextLane">Next Lane: None — tickets stop here</p>
         <p v-else-if="selectedLaneDetails.nextLaneName">Next Lane: {{ selectedLaneDetails.nextLaneName }}</p>
         <p v-if="selectedLaneDetails.incoming.length">Incoming: {{ selectedLaneDetails.incoming.join(', ') }}</p>
-        <section v-for="section in promptSections" :key="section.field" class="graph-rules" :aria-label="section.title">
+        <section v-for="section in selectedLanePromptSections" :key="section.title" class="graph-rules" :aria-label="section.title">
           <h3 class="graph-details-heading">{{ section.title }}</h3>
-          <p v-if="section.field === 'agentPrompt' && agentFileName(selectedLane)" class="field-hint">Additional context: {{ agentFileName(selectedLane) }}</p>
+          <p v-if="section.additionalContextFile" class="field-hint">Additional context: {{ section.additionalContextFile }}</p>
           <PromptRulesEditor
             :key="selectedLane.id"
-            :prompt="selectedLane[section.field] ?? ''"
+            :prompt="section.prompt"
             :label="section.title"
-            @save="saveLanePrompt(selectedLane, section.field, $event)"
+            @save="saveLanePrompt(selectedLane, section, $event)"
           />
+          <p v-if="rulesEditRewritesPrompt(section.prompt)" class="field-hint">Editing here rewrites the prompt as a bullet list.</p>
+          <p v-if="section.missingTokens.length" class="field-hint field-error">
+            Missing {{ section.missingTokens.join(', ') }}: the orchestrator won't know which tickets to watch.
+          </p>
         </section>
       </template>
       <template v-else>

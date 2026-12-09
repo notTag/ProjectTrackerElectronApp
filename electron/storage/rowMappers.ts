@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isNextLaneRule, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isNextLaneRule, laneInstructionsBlock, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -67,6 +67,29 @@ export const withOrchestratorOverridesCopied = (lanesJson: string): string => {
       : laneRow
   )
   return JSON.stringify(copiedRows)
+}
+
+const savedOrchestratorPromptOf = (laneRow: Row): string => {
+  const current = asText(laneRow.current_agent_orchestrator_prompt) ?? ''
+  const savedDefault = asText(laneRow.default_agent_orchestrator_prompt) ?? ''
+  return current.trim() ? current : savedDefault
+}
+
+export const laneRowWithInstructionsFolded = (laneRow: Row): Row | undefined => {
+  const laneInstructions = asText(laneRow.orchestrator_prompt) ?? ''
+  const savedPrompt = savedOrchestratorPromptOf(laneRow)
+  if (!laneInstructions.trim() || !savedPrompt.trim()) return undefined
+  const foldedPrompt = [savedPrompt.trimEnd(), laneInstructionsBlock(laneInstructions)].join('\n\n')
+  return { ...laneRow, current_agent_orchestrator_prompt: foldedPrompt, orchestrator_prompt: '' }
+}
+
+export const withLaneInstructionsFolded = (lanesJson: string): string => {
+  const laneRows = parseJson<unknown>(lanesJson, undefined)
+  if (!Array.isArray(laneRows)) return lanesJson
+  const rows = laneRows as Row[]
+  const foldedRows = rows.map((laneRow) => laneRowWithInstructionsFolded(laneRow) ?? laneRow)
+  const nothingFolded = foldedRows.every((laneRow, index) => laneRow === rows[index])
+  return nothingFolded ? lanesJson : JSON.stringify(foldedRows)
 }
 
 export const ticketFromRow = (row: Row): Ticket => ({

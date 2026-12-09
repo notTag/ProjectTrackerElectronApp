@@ -233,10 +233,13 @@ const tabSection = (context: OrchestratorPromptContext, laneId: string): string 
 const LANE_INSTRUCTIONS_PRECEDENCE =
   'These override the Loop above (e.g. which tabs to close), but never the report-only rule or the rule to close a tab only after its ticket has left this lane.'
 
+export const laneInstructionsBlock = (laneInstructions: string): string =>
+  ['Lane instructions', LANE_INSTRUCTIONS_PRECEDENCE, laneInstructions.trim()].join('\n')
+
 const laneInstructionsSection = (lane: SwimLane): string => {
   const laneInstructions = lane.orchestratorPrompt?.trim() ?? ''
   if (!laneInstructions) return ''
-  return ['Lane instructions', LANE_INSTRUCTIONS_PRECEDENCE, laneInstructions].join('\n')
+  return laneInstructionsBlock(laneInstructions)
 }
 
 export const ORCHESTRATOR_PROMPT_TOKENS = {
@@ -420,6 +423,19 @@ const nonBlankPrompt = (prompt: string | undefined): string => (prompt?.trim() ?
 
 export const defaultOrchestratorPrompt = (lane: SwimLane, context: OrchestratorPromptContext): string =>
   nonBlankPrompt(lane.defaultAgentOrchestratorPrompt) || orchestratorPromptTemplate(lane, context)
+
+export const effectiveOrchestratorPrompt = (lane: SwimLane, context: OrchestratorPromptContext): string =>
+  nonBlankPrompt(lane.currentAgentOrchestratorPrompt) || defaultOrchestratorPrompt(lane, context)
+
+export const orchestratorPromptPatch = (
+  text: string,
+  defaultPrompt: string
+): Pick<SwimLane, 'currentAgentOrchestratorPrompt'> => {
+  const trimmedText = text.trim()
+  const matchesDefault = trimmedText === defaultPrompt.trim()
+  if (!trimmedText || matchesDefault) return { currentAgentOrchestratorPrompt: '' }
+  return { currentAgentOrchestratorPrompt: text }
+}
 
 export const APP_ORCHESTRATOR_PROMPT_PATCH = {
   defaultAgentOrchestratorPrompt: '',

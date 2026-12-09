@@ -23,6 +23,8 @@ import {
 import {
   APP_ORCHESTRATOR_PROMPT_PATCH,
   buildOrchestratorLaunch,
+  effectiveOrchestratorPrompt,
+  orchestratorPromptPatch,
   defaultOrchestratorPrompt,
   type MachinePlacement,
   ORCHESTRATOR_PROMPT_TOKENS,
@@ -252,6 +254,40 @@ describe('Auto Run orchestrator', () => {
       const withDefault = { ...edited, defaultAgentOrchestratorPrompt: 'Default {{tickets}}' }
       expect(defaultOrchestratorPrompt(withDefault, ghostty)).toBe('Default {{tickets}}')
       expect(defaultOrchestratorPrompt(edited, ghostty)).toBe(orchestratorPromptTemplate(inDev, ghostty))
+    })
+  })
+
+  describe('orchestratorPromptPatch', () => {
+    it('saves an edited prompt as the current prompt and leaves the legacy lane instructions alone', () => {
+      expect(orchestratorPromptPatch('- Watch {{tickets}}\n- Ping me', 'Default {{tickets}}')).toEqual({
+        currentAgentOrchestratorPrompt: '- Watch {{tickets}}\n- Ping me'
+      })
+    })
+
+    it('clears the current prompt when the edit is blank or matches the default', () => {
+      expect(orchestratorPromptPatch('  Default {{tickets}}\n', 'Default {{tickets}}')).toEqual({ currentAgentOrchestratorPrompt: '' })
+      expect(orchestratorPromptPatch(' \n ', 'Default {{tickets}}')).toEqual({ currentAgentOrchestratorPrompt: '' })
+    })
+  })
+
+  describe('effectiveOrchestratorPrompt', () => {
+    const ghostty = context('ghostty', 'Ghostty')
+    const entries = [ticket(12, 'First thing')].map((entry) => buildAutoRunLaunch(entry, inDev, DEFAULT_AGENT, {}, true))
+
+    it('is the current prompt, else the default', () => {
+      const withDefault = { ...inDev, defaultAgentOrchestratorPrompt: 'Default {{tickets}}' }
+      expect(effectiveOrchestratorPrompt(withDefault, ghostty)).toBe('Default {{tickets}}')
+      expect(effectiveOrchestratorPrompt({ ...withDefault, currentAgentOrchestratorPrompt: 'Current' }, ghostty)).toBe('Current')
+      expect(effectiveOrchestratorPrompt(inDev, ghostty)).toBe(orchestratorPromptTemplate(inDev, ghostty))
+    })
+
+    it('a rule added on top of a saved default reaches the launched orchestrator prompt', () => {
+      const withDefault = { ...inDev, defaultAgentOrchestratorPrompt: '- Watch {{ticket_numbers}}' }
+      const shownPrompt = effectiveOrchestratorPrompt(withDefault, ghostty)
+      const editedPrompt = `${shownPrompt}\n- Never merge on Fridays`
+      const patch = orchestratorPromptPatch(editedPrompt, defaultOrchestratorPrompt(withDefault, ghostty))
+      const launched = orchestratorPrompt({ ...withDefault, ...patch }, entries, ghostty)
+      expect(launched).toBe('- Watch 12\n- Never merge on Fridays')
     })
   })
 

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   createSeedState,
+  laneInstructionsBlock,
   UNASSIGNED_LANE_ID,
   updateLaneInBoard,
   type ProjectTrackerState
@@ -1928,6 +1929,47 @@ describe('closed_at triggers (#27)', () => {
     repository.updateSwimLane(projectPath, 'in-dev', { currentAgentOrchestratorPrompt: '' })
     new StateRepository(userDataPath)
     expect(currentPrompt('in-dev')).toBe('')
+    cli.close()
+  })
+
+  it('folds legacy lane instructions into a saved orchestrator prompt once, since a saved prompt never reads them', () => {
+    const { userDataPath, projectPath, cli } = setUp()
+    cli
+      .prepare(
+        `INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, orchestrator_prompt) VALUES ('unsaved', ?, 'Unsaved', '', '', 99, '- rule Z')`
+      )
+      .run(projectPath)
+    cli.exec(`
+      UPDATE swim_lanes SET orchestrator_prompt = '- rule X', current_agent_orchestrator_prompt = 'Watch {{tickets}}' WHERE id = 'in-dev';
+      UPDATE swim_lanes SET orchestrator_prompt = '- rule Y', default_agent_orchestrator_prompt = 'Default {{tickets}}' WHERE id = 'idea';
+      UPDATE schema_meta SET version = 8;
+    `)
+    const snapshotRows = [
+      { id: 'planned', orchestrator_prompt: '- rule W', current_agent_orchestrator_prompt: 'Snapshot {{tickets}}' },
+      { id: 'plain', orchestrator_prompt: '- rule V', current_agent_orchestrator_prompt: '' }
+    ]
+    cli
+      .prepare(`INSERT INTO workflows (id, project_path, name, position, lanes_json) VALUES ('other', ?, 'Other', 1, ?)`)
+      .run(projectPath, JSON.stringify(snapshotRows))
+    const laneRow = (laneId: string) =>
+      cli
+        .prepare('SELECT orchestrator_prompt AS legacy, current_agent_orchestrator_prompt AS current FROM swim_lanes WHERE id = ?')
+        .get(laneId)
+
+    new StateRepository(userDataPath)
+    expect(laneRow('in-dev')).toEqual({ legacy: '', current: `Watch {{tickets}}\n\n${laneInstructionsBlock('- rule X')}` })
+    expect(laneRow('idea')).toEqual({ legacy: '', current: `Default {{tickets}}\n\n${laneInstructionsBlock('- rule Y')}` })
+    expect(laneRow('unsaved')).toEqual({ legacy: '- rule Z', current: '' })
+    const snapshotJson = cli.prepare("SELECT lanes_json FROM workflows WHERE id = 'other'").get()?.lanes_json
+    expect(JSON.parse(String(snapshotJson))).toEqual([
+      { id: 'planned', orchestrator_prompt: '', current_agent_orchestrator_prompt: `Snapshot {{tickets}}\n\n${laneInstructionsBlock('- rule W')}` },
+      snapshotRows[1]
+    ])
+
+    cli.exec("UPDATE swim_lanes SET orchestrator_prompt = '- rule X' WHERE id = 'in-dev'")
+    const foldedOnce = laneRow('in-dev')
+    new StateRepository(userDataPath)
+    expect(laneRow('in-dev')).toEqual(foldedOnce)
     cli.close()
   })
 

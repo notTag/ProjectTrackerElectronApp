@@ -48,12 +48,14 @@ import {
   decodeBlobs,
   jsonOrNull,
   laneFromRow,
+  laneRowWithInstructionsFolded,
   nextLaneRulesFromJson,
   nextLaneRulesJson,
   parseJson,
   projectFromRow,
   ticketFromRow,
   ticketValues,
+  withLaneInstructionsFolded,
   withOrchestratorOverridesCopied,
   type Row
 } from './rowMappers.js'
@@ -62,6 +64,7 @@ import {
   CLOSED_AT_TRIGGERS_SQL,
   CLOSING_LANES_SCHEMA_VERSION,
   CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION,
+  LANE_INSTRUCTIONS_FOLDED_SCHEMA_VERSION,
   LANE_VISITS_SCHEMA_VERSION,
   PATH_KIND_HIDDEN,
   PATH_KIND_SCAN,
@@ -267,6 +270,7 @@ export class StateRepository {
       this.db.exec(CLOSED_AT_TRIGGERS_SQL)
       this.seedClosingLanesOnce()
       this.copyOrchestratorOverridesOnce()
+      this.foldLaneInstructionsIntoSavedPromptsOnce()
       this.backfillLaneVisitsOnce()
       this.renameLegacyDefaultWorkflow()
       this.removeRowsOfDeletedProjects()
@@ -360,6 +364,33 @@ export class StateRepository {
       if (copiedLanesJson === lanesJson) continue
       this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [
         copiedLanesJson,
+        String(workflow.project_path),
+        String(workflow.id)
+      ])
+    }
+  }
+
+  private foldLaneInstructionsIntoSavedPromptsOnce() {
+    if (this.storedSchemaVersion() >= LANE_INSTRUCTIONS_FOLDED_SCHEMA_VERSION) return
+    const laneRows = this.select(
+      `SELECT project_path, id, orchestrator_prompt, current_agent_orchestrator_prompt, default_agent_orchestrator_prompt
+       FROM swim_lanes WHERE trim(orchestrator_prompt) <> ''`
+    )
+    for (const laneRow of laneRows) {
+      const foldedRow = laneRowWithInstructionsFolded(laneRow)
+      if (!foldedRow) continue
+      this.run(
+        `UPDATE swim_lanes SET current_agent_orchestrator_prompt = ?, orchestrator_prompt = '' WHERE project_path = ? AND id = ?`,
+        [String(foldedRow.current_agent_orchestrator_prompt), String(laneRow.project_path), String(laneRow.id)]
+      )
+    }
+    const workflows = this.select('SELECT project_path, id, lanes_json FROM workflows')
+    for (const workflow of workflows) {
+      const lanesJson = String(workflow.lanes_json)
+      const foldedLanesJson = withLaneInstructionsFolded(lanesJson)
+      if (foldedLanesJson === lanesJson) continue
+      this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [
+        foldedLanesJson,
         String(workflow.project_path),
         String(workflow.id)
       ])
