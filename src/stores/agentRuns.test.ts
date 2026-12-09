@@ -79,20 +79,50 @@ describe('full auto handoff', () => {
     expect(orchestrator).toBeUndefined()
   })
 
-  it('opens a new orchestrator when the lane never polls, since an open one would never see the ticket', async () => {
-    const neverPolls = stateWithTicketIn('dev')
-    const devLane = getBoard(neverPolls, PROJECT_PATH).lanes.find((lane) => lane.id === 'dev')!
-    devLane.orchestratorPollActive = false
-    const store = useProjectsStore()
-    store.state = stateWithTicketIn('prd')
-    api.refreshProjectState.mockResolvedValue(neverPolls)
-    api.terminalTabsAlive.mockResolvedValue(['alive'])
+  describe('in a lane that never polls', () => {
+    const orchestratorTab = { title: 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94', command: 'orchestrate' }
 
-    await store.refresh()
-    await flushLaunches()
+    const handOffToNeverPollingDev = async () => {
+      const neverPolls = stateWithTicketIn('dev')
+      const devLane = getBoard(neverPolls, PROJECT_PATH).lanes.find((lane) => lane.id === 'dev')!
+      devLane.orchestratorPollActive = false
+      const store = useProjectsStore()
+      store.state = neverPolls
+      await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false, orchestratorTab)
+      const [, , , , orchestrator] = api.autoRunLane.mock.calls[0]
+      return { store, orchestrator }
+    }
 
-    const [, , , , orchestrator] = api.autoRunLane.mock.calls[0]
-    expect(orchestrator.title).toBe('AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94')
+    it("hands tickets to the lane's open orchestrator instead of opening another", async () => {
+      api.terminalTabsAlive.mockResolvedValue(['alive'])
+
+      const { store, orchestrator } = await handOffToNeverPollingDev()
+
+      expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', [orchestratorTab.title])
+      expect(orchestrator).toBeUndefined()
+      expect(store.notice).toBe('Auto Run opened 0 tabs (handed to the lane orchestrator already open) in iTerm2.')
+    })
+
+    it('opens an orchestrator when the lane has none open', async () => {
+      api.terminalTabsAlive.mockResolvedValue(['gone'])
+
+      const { store, orchestrator } = await handOffToNeverPollingDev()
+
+      expect(orchestrator).toEqual(orchestratorTab)
+      expect(store.notice).toBe('Auto Run opened 0 tabs plus an orchestrator tab in iTerm2.')
+    })
+
+    it.each([
+      ['the terminal cannot tell', () => api.terminalTabsAlive.mockResolvedValue(['unknown'])],
+      ['the check fails', () => api.terminalTabsAlive.mockRejectedValue(new Error('osascript failed'))]
+    ])('opens an orchestrator and says so when %s whether one is open', async (_case, mockLiveness) => {
+      mockLiveness()
+
+      const { store, orchestrator } = await handOffToNeverPollingDev()
+
+      expect(orchestrator).toEqual(orchestratorTab)
+      expect(store.notice).toBe("Auto Run opened 0 tabs plus an orchestrator tab (couldn't check for an open one) in iTerm2.")
+    })
   })
 
   it('launches In Development from ticket data when a ticket skips PRD with no agent run', async () => {
