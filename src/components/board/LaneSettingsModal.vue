@@ -167,7 +167,8 @@ const idleLaneStoreStatus = (): LaneStoreStatus => ({ savedMessage: '', error: '
 
 const openLaneOrchestratorDiffersFromAppDefault = computed(() => {
   const typedPrompt = lanePromptDraft.value.orchestrator.trim()
-  return typedPrompt !== '' && typedPrompt !== appDefaultOrchestratorPrompt.value.trim()
+  const untouchedAppDefault = openLaneUsesAppDefault.value && typedPrompt === openLaneOrchestratorPrompt.value.trim()
+  return typedPrompt !== '' && typedPrompt !== appDefaultOrchestratorPrompt.value.trim() && !untouchedAppDefault
 })
 
 for (const kind of ['agent', 'orchestrator'] as const) {
