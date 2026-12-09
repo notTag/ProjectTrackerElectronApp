@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import WorkflowHistoryList from '@/components/WorkflowHistoryList.vue'
 import WorkflowStoreSection from '@/components/WorkflowStoreSection.vue'
 import WorkflowsModal from '@/components/WorkflowsModal.vue'
+import { UNASSIGNED_LANE_NAME } from '@/shared/board'
 import {
   createSeedState,
   getBoard,
@@ -181,7 +182,7 @@ describe('WorkflowsModal delete buttons', () => {
     expect(html).toMatch(
       new RegExp(
         'aria-label="Delete Release" title="You are deleting Release\\. 1 ticket sits in its swimlanes\\. ' +
-          'Those in swimlanes no other workflow has will appear in the (&quot;|")No status(&quot;|") swimlane after deletion, ' +
+          'Those in swimlanes no other workflow has will appear in the (&quot;|")' + UNASSIGNED_LANE_NAME + '(&quot;|") swimlane after deletion, ' +
           'and finished ones will count as open again\\. Tickets in shared swimlanes stay where they are\\. ' +
           'The board switches to Development Workflow first\\."'
       )

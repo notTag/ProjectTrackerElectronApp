@@ -33,13 +33,13 @@ Deleting a workflow (#217) moves tickets in workflow-only swimlanes to No status
 ## Context
 - #217 added **Delete** to every workflow row in the Workflows modal except Development Workflow. Deleting moves tickets whose lane no remaining workflow has to No status (`unassigned`). The `tickets_closed_at_on_move` trigger then clears their `closed_at`, so finished tickets in a workflow-only Done-style lane count as open work again.
 - The user accepted this behaviour as long as the delete confirm warns about it.
-- The confirm is the `title` tooltip on the row's **Delete** button and on the ✓ confirm button that replaces it. Both use `deleteTitle(workflow)` (`src/components/WorkflowsModal.vue:149`), built from `ticketsSentence(ticketCount)` (`:143`):
+- The confirm is the `title` tooltip on the row's **Delete** button and on the ✓ confirm button that replaces it. Both use `deleteTitle(workflow)` (`src/components/WorkflowsModal.vue`), built from `ticketsSentence(ticketCount)`:
   - Tickets: `Delete <name>? N ticket(s) sit in its lanes; any in lanes no other workflow has move to No status.`
   - No tickets: `Delete <name>? No tickets sit in its lanes.`
   - Active workflow: adds ` The board switches to Development Workflow first.`
   - Agents running: `workflowBlockedTitle('Deleting a workflow', …)` (not changed here).
 - `N` comes from `ticketCountOf(workflow.id)` → `workflowTicketCount` (`src/shared/board.ts`). It counts every ticket in the workflow's lanes, including ones in shared lanes that won't move (#217 decision 4).
-- The No status lane is named by `UNASSIGNED_LANE_NAME = 'No status'` (`src/shared/board.ts:241`). The rest of the UI uses that spelling.
+- The No status lane is named by `UNASSIGNED_LANE_NAME = 'No status'` (`src/shared/board.ts`). The rest of the UI uses that spelling.
 - The current text is asserted in `src/components/WorkflowStoreSection.test.ts` (`describe('WorkflowsModal delete buttons')`, around lines 165–186). `feature-map.md:287` describes the tooltip.
 
 ## Proposed text
