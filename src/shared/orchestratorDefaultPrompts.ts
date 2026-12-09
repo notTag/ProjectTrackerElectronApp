@@ -65,7 +65,12 @@ const V2 = `- You are the Auto Run orchestrator for the "{{lane_name}}" lane of 
    Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen.
 {{lane_instructions}}`
 
-export const ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS: readonly string[] = [V1, V2]
+const V3 = V2.replace(
+  'including ones handed in after you started.',
+  'including ones handed in after you started. A ticket whose agent messages you ("ticket #<N>") joins them too, even if it already left this lane.'
+)
+
+export const ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS: readonly string[] = [V1, V2, V3]
 
 export const CURRENT_ORCHESTRATOR_DEFAULT_PROMPT = ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS.at(-1)!
 

@@ -383,7 +383,7 @@ describe('full auto', () => {
     expect(first.launch.title).not.toBe(second.launch.title)
     expect(first.launch.title?.endsWith(` · ${first.sessionId?.slice(0, 8)}`)).toBe(true)
     expect(first.launch.command).toContain(`Your session id is ${first.sessionId}; your tab is`)
-    expect(first.launch.command).toContain('Include both in every message to the orchestrator.')
+    expect(first.launch.command).toContain('in every message to the orchestrator.')
   })
 
   it('keeps the plain title and no session line for an agent that cannot resume', () => {

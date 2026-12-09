@@ -600,7 +600,7 @@ describe('remote run prompt (#167)', () => {
   it('leaves the local prompt as it was', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, sessionContext)
     expect(prompt).toContain('sqlite3')
-    expect(prompt).toContain('Include both in every message to the orchestrator.')
+    expect(prompt).toContain('in every message to the orchestrator.')
     expect(prompt).toContain('Worktree: /Users/me/code/app/.worktrees/t7')
     expect(prompt).toContain('/Users/me/attachments/shot.png')
     expect(prompt).not.toContain('Running on')
@@ -610,13 +610,13 @@ describe('remote run prompt (#167)', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, remoteHost: 'box', orchestratorHost: 'box' })
     expect(prompt).toContain('Running on box: the tracker database is not reachable. The orchestrator runs on this machine.')
     expect(prompt).not.toContain('the orchestrator are not reachable')
-    expect(prompt).toContain('Include both in every message to the orchestrator.')
+    expect(prompt).toContain('in every message to the orchestrator.')
   })
 
   it('tells local ticket agents the remote orchestrator cannot get their messages (#165)', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, { ...sessionContext, orchestratorHost: 'box' })
     expect(prompt).toContain('The orchestrator runs on box and cannot get messages from this machine: send it none.')
-    expect(prompt).not.toContain('Include both in every message to the orchestrator.')
+    expect(prompt).not.toContain('in every message to the orchestrator.')
     expect(prompt).not.toContain('Your orchestrator is')
     expect(prompt).toContain('sqlite3')
   })
@@ -624,7 +624,7 @@ describe('remote run prompt (#167)', () => {
   it('addresses only its own orchestrator, by exact session name (#234)', () => {
     const prompt = ticketAgentPrompt(remoteTicket, remoteLane, sessionContext)
     expect(prompt).toContain(
-      'Your session id is abc; your tab is "7-In-Development". Your orchestrator is "AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a2b3c": send orchestrator messages only to it, and never message, resume or wake any other session. Include both in every message to the orchestrator.'
+      'Your session id is abc; your tab is "7-In-Development". Your orchestrator is "AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a2b3c": send orchestrator messages only to it, and never message, resume or wake any other session. Include both, and "ticket #7", in every message to the orchestrator.'
     )
     expect(prompt).not.toContain('No orchestrator is watching')
   })
@@ -635,7 +635,7 @@ describe('remote run prompt (#167)', () => {
     expect(orchestratorName).toBeTruthy()
     expect(prompt).toContain('No orchestrator is watching this ticket: send no messages to other sessions.')
     expect(prompt).not.toContain('Your orchestrator is')
-    expect(prompt).not.toContain('Include both in every message to the orchestrator.')
+    expect(prompt).not.toContain('in every message to the orchestrator.')
   })
 
   it('keeps the not-reachable wording when the orchestrator is elsewhere (#165)', () => {

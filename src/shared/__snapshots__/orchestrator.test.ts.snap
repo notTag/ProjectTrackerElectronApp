@@ -6,7 +6,7 @@ exports[`Auto Run orchestrator > app default prompt > fills the current version 
 - Watch this lane, not a fixed list. Launched with:
   - #12 First thing — session <id> — tab "12-In-Development-First thing · <id>" — branch t12-first-thing
   - #13 Second thing — session <id> — tab "13-In-Development-Second thing · <id>" — branch t13-second-thing
-- Followed tickets: start with 12, 13. Every pass, each ticket the ticket query shows in the in-dev lane joins them, including ones handed in after you started.
+- Followed tickets: start with 12, 13. Every pass, each ticket the ticket query shows in the in-dev lane joins them, including ones handed in after you started. A ticket whose agent messages you ("ticket #<N>") joins them too, even if it already left this lane.
   Keep following a ticket after it leaves this lane until it is done. In each query, replace <FOLLOWED> with the followed tickets that are not done yet (0 when none).
 - Board lanes (id — name — agent work):
   - in-dev — In Development — agent work: yes

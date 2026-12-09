@@ -145,12 +145,12 @@ const NO_ORCHESTRATOR_INSTRUCTION = 'No orchestrator is watching this ticket: se
 const orchestratorAddressInstruction = (orchestratorName: string): string =>
   `Your orchestrator is "${orchestratorName}": send orchestrator messages only to it, and never message, resume or wake any other session.`
 
-const sessionIdentityInstruction = (context: TicketPromptContext): string => {
+const sessionIdentityInstruction = (ticket: Ticket, context: TicketPromptContext): string => {
   if (!context.orchestratorName) return NO_ORCHESTRATOR_INSTRUCTION
   const orchestratorAddress = orchestratorAddressInstruction(context.orchestratorName)
   if (!context.sessionId || !context.tabTitle) return orchestratorAddress
   const ownIdentity = `Your session id is ${context.sessionId}; your tab is "${context.tabTitle}".`
-  return `${ownIdentity} ${orchestratorAddress} Include both in every message to the orchestrator.`
+  return `${ownIdentity} ${orchestratorAddress} Include both, and "ticket #${ticket.number}", in every message to the orchestrator.`
 }
 
 // Only fields that carry a value become lines, so a bare ticket stays a short
@@ -391,7 +391,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const moveRules = isLocal ? moveRulesInstruction(ticket, context) : ''
   const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane)
   const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
-  const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(context) : ''
+  const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(ticket, context) : ''
   const remoteNotice = placementNotice(remoteHost, context.orchestratorHost)
   const sections = [
     lanePrompt,
