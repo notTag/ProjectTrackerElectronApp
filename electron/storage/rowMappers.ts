@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isNextLaneRule, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isNextLaneRule, legacySavedDefaultIsTemplate, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -43,6 +43,25 @@ export const nextLaneRulesJson = (rules: NextLaneRule[] | undefined) => {
   if (!rules?.length) return null
   const storedRows = rules.map(({ rule, laneId }) => ({ rule, laneId }))
   return JSON.stringify(storedRows)
+}
+
+export const LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN = 'default_agent_orchestrator_prompt'
+
+const savedDefaultStillRuns = (laneRow: Row, savedDefault: string): boolean => {
+  const currentPrompt = asText(laneRow.current_agent_orchestrator_prompt) ?? ''
+  if (currentPrompt.trim() || !savedDefault.trim()) return false
+  const laneId = String(laneRow.id)
+  const projectPath = asText(laneRow.project_path) ?? ''
+  const laneInstructions = asText(laneRow.orchestrator_prompt) ?? ''
+  return !legacySavedDefaultIsTemplate(savedDefault, laneId, projectPath, laneInstructions)
+}
+
+export const withLegacyOrchestratorDefaultFolded = (laneRow: Row): Row => {
+  if (!(LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN in laneRow)) return laneRow
+  const { [LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN]: storedDefault, ...rowWithoutDefault } = laneRow
+  const savedDefault = asText(storedDefault) ?? ''
+  if (!savedDefaultStillRuns(laneRow, savedDefault)) return rowWithoutDefault
+  return { ...rowWithoutDefault, current_agent_orchestrator_prompt: savedDefault }
 }
 
 const needsOrchestratorOverrideCopy = (laneRow: Row): boolean => {
@@ -114,7 +133,6 @@ export const laneFromRow = (row: Row): SwimLane => ({
   orchestratorPrompt: String(row.orchestrator_prompt),
   orchestratorFilePath: String(row.orchestrator_file_path ?? ''),
   currentAgentOrchestratorPrompt: String(row.current_agent_orchestrator_prompt ?? ''),
-  defaultAgentOrchestratorPrompt: String(row.default_agent_orchestrator_prompt ?? ''),
   autoRunAgentId: asText(row.auto_run_agent_id),
   autoRunTerminalId: asText(row.auto_run_terminal_id),
   autoRunWorktrees: asBool(row.auto_run_worktrees),

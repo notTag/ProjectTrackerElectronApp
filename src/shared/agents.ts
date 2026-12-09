@@ -191,10 +191,10 @@ const REMOTE_FULL_AUTO_INSTRUCTION =
   'Work without stopping to ask for confirmation. Exit only when nothing waits on you; otherwise leave open questions as the last thing on screen.'
 
 const remoteRunInstruction = (host: string) =>
-  `Running on ${host}: the tracker database and the orchestrator are not reachable. Ignore any instruction to update or move the ticket or to send messages. Commit and push your branch, then stop.`
+  `Running on ${host}: the tracker database and the orchestrator are not reachable. Ignore any instruction to update or move the ticket yourself (report a Next Lane pick instead, if asked above) or to send messages. Commit and push your branch, then stop.`
 
 const sameHostOrchestratorInstruction = (host: string) =>
-  `Running on ${host}: the tracker database is not reachable. The orchestrator runs on this machine. Ignore any instruction to update or move the ticket. Commit and push your branch, then stop.`
+  `Running on ${host}: the tracker database is not reachable. The orchestrator runs on this machine. Ignore any instruction to update or move the ticket yourself (report a Next Lane pick instead, if asked above). Commit and push your branch, then stop.`
 
 const remoteOrchestratorInstruction = (orchestratorHost: string) =>
   `The orchestrator runs on ${orchestratorHost} and cannot get messages from this machine: send it none.`
@@ -268,6 +268,16 @@ const nextLaneRulesInstruction = (
   const ruleLines = rules.map(
     ({ rule, laneId }, index) => `${index + 1}. If ${singleLineText(rule)} → move to ${laneNameOf(laneId)} (${laneId})`
   )
+  const applyPickLines = context.remoteHost ? NEXT_LANE_REPORT_LINES : localNextLaneWriteLines(ticket, context)
+  return [
+    'Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.',
+    ...ruleLines,
+    `If none match, leave the Next Lane as it is (${defaultNextLane}).`,
+    ...applyPickLines
+  ].join('\n')
+}
+
+const localNextLaneWriteLines = (ticket: Ticket, context: TicketPromptContext): string[] => {
   const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
   const promptLaneId = sqlStringLiteral(ticket.laneId)
   const routeSql =
@@ -275,14 +285,17 @@ const nextLaneRulesInstruction = (
     `WHERE id = ${sqlStringLiteral(ticket.id)} AND lane_id = ${promptLaneId};`
   const routeCommand = `sqlite3 ${quotedDatabasePath} ${shellQuote(routeSql)}`
   return [
-    'Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.',
-    ...ruleLines,
-    `If none match, leave the Next Lane as it is (${defaultNextLane}).`,
     "When one matches, set it before you move or complete the ticket, with that rule's lane id:",
     routeCommand,
     'If you move the ticket yourself, move it to that lane.'
-  ].join('\n')
+  ]
 }
+
+const NEXT_LANE_REPORT_LINES = [
+  "You can't update the tracker from this machine, so report your pick instead. Near the end of your reply, before any RUN STATUS line, print exactly one line:",
+  'NEXT LANE: <lane id>',
+  `using the matching rule's lane id, or "NEXT LANE: none" if no rule matches.`
+]
 
 export const NEXT_LANE_TOKENS = {
   nextLane: '{{next_lane}}',
@@ -367,7 +380,7 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const fullAutoInstruction = isLocal ? FULL_AUTO_INSTRUCTION : REMOTE_FULL_AUTO_INSTRUCTION
   const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
   const moveRules = isLocal ? moveRulesInstruction(ticket, context) : ''
-  const nextLaneRules = isLocal ? nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane) : ''
+  const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane)
   const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
   const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(context) : ''
   const remoteNotice = placementNotice(remoteHost, context.orchestratorHost)
