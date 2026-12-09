@@ -6,8 +6,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
   createSeedState,
-  laneInstructionsBlock,
+  laneInstructionsSection,
+  legacyLaneTemplate,
   UNASSIGNED_LANE_ID,
   updateLaneInBoard,
   type ProjectTrackerState
@@ -47,7 +49,7 @@ const stateWithBoard = (): ProjectTrackerState => {
       [projectPath]: {
         lanes: [
           { id: 'idea', name: 'Idea', agentPrompt: 'Sketch it.', agentFilePath: '' },
-          { id: 'prd', name: 'PRD', agentPrompt: '', agentFilePath: '/tmp/prd.md', outputTarget: 'docs/prd/', orchestratorPrompt: 'Poll every 2 minutes.', orchestratorFilePath: 'docs/orch.md', currentAgentOrchestratorPrompt: 'Watch {{tickets}}', defaultAgentOrchestratorPrompt: 'Track {{ticket_numbers}}', autoRunAgentId: 'codex', autoRunTerminalId: 'iterm2', autoRunWorktrees: false, fullAuto: true, agentSetsVersion: true, autoRunModel: 'opus', orchestratorAgentId: 'codex', orchestratorModel: 'gpt-5-mini', orchestratorPollMinutes: 5, orchestratorPollActive: false }
+          { id: 'prd', name: 'PRD', agentPrompt: '', agentFilePath: '/tmp/prd.md', outputTarget: 'docs/prd/', orchestratorPrompt: 'Poll every 2 minutes.', orchestratorFilePath: 'docs/orch.md', currentAgentOrchestratorPrompt: 'Watch {{tickets}}', autoRunAgentId: 'codex', autoRunTerminalId: 'iterm2', autoRunWorktrees: false, fullAuto: true, agentSetsVersion: true, autoRunModel: 'opus', orchestratorAgentId: 'codex', orchestratorModel: 'gpt-5-mini', orchestratorPollMinutes: 5, orchestratorPollActive: false }
         ],
         unassignedLane: {
           id: UNASSIGNED_LANE_ID,
@@ -103,6 +105,21 @@ const seededRepository = (userDataPath: string) => {
   return { repository, projectPath: saved.snapshot.projects[0].path }
 }
 
+const LEGACY_DEFAULT_COLUMN = 'default_agent_orchestrator_prompt'
+
+type LegacySavedDefault = { laneId: string; currentPrompt: string; savedDefault: string }
+
+const asSchemaVersion8 = (userDataPath: string, savedDefaults: LegacySavedDefault[]) => {
+  const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+  database.exec(`ALTER TABLE swim_lanes ADD COLUMN ${LEGACY_DEFAULT_COLUMN} TEXT NOT NULL DEFAULT ''`)
+  const setLanePrompts = database.prepare(
+    `UPDATE swim_lanes SET current_agent_orchestrator_prompt = ?, ${LEGACY_DEFAULT_COLUMN} = ? WHERE id = ?`
+  )
+  for (const { laneId, currentPrompt, savedDefault } of savedDefaults) setLanePrompts.run(currentPrompt, savedDefault, laneId)
+  database.exec(`UPDATE schema_meta SET version = 8; DELETE FROM user_settings WHERE key = '${LEGACY_DEFAULT_COLUMN}'`)
+  database.close()
+}
+
 const reopenedBoard = (userDataPath: string, projectPath: string) =>
   new StateRepository(userDataPath).getState().boards![projectPath]
 
@@ -129,8 +146,6 @@ describe('StateRepository', () => {
     expect(board?.lanes[0].orchestratorFilePath).toBe('')
     expect(board?.lanes[1].currentAgentOrchestratorPrompt).toBe('Watch {{tickets}}')
     expect(board?.lanes[0].currentAgentOrchestratorPrompt).toBe('')
-    expect(board?.lanes[1].defaultAgentOrchestratorPrompt).toBe('Track {{ticket_numbers}}')
-    expect(board?.lanes[0].defaultAgentOrchestratorPrompt).toBe('')
     expect(board?.lanes[1].autoRunAgentId).toBe('codex')
     expect(board?.lanes[1].autoRunTerminalId).toBe('iterm2')
     expect(board?.lanes[0].autoRunAgentId).toBeUndefined()
@@ -1132,6 +1147,24 @@ describe('swimlane store (#146, #206)', () => {
     expect(repository.getState().boards?.[otherPath]?.laneStoreLinks?.prd?.updatePending).toBe(false)
   })
 
+  it('keeps a store-linked lane synced across the v9 migration that drops the saved default column', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
+    repository.publishLane(sourcePath, 'prd', sourceFiles)
+    repository.addLaneFromStore(otherPath, onlyEntry(repository).id, otherFiles)
+    repository.close()
+    asSchemaVersion8(userDataPath, [])
+
+    const migrated = new StateRepository(userDataPath)
+    advanceClock()
+    migrated.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/v2/' })
+    migrated.publishLane(sourcePath, 'prd', sourceFiles)
+    pullLaneUpdates(migrated, otherPath, otherFiles)
+
+    expect(migrated.lane(otherPath, 'prd')?.outputTarget).toBe('docs/v2/')
+    expect(migrated.getState().boards?.[otherPath]?.laneStoreLinks?.prd?.updatePending).toBe(false)
+  })
+
   it('restores an old version as a new current version that linked boards pull', () => {
     const userDataPath = freshUserDataPath()
     const { repository, sourcePath, otherPath, sourceFiles, otherFiles } = publishedBoards(userDataPath)
@@ -1595,7 +1628,6 @@ describe('legacy databases', () => {
     expect(state.boards!['/legacy'].lanes[0].orchestratorPrompt).toBe('')
     expect(state.boards!['/legacy'].lanes[0].orchestratorFilePath).toBe('')
     expect(state.boards!['/legacy'].lanes[0].currentAgentOrchestratorPrompt).toBe('')
-    expect(state.boards!['/legacy'].lanes[0].defaultAgentOrchestratorPrompt).toBe('')
     expect(state.boards!['/legacy'].lanes[0].fullAuto).toBe(false)
     expect(existsSync(path.join(userDataPath, LEGACY_BACKUP_FILE_NAME))).toBe(true)
 
@@ -1921,7 +1953,6 @@ describe('closed_at triggers (#27)', () => {
     expect(currentPrompt('idea')).toBe('')
     const inDev = repository.getState().boards![projectPath].lanes.find((entry) => entry.id === 'in-dev')
     expect(inDev?.currentAgentOrchestratorPrompt).toBe('Watch {{tickets}}')
-    expect(inDev?.defaultAgentOrchestratorPrompt).toBe('')
     const snapshotJson = cli.prepare("SELECT lanes_json FROM workflows WHERE id = 'other'").get()?.lanes_json
     const copiedSnapshot = JSON.parse(String(snapshotJson)) as Record<string, unknown>[]
     expect(copiedSnapshot.map((row) => row.current_agent_orchestrator_prompt)).toEqual(['Snapshot {{tickets}}', undefined])
@@ -1932,18 +1963,18 @@ describe('closed_at triggers (#27)', () => {
     cli.close()
   })
 
-  it('folds legacy lane instructions into a saved orchestrator prompt once, since a saved prompt never reads them', () => {
+  it('folds legacy lane instructions into a lane prompt once, since a lane prompt without the token never reads them', () => {
     const { userDataPath, projectPath, cli } = setUp()
-    cli
-      .prepare(
-        `INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, orchestrator_prompt) VALUES ('unsaved', ?, 'Unsaved', '', '', 99, '- rule Z')`
-      )
-      .run(projectPath)
     cli.exec(`
       UPDATE swim_lanes SET orchestrator_prompt = '- rule X', current_agent_orchestrator_prompt = 'Watch {{tickets}}' WHERE id = 'in-dev';
-      UPDATE swim_lanes SET orchestrator_prompt = '- rule Y', default_agent_orchestrator_prompt = 'Default {{tickets}}' WHERE id = 'idea';
-      UPDATE schema_meta SET version = 8;
+      UPDATE swim_lanes SET orchestrator_prompt = '- rule Y', current_agent_orchestrator_prompt = 'Watch {{tickets}}\n\n{{lane_instructions}}' WHERE id = 'idea';
+      UPDATE schema_meta SET version = 9;
     `)
+    cli
+      .prepare(
+        `INSERT INTO swim_lanes (id, project_path, name, agent_prompt, agent_file_path, position, orchestrator_prompt) VALUES ('app-default', ?, 'App default', '', '', 99, '- rule Z')`
+      )
+      .run(projectPath)
     const snapshotRows = [
       { id: 'planned', orchestrator_prompt: '- rule W', current_agent_orchestrator_prompt: 'Snapshot {{tickets}}' },
       { id: 'plain', orchestrator_prompt: '- rule V', current_agent_orchestrator_prompt: '' }
@@ -1957,12 +1988,12 @@ describe('closed_at triggers (#27)', () => {
         .get(laneId)
 
     new StateRepository(userDataPath)
-    expect(laneRow('in-dev')).toEqual({ legacy: '', current: `Watch {{tickets}}\n\n${laneInstructionsBlock('- rule X')}` })
-    expect(laneRow('idea')).toEqual({ legacy: '', current: `Default {{tickets}}\n\n${laneInstructionsBlock('- rule Y')}` })
-    expect(laneRow('unsaved')).toEqual({ legacy: '- rule Z', current: '' })
+    expect(laneRow('in-dev')).toEqual({ legacy: '', current: `Watch {{tickets}}\n\n${laneInstructionsSection('- rule X')}` })
+    expect(laneRow('idea')).toEqual({ legacy: '', current: `Watch {{tickets}}\n\n${laneInstructionsSection('- rule Y')}` })
+    expect(laneRow('app-default')).toEqual({ legacy: '- rule Z', current: '' })
     const snapshotJson = cli.prepare("SELECT lanes_json FROM workflows WHERE id = 'other'").get()?.lanes_json
     expect(JSON.parse(String(snapshotJson))).toEqual([
-      { id: 'planned', orchestrator_prompt: '', current_agent_orchestrator_prompt: `Snapshot {{tickets}}\n\n${laneInstructionsBlock('- rule W')}` },
+      { id: 'planned', orchestrator_prompt: '', current_agent_orchestrator_prompt: `Snapshot {{tickets}}\n\n${laneInstructionsSection('- rule W')}` },
       snapshotRows[1]
     ])
 
@@ -2779,5 +2810,78 @@ describe('lane visit triggers (#214)', () => {
     new StateRepository(userDataPath)
     expect(visitsOf('ticket-b')).toEqual([])
     cli.close()
+  })
+})
+
+describe('app default orchestrator prompt (#225)', () => {
+  const storedSetting = (userDataPath: string) => {
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const row = database.prepare(`SELECT value FROM user_settings WHERE key = '${LEGACY_DEFAULT_COLUMN}'`).get()
+    database.close()
+    return row?.value
+  }
+  const laneColumns = (userDataPath: string) => {
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    const columns = database.prepare('PRAGMA table_info(swim_lanes)').all().map((column) => column.name)
+    database.close()
+    return columns
+  }
+
+  it('seeds one app-wide row with the current template on a new database', () => {
+    const userDataPath = freshUserDataPath()
+    const repository = new StateRepository(userDataPath)
+    expect(repository.getState().defaultAgentOrchestratorPrompt).toBe(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)
+    expect(storedSetting(userDataPath)).toBe(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)
+    expect(laneColumns(userDataPath)).not.toContain(LEGACY_DEFAULT_COLUMN)
+  })
+
+  it('saves the app default, never overwrites it on reopen, and falls back to the template when blank', () => {
+    const userDataPath = freshUserDataPath()
+    const repository = new StateRepository(userDataPath)
+    repository.saveState({ ...repository.getState(), defaultAgentOrchestratorPrompt: 'Mine {{tickets}} {{ticket_numbers}}' })
+    expect(new StateRepository(userDataPath).getState().defaultAgentOrchestratorPrompt).toBe('Mine {{tickets}} {{ticket_numbers}}')
+
+    const reopened = new StateRepository(userDataPath)
+    reopened.setSetting(LEGACY_DEFAULT_COLUMN, '  ')
+    expect(reopened.getState().defaultAgentOrchestratorPrompt).toBe(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)
+  })
+
+  it('folds saved lane defaults into lane prompts and drops the column', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    repository.close()
+    const untouchedTemplate = legacyLaneTemplate(UNASSIGNED_LANE_ID, projectPath, '')
+    asSchemaVersion8(userDataPath, [
+      { laneId: 'idea', currentPrompt: '', savedDefault: 'Custom {{tickets}} {{ticket_numbers}}' },
+      { laneId: 'prd', currentPrompt: 'Watch {{tickets}}', savedDefault: 'Never ran {{tickets}}' },
+      { laneId: UNASSIGNED_LANE_ID, currentPrompt: '', savedDefault: `${untouchedTemplate}\n` }
+    ])
+
+    const board = reopenedBoard(userDataPath, projectPath)
+
+    const laneById = (laneId: string) => [...board.lanes, board.unassignedLane].find((lane) => lane?.id === laneId)
+    expect(laneById('idea')?.currentAgentOrchestratorPrompt).toBe('Custom {{tickets}} {{ticket_numbers}}')
+    expect(laneById('prd')?.currentAgentOrchestratorPrompt).toMatch(/^Watch \{\{tickets\}\}\n\nLane instructions\n/)
+    expect(laneById(UNASSIGNED_LANE_ID)?.currentAgentOrchestratorPrompt).toBe('')
+    expect(laneColumns(userDataPath)).not.toContain(LEGACY_DEFAULT_COLUMN)
+    expect(storedSetting(userDataPath)).toBe(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)
+  })
+
+  it('folds the old key out of stored workflow lanes on a swap', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const legacyLanes = [
+      { id: 'idea', name: 'Idea', agent_prompt: '', agent_file_path: '', position: 0, is_unassigned: 0, current_agent_orchestrator_prompt: '', [LEGACY_DEFAULT_COLUMN]: 'Custom {{tickets}} {{ticket_numbers}}' }
+    ]
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    database
+      .prepare(`INSERT INTO workflows (id, project_path, name, position, lanes_json) VALUES ('legacy', ?, 'Legacy', 9, ?)`)
+      .run(projectPath, JSON.stringify(legacyLanes))
+    database.close()
+
+    const swapped = repository.activateWorkflow(projectPath, 'legacy')
+
+    const idea = swapped.boards![projectPath].lanes.find((lane) => lane.id === 'idea')
+    expect(idea?.currentAgentOrchestratorPrompt).toBe('Custom {{tickets}} {{ticket_numbers}}')
   })
 })

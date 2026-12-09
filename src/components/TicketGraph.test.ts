@@ -6,18 +6,19 @@ import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/s
 import TicketGraph from './TicketGraph.vue'
 
 const emptyBoard = { lanes: [], tickets: [] }
+const appDefaultPrompt = '- Watch {{tickets}}'
 
 vi.mock('@/components/board/boardContext', () => ({
   useBoardContext: () => ({
     board: computed(() => emptyBoard),
     autoRunTerminal: () => ({ id: 'terminal', label: 'Terminal' }),
     orchestratorContextFor: (terminal: { id: string; label: string }) =>
-      orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, '/project.sqlite')
+      orchestratorPromptContext(emptyBoard as ProjectBoard, '/project', terminal, appDefaultPrompt, '/project.sqlite')
   })
 }))
 
 const laneWith = (orchestratorFields: Partial<SwimLane>): SwimLane =>
-  ({ id: 'build', name: 'Build', position: 0, agentPrompt: '', agentFilePath: '', orchestratorPrompt: '- legacy rule', ...orchestratorFields }) as SwimLane
+  ({ id: 'build', name: 'Build', position: 0, agentPrompt: '', agentFilePath: '', orchestratorPrompt: '', ...orchestratorFields }) as SwimLane
 
 const mountWithLaneSelected = async (lane: SwimLane) => {
   const wrapper = mount(TicketGraph, {
@@ -27,28 +28,33 @@ const mountWithLaneSelected = async (lane: SwimLane) => {
   return wrapper
 }
 
-const orchestratorSection = (wrapper: Awaited<ReturnType<typeof mountWithLaneSelected>>) =>
-  wrapper.get('section[aria-label="Orchestrator prompt"]')
+type GraphWrapper = Awaited<ReturnType<typeof mountWithLaneSelected>>
+
+const orchestratorSection = (wrapper: GraphWrapper) => wrapper.get('section[aria-label="Orchestrator prompt"]')
+const saveOrchestratorRules = (wrapper: GraphWrapper, prompt: string) =>
+  wrapper.findAllComponents({ name: 'PromptRulesEditor' })[1].vm.$emit('save', prompt)
 
 describe('TicketGraph orchestrator prompt', () => {
-  it('shows the saved orchestrator prompt Lane Settings shows, not the legacy lane instructions', async () => {
-    const wrapper = await mountWithLaneSelected(laneWith({ currentAgentOrchestratorPrompt: '- Watch {{tickets}}' }))
-    const ruleTexts = orchestratorSection(wrapper).findAll('textarea').map((rule) => rule.element.value)
-    expect(ruleTexts).toEqual(['Watch {{tickets}}'])
+  it('shows the prompt Lane Settings shows: the lane prompt, else the app default', async () => {
+    const ownPrompt = await mountWithLaneSelected(laneWith({ currentAgentOrchestratorPrompt: '- Mine {{tickets}}' }))
+    expect(orchestratorSection(ownPrompt).findAll('textarea').map((rule) => rule.element.value)).toEqual(['Mine {{tickets}}'])
+    const appDefault = await mountWithLaneSelected(laneWith({ orchestratorPrompt: '- legacy rule' }))
+    expect(orchestratorSection(appDefault).findAll('textarea').map((rule) => rule.element.value)).toEqual(['Watch {{tickets}}'])
   })
 
-  it('saves an added rule as the current orchestrator prompt', async () => {
-    const lane = laneWith({ defaultAgentOrchestratorPrompt: '- Watch {{tickets}}' })
+  it('saves an added rule as the lane prompt', async () => {
+    const lane = laneWith({})
     const wrapper = await mountWithLaneSelected(lane)
-    const editor = wrapper.findAllComponents({ name: 'PromptRulesEditor' })[1]
-    editor.vm.$emit('save', '- Watch {{tickets}}\n- Never merge on Fridays')
-    expect(wrapper.emitted('editLane')).toEqual([[lane, { currentAgentOrchestratorPrompt: '- Watch {{tickets}}\n- Never merge on Fridays' }]])
+    saveOrchestratorRules(wrapper, '- Watch {{tickets}}\n- Never merge on Fridays')
+    expect(wrapper.emitted('editLane')).toEqual([
+      [lane, { currentAgentOrchestratorPrompt: '- Watch {{tickets}}\n- Never merge on Fridays', orchestratorPrompt: '' }]
+    ])
   })
 
-  it('saves a blank current prompt when the rules match the default', async () => {
-    const lane = laneWith({ defaultAgentOrchestratorPrompt: '- Watch {{tickets}}', currentAgentOrchestratorPrompt: '- Old' })
+  it('drops the lane prompt when the rules match the app default', async () => {
+    const lane = laneWith({ currentAgentOrchestratorPrompt: '- Old' })
     const wrapper = await mountWithLaneSelected(lane)
-    wrapper.findAllComponents({ name: 'PromptRulesEditor' })[1].vm.$emit('save', '- Watch {{tickets}}')
+    saveOrchestratorRules(wrapper, appDefaultPrompt)
     expect(wrapper.emitted('editLane')).toEqual([[lane, { currentAgentOrchestratorPrompt: '' }]])
   })
 

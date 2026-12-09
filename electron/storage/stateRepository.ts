@@ -18,6 +18,8 @@ import {
   SEEDED_CLOSING_LANE_IDS,
   UNASSIGNED_LANE_ID,
   laneFolderName,
+  CURRENT_ORCHESTRATOR_DEFAULT_PROMPT,
+  upgradedOrchestratorDefaultPrompt,
   type BoardPreferences,
   type MetricWindowCounts,
   type MetricWindows,
@@ -55,12 +57,15 @@ import {
   projectFromRow,
   ticketFromRow,
   ticketValues,
-  withLaneInstructionsFolded,
+  withLaneInstructionsFoldedInSnapshot,
+  withLegacyOrchestratorDefaultFolded,
   withOrchestratorOverridesCopied,
+  LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN,
   type Row
 } from './rowMappers.js'
 import {
   ADDED_COLUMNS,
+  APP_DEFAULT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION,
   CLOSED_AT_TRIGGERS_SQL,
   CLOSING_LANES_SCHEMA_VERSION,
   CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION,
@@ -72,6 +77,7 @@ import {
   SCHEMA_SQL,
   SCHEMA_VERSION,
   SETTING_BOARD_PREFERENCES,
+  SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT,
   SETTING_SCAN_FAILURES,
   SETTING_SCANNED_AT,
   SETTING_THEME,
@@ -124,8 +130,7 @@ const positionedLanes = (board: ProjectBoard): PositionedLane[] => {
     outputTarget: lane.outputTarget ?? '',
     orchestratorPrompt: lane.orchestratorPrompt ?? '',
     orchestratorFilePath: lane.orchestratorFilePath ?? '',
-    currentAgentOrchestratorPrompt: lane.currentAgentOrchestratorPrompt ?? '',
-    defaultAgentOrchestratorPrompt: lane.defaultAgentOrchestratorPrompt ?? ''
+    currentAgentOrchestratorPrompt: lane.currentAgentOrchestratorPrompt ?? ''
   })
   // Position -1 keeps the unassigned column ahead of the ordered lanes.
   const unassigned = board.unassignedLane
@@ -141,7 +146,8 @@ const settingsOf = (state: ProjectTrackerState): Record<string, string | undefin
   [SETTING_SCAN_FAILURES]: JSON.stringify(state.snapshot.failures ?? []),
   [SETTING_BOARD_PREFERENCES]: JSON.stringify(state.boardPreferences ?? {}),
   [SETTING_SCANNED_AT]: state.snapshot.scannedAt,
-  [SETTING_THEME]: state.themeId
+  [SETTING_THEME]: state.themeId,
+  [SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT]: state.defaultAgentOrchestratorPrompt
 })
 
 
@@ -153,8 +159,10 @@ const requiredWorkflowName = (name: string): string => {
 
 const parseLaneRows = (lanesJson: string): Row[] => {
   const rows = parseJson<unknown>(lanesJson, [])
-  return Array.isArray(rows) ? (rows as Row[]) : []
+  return Array.isArray(rows) ? (rows as Row[]).map(withLegacyOrchestratorDefaultFolded) : []
 }
+
+const parsedLaneRow = (laneJson: string): Row => withLegacyOrchestratorDefaultFolded(JSON.parse(laneJson) as Row)
 
 const byPositionThenId = (first: Row, second: Row) =>
   Number(first.position) - Number(second.position) || String(first.id).localeCompare(String(second.id))
@@ -209,11 +217,13 @@ const sharedLaneRow = (laneRow: Row): Row => {
 
 const WORKFLOW_ROW_PATH_COLUMNS = ['project_path', 'agent_file_path', 'orchestrator_file_path']
 
+const withPreV9FingerprintShape = (row: Row): Row => ({ [LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN]: '', ...row })
+
 const withSortedKeys = (row: Row): Row =>
   Object.fromEntries(Object.entries(row).sort(([first], [second]) => first.localeCompare(second)))
 
 const sharedLanesFingerprint = (sharedLanes: Row[], prompts: PromptsByLaneId): string => {
-  const canonicalLanes = sharedLanes.map(withSortedKeys)
+  const canonicalLanes = sharedLanes.map(withPreV9FingerprintShape).map(withSortedKeys)
   const laneIds = Object.keys(prompts).sort()
   const canonicalPrompts = laneIds.map((laneId) => [laneId, prompts[laneId].agent, prompts[laneId].orchestrator])
   const canonicalJson = JSON.stringify([canonicalLanes, canonicalPrompts])
@@ -270,14 +280,17 @@ export class StateRepository {
       this.db.exec(CLOSED_AT_TRIGGERS_SQL)
       this.seedClosingLanesOnce()
       this.copyOrchestratorOverridesOnce()
-      this.foldLaneInstructionsIntoSavedPromptsOnce()
       this.backfillLaneVisitsOnce()
+      this.foldLaneOrchestratorDefaultsOnce()
+      this.foldLaneInstructionsIntoLanePromptsOnce()
       this.renameLegacyDefaultWorkflow()
       this.removeRowsOfDeletedProjects()
       this.backfillLaneStoreVersions()
       this.removeLaneVisitsOfDeletedTickets()
       this.recordSchemaVersion()
       this.ensureUser()
+      this.seedAppDefaultOrchestratorPrompt()
+      this.upgradeUntouchedAppDefaultOrchestratorPrompt()
     })
   }
 
@@ -370,11 +383,41 @@ export class StateRepository {
     }
   }
 
-  private foldLaneInstructionsIntoSavedPromptsOnce() {
+  private backfillLaneVisitsOnce() {
+    if (this.storedSchemaVersion() >= LANE_VISITS_SCHEMA_VERSION) return
+    this.run(
+      `INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at, backfilled)
+       SELECT id, lane_id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 1 FROM tickets
+       WHERE id NOT IN (SELECT ticket_id FROM ticket_lane_visits WHERE left_at IS NULL)`
+    )
+  }
+
+  private foldLaneOrchestratorDefaultsOnce() {
+    if (this.storedSchemaVersion() >= APP_DEFAULT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION) return
+    const laneColumns = this.select('PRAGMA table_info(swim_lanes)')
+    const hasLegacyDefaultColumn = laneColumns.some((column) => column.name === LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN)
+    if (!hasLegacyDefaultColumn) return
+    const lanesWithSavedDefault = this.select(
+      `SELECT project_path, id, orchestrator_prompt, current_agent_orchestrator_prompt, default_agent_orchestrator_prompt
+       FROM swim_lanes WHERE trim(default_agent_orchestrator_prompt) <> ''`
+    )
+    for (const laneRow of lanesWithSavedDefault) {
+      const foldedRow = withLegacyOrchestratorDefaultFolded(laneRow)
+      if (foldedRow.current_agent_orchestrator_prompt === laneRow.current_agent_orchestrator_prompt) continue
+      this.run('UPDATE swim_lanes SET current_agent_orchestrator_prompt = ? WHERE project_path = ? AND id = ?', [
+        String(foldedRow.current_agent_orchestrator_prompt),
+        String(laneRow.project_path),
+        String(laneRow.id)
+      ])
+    }
+    this.run(`ALTER TABLE swim_lanes DROP COLUMN ${LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN}`)
+  }
+
+  private foldLaneInstructionsIntoLanePromptsOnce() {
     if (this.storedSchemaVersion() >= LANE_INSTRUCTIONS_FOLDED_SCHEMA_VERSION) return
     const laneRows = this.select(
-      `SELECT project_path, id, orchestrator_prompt, current_agent_orchestrator_prompt, default_agent_orchestrator_prompt
-       FROM swim_lanes WHERE trim(orchestrator_prompt) <> ''`
+      `SELECT project_path, id, orchestrator_prompt, current_agent_orchestrator_prompt
+       FROM swim_lanes WHERE trim(orchestrator_prompt) <> '' AND store_entry_id IS NULL`
     )
     for (const laneRow of laneRows) {
       const foldedRow = laneRowWithInstructionsFolded(laneRow)
@@ -384,10 +427,14 @@ export class StateRepository {
         [String(foldedRow.current_agent_orchestrator_prompt), String(laneRow.project_path), String(laneRow.id)]
       )
     }
+    const storeLinkedLanes = this.select('SELECT project_path, id FROM swim_lanes WHERE store_entry_id IS NOT NULL')
+    const storeLinkedLaneIdsOf = (projectPath: string) =>
+      new Set(storeLinkedLanes.filter((lane) => lane.project_path === projectPath).map((lane) => String(lane.id)))
     const workflows = this.select('SELECT project_path, id, lanes_json FROM workflows')
     for (const workflow of workflows) {
       const lanesJson = String(workflow.lanes_json)
-      const foldedLanesJson = withLaneInstructionsFolded(lanesJson)
+      const storeLinkedLaneIds = storeLinkedLaneIdsOf(String(workflow.project_path))
+      const foldedLanesJson = withLaneInstructionsFoldedInSnapshot(lanesJson, storeLinkedLaneIds)
       if (foldedLanesJson === lanesJson) continue
       this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [
         foldedLanesJson,
@@ -397,13 +444,23 @@ export class StateRepository {
     }
   }
 
-  private backfillLaneVisitsOnce() {
-    if (this.storedSchemaVersion() >= LANE_VISITS_SCHEMA_VERSION) return
-    this.run(
-      `INSERT INTO ticket_lane_visits (ticket_id, lane_id, entered_at, backfilled)
-       SELECT id, lane_id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 1 FROM tickets
-       WHERE id NOT IN (SELECT ticket_id FROM ticket_lane_visits WHERE left_at IS NULL)`
-    )
+  private seedAppDefaultOrchestratorPrompt() {
+    this.run('INSERT OR IGNORE INTO user_settings (user_id, key, value) VALUES (?, ?, ?)', [
+      this.userId,
+      SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT,
+      CURRENT_ORCHESTRATOR_DEFAULT_PROMPT
+    ])
+  }
+
+  private upgradeUntouchedAppDefaultOrchestratorPrompt() {
+    const storedDefault = this.readSetting(SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT) ?? ''
+    const upgradedDefault = upgradedOrchestratorDefaultPrompt(storedDefault)
+    if (upgradedDefault !== storedDefault) this.setSetting(SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT, upgradedDefault)
+  }
+
+  private appDefaultOrchestratorPrompt(): string {
+    const storedDefault = this.readSetting(SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT) ?? ''
+    return storedDefault.trim() ? storedDefault : CURRENT_ORCHESTRATOR_DEFAULT_PROMPT
   }
 
   private removeLaneVisitsOfDeletedTickets() {
@@ -501,7 +558,8 @@ export class StateRepository {
         this.readSetting(SETTING_BOARD_PREFERENCES),
         {}
       ),
-      themeId: this.readSetting(SETTING_THEME)
+      themeId: this.readSetting(SETTING_THEME),
+      defaultAgentOrchestratorPrompt: this.appDefaultOrchestratorPrompt()
     }
     // Cloned because callers may mutate what they get back before saving it.
     this.baseline = structuredClone(state)
@@ -862,7 +920,7 @@ export class StateRepository {
     // ponytail: JSON.parse throws on corrupt text, rolling the swap back instead of emptying the board.
     const rows = JSON.parse(lanesJson) as Row[]
     if (!Array.isArray(rows)) throw new Error('Workflow lanes are not a list.')
-    for (const row of rows) {
+    for (const row of rows.map(withLegacyOrchestratorDefaultFolded)) {
       const keptColumns = keptColumnsByLaneId.get(String(row.id))
       this.insertLaneRow({ ...row, ...keptColumns, project_path: projectPath })
     }
@@ -950,7 +1008,7 @@ export class StateRepository {
       const laneId = String(entry.lane_id)
       const taken = this.select('SELECT 1 FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, laneId])
       if (taken.length > 0) throw new Error('A lane with that id is already in this workflow.')
-      const storedRow = JSON.parse(String(payload.lane_json)) as Row
+      const storedRow = parsedLaneRow(String(payload.lane_json))
       const laneName = String(storedRow.name ?? entry.name)
       this.assertPromptFolderFree(projectPath, laneName)
       const [positionRow] = this.select(
@@ -1228,7 +1286,7 @@ export class StateRepository {
   private applyLaneStoreEntry(projectPath: string, laneRow: Row, promptFiles: WorkflowPromptFiles) {
     const laneId = String(laneRow.id)
     const entry = this.laneStoreEntryRow(String(laneRow.store_entry_id))
-    const storedRow = JSON.parse(String(entry.lane_json)) as Row
+    const storedRow = parsedLaneRow(String(entry.lane_json))
     const boardOwnedColumns = onlyColumns(laneRow, [...BOARD_LAYOUT_COLUMNS, ...BOARD_LANE_COLUMNS])
     this.updateLaneRow(projectPath, laneId, {
       ...withoutColumns(storedRow, ['id']),
@@ -1702,18 +1760,17 @@ export class StateRepository {
     this.run(
       `INSERT INTO swim_lanes (
          id, project_path, name, agent_prompt, agent_file_path, output_target, orchestrator_prompt,
-         current_agent_orchestrator_prompt, default_agent_orchestrator_prompt,
+         current_agent_orchestrator_prompt,
          auto_run_agent_id, auto_run_terminal_id, auto_run_worktrees, full_auto, agent_sets_version, closes_ticket, position, is_unassigned,
          auto_run_model, orchestrator_agent_id, orchestrator_model, next_lane_id,
          orchestrator_poll_minutes, orchestrator_poll_active, orchestrator_file_path, graph_position_json, stacks_below_previous,
          auto_run_host, auto_run_remote_paths_json, orchestrator_host, next_lane_rules_json
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(project_path, id) DO UPDATE SET
          name = excluded.name, agent_prompt = excluded.agent_prompt,
          agent_file_path = excluded.agent_file_path, output_target = excluded.output_target,
          orchestrator_prompt = excluded.orchestrator_prompt,
          current_agent_orchestrator_prompt = excluded.current_agent_orchestrator_prompt,
-         default_agent_orchestrator_prompt = excluded.default_agent_orchestrator_prompt,
          auto_run_agent_id = excluded.auto_run_agent_id, auto_run_terminal_id = excluded.auto_run_terminal_id,
          auto_run_worktrees = excluded.auto_run_worktrees, full_auto = excluded.full_auto,
          agent_sets_version = excluded.agent_sets_version, closes_ticket = excluded.closes_ticket, position = excluded.position, is_unassigned = excluded.is_unassigned,
@@ -1733,7 +1790,6 @@ export class StateRepository {
         lane.outputTarget ?? '',
         lane.orchestratorPrompt ?? '',
         lane.currentAgentOrchestratorPrompt ?? '',
-        lane.defaultAgentOrchestratorPrompt ?? '',
         lane.autoRunAgentId ?? null,
         lane.autoRunTerminalId ?? null,
         lane.autoRunWorktrees === false ? 0 : 1,

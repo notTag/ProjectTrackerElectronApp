@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  defaultOrchestratorPrompt,
-  effectiveOrchestratorPrompt,
   graphPositionRightOf,
   laneGraphPosition,
+  laneOrchestratorPrompt,
   laneTransitions,
   orchestratorPromptMissingTokens,
   orchestratorPromptPatch,
@@ -18,7 +17,7 @@ import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 
-type LaneGraphPatch = Partial<Pick<SwimLane, 'agentPrompt' | 'currentAgentOrchestratorPrompt' | 'nextLaneId' | 'graphPosition'>>
+type LaneGraphPatch = Partial<Pick<SwimLane, 'agentPrompt' | 'currentAgentOrchestratorPrompt' | 'orchestratorPrompt' | 'nextLaneId' | 'graphPosition'>>
 
 const props = defineProps<{ projectName: string; lanes: SwimLane[]; boardLanes: SwimLane[]; tickets: Ticket[]; ticketOpen: boolean }>()
 const emit = defineEmits<{ selection: []; editLane: [lane: SwimLane, patch: LaneGraphPatch]; addLane: [position: GraphPosition] }>()
@@ -282,9 +281,8 @@ interface LanePromptSection {
 const selectedLanePromptSections = computed((): LanePromptSection[] => {
   const lane = selectedLane.value
   if (!lane) return []
-  const orchestratorContext = orchestratorContextFor(autoRunTerminal(lane))
-  const orchestratorDefault = defaultOrchestratorPrompt(lane, orchestratorContext)
-  const orchestratorPrompt = effectiveOrchestratorPrompt(lane, orchestratorContext)
+  const { appDefaultPrompt } = orchestratorContextFor(autoRunTerminal(lane))
+  const orchestratorPrompt = laneOrchestratorPrompt(lane, appDefaultPrompt)
   return [
     {
       title: 'Agent prompt',
@@ -297,7 +295,7 @@ const selectedLanePromptSections = computed((): LanePromptSection[] => {
       title: 'Orchestrator prompt',
       prompt: orchestratorPrompt,
       missingTokens: orchestratorPromptMissingTokens(orchestratorPrompt),
-      patch: (prompt) => orchestratorPromptPatch(prompt, orchestratorDefault)
+      patch: (prompt) => orchestratorPromptPatch(prompt, lane, appDefaultPrompt)
     }
   ]
 })

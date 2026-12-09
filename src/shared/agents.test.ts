@@ -541,7 +541,7 @@ describe('agent model', () => {
     const choice = orchestratorAgentChoice({ orchestratorAgentId: 'codex' }, ticketChoice, agents)
     expect(choice).toEqual({ agent: byId('codex'), model: undefined })
     const entries = [1, 2].map((number) => buildAutoRunLaunch(modelTicket(number), modelLane, DEFAULT_AGENT, {}, false))
-    const context = { projectPath: '/p', lanes: [modelLane], terminalId: 'iterm2', terminalLabel: 'iTerm2' }
+    const context = { projectPath: '/p', lanes: [modelLane], terminalId: 'iterm2', terminalLabel: 'iTerm2', appDefaultPrompt: 'Watch {{tickets}}' }
     const tab = buildOrchestratorLaunch(modelLane, entries, choice.agent, context, 'gpt-5-mini')!
     expect(tab.command.startsWith("codex -m 'gpt-5-mini' ")).toBe(true)
   })

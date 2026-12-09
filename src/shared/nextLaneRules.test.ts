@@ -5,6 +5,7 @@ import {
   cloneTicketOnBoard,
   effectiveNextLaneId,
   removeLaneFromBoard,
+  reportedNextLaneId,
   routedNextLaneRules,
   UNASSIGNED_LANE_ID,
   type ProjectBoard
@@ -133,8 +134,74 @@ describe('Next Lane rules prompt section', () => {
     expect(prompt).not.toContain('Next Lane rules')
   })
 
-  it('is absent for remote runs', () => {
-    const prompt = ticketAgentPrompt(ticket, triage, { ...context, remoteHost: 'box' })
-    expect(prompt).not.toContain('Next Lane rules')
+  describe('for remote runs', () => {
+    const remotePrompt = ticketAgentPrompt(ticket, triage, { ...context, remoteHost: 'box' })
+
+    it('lists the same rows in the same order', () => {
+      expect(remotePrompt).toContain(
+        [
+          'Next Lane rules: pick where this ticket goes next. Check the rules in order; the first one that matches wins.',
+          '1. If is urgent → move to No status (unassigned)',
+          '2. If needs design → move to Design (design)',
+          '3. If is a bug → move to In Development (dev)',
+          'If none match, leave the Next Lane as it is (In Development).'
+        ].join('\n')
+      )
+    })
+
+    it('asks for a NEXT LANE report before RUN STATUS instead of a sqlite3 write', () => {
+      expect(remotePrompt).toContain('before any RUN STATUS line, print exactly one line:\nNEXT LANE: <lane id>')
+      expect(remotePrompt).toContain('"NEXT LANE: none"')
+      expect(remotePrompt).not.toContain('sqlite3')
+      expect(remotePrompt).not.toContain('/tmp/tracker.sqlite')
+    })
+
+    it('keeps the report as the one exception to the remote notice', () => {
+      expect(remotePrompt).toContain('Ignore any instruction to update or move the ticket yourself (report a Next Lane pick instead, if asked above)')
+    })
+
+    it('is absent without usable rules', () => {
+      const plainTicket = { ...ticket, nextLaneRules: [] }
+      const prompt = ticketAgentPrompt(plainTicket, design, { ...context, remoteHost: 'box' })
+      expect(prompt).not.toContain('NEXT LANE')
+    })
+  })
+
+  it('keeps local runs on the sqlite3 write with no report line', () => {
+    const prompt = ticketAgentPrompt(ticket, triage, context)
+    expect(prompt).toContain('sqlite3')
+    expect(prompt).not.toContain('NEXT LANE:')
+  })
+})
+
+describe('reportedNextLaneId', () => {
+  const allowed = ['design', 'dev', UNASSIGNED_LANE_ID]
+
+  it.each([
+    ['a plain line', 'done\nNEXT LANE: design\nRUN STATUS: done', 'design'],
+    ['a decorated line', 'done\n**NEXT LANE:** `dev`', 'dev'],
+    ['a list marker and trailing period', '- next lane: unassigned.', UNASSIGNED_LANE_ID],
+    ['a line inside a fence', '```\nNEXT LANE: dev\n```', 'dev'],
+    ['the last of several lines', 'NEXT LANE: design\nactually\nNEXT LANE: dev', 'dev'],
+    ['an id followed by its lane name', 'NEXT LANE: dev (In Development)', 'dev'],
+    ['a lane name followed by its id', 'NEXT LANE: In Development (dev)', 'dev'],
+    ['a quoted id', 'NEXT LANE: "design"', 'design'],
+    ['an italic line', '_NEXT LANE: design_', 'design'],
+    ['a numbered list line', '1. NEXT LANE: dev', 'dev']
+  ])('accepts %s', (_case, output, expected) => {
+    expect(reportedNextLaneId(output, allowed)).toBe(expected)
+  })
+
+  it.each([
+    ['an unknown id', 'NEXT LANE: shipping'],
+    ['an id outside the routed rules', 'NEXT LANE: triage'],
+    ['none', 'NEXT LANE: none'],
+    ['an empty value', 'NEXT LANE:'],
+    ['garbage', 'NEXT LANE: In Dev please'],
+    ['a different case id', 'NEXT LANE: DEV'],
+    ['a missing line', 'all done\nRUN STATUS: done'],
+    ['a mention mid-sentence', 'I will print NEXT LANE: dev later']
+  ])('rejects %s', (_case, output) => {
+    expect(reportedNextLaneId(output, allowed)).toBeUndefined()
   })
 })
