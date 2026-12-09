@@ -1,6 +1,6 @@
 import type { SwimLane } from './tickets.js'
 import { type ProjectBoard, getUnassignedLane } from './board.js'
-import { laneHasAgentWork } from './moveRules.js'
+import { laneHasAgentWork, promptRules, rulesToPrompt } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
 import { type AutoRunLaunchEntry, type TerminalTab, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
@@ -429,15 +429,39 @@ const nonBlankPrompt = (prompt: string | undefined): string => (prompt?.trim() ?
 
 export const laneUsesAppDefaultPrompt = (lane: SwimLane): boolean => !nonBlankPrompt(lane.currentAgentOrchestratorPrompt)
 
-export const laneOrchestratorPrompt = (lane: SwimLane, appDefaultPrompt: string): string =>
-  nonBlankPrompt(lane.currentAgentOrchestratorPrompt) || appDefaultPrompt
-
 export const withLaneInstructionsInlined = (prompt: string, lane: SwimLane): string =>
   fillTokens(
     prompt,
     { laneInstructions: ORCHESTRATOR_PROMPT_TOKENS.laneInstructions },
     { laneInstructions: laneInstructionsSection(lane.orchestratorPrompt) }
   )
+
+export const withLaneInstructionsFolded = (prompt: string, lane: SwimLane): string => {
+  const section = laneInstructionsSection(lane.orchestratorPrompt)
+  if (!section) return prompt
+  const inlinedPrompt = withLaneInstructionsInlined(prompt, lane)
+  if (inlinedPrompt !== prompt) return inlinedPrompt
+  return [prompt.trimEnd(), section].join('\n\n')
+}
+
+export const laneOrchestratorPrompt = (lane: SwimLane, appDefaultPrompt: string): string => {
+  const savedPrompt = nonBlankPrompt(lane.currentAgentOrchestratorPrompt) || appDefaultPrompt
+  return withLaneInstructionsFolded(savedPrompt, lane)
+}
+
+const matchesAppDefault = (text: string, appDefaultPrompt: string): boolean => {
+  const trimmedText = text.trim()
+  const appDefaultAsRules = rulesToPrompt(promptRules(appDefaultPrompt))
+  return trimmedText === appDefaultPrompt.trim() || trimmedText === appDefaultAsRules.trim()
+}
+
+export const orchestratorPromptPatch = (
+  text: string,
+  appDefaultPrompt: string
+): Pick<SwimLane, 'currentAgentOrchestratorPrompt' | 'orchestratorPrompt'> => {
+  const followsAppDefault = !text.trim() || matchesAppDefault(text, appDefaultPrompt)
+  return { currentAgentOrchestratorPrompt: followsAppDefault ? '' : text, orchestratorPrompt: '' }
+}
 
 export const legacyLaneTemplate = (laneId: string, projectPath: string, laneInstructions: string): string => {
   const firstTemplate = ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS[0]

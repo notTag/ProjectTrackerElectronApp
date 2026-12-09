@@ -88,6 +88,12 @@ describe('LaneSettingsModal orchestrator prompt source', () => {
     expect(wrapper.find('.lane-prompt-actions').exists()).toBe(false)
   })
 
+  it('shows older lane instructions on top of the app default without offering to make them app-wide', () => {
+    const wrapper = mountLane({ ...laneWith(false), orchestratorPrompt: '- Always ping QA' })
+    expect((wrapper.get('#lane-orchestrator-prompt').element as HTMLTextAreaElement).value).toContain('- Always ping QA')
+    expect(wrapper.find('.lane-prompt-actions').exists()).toBe(false)
+  })
+
   it("says a lane with its own prompt runs it, and offers only Restore app default", () => {
     const wrapper = mountLane(ownPromptLane())
     expect(wrapper.get('.lane-prompt-source').text()).toBe("This lane's own prompt")

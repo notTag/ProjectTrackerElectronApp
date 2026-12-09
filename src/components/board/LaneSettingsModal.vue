@@ -23,7 +23,7 @@ import {
   orchestratorPromptMissingTokens,
   laneOrchestratorPrompt,
   laneUsesAppDefaultPrompt,
-  withLaneInstructionsInlined,
+  orchestratorPromptPatch,
   agentPromptTokenHelp,
   orchestratorPromptTokenHelp,
   plural,
@@ -156,13 +156,6 @@ const openLaneOrchestratorPrompt = computed(() => laneOrchestratorPrompt(props.l
 
 const openLaneMissingOrchestratorTokens = computed(() => orchestratorPromptMissingTokens(openLaneOrchestratorPrompt.value))
 
-const orchestratorPromptPatch = (text: string): Partial<Omit<SwimLane, 'id'>> => {
-  const trimmedText = text.trim()
-  const matchesAppDefault = trimmedText === appDefaultOrchestratorPrompt.value.trim()
-  if (!trimmedText || matchesAppDefault) return { currentAgentOrchestratorPrompt: '' }
-  return { currentAgentOrchestratorPrompt: withLaneInstructionsInlined(text, props.lane), orchestratorPrompt: '' }
-}
-
 const lanePromptSources: Record<LaneMarkdownKind, () => string> = {
   agent: () => props.lane.agentPrompt ?? '',
   orchestrator: () => openLaneOrchestratorPrompt.value
@@ -174,7 +167,8 @@ const idleLaneStoreStatus = (): LaneStoreStatus => ({ savedMessage: '', error: '
 
 const openLaneOrchestratorDiffersFromAppDefault = computed(() => {
   const typedPrompt = lanePromptDraft.value.orchestrator.trim()
-  return typedPrompt !== '' && typedPrompt !== appDefaultOrchestratorPrompt.value.trim()
+  const untouchedAppDefault = openLaneUsesAppDefault.value && typedPrompt === openLaneOrchestratorPrompt.value.trim()
+  return typedPrompt !== '' && typedPrompt !== appDefaultOrchestratorPrompt.value.trim() && !untouchedAppDefault
 })
 
 for (const kind of ['agent', 'orchestrator'] as const) {
@@ -191,7 +185,7 @@ const uncommittedPrompts = reactive<Partial<Record<LaneMarkdownKind, { lane: Swi
 const hasUncommittedPrompts = computed(() => Object.keys(uncommittedPrompts).length > 0)
 
 const lanePromptPatch = (kind: LaneMarkdownKind, text: string): LanePromptPatch =>
-  kind === 'agent' ? { agentPrompt: text } : orchestratorPromptPatch(text)
+  kind === 'agent' ? { agentPrompt: text } : orchestratorPromptPatch(text, appDefaultOrchestratorPrompt.value)
 
 const commitTypedPrompts = () => {
   for (const kind of ['agent', 'orchestrator'] as const) {
