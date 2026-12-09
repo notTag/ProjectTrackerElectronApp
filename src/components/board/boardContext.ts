@@ -2,7 +2,9 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useOpenInStore } from '@/stores/openIn'
 import { useProjectsStore } from '@/stores/projects'
-import { resolveAutoRunTerminal, type OpenInTarget } from '@/shared/openInTargets'
+import { useMachinesStore } from '@/stores/machines'
+import type { OpenInTarget } from '@/shared/openInTargets'
+import { autoRunAgentFor, autoRunTerminalFor, knownAutoRunDefaults } from '@/shared/autoRun'
 import {
   availableAgents,
   boardLaneById,
@@ -26,6 +28,7 @@ export const useBoardContext = () => {
   const route = useRoute()
   const store = useProjectsStore()
   const openInStore = useOpenInStore()
+  const machines = useMachinesStore()
 
   const projectPath = computed(() => decodeURIComponent(String(route.params.projectPath)))
   const project = computed(() => store.projects.find((entry) => entry.path === projectPath.value))
@@ -47,6 +50,11 @@ export const useBoardContext = () => {
 
   const savePreferences = (next: ReturnType<typeof store.boardPreferences>) =>
     store.saveBoardPreferences(projectPath.value, next)
+
+  const isKnownMachine = (machineRef: string) => !machines.loaded || machines.isKnown(machineRef)
+  const autoRunDefaults = computed(() =>
+    knownAutoRunDefaults(preferences.value.autoRunDefaults, agents.value, isKnownMachine)
+  )
 
   const hiddenLaneIds = computed(() => new Set(preferences.value.hiddenLaneIds))
   const laneIsHidden = (laneId: string) => hiddenLaneIds.value.has(laneId)
@@ -85,9 +93,11 @@ export const useBoardContext = () => {
     databasePath: store.databasePath
   })
 
-  // An unconfigured lane follows the Open In picker when that is a terminal, so
-  // the first click uses a terminal the user is known to have.
-  const autoRunTerminal = (lane: SwimLane) => resolveAutoRunTerminal(lane.autoRunTerminalId, openInStore.selectedId)
+  // An unconfigured lane follows the board default, then the Open In picker when
+  // that is a terminal, so the first click uses a terminal the user is known to have.
+  const autoRunTerminal = (lane: SwimLane) => autoRunTerminalFor(lane, autoRunDefaults.value, openInStore.selectedId)
+
+  const autoRunAgent = (lane: SwimLane) => autoRunAgentFor(lane, autoRunDefaults.value, agents.value)
 
   const orchestratorContextFor = (terminal: OpenInTarget) =>
     orchestratorPromptContext(board.value, projectPath.value, terminal, store.databasePath)
@@ -104,6 +114,7 @@ export const useBoardContext = () => {
     agents,
     preferences,
     savePreferences,
+    autoRunDefaults,
     laneIsHidden,
     toggleLaneVisibility,
     showsFilterControl,
@@ -115,6 +126,7 @@ export const useBoardContext = () => {
     laneOfTicket,
     promptContext,
     autoRunTerminal,
+    autoRunAgent,
     orchestratorContextFor
   }
 }

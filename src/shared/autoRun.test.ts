@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  type SwimLane,
   type Ticket
 } from './tickets'
+import { DEFAULT_AGENT, type Agent } from './agents'
 import {
   UNASSIGNED_LANE_ID
 } from './board'
 import {
+  HEADLESS_AUTO_RUN_ID,
+  autoRunStartPicks,
+  autoRunTerminalFor,
+  knownAutoRunDefaults,
+  withAutoRunDefaultAgent,
+  type BoardAutoRunDefaults,
   carriedTicketIds,
   joinNotices,
   skippedRunsNotice,
@@ -162,5 +170,117 @@ describe('ticketTabTitle', () => {
 
   it('drops the title when the prefix fills the budget', () => {
     expect(ticketTabTitle({ number: 5, title: 'Fix' }, { id: 'x', name: 'L'.repeat(40) })).toBe(`5-${'L'.repeat(40)}`)
+  })
+})
+
+describe('autoRunStartPicks', () => {
+  const claude = { id: 'claude-code', name: 'Claude Code', command: 'claude', defaultModel: 'sonnet' } as Agent
+  const codex = { id: 'codex', name: 'Codex', command: 'codex', defaultModel: 'gpt' } as Agent
+  const agents = [claude, codex]
+  const emptyLane = { id: 'dev', name: 'Dev', agentPrompt: '', agentFilePath: '' } as SwimLane
+  const boardDefaults: BoardAutoRunDefaults = {
+    agentId: 'codex',
+    model: 'gpt-mini',
+    orchestratorAgentId: 'claude-code',
+    orchestratorModel: 'opus',
+    terminalId: 'warp',
+    machine: 'saved:box',
+    orchestratorMachine: 'saved:hub'
+  }
+
+  it('falls back to the built-in picks when neither lane nor board sets anything', () => {
+    expect(autoRunStartPicks(emptyLane, {}, agents, 'ghostty')).toEqual({
+      agentId: DEFAULT_AGENT.id,
+      model: DEFAULT_AGENT.defaultModel ?? '',
+      orchestratorAgentId: '',
+      orchestratorModel: '',
+      terminalId: 'ghostty',
+      machine: '',
+      orchestratorMachine: ''
+    })
+  })
+
+  it('starts on the board defaults where the lane sets nothing', () => {
+    expect(autoRunStartPicks(emptyLane, boardDefaults, agents, 'ghostty')).toEqual(boardDefaults)
+  })
+
+  it('keeps every value the lane sets over the board default', () => {
+    const configuredLane: SwimLane = {
+      ...emptyLane,
+      autoRunAgentId: 'claude-code',
+      autoRunModel: 'haiku',
+      orchestratorAgentId: 'codex',
+      orchestratorModel: 'gpt',
+      autoRunTerminalId: 'iterm2',
+      autoRunHost: 'saved:lane',
+      orchestratorHost: 'saved:lane-hub'
+    }
+    expect(autoRunStartPicks(configuredLane, boardDefaults, agents, 'ghostty')).toEqual({
+      agentId: 'claude-code',
+      model: 'haiku',
+      orchestratorAgentId: 'codex',
+      orchestratorModel: 'gpt',
+      terminalId: 'iterm2',
+      machine: 'saved:lane',
+      orchestratorMachine: 'saved:lane-hub'
+    })
+  })
+
+  it("drops the board model when the lane's agent differs from the board's", () => {
+    const laneOnClaude = { ...emptyLane, autoRunAgentId: 'claude-code' }
+    const picks = autoRunStartPicks(laneOnClaude, { agentId: 'codex', model: 'gpt-mini' }, agents, 'ghostty')
+    expect(picks.model).toBe('sonnet')
+  })
+
+  it('drops the board orchestrator model when the orchestrator agent in effect changes', () => {
+    const laneOnClaude = { ...emptyLane, autoRunAgentId: 'claude-code' }
+    const followsTicketAgent = { agentId: 'codex', orchestratorModel: 'gpt-mini' }
+    const picks = autoRunStartPicks(laneOnClaude, followsTicketAgent, agents, 'ghostty')
+    expect(picks.orchestratorModel).toBe('')
+  })
+
+  it('starts headless from a Headless board default, but a launch falls back to the Open In terminal', () => {
+    const headlessDefaults = { terminalId: HEADLESS_AUTO_RUN_ID }
+    expect(autoRunStartPicks(emptyLane, headlessDefaults, agents, 'ghostty').terminalId).toBe(HEADLESS_AUTO_RUN_ID)
+    expect(autoRunTerminalFor(emptyLane, headlessDefaults, 'ghostty').id).toBe('ghostty')
+  })
+})
+
+describe('knownAutoRunDefaults', () => {
+  const agents = [{ id: 'codex', name: 'Codex', command: 'codex' }] as Agent[]
+  const isKnownMachine = (machineRef: string) => machineRef === 'saved:box'
+
+  it('drops unknown keys, empty values, removed agents and removed machines', () => {
+    const saved = {
+      agentId: 'gone-agent',
+      orchestratorAgentId: 'codex',
+      model: '',
+      terminalId: 'warp',
+      machine: 'saved:gone',
+      orchestratorMachine: 'saved:box',
+      stray: 'value'
+    }
+    expect(knownAutoRunDefaults(saved, agents, isKnownMachine)).toEqual({
+      orchestratorAgentId: 'codex',
+      terminalId: 'warp',
+      orchestratorMachine: 'saved:box'
+    })
+  })
+
+  it('reads missing or malformed defaults as none set', () => {
+    expect(knownAutoRunDefaults(undefined, agents, isKnownMachine)).toEqual({})
+    expect(knownAutoRunDefaults('nonsense', agents, isKnownMachine)).toEqual({})
+  })
+})
+
+describe('withAutoRunDefaultAgent', () => {
+  it('clears the ticket model, and the orchestrator model when the orchestrator follows the ticket agent', () => {
+    const defaults = { agentId: 'codex', model: 'gpt', orchestratorModel: 'gpt-mini' }
+    expect(withAutoRunDefaultAgent(defaults, 'claude-code')).toEqual({ agentId: 'claude-code' })
+  })
+
+  it('keeps the orchestrator model of an orchestrator with its own agent', () => {
+    const defaults = { agentId: 'codex', model: 'gpt', orchestratorAgentId: 'claude-code', orchestratorModel: 'opus' }
+    expect(withAutoRunDefaultAgent(defaults, '')).toEqual({ orchestratorAgentId: 'claude-code', orchestratorModel: 'opus' })
   })
 })

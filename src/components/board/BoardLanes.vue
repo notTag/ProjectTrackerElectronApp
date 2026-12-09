@@ -5,7 +5,6 @@ import TicketCard from '@/components/TicketCard.vue'
 import { pageFindActive } from '@/pageFind'
 import {
   DEFAULT_LANE_WIDTH,
-  findAgent,
   hasUnseenAgentResult,
   isFullAuto,
   isReadyToMove,
@@ -40,13 +39,13 @@ const {
   store,
   projectPath,
   board,
-  agents,
   preferences,
   savePreferences,
   assigneeName,
   laneName,
   laneOfTicket,
-  autoRunTerminal
+  autoRunTerminal,
+  autoRunAgent
 } = useBoardContext()
 
 const boardColumns = computed(() => laneColumns(board.value.lanes))
@@ -127,7 +126,7 @@ const {
 
 const autoRunTooltip = (lane: SwimLane) => {
   const terminalLabel = autoRunTerminal(lane).label
-  const agentName = findAgent(agents.value, lane.autoRunAgentId).name
+  const agentName = autoRunAgent(lane).name
   const ticketCount = props.autoRunTicketCount(lane)
   return `Auto Run ${ticketCount} — one ${terminalLabel} tab per ticket, running ${agentName}`
 }

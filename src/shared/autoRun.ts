@@ -1,6 +1,123 @@
 import type { SwimLane, Ticket, TicketAgentRun } from './tickets.js'
-import { type Agent, type TicketPromptContext, newAgentSessionId, singleLineText, ticketAgentPrompt, ticketSessionName, ticketShellCommand } from './agents.js'
-import { isRemoteMachine } from './machines.js'
+import {
+  type Agent,
+  type TicketPromptContext,
+  findAgent,
+  newAgentSessionId,
+  singleLineText,
+  ticketAgentPrompt,
+  ticketSessionName,
+  ticketShellCommand
+} from './agents.js'
+import { LOCAL_MACHINE, effectiveMachine, isRemoteMachine } from './machines.js'
+import { resolveAutoRunTerminal, type OpenInTarget } from './openInTargets.js'
+
+export const HEADLESS_AUTO_RUN_ID = 'headless'
+
+export type AutoRunPicks = {
+  agentId: string
+  model: string
+  // '' = same as the ticket agent, matching an absent lane.orchestratorAgentId.
+  orchestratorAgentId: string
+  orchestratorModel: string
+  terminalId: string
+  machine: string
+  orchestratorMachine: string
+}
+
+export type BoardAutoRunDefaults = Partial<AutoRunPicks>
+
+const AUTO_RUN_DEFAULT_KEYS = [
+  'agentId',
+  'model',
+  'orchestratorAgentId',
+  'orchestratorModel',
+  'terminalId',
+  'machine',
+  'orchestratorMachine'
+] as const satisfies readonly (keyof AutoRunPicks)[]
+
+const AGENT_KEYS = new Set<keyof AutoRunPicks>(['agentId', 'orchestratorAgentId'])
+const MACHINE_KEYS = new Set<keyof AutoRunPicks>(['machine', 'orchestratorMachine'])
+
+export const knownAutoRunDefaults = (
+  saved: unknown,
+  agents: Agent[],
+  isKnownMachine: (machineRef: string) => boolean
+): BoardAutoRunDefaults => {
+  const savedRecord = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>
+  const isKnownAgent = (agentId: string) => agents.some((agent) => agent.id === agentId)
+  const keepsValue = (key: keyof AutoRunPicks, value: string) => {
+    if (AGENT_KEYS.has(key)) return isKnownAgent(value)
+    if (MACHINE_KEYS.has(key)) return isKnownMachine(value)
+    return true
+  }
+  const keptEntries = AUTO_RUN_DEFAULT_KEYS.flatMap((key) => {
+    const value = savedRecord[key]
+    const isSetString = typeof value === 'string' && value !== ''
+    return isSetString && keepsValue(key, value) ? [[key, value]] : []
+  })
+  return Object.fromEntries(keptEntries)
+}
+
+export const withAutoRunDefault = (
+  defaults: BoardAutoRunDefaults,
+  key: keyof AutoRunPicks,
+  value: string
+): BoardAutoRunDefaults => {
+  const { [key]: _replaced, ...otherDefaults } = defaults
+  return value ? { ...otherDefaults, [key]: value } : otherDefaults
+}
+
+export const withAutoRunDefaultAgent = (defaults: BoardAutoRunDefaults, agentId: string): BoardAutoRunDefaults => {
+  const withAgent = withAutoRunDefault(defaults, 'agentId', agentId)
+  const withoutModel = withAutoRunDefault(withAgent, 'model', '')
+  const orchestratorFollowsTicketAgent = !defaults.orchestratorAgentId
+  return orchestratorFollowsTicketAgent ? withAutoRunDefault(withoutModel, 'orchestratorModel', '') : withoutModel
+}
+
+const launchableBoardTerminalId = (defaults: BoardAutoRunDefaults) =>
+  defaults.terminalId === HEADLESS_AUTO_RUN_ID ? undefined : defaults.terminalId
+
+export const autoRunTerminalFor = (
+  lane: Pick<SwimLane, 'autoRunTerminalId'>,
+  defaults: BoardAutoRunDefaults,
+  pickerTargetId: string
+): OpenInTarget => resolveAutoRunTerminal(lane.autoRunTerminalId ?? launchableBoardTerminalId(defaults), pickerTargetId)
+
+export const autoRunAgentFor = (lane: Pick<SwimLane, 'autoRunAgentId'>, defaults: BoardAutoRunDefaults, agents: Agent[]): Agent =>
+  findAgent(agents, lane.autoRunAgentId || defaults.agentId)
+
+export const autoRunStartPicks = (
+  lane: SwimLane,
+  defaults: BoardAutoRunDefaults,
+  agents: Agent[],
+  pickerTargetId: string
+): AutoRunPicks => {
+  const agent = autoRunAgentFor(lane, defaults, agents)
+  const boardAgent = findAgent(agents, defaults.agentId)
+  const boardModel = agent.id === boardAgent.id ? defaults.model : undefined
+  const model = lane.autoRunModel || boardModel || agent.defaultModel || ''
+
+  const orchestratorAgentId = lane.orchestratorAgentId || defaults.orchestratorAgentId || ''
+  const orchestratorAgent = findAgent(agents, orchestratorAgentId || agent.id)
+  const boardOrchestratorAgent = findAgent(agents, defaults.orchestratorAgentId || boardAgent.id)
+  const boardOrchestratorModel = orchestratorAgent.id === boardOrchestratorAgent.id ? defaults.orchestratorModel : undefined
+  const orchestratorModel = lane.orchestratorModel || boardOrchestratorModel || ''
+
+  const startsHeadless = !lane.autoRunTerminalId && defaults.terminalId === HEADLESS_AUTO_RUN_ID
+  const terminalId = startsHeadless ? HEADLESS_AUTO_RUN_ID : autoRunTerminalFor(lane, defaults, pickerTargetId).id
+
+  return {
+    agentId: agent.id,
+    model,
+    orchestratorAgentId,
+    orchestratorModel,
+    terminalId,
+    machine: effectiveMachine({}, { autoRunHost: lane.autoRunHost || defaults.machine }),
+    orchestratorMachine: lane.orchestratorHost || defaults.orchestratorMachine || LOCAL_MACHINE
+  }
+}
 
 // Long enough for a real terminal run to be well under way; past it, a tab
 // nobody can see is presumed gone.

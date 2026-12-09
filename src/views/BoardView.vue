@@ -6,7 +6,9 @@ import TicketGraph from '@/components/TicketGraph.vue'
 import MessageBanners from '@/components/MessageBanners.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
-import AutoRunConfirmModal, { HEADLESS_AUTO_RUN_ID, type AutoRunPicks } from '@/components/board/AutoRunConfirmModal.vue'
+import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
+import AutoRunDefaultsSettings from '@/components/board/AutoRunDefaultsSettings.vue'
+import { HEADLESS_AUTO_RUN_ID, type AutoRunPicks } from '@/shared/autoRun'
 import BoardFilters from '@/components/board/BoardFilters.vue'
 import BoardLanes from '@/components/board/BoardLanes.vue'
 import BoardTitlebar from '@/components/board/BoardTitlebar.vue'
@@ -506,6 +508,9 @@ const launchTerminalAutoRun = async (
     </template>
     <template #display>
       <DisplaySettings @filter-control-hidden="clearFilterOf" />
+    </template>
+    <template #autoRun>
+      <AutoRunDefaultsSettings />
     </template>
   </UiSettingsPanel>
 

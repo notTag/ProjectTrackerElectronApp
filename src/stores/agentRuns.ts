@@ -1,4 +1,5 @@
 import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { autoRunAgentFor, autoRunTerminalFor, knownAutoRunDefaults } from '@/shared/autoRun'
 import { resolveAutoRunTerminal } from '@/shared/openInTargets'
 import { useMachinesStore } from '@/stores/machines'
 import { useOpenInStore } from '@/stores/openIn'
@@ -205,8 +206,10 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
         store.notice = joinNotices(queuedNotice, skippedNotice)
         continue
       }
-      const agent = findAgent(agents, toLane.autoRunAgentId)
-      const terminal = resolveAutoRunTerminal(toLane.autoRunTerminalId, pickerTargetId)
+      const savedAutoRunDefaults = store.boardPreferences(projectPath).autoRunDefaults
+      const autoRunDefaults = knownAutoRunDefaults(savedAutoRunDefaults, agents, (machineRef) => machines.isKnown(machineRef))
+      const agent = autoRunAgentFor(toLane, autoRunDefaults, agents)
+      const terminal = autoRunTerminalFor(toLane, autoRunDefaults, pickerTargetId)
       const useWorktrees = autoRunUsesWorktrees(toLane, laneHandoffs[0].ticket)
       const launches = laneHandoffs.map(({ ticket }) => {
         const machineRef = machineOf(ticket)

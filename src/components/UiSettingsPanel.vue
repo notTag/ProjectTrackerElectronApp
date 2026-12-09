@@ -25,7 +25,8 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
     label: 'Board Settings',
     sections: [
       { id: 'display', icon: '👁', label: 'Display' },
-      { id: 'metrics', icon: '📊', label: 'Metrics' }
+      { id: 'metrics', icon: '📊', label: 'Metrics' },
+      { id: 'autoRun', icon: '▶', label: 'Auto-Run' }
     ]
   },
   {
@@ -180,6 +181,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
       <div class="ui-demo-body">
         <slot v-if="selectedSettingsSection === 'metrics'" name="metrics" />
         <slot v-else-if="selectedSettingsSection === 'display'" name="display" />
+        <slot v-else-if="selectedSettingsSection === 'autoRun'" name="autoRun" />
         <MachineSettings v-else-if="selectedSettingsSection === 'machine'" />
         <template v-else>
           <label v-for="control in UI_DEMO_CONTROLS" :key="control.key" class="ui-demo-row">
