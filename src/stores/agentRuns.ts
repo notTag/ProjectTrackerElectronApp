@@ -1,4 +1,11 @@
 import { projectTrackerApi } from '@/services/projectTrackerApi'
+import {
+  autoRunAgentFor,
+  autoRunModelFor,
+  autoRunOrchestratorFor,
+  autoRunTerminalFor,
+  knownAutoRunDefaults
+} from '@/shared/autoRun'
 import { resolveAutoRunTerminal } from '@/shared/openInTargets'
 import { useMachinesStore } from '@/stores/machines'
 import { useOpenInStore } from '@/stores/openIn'
@@ -25,9 +32,12 @@ import {
   laneHasAgentWork,
   newAgentSessionId,
   orchestratorAgentChoice,
+  orchestratorPollActive,
   orchestratorPromptContext,
   ticketMachinesHost,
   RESUME_PROMPT,
+  reportedNextLaneId,
+  routedNextLaneRules,
   leftLaneAgentRuns,
   runningAgentRuns,
   runsToCloseOut,
@@ -204,14 +214,17 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
         store.notice = joinNotices(queuedNotice, skippedNotice)
         continue
       }
-      const agent = findAgent(agents, toLane.autoRunAgentId)
-      const terminal = resolveAutoRunTerminal(toLane.autoRunTerminalId, pickerTargetId)
+      const savedAutoRunDefaults = store.boardPreferences(projectPath).autoRunDefaults
+      const autoRunDefaults = knownAutoRunDefaults(savedAutoRunDefaults, agents, (machineRef) => machines.isKnown(machineRef))
+      const agent = autoRunAgentFor(toLane, autoRunDefaults, agents)
+      const model = autoRunModelFor(toLane, autoRunDefaults, agents)
+      const terminal = autoRunTerminalFor(toLane, autoRunDefaults, pickerTargetId)
       const useWorktrees = autoRunUsesWorktrees(toLane, laneHandoffs[0].ticket)
       const launches = laneHandoffs.map(({ ticket }) => {
         const machineRef = machineOf(ticket)
         const remoteHost = isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined
         const promptContext = { ...store.promptContextFor(ticket, projectPath), agentFileContext, remoteHost }
-        const launch = buildAutoRunLaunch(ticket, toLane, agent, promptContext, useWorktrees, toLane.autoRunModel)
+        const launch = buildAutoRunLaunch(ticket, toLane, agent, promptContext, useWorktrees, model)
         return launchOnMachine(launch, machineRef)
       })
       const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
@@ -219,9 +232,14 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
       const remoteHostLabels = machineRefs.map((machineRef) => (isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined))
       const ticketHost = ticketMachinesHost(remoteHostLabels)
       const orchestratorLane = ticketHost ? { ...toLane, orchestratorPollActive: true } : toLane
-      const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.databasePath)
+      const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath)
       const generatedContext = { ...boardContext, placement: { ticketHost } }
-      const orchestratorChoice = orchestratorAgentChoice(toLane, { agent, model: toLane.autoRunModel }, agents)
+      const orchestratorPicks = autoRunOrchestratorFor(toLane, autoRunDefaults, agents)
+      const orchestratorSettings = {
+        orchestratorAgentId: orchestratorPicks.orchestratorAgentId || undefined,
+        orchestratorModel: orchestratorPicks.orchestratorModel
+      }
+      const orchestratorChoice = orchestratorAgentChoice(orchestratorSettings, { agent, model }, agents)
       const orchestratorFileReads = Promise.all([
         store.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),
         store.lanesWithAgentFileText(projectPath, generatedContext.lanes)
@@ -250,6 +268,16 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
         if (launched) store.notice = joinNotices(`Full auto: ${ticketNumbers} → ${toLane.name}`, skippedNotice)
       })
     }
+  }
+}
+
+const isTabOpen = async (terminalId: string, title: string | undefined): Promise<boolean> => {
+  if (!title) return false
+  try {
+    const liveness = await projectTrackerApi.terminalTabsAlive(terminalId, [title])
+    return liveness?.[0] === 'alive'
+  } catch {
+    return false
   }
 }
 
@@ -299,20 +327,28 @@ export async function autoRunLane(
   try {
     if (runByTicketId.size > 0) await store.updateBoard(path, agentRunsUpdate(runByTicketId))
     const ticketLaunches = launches.map((entry) => entry.launch)
-    const orchestratorLaunch = await orchestrator
+    const builtOrchestrator = await orchestrator
+    const lane = store.board(path).lanes.find((boardLane) => boardLane.id === laneId)
+    const ticketMachineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
+    const runsAllLocal = ![orchestratorMachine, ...ticketMachineRefs].some(isRemoteMachine)
+    const canReuseOrchestrator = runsAllLocal && lane !== undefined && orchestratorPollActive(lane)
+    const reusesOpenOrchestrator = canReuseOrchestrator && (await isTabOpen(targetId, builtOrchestrator?.title))
+    const orchestratorLaunch = reusesOpenOrchestrator ? undefined : builtOrchestrator
+    const launchedOrchestratorMachine = orchestratorLaunch ? orchestratorMachine : LOCAL_MACHINE
     const { runDirectories } = await projectTrackerApi.autoRunLane(
       path,
       targetId,
       ticketLaunches,
       useWorktrees,
       orchestratorLaunch,
-      orchestratorMachine,
+      launchedOrchestratorMachine,
       remotePaths
     )
     const tabWord = launches.length === 1 ? 'tab' : 'tabs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
     const orchestratorOnMachine = remoteMachinesNote([orchestratorMachine])
-    const orchestratorNote = orchestratorLaunch ? ` plus an orchestrator tab${orchestratorOnMachine}` : ''
+    const launchedOrchestratorNote = orchestratorLaunch ? ` plus an orchestrator tab${orchestratorOnMachine}` : ''
+    const orchestratorNote = reusesOpenOrchestrator ? ' (handed to the lane orchestrator already open)' : launchedOrchestratorNote
     const machineNote = remoteMachinesNote(ticketLaunches.map((launch) => launch.machine ?? LOCAL_MACHINE))
     store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${machineNote}${worktreeNote}.`
     const withRunIn = (ticket: Ticket, directory: string): Ticket => {
@@ -468,6 +504,14 @@ export function startDeferredHandoffs(store: ProjectsStore, runKey: string): voi
   void store.startFullAutoHandoffs([{ projectPath: deferred.projectPath, handoffs: stillWaiting }])
 }
 
+const remoteNextLanePick = (board: ProjectBoard, ticketId: string, agentRun: TicketAgentRun): string | undefined => {
+  const ticketNow = board.tickets.find((entry) => entry.id === ticketId)
+  if (ticketNow?.laneId !== agentRun.laneId) return undefined
+  const runLane = boardLaneById(board, agentRun.laneId)
+  const routedLaneIds = routedNextLaneRules(ticketNow, runLane, board).map((row) => row.laneId)
+  return reportedNextLaneId(agentRun.output, routedLaneIds)
+}
+
 // The lane is captured at start, not read back at the end: the ticket may be
 // dragged to another column mid-run, and the record should say which lane's
 // prompt actually produced the output. Run always starts a fresh session.
@@ -532,7 +576,11 @@ export async function runTicketAgent(
     }
     const storedTicket = () => store.board(projectPath).tickets.find((entry) => entry.id === ticket.id)
     const laneBeforeSave = storedTicket()?.laneId
-    await store.updateTicket(projectPath, ticket.id, { agentRun }, result.succeeded)
+    const appliesRemotePick = Boolean(remote) && result.succeeded
+    const boardAfterRun = store.board(projectPath)
+    const remotePick = appliesRemotePick ? remoteNextLanePick(boardAfterRun, ticket.id, agentRun) : undefined
+    const nextLanePatch = remotePick ? { moveToLaneId: remotePick } : {}
+    await store.updateTicket(projectPath, ticket.id, { agentRun, ...nextLanePatch }, result.succeeded)
     if (result.blocked) {
       store.error = `Agent on #${ticket.number} is blocked — see the ticket's last run.`
       return

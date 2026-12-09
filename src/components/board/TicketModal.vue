@@ -43,6 +43,7 @@ import {
   pullRequestStatusLabel,
   removeChecklistItem,
   removeExternalLink,
+  isAgentRunningOn,
   runningAgentRuns,
   setChecklistItemDone,
   ticketAgentPrompt,
@@ -69,6 +70,7 @@ import {
 } from './boardFormat'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
 import AttachmentThumb from './AttachmentThumb.vue'
+import WorkflowMoveDialog from './WorkflowMoveDialog.vue'
 import { formatDuration, laneTimeTotals } from '@/shared/laneTime'
 import { useLaneClock } from './laneClock'
 
@@ -438,11 +440,9 @@ const workflowOptions = computed(() =>
     block: workflowMoveBlock(board.value, workflow, props.ticket)
   }))
 )
-const ticketAgentRunning = computed(
-  () => Boolean(store.agentRunning[props.ticket.id]) || hasLiveAgentInLane(props.ticket)
-)
+const ticketAgentRunning = computed(() => isAgentRunningOn(store.agentRunning, props.ticket))
 
-const workflowMove = ref<{ workflow: WorkflowSummary; laneId: string } | null>(null)
+const workflowMove = ref<WorkflowSummary | null>(null)
 watch(() => props.ticket.id, () => {
   workflowMove.value = null
 })
@@ -450,18 +450,15 @@ watch(() => props.ticket.id, () => {
 const startWorkflowMove = (select: HTMLSelectElement) => {
   const pickedWorkflow = boardWorkflows(board.value).find((workflow) => workflow.id === select.value)
   select.value = ticketWorkflowId.value
-  if (!pickedWorkflow) return
-  const [firstLane] = workflowLanes(board.value, pickedWorkflow)
-  if (!firstLane) return
-  workflowMove.value = { workflow: pickedWorkflow, laneId: firstLane.id }
+  const pickedWorkflowHasLanes = pickedWorkflow && workflowLanes(board.value, pickedWorkflow).length > 0
+  if (!pickedWorkflowHasLanes) return
+  workflowMove.value = pickedWorkflow
 }
 
-const confirmWorkflowMove = () => {
-  const move = workflowMove.value
+const confirmWorkflowMove = (laneId: string) => {
   workflowMove.value = null
-  if (!move) return
-  editTicket(props.ticket, { laneId: move.laneId })
-  const staysOnBoard = isTicketOnActiveWorkflow(board.value, { laneId: move.laneId })
+  editTicket(props.ticket, { laneId })
+  const staysOnBoard = isTicketOnActiveWorkflow(board.value, { laneId })
   if (!staysOnBoard) emit('close')
 }
 
@@ -996,23 +993,15 @@ defineExpose({
       </div>
     </section>
     <ModalTransition>
-      <div v-if="workflowMove" class="modal-backdrop" @click.self="workflowMove = null">
-        <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="workflow-move-title">
-          <h2 id="workflow-move-title">Move #{{ ticket.number }} to {{ workflowMove.workflow.name }}?</h2>
-          <label>
-            Lane
-            <select v-model="workflowMove.laneId">
-              <option v-for="lane in workflowLanes(board, workflowMove.workflow)" :key="lane.id" :value="lane.id">
-                {{ lane.name }}
-              </option>
-            </select>
-          </label>
-          <div class="modal-actions">
-            <button type="button" class="secondary" @click="workflowMove = null">Cancel</button>
-            <button type="button" @click="confirmWorkflowMove">Move</button>
-          </div>
-        </section>
-      </div>
+      <WorkflowMoveDialog
+        v-if="workflowMove"
+        :board="board"
+        :workflow="workflowMove"
+        :tickets="[ticket]"
+        :skipped="[]"
+        @cancel="workflowMove = null"
+        @confirm="confirmWorkflowMove"
+      />
     </ModalTransition>
   </div>
 </template>

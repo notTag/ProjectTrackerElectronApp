@@ -73,6 +73,7 @@ export interface ProjectTrackerState {
   boardPreferences?: Record<string, BoardPreferences>
   // Per-user confirmed theme. Undefined until the user picks one.
   themeId?: string
+  defaultAgentOrchestratorPrompt?: string
   // Extra agents offered on every board beside DEFAULT_AGENT. Optional and empty
   // by default — see availableAgents.
   agents?: Agent[]

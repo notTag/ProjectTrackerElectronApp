@@ -39,12 +39,27 @@ const emit = defineEmits<{
   'drag-start': [event: DragEvent, ticketId: string]
   'drag-end': []
   move: [direction: 'up' | 'down']
+  'context-menu': [point: { x: number; y: number }, ticketId: string]
 }>()
+
+const openContextMenuAt = (x: number, y: number) => emit('context-menu', { x, y }, props.ticket.id)
+
+const isContextMenuKey = (event: KeyboardEvent) => event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')
+
+const openContextMenuFromKeyboard = (card: HTMLElement) => {
+  const cardBounds = card.getBoundingClientRect()
+  openContextMenuAt(cardBounds.left + 16, cardBounds.top + 16)
+}
 
 const ARROW_DIRECTIONS: Record<string, 'up' | 'down'> = { ArrowUp: 'up', ArrowDown: 'down' }
 
 const handleCardKey = (event: KeyboardEvent) => {
   if (event.target !== event.currentTarget) return
+  if (isContextMenuKey(event)) {
+    event.preventDefault()
+    openContextMenuFromKeyboard(event.currentTarget as HTMLElement)
+    return
+  }
   const direction = ARROW_DIRECTIONS[event.key]
   if (event.altKey && direction) {
     event.preventDefault()
@@ -89,11 +104,12 @@ const showsLaneTime = computed(() => showsField('laneTime') && timeInLane.value 
     :class="{ 'ticket-carried': carried }"
     draggable="true"
     tabindex="0"
-    aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+    aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Shift+F10"
     @keydown="handleCardKey"
     @dragstart="emit('drag-start', $event, ticket.id)"
     @dragend="emit('drag-end')"
     @click="emit('open', ticket.id)"
+    @contextmenu.prevent="openContextMenuAt($event.clientX, $event.clientY)"
   >
     <input
       type="checkbox"
