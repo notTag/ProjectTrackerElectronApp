@@ -21,6 +21,8 @@ import {
   ticketTabTitle
 } from './autoRun'
 import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { promptRules, rulesToPrompt } from './moveRules'
 import {
   buildOrchestratorLaunch,
@@ -102,6 +104,35 @@ describe('Auto Run orchestrator', () => {
     })
   })
 
+  describe('lane orchestrator files', () => {
+    const promptRoot = join(__dirname, '../../SwimlaneAgentPrompt')
+    const laneFilePaths = readdirSync(promptRoot)
+      .map((laneFolder) => join(promptRoot, laneFolder, 'AgentOrchestratorPrompt.md'))
+      .filter(existsSync)
+    const launchedPrompt = (filePath: string) =>
+      orchestratorPrompt(inDev, entries, {
+        ...context('ghostty'),
+        additionalContext: { filePath, content: readFileSync(filePath, 'utf8') }
+      })
+
+    it.each(laneFilePaths)('never tells the orchestrator to end itself: %s', (filePath) => {
+      const prompt = launchedPrompt(filePath)
+      const selfCloseLines = prompt.split('\n').filter((line) => /close yourself/i.test(line))
+      const unguardedSelfCloseLines = selfCloseLines.filter((line) => !/\bnever\b/i.test(line))
+      expect(unguardedSelfCloseLines).toEqual([])
+      expect(prompt).not.toContain('kill $PPID')
+    })
+
+    it('fills {{orchestrator_name}} with the full session name, project suffix included', () => {
+      const ideaFilePath = join(promptRoot, 'Idea', 'AgentOrchestratorPrompt.md')
+      const sessionName = orchestratorTabTitle(inDev, context('ghostty').projectPath)
+      const prompt = launchedPrompt(ideaFilePath)
+      expect(sessionName).toMatch(/ · .+#[0-9a-f]{6}$/)
+      expect(prompt).toContain(`named exactly ${sessionName} is listed`)
+      expect(prompt).not.toContain(ORCHESTRATOR_PROMPT_TOKENS.orchestratorName)
+    })
+  })
+
   describe('orchestratorPromptTokenHelp', () => {
     it('lists every token, one per line, and marks the required ones', () => {
       const helpLines = orchestratorPromptTokenHelp().split('\n')
@@ -167,7 +198,8 @@ describe('Auto Run orchestrator', () => {
         ORCHESTRATOR_PROMPT_TOKENS.nextLane,
         ORCHESTRATOR_PROMPT_TOKENS.nextLaneId,
         ORCHESTRATOR_PROMPT_TOKENS.machine,
-        ORCHESTRATOR_PROMPT_TOKENS.databasePath
+        ORCHESTRATOR_PROMPT_TOKENS.databasePath,
+        ORCHESTRATOR_PROMPT_TOKENS.orchestratorName
       ]
       for (const token of allTokens.filter((token) => !optionalTokens.includes(token))) expect(template).toContain(token)
       for (const bakedIn of ['sleep', 'osascript', 'sqlite3', 'In Development', '/Users']) expect(template).not.toContain(bakedIn)
