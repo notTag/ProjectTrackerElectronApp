@@ -11,6 +11,7 @@ import {
   activeWorkflow,
   boardWorkflows,
   DEFAULT_WORKFLOW_ID,
+  UNASSIGNED_LANE_NAME,
   workflowBlockedTitle,
   workflowNameProblem,
   workflowTicketCount,
@@ -141,15 +142,19 @@ watch(() => [historyWorkflowId.value, historyWorkflow.value?.publishedAt], loadH
 const deleteConfirmRef = ref<HTMLButtonElement[]>([])
 
 const ticketsSentence = (ticketCount: number) => {
-  if (ticketCount === 0) return 'No tickets sit in its lanes.'
+  if (ticketCount === 0) return 'No tickets sit in its swimlanes.'
   const ticketNoun = ticketCount === 1 ? 'ticket sits' : 'tickets sit'
-  return `${ticketCount} ${ticketNoun} in its lanes; any in lanes no other workflow has move to No status.`
+  return (
+    `${ticketCount} ${ticketNoun} in its swimlanes. ` +
+    `Those in swimlanes no other workflow has will appear in the "${UNASSIGNED_LANE_NAME}" swimlane after deletion, ` +
+    'and finished ones will count as open again. Tickets in shared swimlanes stay where they are.'
+  )
 }
 
 const deleteTitle = (workflow: WorkflowSummary) => {
   if (agentsRunning.value) return workflowBlockedTitle('Deleting a workflow', runningItems.value)
   const fallbackSentence = workflow.id === active.value.id ? ' The board switches to Development Workflow first.' : ''
-  return `Delete ${workflow.name}? ${ticketsSentence(ticketCountOf(workflow.id))}${fallbackSentence}`
+  return `You are deleting ${workflow.name}. ${ticketsSentence(ticketCountOf(workflow.id))}${fallbackSentence}`
 }
 
 const askToDelete = async (workflow: WorkflowSummary) => {
