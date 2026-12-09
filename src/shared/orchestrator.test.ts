@@ -41,6 +41,7 @@ import {
   orchestratorTabTitle,
   steppedOrchestratorPoll
 } from './orchestrator'
+import { rulesEditRewritesPrompt } from './moveRules'
 import { CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS, upgradedOrchestratorDefaultPrompt } from './orchestratorDefaultPrompts'
 
 describe('Auto Run orchestrator', () => {
@@ -116,7 +117,10 @@ describe('Auto Run orchestrator', () => {
 
   describe('app default prompt', () => {
     const allTokens = Object.values(ORCHESTRATOR_PROMPT_TOKENS)
-    const FROZEN_VERSION_HASHES = ['8055d357cef189695670c373dfb816f51fdcf51af8c44e3d71ead983cf589fff']
+    const FROZEN_VERSION_HASHES = [
+      '8055d357cef189695670c373dfb816f51fdcf51af8c44e3d71ead983cf589fff',
+      '0d83f7e530435751f475e7a2e2165c3dc5943eabbcff22e15c1e4e92718c266d'
+    ]
     const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
     it('never changes a frozen version: a new template is appended', () => {
@@ -132,7 +136,21 @@ describe('Auto Run orchestrator', () => {
       expect(upgradedOrchestratorDefaultPrompt(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)).toBe(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)
     })
 
-    it('fills to the same prompt the launch code produced before the template moved to the DB', () => {
+    it('round-trips through the Rules view, with and without inlined lane instructions', () => {
+      expect(rulesEditRewritesPrompt(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT)).toBe(false)
+      for (const orchestratorPrompt of ['Close tabs fast.', '- Close tabs fast.\n- Report merged tickets.\n  Even late ones.']) {
+        const inlined = withLaneInstructionsInlined(CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, { ...inDev, orchestratorPrompt })
+        expect(rulesEditRewritesPrompt(inlined)).toBe(false)
+      }
+    })
+
+    it('launches the rule-format default without a leading "-" the CLI would read as an option', () => {
+      const launch = buildOrchestratorLaunch(inDev, entries, DEFAULT_AGENT, context('ghostty', 'Ghostty'))
+      expect(launch.command).toContain(" 'Instructions:\n- You are the Auto Run orchestrator")
+      expect(launch.command).not.toContain(" '- ")
+    })
+
+    it('fills the current version to a stable launch prompt', () => {
       const launched = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
       const withStableSessionIds = launched.replace(/[0-9a-f]{8}/g, '<id>')
       expect(withStableSessionIds).toMatchSnapshot()
@@ -143,8 +161,8 @@ describe('Auto Run orchestrator', () => {
       expect(template).toContain('"{{lane_name}}" lane of {{project_path}}.')
       expect(template).toContain('still in the {{lane_id}} lane')
       expect(template).toContain('Loop:\n{{poll_step}}\n2.')
-      expect(template).toContain('\n\n{{ticket_state}}\n\n')
-      expect(template.endsWith('{{lane_instructions}}')).toBe(true)
+      expect(template).toContain('\n- {{ticket_state}}\n')
+      expect(template.endsWith('\n{{lane_instructions}}')).toBe(true)
       const optionalTokens: string[] = [
         ORCHESTRATOR_PROMPT_TOKENS.nextLane,
         ORCHESTRATOR_PROMPT_TOKENS.nextLaneId,
@@ -168,7 +186,7 @@ describe('Auto Run orchestrator', () => {
     it('fills the project path and the local ticket query', () => {
       const launched = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
       expect(launched).toContain(`"In Development" lane of /Users/me/Code/it's-mine.`)
-      expect(launched).toContain(`Ticket state (read-only):\nsqlite3 -readonly ${quotedTrackerDatabasePath()} `)
+      expect(launched).toContain(`Ticket state (read-only):\n  sqlite3 -readonly ${quotedTrackerDatabasePath()} `)
     })
 
     it('does not require the lane or poll tokens', () => {
@@ -530,7 +548,7 @@ describe('Auto Run orchestrator', () => {
       const noSession = [{ ...entries[0], sessionId: undefined }]
       const ticketLine = orchestratorPrompt(inDev, noSession, context('warp', 'Warp'))
         .split('\n')
-        .find((line) => line.startsWith('- #12 ')) ?? ''
+        .find((line) => line.startsWith('  - #12 ')) ?? ''
       expect(ticketLine).toContain('no session id: report its agent as unknown and tell the user to close its tab by hand')
     })
 
@@ -547,11 +565,11 @@ describe('Auto Run orchestrator', () => {
       const steered = { ...inDev, orchestratorPrompt: '  Poll every 2 minutes.\n' }
       const withInstructions = orchestratorPrompt(steered, entries, context('ghostty', 'Ghostty'))
       const expectedSection = [
-        'Lane instructions',
-        'These override the Loop above (e.g. which tabs to close), but never the report-only rule or the rule to close a tab only after its ticket has left this lane.',
+        '- Lane instructions:',
+        '  These override the Loop above (e.g. which tabs to close), but never the report-only rule or the rule to close a tab only after its ticket has left this lane.',
         'Poll every 2 minutes.'
       ].join('\n')
-      expect(withInstructions).toBe(`${prompt}\n\n${expectedSection}`)
+      expect(withInstructions).toBe(`${prompt}\n${expectedSection}`)
     })
 
     it('is unchanged by an empty or whitespace-only orchestrator prompt', () => {
@@ -710,7 +728,7 @@ describe('Auto Run orchestrator', () => {
         })
 
         it('appends the facts to the app default, which has no {{machine}}', () => {
-          expect(builtInPrompt.startsWith('You are the Auto Run orchestrator')).toBe(true)
+          expect(builtInPrompt.startsWith('- You are the Auto Run orchestrator')).toBe(true)
           expect(builtInPrompt.endsWith(`\n\n${facts.join('\n')}`)).toBe(true)
         })
 

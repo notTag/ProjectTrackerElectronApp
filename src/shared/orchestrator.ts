@@ -276,11 +276,17 @@ const tabSection = (context: OrchestratorPromptContext, laneId: string): string 
 const LANE_INSTRUCTIONS_PRECEDENCE =
   'These override the Loop above (e.g. which tabs to close), but never the report-only rule or the rule to close a tab only after its ticket has left this lane.'
 
-export const laneInstructionsSection = (orchestratorPrompt: string | undefined): string => {
+const sectionWithHeading = (heading: string, orchestratorPrompt: string | undefined): string => {
   const laneInstructions = orchestratorPrompt?.trim() ?? ''
   if (!laneInstructions) return ''
-  return ['Lane instructions', LANE_INSTRUCTIONS_PRECEDENCE, laneInstructions].join('\n')
+  return [heading, laneInstructions].join('\n')
 }
+
+export const laneInstructionsSection = (orchestratorPrompt: string | undefined): string =>
+  sectionWithHeading(`- Lane instructions:\n  ${LANE_INSTRUCTIONS_PRECEDENCE}`, orchestratorPrompt)
+
+const legacyLaneInstructionsSection = (orchestratorPrompt: string | undefined): string =>
+  sectionWithHeading(`Lane instructions\n${LANE_INSTRUCTIONS_PRECEDENCE}`, orchestratorPrompt)
 
 export const ORCHESTRATOR_PROMPT_TOKENS = {
   tickets: '{{tickets}}',
@@ -468,7 +474,7 @@ export const legacyLaneTemplate = (laneId: string, projectPath: string, laneInst
   const localTicketState = ticketStateSection(laneId, projectPath, ORCHESTRATOR_PROMPT_TOKENS.databasePath)
   const withProjectPath = replacedToken(firstTemplate, ORCHESTRATOR_PROMPT_TOKENS.projectPath, projectPath)
   const withTicketState = replacedToken(withProjectPath, ORCHESTRATOR_PROMPT_TOKENS.ticketState, localTicketState)
-  const withLaneInstructions = replacedToken(withTicketState, ORCHESTRATOR_PROMPT_TOKENS.laneInstructions, laneInstructionsSection(laneInstructions))
+  const withLaneInstructions = replacedToken(withTicketState, ORCHESTRATOR_PROMPT_TOKENS.laneInstructions, legacyLaneInstructionsSection(laneInstructions))
   return withLaneInstructions.trim()
 }
 

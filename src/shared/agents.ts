@@ -323,6 +323,17 @@ export const agentPromptTokenHelp = (): string => {
   return ['Variables:', ...tokenLines, 'Ticket details are added automatically.'].join('\n')
 }
 
+const RULE_LINE_START = /^\s*(?:(?:[-*]|\d+[.)])\s+)?$/
+
+const ruleContinuationIndent = (textBeforeToken: string): string =>
+  RULE_LINE_START.test(textBeforeToken) ? textBeforeToken.replace(/\S/g, ' ') : ''
+
+const indentContinuationLines = (value: string, indent: string): string =>
+  value
+    .split('\n')
+    .map((line, lineIndex) => (lineIndex === 0 || !line ? line : `${indent}${line}`))
+    .join('\n')
+
 export const fillTokens = <Key extends string>(
   template: string,
   tokens: Record<Key, string>,
@@ -331,7 +342,13 @@ export const fillTokens = <Key extends string>(
   const tokenKeys = Object.keys(tokens) as Key[]
   const tokenValuePairs = tokenKeys.map((key) => [tokens[key].toLowerCase(), values[key]])
   const valueByLowercaseToken: Record<string, string> = Object.fromEntries(tokenValuePairs)
-  return template.replace(/\{\{\w+\}\}/g, (token) => valueByLowercaseToken[token.toLowerCase()] ?? token)
+  return template.replace(/\{\{\w+\}\}/g, (token, tokenOffset: number) => {
+    const value = valueByLowercaseToken[token.toLowerCase()]
+    if (value === undefined) return token
+    const lineStart = template.lastIndexOf('\n', tokenOffset - 1) + 1
+    const textBeforeToken = template.slice(lineStart, tokenOffset)
+    return indentContinuationLines(value, ruleContinuationIndent(textBeforeToken))
+  })
 }
 
 export const filledMarkdownContext = <Key extends string>(
@@ -519,7 +536,7 @@ export const agentShellCommand = (agent: Agent, prompt: string, { model, session
     ...nameWords,
     ...sessionWords,
     ...(agent.promptArgs ?? []),
-    shellQuote(prompt)
+    shellQuote(guardAgainstOptionParsing(prompt))
   ]
   return commandWords.join(' ')
 }
