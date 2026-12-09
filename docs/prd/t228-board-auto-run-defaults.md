@@ -84,7 +84,7 @@ Every lane's Auto-Run confirm modal (`AutoRunConfirmModal.vue`) seeds its picker
 
 ## Branch / worktree
 - Branch: `t228-create-an-auto`
-- Worktree: `/home/nicktag/projects/ProjectTracker/.worktrees/t228`
+- Worktree: `/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t228`
 
 ## Footer
 Status: PRD · Next: In Development · Open Questions: 0
