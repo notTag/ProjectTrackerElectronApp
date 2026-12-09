@@ -2,7 +2,7 @@
 
 Status: Idea → **PRD** (Open Questions: 0)
 Branch: `t226-audit-the-db`
-Worktree: `.worktrees/t226` (created on the PC; the tracker DB and orchestrator weren't reachable from there, so the ticket row hasn't been updated. Copy this metadata into the ticket.)
+Worktree: `.worktrees/t226` (recorded on the ticket)
 
 ## Context
 This audit covers the Project Tracker SQLite schema (`electron/storage/schema.ts`, `rowMappers.ts`, `stateRepository.ts`). It looks for:
@@ -14,7 +14,7 @@ Finding neither is a valid result. Nothing is proposed just to fill the report.
 ## Acceptance criteria
 - [x] Every table and every `*_json` column reviewed (see Coverage below).
 - [x] Written report, one entry per finding, giving table/column, direction, the problem today, the proposed change with its migration risk, and a do/skip call.
-- [x] Each "do" finding has a follow-up ticket draft (below). They still need to be created in the tracker, which this run couldn't reach.
+- [x] Each "do" finding has a follow-up ticket: #231 (D1), #232 (D2), both in Backlog.
 - [x] No schema changes in this ticket.
 
 ## Out of scope
@@ -172,11 +172,11 @@ JSON columns:
 | `workflow_store_versions.lanes_json` | S3 |
 | `workflow_store_versions.prompts_json` | S3 |
 
-## Follow-up tickets (create in the tracker)
-1. **Hidden projects: one source of truth (`project_paths`)** (from D1). Migrate `status='hidden'` rows into `project_paths(kind='hidden')`, stop writing the status, and make `isProjectHidden` use the scanner's subtree rule. Acceptance:
+## Follow-up tickets (created in Backlog)
+1. **#231 Hidden projects: one source of truth (`project_paths`)** (from D1). Migrate `status='hidden'` rows into `project_paths(kind='hidden')`, stop writing the status, and make `isProjectHidden` use the scanner's subtree rule. Acceptance:
    - Toggling Hidden always flips visibility, even when the copies started out disagreeing.
    - A project under a hidden parent directory shows as hidden.
-2. **Third-party: derive `source` from `project_paths`** (from D2). Use one subtree predicate for the scanner, filter, count and label, and read `source` from the paths, not the stored column. Acceptance:
+2. **#232 Third-party: derive `source` from `project_paths`** (from D2). Use one subtree predicate for the scanner, filter, count and label, and read `source` from the paths, not the stored column. Acceptance:
    - Toggling Third-party updates the meta label at once.
    - A project under a third-party parent directory is counted and filtered as third-party.
 
