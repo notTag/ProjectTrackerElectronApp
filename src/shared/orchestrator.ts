@@ -66,6 +66,7 @@ export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>, projectPath: 
 interface TerminalTabRecipes {
   listTabs: string
   closeTab: string
+  focusCheck?: string
 }
 
 // <N> is the ticket number. Each listing prints every tab title in one line.
@@ -78,7 +79,8 @@ const TERMINAL_TAB_RECIPES: Record<string, TerminalTabRecipes> = {
       `osascript -e 'tell application "Ghostty"' -e 'repeat with w in windows' -e 'repeat with t in tabs of w'`,
       `-e 'if name of t is "<TAB>" then' -e 'close tab t' -e 'return' -e 'end if'`,
       `-e 'end repeat' -e 'end repeat' -e 'end tell'`
-    ].join(' ')
+    ].join(' '),
+    focusCheck: `osascript -e 'tell application "Ghostty" to if frontmost then get name of selected tab of front window'`
   },
   iterm2: {
     listTabs: `osascript -e 'tell application "iTerm" to get name of every session of every tab of every window'`,
@@ -86,7 +88,8 @@ const TERMINAL_TAB_RECIPES: Record<string, TerminalTabRecipes> = {
       `osascript -e 'tell application "iTerm"' -e 'repeat with w in windows' -e 'repeat with t in tabs of w'`,
       `-e 'repeat with s in sessions of t' -e 'if name of s is "<TAB>" then' -e 'close s' -e 'return' -e 'end if'`,
       `-e 'end repeat' -e 'end repeat' -e 'end repeat' -e 'end tell'`
-    ].join(' ')
+    ].join(' '),
+    focusCheck: `osascript -e 'tell application "iTerm" to if frontmost then get name of current session of current window'`
   },
   // Terminal has no close verb for a tab: it is selected and closed with ⌘W.
   terminal: {
@@ -94,11 +97,43 @@ const TERMINAL_TAB_RECIPES: Record<string, TerminalTabRecipes> = {
     closeTab: [
       `osascript -e 'tell application "Terminal"' -e 'repeat with w in windows' -e 'repeat with t in tabs of w'`,
       `-e 'if custom title of t is "<TAB>" then' -e 'set selected of t to true' -e 'set index of w to 1' -e 'activate'`,
+      `-e 'if custom title of selected tab of front window is not "<TAB>" then return'`,
       `-e 'tell application "System Events" to keystroke "w" using command down' -e 'return' -e 'end if'`,
       `-e 'end repeat' -e 'end repeat' -e 'end tell'`
     ].join(' ')
   }
 }
+
+const TAB_CLOSE_IDLE_SECONDS = 30
+
+const IDLE_CHECK = `ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1e9); exit}'`
+
+const FRONTMOST_APP_CHECK = 'lsappinfo info -only bundleid "$(lsappinfo front)"'
+
+const typingGuard = (checks: string[], userMayBeTyping: string): string =>
+  [
+    'Before each close, make sure the user isn\'t typing in that tab. Seconds since the last key or mouse input on this Mac:',
+    IDLE_CHECK,
+    ...checks,
+    `${userMayBeTyping}: don't close it this pass. A skipped close stays pending: run these checks again next pass (with no poll loop, the next time a ticket agent messages you), and list each tab still open in your summary as "#N tab left open: you were typing in it".`,
+    'A check that errors counts as the user typing.'
+  ].join('\n')
+
+const focusedTabGuard = (terminalLabel: string, focusCheck: string): string =>
+  typingGuard(
+    [`Title of the focused tab, empty when ${terminalLabel} isn't the frontmost app:`, focusCheck],
+    `If idle is under ${TAB_CLOSE_IDLE_SECONDS} seconds and that title is exactly this tab's title, the user may be typing in it`
+  )
+
+const FOCUS_STEALING_CLOSE_GUARD = [
+  typingGuard([], `Closing brings the terminal to the front, so if idle is under ${TAB_CLOSE_IDLE_SECONDS} seconds`),
+  'If the close leaves the tab open, the front tab changed under it: count it as a skipped close and don\'t rerun it this pass.'
+].join('\n')
+
+const WARP_CLOSE_GUARD = typingGuard(
+  ['Bundle id of the frontmost app:', FRONTMOST_APP_CHECK],
+  `Warp can't say which of its tabs is focused, so if idle is under ${TAB_CLOSE_IDLE_SECONDS} seconds and that output contains "dev.warp."`
+)
 
 export interface MachinePlacement {
   orchestratorHost?: string
@@ -198,6 +233,8 @@ const warpTabSection = (context: OrchestratorPromptContext, laneId: string): str
     'A ticket\'s agent is running while exactly one pid matches its session id (replace <SESSION> with it):',
     "pgrep -f -- '--(session-id|resume) <SESSION>'",
     '',
+    WARP_CLOSE_GUARD,
+    '',
     'Close this lane\'s tab once the ticket has left this lane, and its handoff tabs only once the ticket is done; skip any session id more than one pid matches. Close by ending its agent, then rerun the check until no pid matches:',
     'kill -TERM <pid>'
   ].join('\n')
@@ -221,6 +258,8 @@ const tabSection = (context: OrchestratorPromptContext, laneId: string): string 
     'A ticket\'s agent is running while a tab with exactly its tab title (listed above, or for a ticket that arrived later the tab_title the ticket query shows) exists. Full auto handoffs',
     'open new tabs titled with the later lane and a new session id; only the title listed above counts. Match the whole title: other projects reuse ticket numbers.',
     'A ticket\'s handoff tabs: open tabs titled with a handoff tab listed above, or that title followed by " · " and an 8-character session id, plus any tab_title the ticket query shows and any tab title its agents report to you. Close each by the exact title the tab list shows.',
+    '',
+    recipes.focusCheck ? focusedTabGuard(context.terminalLabel, recipes.focusCheck) : FOCUS_STEALING_CLOSE_GUARD,
     '',
     'Close this lane\'s tab once the ticket has left this lane, and its handoff tabs only once the ticket is done; skip any title more than one open tab matches (replace <TAB> with its tab title, " written as \\" and \' as \'\\\'\'; rerun until it is gone):',
     recipes.closeTab
