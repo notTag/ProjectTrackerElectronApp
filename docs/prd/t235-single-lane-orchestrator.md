@@ -30,7 +30,7 @@ Secondary: `isTabOpen()` collapses `'unknown'` and IPC errors to `false`, so the
    - `gone` → launch as today.
    - `unknown` / IPC error → launch as today, and the notice says so, e.g. `plus an orchestrator tab (couldn't check for an open one)`. Minimal shape: have `isTabOpen` return the liveness value (`'alive' | 'gone' | 'unknown'`, error → `'unknown'`) instead of a boolean.
 3. Remote launches (`runsAllLocal` false): unchanged, always launch. Out of scope.
-4. Orchestrator prompt (`src/shared/orchestratorDefaultPrompts.ts`): no change required — the re-gather-on-message rule plus the lane-joins rule already adopt the new ticket. Do NOT add a V3 unless dev testing shows the orchestrator ignoring a message from an unlisted ticket; a V3 would also need the `upgradedOrchestratorDefaultPrompt` versions list and snapshot updates.
+4. Orchestrator prompt: V3 adds "a ticket whose agent messages you (`ticket #<N>`) joins them too, even if it already left this lane". Full auto agents message only after moving the ticket out, so the lane query alone misses them. Ticket agents now include `ticket #<N>` in every orchestrator message (`sessionIdentityInstruction`).
 5. `feature-map.md` line ~634 (orchestrator per lane): update the reuse sentence if it mentions polling-only reuse.
 
 ## Acceptance
