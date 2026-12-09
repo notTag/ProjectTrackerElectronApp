@@ -157,7 +157,7 @@ describe('Next Lane rules prompt section', () => {
     })
 
     it('keeps the report as the one exception to the remote notice', () => {
-      expect(remotePrompt).toContain('Ignore any instruction to update or move the ticket yourself (report a Next Lane pick as asked below)')
+      expect(remotePrompt).toContain('Ignore any instruction to update or move the ticket yourself (report a Next Lane pick instead, if asked above)')
     })
 
     it('is absent without usable rules', () => {
@@ -182,7 +182,12 @@ describe('reportedNextLaneId', () => {
     ['a decorated line', 'done\n**NEXT LANE:** `dev`', 'dev'],
     ['a list marker and trailing period', '- next lane: unassigned.', UNASSIGNED_LANE_ID],
     ['a line inside a fence', '```\nNEXT LANE: dev\n```', 'dev'],
-    ['the last of several lines', 'NEXT LANE: design\nactually\nNEXT LANE: dev', 'dev']
+    ['the last of several lines', 'NEXT LANE: design\nactually\nNEXT LANE: dev', 'dev'],
+    ['an id followed by its lane name', 'NEXT LANE: dev (In Development)', 'dev'],
+    ['a lane name followed by its id', 'NEXT LANE: In Development (dev)', 'dev'],
+    ['a quoted id', 'NEXT LANE: "design"', 'design'],
+    ['an italic line', '_NEXT LANE: design_', 'design'],
+    ['a numbered list line', '1. NEXT LANE: dev', 'dev']
   ])('accepts %s', (_case, output, expected) => {
     expect(reportedNextLaneId(output, allowed)).toBe(expected)
   })
@@ -194,7 +199,8 @@ describe('reportedNextLaneId', () => {
     ['an empty value', 'NEXT LANE:'],
     ['garbage', 'NEXT LANE: In Dev please'],
     ['a different case id', 'NEXT LANE: DEV'],
-    ['a missing line', 'all done\nRUN STATUS: done']
+    ['a missing line', 'all done\nRUN STATUS: done'],
+    ['a mention mid-sentence', 'I will print NEXT LANE: dev later']
   ])('rejects %s', (_case, output) => {
     expect(reportedNextLaneId(output, allowed)).toBeUndefined()
   })

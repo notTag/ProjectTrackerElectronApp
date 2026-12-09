@@ -37,7 +37,7 @@ Remote runs evaluate Next Lane rules too. The agent reports its pick in its outp
     using the matching rule's lane id, or "NEXT LANE: none" if no rule matches.
     ```
 - `ticketAgentPrompt` line 353: `const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, nextLane, { remote: !isLocal })`. The `''` result when there are no usable rules stays, so a remote prompt without rules is byte-identical to today's.
-- Wording of `remoteRunInstruction` / `sameHostOrchestratorInstruction`: change "Ignore any instruction to update or move the ticket" to "Ignore any instruction to update or move the ticket yourself (report a Next Lane pick as asked below)". Without this, the remote notice reads as cancelling the report. Keep the rest of the text.
+- Wording of `remoteRunInstruction` / `sameHostOrchestratorInstruction`: change "Ignore any instruction to update or move the ticket" to "Ignore any instruction to update or move the ticket yourself (report a Next Lane pick instead, if asked above)". Without this, the remote notice reads as cancelling the report. Keep the rest of the text.
 - Placement: the headless runner appends `RUN_STATUS_INSTRUCTION` after the prompt, and `reportsBlocked` reads only the **last** non-fence line. So the `NEXT LANE:` line has to come before `RUN STATUS:`, and the prompt says so. `RUN_STATUS_INSTRUCTION` and `reportsBlocked` are unchanged.
 
 ## Parsing (`src/shared/board.ts`, next to `routedNextLaneRules`)

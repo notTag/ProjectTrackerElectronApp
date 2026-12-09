@@ -191,10 +191,10 @@ const REMOTE_FULL_AUTO_INSTRUCTION =
   'Work without stopping to ask for confirmation. Exit only when nothing waits on you; otherwise leave open questions as the last thing on screen.'
 
 const remoteRunInstruction = (host: string) =>
-  `Running on ${host}: the tracker database and the orchestrator are not reachable. Ignore any instruction to update or move the ticket yourself (report a Next Lane pick as asked below) or to send messages. Commit and push your branch, then stop.`
+  `Running on ${host}: the tracker database and the orchestrator are not reachable. Ignore any instruction to update or move the ticket yourself (report a Next Lane pick instead, if asked above) or to send messages. Commit and push your branch, then stop.`
 
 const sameHostOrchestratorInstruction = (host: string) =>
-  `Running on ${host}: the tracker database is not reachable. The orchestrator runs on this machine. Ignore any instruction to update or move the ticket yourself (report a Next Lane pick as asked below). Commit and push your branch, then stop.`
+  `Running on ${host}: the tracker database is not reachable. The orchestrator runs on this machine. Ignore any instruction to update or move the ticket yourself (report a Next Lane pick instead, if asked above). Commit and push your branch, then stop.`
 
 const remoteOrchestratorInstruction = (orchestratorHost: string) =>
   `The orchestrator runs on ${orchestratorHost} and cannot get messages from this machine: send it none.`

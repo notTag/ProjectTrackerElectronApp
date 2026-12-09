@@ -45,18 +45,23 @@ export const routedNextLaneRules = (
   ]
 }
 
-export const NEXT_LANE_REPORT_PATTERN = /^[\s*`_>-]*NEXT LANE:[\s*`]*([^\s*`]+?)[\s*`.]*$/i
+const NEXT_LANE_REPORT_PATTERN = /^[\W_]*(?:\d+\.[\W_]*)?NEXT LANE:(.*)$/i
+const LANE_ID_SEPARATOR = /[^\w-]+/
+const EDGE_UNDERSCORES = /^_+|_+$/g
 
 const isFenceLine = (line: string): boolean => line.trim().startsWith('```')
 
+const laneIdCandidates = (reportText: string): string[] =>
+  reportText.split(LANE_ID_SEPARATOR).map((word) => word.replace(EDGE_UNDERSCORES, ''))
+
 export const reportedNextLaneId = (output: string, allowedLaneIds: string[]): string | undefined => {
   const reportLines = output.split('\n').filter((line) => !isFenceLine(line))
-  const reportedIds = reportLines.flatMap((line) => line.match(NEXT_LANE_REPORT_PATTERN)?.[1] ?? [])
-  const lastReportedId = reportedIds.at(-1)
-  return lastReportedId && allowedLaneIds.includes(lastReportedId) ? lastReportedId : undefined
+  const reportTexts = reportLines.flatMap((line) => line.match(NEXT_LANE_REPORT_PATTERN)?.[1] ?? [])
+  const lastReportText = reportTexts.at(-1) ?? ''
+  return laneIdCandidates(lastReportText).find((candidate) => allowedLaneIds.includes(candidate))
 }
 
-const withoutRulesToLane =<T extends { nextLaneRules?: NextLaneRule[] }>(owner: T, laneId: string): T => {
+const withoutRulesToLane = <T extends { nextLaneRules?: NextLaneRule[] }>(owner: T, laneId: string): T => {
   if (!owner.nextLaneRules) return owner
   const keptRules = owner.nextLaneRules.filter((row) => row.laneId !== laneId)
   return { ...owner, nextLaneRules: keptRules }

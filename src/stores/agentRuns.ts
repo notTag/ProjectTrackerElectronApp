@@ -561,7 +561,9 @@ export async function runTicketAgent(
     }
     const storedTicket = () => store.board(projectPath).tickets.find((entry) => entry.id === ticket.id)
     const laneBeforeSave = storedTicket()?.laneId
-    const remotePick = remote && result.succeeded ? remoteNextLanePick(store.board(projectPath), ticket.id, agentRun) : undefined
+    const appliesRemotePick = Boolean(remote) && result.succeeded
+    const boardAfterRun = store.board(projectPath)
+    const remotePick = appliesRemotePick ? remoteNextLanePick(boardAfterRun, ticket.id, agentRun) : undefined
     const nextLanePatch = remotePick ? { moveToLaneId: remotePick } : {}
     await store.updateTicket(projectPath, ticket.id, { agentRun, ...nextLanePatch }, result.succeeded)
     if (result.blocked) {
