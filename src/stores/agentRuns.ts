@@ -29,6 +29,8 @@ import {
   orchestratorPromptContext,
   ticketMachinesHost,
   RESUME_PROMPT,
+  reportedNextLaneId,
+  routedNextLaneRules,
   leftLaneAgentRuns,
   runningAgentRuns,
   runsToCloseOut,
@@ -487,6 +489,14 @@ export function startDeferredHandoffs(store: ProjectsStore, runKey: string): voi
   void store.startFullAutoHandoffs([{ projectPath: deferred.projectPath, handoffs: stillWaiting }])
 }
 
+const remoteNextLanePick = (board: ProjectBoard, ticketId: string, agentRun: TicketAgentRun): string | undefined => {
+  const ticketNow = board.tickets.find((entry) => entry.id === ticketId)
+  if (ticketNow?.laneId !== agentRun.laneId) return undefined
+  const runLane = boardLaneById(board, agentRun.laneId)
+  const routedLaneIds = routedNextLaneRules(ticketNow, runLane, board).map((row) => row.laneId)
+  return reportedNextLaneId(agentRun.output, routedLaneIds)
+}
+
 // The lane is captured at start, not read back at the end: the ticket may be
 // dragged to another column mid-run, and the record should say which lane's
 // prompt actually produced the output. Run always starts a fresh session.
@@ -551,7 +561,11 @@ export async function runTicketAgent(
     }
     const storedTicket = () => store.board(projectPath).tickets.find((entry) => entry.id === ticket.id)
     const laneBeforeSave = storedTicket()?.laneId
-    await store.updateTicket(projectPath, ticket.id, { agentRun }, result.succeeded)
+    const appliesRemotePick = Boolean(remote) && result.succeeded
+    const boardAfterRun = store.board(projectPath)
+    const remotePick = appliesRemotePick ? remoteNextLanePick(boardAfterRun, ticket.id, agentRun) : undefined
+    const nextLanePatch = remotePick ? { moveToLaneId: remotePick } : {}
+    await store.updateTicket(projectPath, ticket.id, { agentRun, ...nextLanePatch }, result.succeeded)
     if (result.blocked) {
       store.error = `Agent on #${ticket.number} is blocked — see the ticket's last run.`
       return
