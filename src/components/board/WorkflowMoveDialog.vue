@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   workflowLanes,
   type ProjectBoard,
@@ -35,12 +35,18 @@ const SKIP_REASON_LABELS: Record<WorkflowMoveSkipReason, string> = {
 const skipSummary = computed(() => {
   if (props.skipped.length === 0) return ''
   const reasonCounts = new Map<WorkflowMoveSkipReason, number>()
-  for (const { reason } of props.skipped) reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1)
+  for (const { reason } of props.skipped) {
+    const previousCount = reasonCounts.get(reason) ?? 0
+    reasonCounts.set(reason, previousCount + 1)
+  }
   const reasonParts = [...reasonCounts].map(([reason, count]) => `${count} ${SKIP_REASON_LABELS[reason]}`)
   return `${props.skipped.length} skipped: ${reasonParts.join(', ')}`
 })
 
 const canMove = computed(() => props.tickets.length > 0 && Boolean(laneId.value))
+
+const laneSelect = ref<HTMLSelectElement | null>(null)
+onMounted(() => laneSelect.value?.focus())
 </script>
 
 <template>
@@ -49,7 +55,7 @@ const canMove = computed(() => props.tickets.length > 0 && Boolean(laneId.value)
       <h2 id="workflow-move-title">Move {{ movedSubject }} to {{ workflow.name }}?</h2>
       <label>
         Lane
-        <select v-model="laneId">
+        <select ref="laneSelect" v-model="laneId">
           <option v-for="lane in lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
         </select>
       </label>

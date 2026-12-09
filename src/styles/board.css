@@ -645,7 +645,6 @@ button.workflow-label:focus-visible {
   cursor: pointer;
 }
 
-
 .filter-popover.ticket-context-menu {
   position: fixed;
   z-index: 60;

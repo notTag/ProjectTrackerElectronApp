@@ -161,7 +161,12 @@ const ticketMenuTargets = computed(() => {
   return menu ? carriedTickets(menu.ticketId, selectedTicketIds.value, visibleTickets.value) : []
 })
 
+watch(ticketMenuTargets, (targets) => {
+  if (targets.length === 0) ticketMenu.value = null
+})
+
 const openTicketMenu = (position: MenuPoint, ticketId: string) => {
+  if (anyModalOpen.value) return
   ticketMenu.value = { ticketId, position }
 }
 
@@ -181,7 +186,8 @@ const END_OF_LANE = { beforeTicketId: null, afterTicketId: null }
 const moveMenuTicketsToLane = async (laneId: string) => {
   const menu = ticketMenu.value
   if (!menu) return
-  const ticketIdsToMove = ticketMenuTargets.value.filter((ticket) => ticket.laneId !== laneId).map((ticket) => ticket.id)
+  const ticketsOutsideLane = ticketMenuTargets.value.filter((ticket) => ticket.laneId !== laneId)
+  const ticketIdsToMove = ticketsOutsideLane.map((ticket) => ticket.id)
   ticketMenu.value = null
   await store.dropTickets(projectPath.value, ticketIdsToMove, laneId, END_OF_LANE)
   await focusTicketCard(menu.ticketId)
@@ -206,7 +212,7 @@ const workflowMoveSplitNow = computed(() => {
 
 const requestWorkflowMove = (workflow: WorkflowSummary) => {
   const ticketIds = ticketMenuTargets.value.map((ticket) => ticket.id)
-  closeTicketMenu()
+  ticketMenu.value = null
   workflowMoveRequest.value = { workflow, ticketIds }
 }
 

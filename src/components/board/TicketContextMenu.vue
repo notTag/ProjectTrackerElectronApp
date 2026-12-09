@@ -38,7 +38,8 @@ const openSubmenu = ref<SubmenuName | null>(null)
 
 const header = computed(() => {
   const [firstTicket] = props.tickets
-  return props.tickets.length === 1 ? `#${firstTicket.number} ${firstTicket.title}` : `${props.tickets.length} tickets`
+  if (props.tickets.length > 1) return `${props.tickets.length} tickets`
+  return `#${firstTicket.number} ${firstTicket.title}`
 })
 
 const laneItems = computed(() =>
@@ -80,7 +81,9 @@ const focusFirstItem = (menuName: MenuName) => enabledItemsOf(menuName)[0]?.focu
 const keepInViewport = (element: HTMLElement) => {
   const bounds = element.getBoundingClientRect()
   const overflowBottom = bounds.bottom - (window.innerHeight - VIEWPORT_MARGIN)
-  if (overflowBottom > 0) element.style.top = `${element.offsetTop - overflowBottom}px`
+  const roomAbove = bounds.top - VIEWPORT_MARGIN
+  const shiftUp = Math.min(overflowBottom, roomAbove)
+  if (shiftUp > 0) element.style.top = `${element.offsetTop - shiftUp}px`
 }
 
 const showSubmenu = async (submenuName: SubmenuName, focusesFirst: boolean) => {
@@ -105,7 +108,8 @@ const hideSubmenu = () => {
 const moveFocus = (menuName: MenuName, step: 1 | -1) => {
   const items = enabledItemsOf(menuName)
   const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement)
-  const nextIndex = (currentIndex + step + items.length) % items.length
+  const startIndex = currentIndex === -1 && step === -1 ? 0 : currentIndex
+  const nextIndex = (startIndex + step + items.length) % items.length
   items[nextIndex]?.focus()
 }
 
