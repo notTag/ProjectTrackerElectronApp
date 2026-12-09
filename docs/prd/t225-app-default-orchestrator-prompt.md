@@ -8,7 +8,7 @@
 | Worktree | `.worktrees/t225` |
 | Base | `main` @ a0ec581 |
 
-Note: this PRD was written on a machine without the tracker DB or the orchestrator, so the ticket row was not updated and no message was sent. Copy the status, branch and worktree above into the ticket.
+Ticket row updated 2026-12-08: description links this PRD, `worktree_path` and `branch_name` set, lane Idea → PRD.
 
 ## Goal
 
