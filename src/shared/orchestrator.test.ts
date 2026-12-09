@@ -344,7 +344,6 @@ describe('Auto Run orchestrator', () => {
       expect(terminal).toContain('custom title of t is "<TAB>"')
     })
 
-    // #221: a close must not eat a half-typed prompt or steal focus.
     describe('holds a close while the user may be typing in the tab', () => {
       const guarded = (terminalId: string) => orchestratorPrompt(inDev, entries, context(terminalId))
 
@@ -355,6 +354,7 @@ describe('Auto Run orchestrator', () => {
           expect(terminalPrompt).toContain('idle is under 30 seconds')
           expect(terminalPrompt).toContain("don't close it this pass. A skipped close stays pending")
           expect(terminalPrompt).toContain('#N tab left open: you were typing in it')
+          expect(terminalPrompt).toContain('A check that errors counts as the user typing.')
         }
       })
 
@@ -369,11 +369,12 @@ describe('Auto Run orchestrator', () => {
         expect(frontTabCheck).toBeGreaterThan(-1)
         expect(frontTabCheck).toBeLessThan(terminal.indexOf('keystroke "w"'))
         expect(terminal).toContain('Closing brings the terminal to the front')
+        expect(terminal).toContain("count it as a skipped close and don't rerun it this pass")
       })
 
       it('holds a Warp kill while Warp is frontmost', () => {
         const warp = guarded('warp')
-        expect(warp).toContain('get bundle identifier of first application process whose frontmost is true')
+        expect(warp).toContain('lsappinfo info -only bundleid "$(lsappinfo front)"')
         expect(warp.indexOf('HIDIdleTime')).toBeLessThan(warp.indexOf('kill -TERM <pid>'))
       })
 
@@ -419,7 +420,7 @@ describe('Auto Run orchestrator', () => {
       expect(warp).toContain("json_extract(agent_run_json, '\\''$.sessionId'\\'')")
       expect(warp).toContain(`First thing — session ${entries[0].sessionId} — tab `)
       expect(warp).not.toContain('by hand')
-      expect(warp).not.toContain('tell application "Warp"')
+      expect(warp).not.toContain('osascript')
     })
 
     it('gives non-Warp ticket lines only the short session suffix and keeps non-UUIDs off Warp ones', () => {

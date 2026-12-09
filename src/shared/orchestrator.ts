@@ -108,14 +108,15 @@ const TAB_CLOSE_IDLE_SECONDS = 30
 
 const IDLE_CHECK = `ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1e9); exit}'`
 
-const FRONTMOST_APP_CHECK = `osascript -e 'tell application "System Events" to get bundle identifier of first application process whose frontmost is true'`
+const FRONTMOST_APP_CHECK = 'lsappinfo info -only bundleid "$(lsappinfo front)"'
 
 const typingGuard = (checks: string[], userMayBeTyping: string): string =>
   [
     'Before each close, make sure the user isn\'t typing in that tab. Seconds since the last key or mouse input on this Mac:',
     IDLE_CHECK,
     ...checks,
-    `${userMayBeTyping}: don't close it this pass. A skipped close stays pending: run these checks again next pass (with no poll loop, the next time a ticket agent messages you), and list each tab still open in your summary as "#N tab left open: you were typing in it".`
+    `${userMayBeTyping}: don't close it this pass. A skipped close stays pending: run these checks again next pass (with no poll loop, the next time a ticket agent messages you), and list each tab still open in your summary as "#N tab left open: you were typing in it".`,
+    'A check that errors counts as the user typing.'
   ].join('\n')
 
 const focusedTabGuard = (terminalLabel: string, focusCheck: string): string =>
@@ -124,14 +125,14 @@ const focusedTabGuard = (terminalLabel: string, focusCheck: string): string =>
     `If idle is under ${TAB_CLOSE_IDLE_SECONDS} seconds and that title is exactly this tab's title, the user may be typing in it`
   )
 
-const FOCUS_STEALING_CLOSE_GUARD = typingGuard(
-  [],
-  `Closing brings the terminal to the front, so if idle is under ${TAB_CLOSE_IDLE_SECONDS} seconds`
-)
+const FOCUS_STEALING_CLOSE_GUARD = [
+  typingGuard([], `Closing brings the terminal to the front, so if idle is under ${TAB_CLOSE_IDLE_SECONDS} seconds`),
+  'If the close leaves the tab open, the front tab changed under it: count it as a skipped close and don\'t rerun it this pass.'
+].join('\n')
 
 const WARP_CLOSE_GUARD = typingGuard(
   ['Bundle id of the frontmost app:', FRONTMOST_APP_CHECK],
-  `Warp can't say which of its tabs is focused, so if idle is under ${TAB_CLOSE_IDLE_SECONDS} seconds and that id starts with "dev.warp."`
+  `Warp can't say which of its tabs is focused, so if idle is under ${TAB_CLOSE_IDLE_SECONDS} seconds and that output contains "dev.warp."`
 )
 
 export interface MachinePlacement {
