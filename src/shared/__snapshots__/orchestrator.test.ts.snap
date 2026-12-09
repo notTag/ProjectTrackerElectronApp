@@ -30,6 +30,13 @@ A ticket's agent is running while a tab with exactly its tab title (listed above
 open new tabs titled with the later lane and a new session id; only the title listed above counts. Match the whole title: other projects reuse ticket numbers.
 A ticket's handoff tabs: open tabs titled with a handoff tab listed above, or that title followed by " · " and an 8-character session id, plus any tab_title the ticket query shows and any tab title its agents report to you. Close each by the exact title the tab list shows.
 
+Before each close, make sure the user isn't typing in that tab. Seconds since the last key or mouse input on this Mac:
+ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1e9); exit}'
+Title of the focused tab, empty when Ghostty isn't the frontmost app:
+osascript -e 'tell application "Ghostty" to if frontmost then get name of selected tab of front window'
+If idle is under 30 seconds and that title is exactly this tab's title, the user may be typing in it: don't close it this pass. A skipped close stays pending: run these checks again next pass (with no poll loop, the next time a ticket agent messages you), and list each tab still open in your summary as "#N tab left open: you were typing in it".
+A check that errors counts as the user typing.
+
 Close this lane's tab once the ticket has left this lane, and its handoff tabs only once the ticket is done; skip any title more than one open tab matches (replace <TAB> with its tab title, " written as \\" and ' as '\\''; rerun until it is gone):
 osascript -e 'tell application "Ghostty"' -e 'repeat with w in windows' -e 'repeat with t in tabs of w' -e 'if name of t is "<TAB>" then' -e 'close tab t' -e 'return' -e 'end if' -e 'end repeat' -e 'end repeat' -e 'end tell'
 
