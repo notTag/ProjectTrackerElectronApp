@@ -125,7 +125,9 @@ describe('Auto Run orchestrator', () => {
 
     it('fills {{orchestrator_name}} with the full session name, project suffix included', () => {
       const ideaFilePath = join(promptRoot, 'Idea', 'AgentOrchestratorPrompt.md')
-      const sessionName = orchestratorTabTitle(inDev, context('ghostty').projectPath)
+      const ideaFileContext = { filePath: ideaFilePath, content: readFileSync(ideaFilePath, 'utf8') }
+      const launch = buildOrchestratorLaunch(inDev, entries, DEFAULT_AGENT, { ...context('ghostty'), additionalContext: ideaFileContext })
+      const sessionName = launch.title
       const prompt = launchedPrompt(ideaFilePath)
       expect(sessionName).toMatch(/ · .+#[0-9a-f]{6}$/)
       expect(prompt).toContain(`named exactly ${sessionName} is listed`)

@@ -25,5 +25,4 @@
 - Lane instructions:
   These override the Loop above (e.g. which tabs to close), but never the rule to close a tab only after its ticket has left this lane.
 - If another {{lane_name}} orchestrator sends you its tickets, watch them too and close its tab. This is the only time you close an orchestrator tab, and it is never your own.
-- Name yourself "Orchestrator Agent - {{lane_name}}"
 - Listen for a message from each agent session letting you know when they have completed their work, make sure they do not have any open questions, if they have an open question, raise it or solve it. If there are no open questions then close the agent session and shell tab, only after the ticket query shows the ticket has left the idea lane.
