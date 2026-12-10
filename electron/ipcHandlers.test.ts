@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -337,6 +337,19 @@ describe('publishing real prompt files (#242)', () => {
     expect(call('lane-store:list')).toEqual([])
   })
 
+  it.skipIf(process.platform === 'win32')('refuses to publish a prompt file that links outside the scan directories', () => {
+    const outsideFile = path.join(mkdtempSync(path.join(tmpdir(), 'outside-scan-')), 'secret.md')
+    createdRoots.push(path.dirname(outsideFile))
+    writeFileSync(outsideFile, 'secret', 'utf8')
+    const { call, sourcePath } = setUp([devLane])
+    const linkPath = path.join(sourcePath, 'SwimlaneAgentPrompt', 'Development', 'AgentPrompt.md')
+    mkdirSync(path.dirname(linkPath), { recursive: true })
+    symlinkSync(outsideFile, linkPath)
+
+    expect(() => call('lane-store:publish', { projectPath: sourcePath, laneId: 'dev' })).toThrow('links outside the scan directories')
+    expect(call('lane-store:list')).toEqual([])
+  })
+
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('refuses to publish an unreadable prompt file', () => {
     const { call, sourcePath } = setUpPrdBoard()
     const orchestratorFile = path.join(sourcePath, prdLane.orchestratorFilePath ?? '')
@@ -442,6 +455,21 @@ describe('lane-store:* handlers (#146, #206)', () => {
     const updated = (await call('lane-store:get-update', { projectPath: targetPath, laneId: 'review' })) as State
     expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v3')
     expect(updated.boards?.[targetPath].laneStoreLinks?.review?.updatePending).toBe(false)
+  })
+
+  it('keeps an orchestrator file that a pre-#242 publish stored as empty when taking an update', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    const { entry } = publishReview(call, sourcePath)
+    await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
+    writeLanePrompt(targetPath, 'AgentOrchestratorPrompt.md', 'Orch {{ticket_numbers}}')
+
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
+    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    await call('lane-store:get-update', { projectPath: targetPath, laneId: 'review' })
+
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v2')
+    expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('Orch {{ticket_numbers}}')
   })
 
   it('lists history and restores an old version onto the restoring board', async () => {

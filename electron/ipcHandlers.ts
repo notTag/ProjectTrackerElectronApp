@@ -104,6 +104,7 @@ import {
   availableAgents,
   homeRelativeRemotePath,
   isAppWrittenAgentCopy,
+  isAppWrittenOrchestratorCopy,
   isRemoteMachine,
   LOCAL_MACHINE,
   isUuid,
@@ -238,6 +239,10 @@ const readLanePrompts = (scanDirectories: string[], projectPath: string, lane: S
       return unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file is outside the scan directories (${promptPath}).`)
     }
     if (!existsSync(promptPath)) return ''
+    const realScanDirectories = scanDirectories.map(realPathOrSelf)
+    if (!isInsideAny(realPathOrSelf(promptPath), realScanDirectories)) {
+      return unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file links outside the scan directories (${promptPath}).`)
+    }
     try {
       return readFileSync(promptPath, 'utf8')
     } catch (error) {
@@ -249,6 +254,9 @@ const readLanePrompts = (scanDirectories: string[], projectPath: string, lane: S
     orchestrator: readMarkdown('orchestrator', lane.orchestratorFilePath ?? '')
   }
 }
+
+const wasDroppedByPreVerbatimPublish = (kind: LaneMarkdownKind, prompt: string, lane: SwimLane) =>
+  kind === 'orchestrator' ? isAppWrittenOrchestratorCopy(prompt) : isAppWrittenAgentCopy(prompt, lane)
 
 const publishPromptFiles = (repository: StateRepository, projectPath: string): Pick<WorkflowPromptFiles, 'read'> => {
   const scanDirectories = scanDirectoriesOf(repository)
@@ -267,6 +275,7 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string) =
     if (!isInsideAny(promptPath, scanDirectories)) throw new Error('Prompt file is outside configured scan directories.')
     const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
     if (currentPrompt === content) return
+    if (content === '' && wasDroppedByPreVerbatimPublish(kind, currentPrompt, lane)) return
     const folder = laneFolderName(lane.name)
     const isAppWrittenCopy = kind === 'agent' && isAppWrittenAgentCopy(currentPrompt, lane)
     const takesOverAnotherPrompt = Boolean(currentPrompt.trim()) && !isAppWrittenCopy && !ownedFolders.has(folder)
