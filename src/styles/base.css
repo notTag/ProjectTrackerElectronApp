@@ -70,10 +70,6 @@ body {
   -webkit-app-region: drag;
 }
 
-/* The lead group (← Projects + title + Open In + ⌁ Open) flattens into the titlebar row so
-   only the title shrinks (ellipsizes); its buttons keep their width and can't
-   spill over the right cluster. The auto margin leaves the gap before the
-   right cluster as a drag handle. */
 .titlebar-lead {
   display: contents;
 }
