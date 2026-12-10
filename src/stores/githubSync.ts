@@ -5,6 +5,7 @@ import {
   githubErrorMessage,
   githubSyncChangeCount,
   githubSyncNotice,
+  isGithubOutageError,
   isGithubUnreachableError,
   isPullRequestSettled,
   oldestImportedCreatedAt,
@@ -16,6 +17,8 @@ import {
 
 // Outside Pinia state so it is never persisted: a fresh app launch pulls again.
 const autoPulledProjects = new Set<string>()
+
+const isGithubTransientError = (error: unknown) => isGithubUnreachableError(error) || isGithubOutageError(error)
 
 // Imports open GitHub issues into the board's dedicated import lane and
 // syncs already-imported tickets with GitHub's closed state (see
@@ -66,9 +69,9 @@ export async function pullGithubIssues(
       projectName: project.name
     })
   } catch (error) {
-    // A background pull while offline is not worth a banner; the caller retries later.
-    const isQuietOfflinePull = quiet && isGithubUnreachableError(error)
-    if (isQuietOfflinePull) return 'offline'
+    // A background pull while offline or during a GitHub outage is not worth a banner; the caller retries later.
+    const isQuietTransientFailure = quiet && isGithubTransientError(error)
+    if (isQuietTransientFailure) return 'offline'
     store.error = `${project.name}: ${githubErrorMessage(error)}`
   } finally {
     store.githubLoading[projectPath] = false
@@ -123,17 +126,17 @@ export async function refreshBoardPullRequests(store: ProjectsStore, projectPath
     } catch (error) {
       // A board load never surfaces GitHub errors; the modal does, on open.
       // One bad ticket skips only itself; a rate limit would fail every one after it.
-      // Being offline fails every one after it too.
+      // Being offline or a GitHub outage fails every one after it too.
       const isRateLimited = error instanceof Error && error.message.includes('rate limit')
-      if (isRateLimited || isGithubUnreachableError(error)) return
+      if (isRateLimited || isGithubTransientError(error)) return
     }
   }
 }
 
 // At most once per project per app launch. Marked before the await so two
 // overlapping calls can't both fetch, and a failure isn't retried: the
-// manual button is the retry. Being offline is the exception: it's unmarked
-// so the next board open after reconnecting pulls. A project without a repo
+// manual button is the retry. Being offline or a GitHub outage is the
+// exception: it's unmarked so the next board open pulls again. A project without a repo
 // isn't marked, so it still pulls if its data was just not loaded yet.
 export async function autoPullGithubIssues(store: ProjectsStore, projectPath: string): Promise<void> {
   if (autoPulledProjects.has(projectPath)) return

@@ -1,4 +1,4 @@
-import { GITHUB_UNREACHABLE_MESSAGE } from '../src/shared/projectTypes.js'
+import { GITHUB_OUTAGE_MESSAGE, GITHUB_UNREACHABLE_MESSAGE } from '../src/shared/projectTypes.js'
 
 const REQUEST_TIMEOUT_MS = 10_000
 
@@ -49,6 +49,9 @@ export const createGithubRequest = (
     // ponytail: every 403 reads as a rate limit; a token missing a scope also
     // gets 403. Check x-ratelimit-remaining: 0 to tell them apart if it confuses anyone.
     if (response.status === 403) throw new Error('GitHub rate limit reached. Try again in a while.')
+    if (response.status >= 500) {
+      throw new Error(`${GITHUB_OUTAGE_MESSAGE} (HTTP ${response.status}). Try again in a while.`)
+    }
     if (!response.ok) throw new Error(`GitHub request failed (HTTP ${response.status}).`)
     return (await response.json()) as T
   }
