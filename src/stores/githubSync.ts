@@ -69,7 +69,6 @@ export async function pullGithubIssues(
       projectName: project.name
     })
   } catch (error) {
-    // A background pull while offline or during a GitHub outage is not worth a banner; the caller retries later.
     const isQuietTransientFailure = quiet && isGithubTransientError(error)
     if (isQuietTransientFailure) return 'offline'
     store.error = `${project.name}: ${githubErrorMessage(error)}`

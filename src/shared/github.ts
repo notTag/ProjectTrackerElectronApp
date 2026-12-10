@@ -221,7 +221,5 @@ export const GITHUB_OUTAGE_MESSAGE = 'GitHub is having trouble right now'
 export const isGithubOutageError = (error: unknown) =>
   error instanceof Error && error.message.includes(GITHUB_OUTAGE_MESSAGE)
 
-// What a GitHub failure shows the user: never the IPC wrapper text, and
-// offline collapses to the bare label.
 export const githubErrorMessage = (error: unknown) =>
   isGithubUnreachableError(error) ? GITHUB_UNREACHABLE_MESSAGE : ipcErrorMessage(error)

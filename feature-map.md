@@ -191,7 +191,8 @@ The list is a grid of cards. When a card in the right-hand column is expanded, i
     - **N open**, linking to `/pulls`; the count is GitHub's `open_issues_count`
     - ★ stars and ⑂ forks
     - "pushed <date>"
-  - GitHub errors say what to do: private repo with no token, token rejected, rate limited, other HTTP failure.
+  - GitHub errors say what to do: private repo with no token, token rejected, rate limited, other HTTP failure. Error text never includes Electron's "Error invoking remote method" wrapper.
+  - **GitHub outage** (any HTTP 5xx): "GitHub is having trouble right now (HTTP <status>). Try again in a while." Manual actions show it; background pulls on board open stay silent and retry on the next board open, and the board PR refresh stops at the first 5xx.
   - **Offline**: every local feature keeps working. An "Offline Mode" badge shows in the header bar while the network is down. Manual GitHub actions say "Offline Mode"; background pulls on board open (issues, PR states) stay silent and retry on the next board open.
 - Clicking anywhere else on the card expands or collapses it. Escape collapses it.
 
