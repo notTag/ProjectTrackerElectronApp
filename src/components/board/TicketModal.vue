@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import { graphPanelStyle, ticketModalExpanded, ticketModalSectionsOpen, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
+import ModalTransition from '@/components/ModalTransition.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
@@ -1052,14 +1053,16 @@ defineExpose({
         <button @click="emit('close')">Done</button>
       </div>
     </section>
-    <WorkflowMoveDialog
-      v-if="workflowMove"
-      :board="board"
-      :workflow="workflowMove"
-      :tickets="[ticket]"
-      :skipped="[]"
-      @cancel="workflowMove = null"
-      @confirm="confirmWorkflowMove"
-    />
+    <ModalTransition>
+      <WorkflowMoveDialog
+        v-if="workflowMove"
+        :board="board"
+        :workflow="workflowMove"
+        :tickets="[ticket]"
+        :skipped="[]"
+        @cancel="workflowMove = null"
+        @confirm="confirmWorkflowMove"
+      />
+    </ModalTransition>
   </div>
 </template>

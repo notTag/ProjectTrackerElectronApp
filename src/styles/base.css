@@ -22,6 +22,10 @@
   --color-selection: #268bd230;
   --color-hover: #d3cbb880;
 
+  --motion-duration: 240ms;
+  --motion-duration-fast: 120ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+
   color: var(--color-text);
   background: var(--color-surface);
   /* Inherited, so one declaration themes every scrollable surface. A
@@ -683,3 +687,18 @@ code {
   font-size: 0.82rem;
 }
 
+
+.project-card.morphing,
+.board-shell {
+  view-transition-name: project-board;
+}
+
+::view-transition-group(project-board) {
+  animation-duration: var(--motion-duration);
+  animation-timing-function: var(--motion-ease);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--motion-duration-fast);
+}
