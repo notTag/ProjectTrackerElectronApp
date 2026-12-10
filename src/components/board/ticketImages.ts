@@ -2,7 +2,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
 import type { Ticket } from '@/shared/projectTypes'
 import { assertSupportedAttachment, attachmentNameFor } from '@/shared/attachments'
-import { ipcErrorMessage } from './boardFormat'
+import { ipcErrorMessage } from '@/shared/ipcError'
 
 // Shared by the ticket modal and the new-ticket save, which attaches staged
 // images once the ticket exists. Each call resolves to an error message or null.

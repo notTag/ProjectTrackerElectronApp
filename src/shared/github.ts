@@ -1,5 +1,6 @@
 import type { SwimLane, Ticket } from './tickets.js'
 import { type ProjectBoard, insertForPlacement, nextTicketNumber, UNASSIGNED_LANE_ID } from './board.js'
+import { ipcErrorMessage } from './ipcError.js'
 
 export interface GithubIssue {
   number: number
@@ -215,9 +216,10 @@ export const GITHUB_UNREACHABLE_MESSAGE = 'Offline Mode'
 export const isGithubUnreachableError = (error: unknown) =>
   error instanceof Error && error.message.includes(GITHUB_UNREACHABLE_MESSAGE)
 
-// What a GitHub failure shows the user: offline collapses to the bare label,
-// without the IPC wrapper text around it.
-export const githubErrorMessage = (error: unknown) => {
-  if (isGithubUnreachableError(error)) return GITHUB_UNREACHABLE_MESSAGE
-  return error instanceof Error ? error.message : String(error)
-}
+export const GITHUB_OUTAGE_MESSAGE = 'GitHub is having trouble right now'
+
+export const isGithubOutageError = (error: unknown) =>
+  error instanceof Error && error.message.includes(GITHUB_OUTAGE_MESSAGE)
+
+export const githubErrorMessage = (error: unknown) =>
+  isGithubUnreachableError(error) ? GITHUB_UNREACHABLE_MESSAGE : ipcErrorMessage(error)

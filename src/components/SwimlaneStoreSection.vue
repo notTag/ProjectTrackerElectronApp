@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import InfoTip from '@/components/InfoTip.vue'
-import { formatDate, formatDateTime, ipcErrorMessage, projectFolderName } from '@/components/board/boardFormat'
+import { formatDate, formatDateTime, projectFolderName } from '@/components/board/boardFormat'
+import { ipcErrorMessage } from '@/shared/ipcError'
 import { useRowConfirm, type RowAction } from '@/components/rowConfirm'
 import { laneFolderName, workflowBlockedTitle, type LaneStoreEntry, type LaneStoreVersion } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'

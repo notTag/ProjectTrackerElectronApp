@@ -63,10 +63,10 @@ import {
   formatDate,
   formatDateTime,
   attachmentFilesOf,
-  ipcErrorMessage,
   isTextFieldPaste,
   trimmedInputValue
 } from './boardFormat'
+import { ipcErrorMessage } from '@/shared/ipcError'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
 import AttachmentThumb from './AttachmentThumb.vue'
 import WorkflowMoveDialog from './WorkflowMoveDialog.vue'
