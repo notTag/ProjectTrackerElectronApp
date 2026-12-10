@@ -248,10 +248,10 @@ From left to right:
 
 | Control | Behavior |
 |---------|----------|
+| **← Projects** | Far left, just right of the window buttons. Back to the Dashboard. Escape does the same when no modal is open |
 | **Project name** title | The project's folder name, or the last part of its path. Ellipsizes when long |
 | **Open In** picker | Right of the title; its menu opens rightward. See 1.6 |
 | **⌁ Open** | Right of Open In. Opens the project folder in the Open In app |
-| **← Projects** | Back to the Dashboard. Escape does the same when no modal is open |
 | **Workflow** picker | Shows the active workflow (a named set of swim lanes with all their settings and prompts; every board starts with **Development Workflow**; boards whose built-in workflow was stored as "Default" are renamed on startup unless the name is taken). Lists the board's workflows, the active one checked; picking one swaps the board's lanes (asking first when there are unsaved lane edits, see 3.3). A dot after a name marks unsaved lane edits. Tickets keep their lane id: one whose lane only another workflow has is hidden until you swap back or move it; one whose lane is in no workflow shows under No status. **Clone workflow** asks for a name (required, unique on the board), copies the current lanes (unsaved edits included) under the same ids, and makes the copy active; the source's stored copy is unchanged. Disabled, with a tooltip, while a lane is launching or a ticket agent is running on the board. Stored in `workflows` and `projects.active_workflow_id`, shared by all members |
 | **+ Ticket** | Opens the New ticket modal (3.6) in the first lane, or No status if there are no lanes |
 | **⇣ Pull issues** / **Pulling…** | Imports the repo's open GitHub issues (3.10). Disabled when the project has no GitHub URL; the tooltip explains why |
