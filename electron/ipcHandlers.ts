@@ -11,7 +11,6 @@ import path from 'node:path'
 
 import {
   ensureDefaultLaneMarkdown,
-  readLaneMarkdown,
   readLaneMarkdownContext,
   resolveAgentMarkdownPath
 } from './agentMarkdown.js'
@@ -219,25 +218,42 @@ export const assertScannedProjectPath = (repository: StateRepository, projectPat
   return normalized
 }
 
-const readLanePrompts = (scanDirectories: string[], projectPath: string, lane: SwimLane): LanePrompts => {
+const PROMPT_FILE_LABELS: Record<LaneMarkdownKind, string> = { agent: 'Agent', orchestrator: 'Agent Orchestrator' }
+
+const errorCodeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? String(error)
+
+const readLanePrompts = (scanDirectories: string[], projectPath: string, lane: SwimLane, failWhenUnshareable = false): LanePrompts => {
+  const unshareable = (problem: string) => {
+    if (failWhenUnshareable) throw new Error(`Can't publish "${lane.name}": ${problem}`)
+    return ''
+  }
   const readMarkdown = (kind: LaneMarkdownKind, filePath: string) => {
-    const markdownTarget = { kind, projectPath, laneName: lane.name, filePath }
-    let resolvedPath: string
+    let promptPath: string
     try {
-      resolvedPath = resolveAgentMarkdownPath(markdownTarget)
-    } catch {
-      return ''
+      promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath })
+    } catch (error) {
+      return unshareable(error instanceof Error ? error.message : String(error))
     }
-    const readable = isInsideAny(resolvedPath, scanDirectories)
-    if (!readable) return ''
-    if (kind === 'orchestrator') return readLaneMarkdownContext(kind, resolvedPath)
-    const agentMarkdown = readLaneMarkdown(markdownTarget)
-    return isAppWrittenAgentCopy(agentMarkdown, lane) ? '' : agentMarkdown
+    if (!isInsideAny(promptPath, scanDirectories)) {
+      return unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file is outside the scan directories (${promptPath}).`)
+    }
+    if (!existsSync(promptPath)) return ''
+    try {
+      return readFileSync(promptPath, 'utf8')
+    } catch (error) {
+      return unshareable(`couldn't read ${promptPath} (${errorCodeOf(error)}).`)
+    }
   }
   return {
     agent: readMarkdown('agent', lane.agentFilePath),
     orchestrator: readMarkdown('orchestrator', lane.orchestratorFilePath ?? '')
   }
+}
+
+const publishPromptFiles = (repository: StateRepository, projectPath: string): Pick<WorkflowPromptFiles, 'read'> => {
+  const scanDirectories = scanDirectoriesOf(repository)
+  const readPublishable = (lane: SwimLane): [string, LanePrompts] => [lane.id, readLanePrompts(scanDirectories, projectPath, lane, true)]
+  return { read: (lanes) => Object.fromEntries(lanes.map(readPublishable)) }
 }
 
 const workflowPromptFiles = (repository: StateRepository, projectPath: string) => {
@@ -252,7 +268,8 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string) =
     const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
     if (currentPrompt === content) return
     const folder = laneFolderName(lane.name)
-    const takesOverAnotherPrompt = Boolean(currentPrompt.trim()) && !ownedFolders.has(folder)
+    const isAppWrittenCopy = kind === 'agent' && isAppWrittenAgentCopy(currentPrompt, lane)
+    const takesOverAnotherPrompt = Boolean(currentPrompt.trim()) && !isAppWrittenCopy && !ownedFolders.has(folder)
     if (takesOverAnotherPrompt) {
       throw new Error(`Another lane here already has a different prompt in the "${folder}" folder.`)
     }
@@ -662,8 +679,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { projectPath, laneId } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown }
       if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid lane publish payload.')
       const normalized = assertScannedProjectPath(repository, projectPath)
-      const { promptFiles } = workflowPromptFiles(repository, normalized)
-      return toPlainJson(repository.publishLane(normalized, laneId, promptFiles))
+      return toPlainJson(repository.publishLane(normalized, laneId, publishPromptFiles(repository, normalized)))
     },
 
     'lane-store:delete': (payload, { repository }) => {
@@ -721,8 +737,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow publish payload.')
       const normalized = assertScannedProjectPath(repository, projectPath)
-      const { promptFiles } = workflowPromptFiles(repository, normalized)
-      return toPlainJson(repository.publishWorkflow(normalized, workflowId, promptFiles))
+      return toPlainJson(repository.publishWorkflow(normalized, workflowId, publishPromptFiles(repository, normalized)))
     },
 
     'workflow-store:delete': (payload, { repository }) => {
