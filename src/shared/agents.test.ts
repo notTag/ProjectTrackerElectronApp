@@ -316,10 +316,30 @@ describe('ticketShellCommand', () => {
     expect(modelsOf(builtInAgents, 'claude-code')).toEqual(expect.arrayContaining(['fable', 'opus', 'claude-opus-5-5']))
     expect(modelsOf(builtInAgents, 'codex')?.length).toBeGreaterThan(0)
     expect(modelsOf(builtInAgents, 'opencode')?.every((model) => model.includes('/'))).toBe(true)
-    expect(modelsOf(builtInAgents, 'hermes')).toBeUndefined()
+    expect(modelsOf(builtInAgents, 'codex')).toEqual(expect.arrayContaining(['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra']))
+    expect(modelsOf(builtInAgents, 'opencode')).toEqual(expect.arrayContaining(['openai/gpt-6.3-astra', 'google/gemini-4-neon']))
+    expect(modelsOf(builtInAgents, 'hermes')).toEqual(expect.arrayContaining(['gemini/gemini-4-neon']))
 
     const savedCodex = { id: 'codex', name: 'My Codex', command: 'codex', headlessArgs: [], modelArgs: ['-m'], models: ['my-model'] }
     expect(modelsOf(availableAgents({ agents: [savedCodex] }), 'codex')).toEqual(['my-model'])
+  })
+
+  it('appends detected models after the built-ins, without duplicates, and leaves saved agents alone', () => {
+    const detected = { codex: ['gpt-6.3-astra', 'gpt-7-nova'], 'claude-code': ['claude-opus-6'], aider: ['x'] }
+    const modelsOf = (agents: ReturnType<typeof availableAgents>, agentId: string) =>
+      agents.find((agent) => agent.id === agentId)?.models ?? []
+    const builtInCodexModels = modelsOf(availableAgents({}), 'codex')
+
+    const merged = availableAgents({}, detected)
+    expect(modelsOf(merged, 'codex')).toEqual([...builtInCodexModels, 'gpt-7-nova'])
+    expect(modelsOf(merged, 'claude-code').at(-1)).toBe('claude-opus-6')
+    expect(modelsOf(merged, 'hermes')).toEqual(modelsOf(availableAgents({}), 'hermes'))
+
+    const savedCodex = { id: 'codex', name: 'My Codex', command: 'codex', headlessArgs: [], models: ['mine'] }
+    const aider = { id: 'aider', name: 'Aider', command: 'aider', headlessArgs: [] }
+    const withSaved = availableAgents({ agents: [savedCodex, aider] }, detected)
+    expect(modelsOf(withSaved, 'codex')).toEqual(['mine'])
+    expect(modelsOf(withSaved, 'aider')).toEqual([])
   })
 
   it("runs the ticket's chosen agent, falling back to the default", () => {
@@ -510,6 +530,11 @@ describe('agent model', () => {
     expect(agentShellCommand(byId('opencode'), 'p', { model: 'anthropic/claude' })).toBe(
       "opencode -m 'anthropic/claude' --prompt 'p'"
     )
+    expect(agentShellCommand(byId('hermes'), 'p', { model: 'gemini/gemini-4-neon' })).toBe(
+      "hermes --provider 'gemini' -m 'gemini-4-neon' chat -q 'p'"
+    )
+    expect(agentShellCommand(byId('hermes'), 'p', { model: 'my-alias' })).toBe("hermes -m 'my-alias' chat -q 'p'")
+    expect(agentShellCommand(byId('hermes'), 'p', { model: 'gemini/--yolo' })).toBe("hermes chat -q 'p'")
   })
 
   it('adds no flag for an empty, blank or "-"-prefixed model', () => {
@@ -519,7 +544,8 @@ describe('agent model', () => {
   })
 
   it('adds no flag for an agent that cannot take a model', () => {
-    expect(agentShellCommand(byId('hermes'), 'p', { model: 'some-model' })).toBe("hermes chat -q 'p'")
+    const aider = { id: 'aider', name: 'Aider', command: 'aider', headlessArgs: [] }
+    expect(agentShellCommand(aider, 'p', { model: 'some-model' })).toBe("aider 'p'")
   })
 
   it('carries the model into an Auto Run launch', () => {

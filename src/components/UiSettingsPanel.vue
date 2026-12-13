@@ -14,6 +14,9 @@ import {
   type UiDemoControl
 } from '@/uiDemo'
 
+import { projectTrackerApi } from '@/services/projectTrackerApi'
+
+import ApiKeysSettings from './ApiKeysSettings.vue'
 import InfoTip from './InfoTip.vue'
 import MachineSettings from './machines/MachineSettings.vue'
 
@@ -37,7 +40,10 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
   {
     id: 'app',
     label: 'App Settings',
-    sections: [{ id: 'machine', icon: '🖥', label: 'Machine' }]
+    sections: [
+      { id: 'machine', icon: '🖥', label: 'Machine' },
+      ...(projectTrackerApi.canManageApiKeys() ? [{ id: 'apiKeys' as const, icon: '🔑', label: 'API Keys' }] : [])
+    ]
   }
 ]
 
@@ -183,6 +189,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         <slot v-else-if="selectedSettingsSection === 'display'" name="display" />
         <slot v-else-if="selectedSettingsSection === 'autoRun'" name="autoRun" />
         <MachineSettings v-else-if="selectedSettingsSection === 'machine'" />
+        <ApiKeysSettings v-else-if="selectedSettingsSection === 'apiKeys'" />
         <template v-else>
           <label v-for="control in UI_DEMO_CONTROLS" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>

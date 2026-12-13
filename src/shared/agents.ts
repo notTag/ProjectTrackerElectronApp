@@ -19,7 +19,9 @@ export interface Agent {
   command: string
   headlessArgs: string[]
   promptArgs?: string[]
+  headlessPromptArgs?: string[]
   modelArgs?: string[]
+  providerArgs?: string[]
   models?: string[]
   // Model the Auto Run dialog starts on when the lane saved none; absent means
   // the dialog starts on "CLI default".
@@ -66,7 +68,19 @@ const CODEX_AGENT: Agent = {
   command: 'codex',
   headlessArgs: ['exec', '--sandbox', 'workspace-write'],
   modelArgs: ['-m'],
-  models: ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']
+  models: [
+    'gpt-6.3-astra',
+    'gpt-6.2-sol',
+    'gpt-6.2-astra',
+    'gpt-6.1-sol',
+    'gpt-6.1-terra',
+    'gpt-6-astra',
+    'gpt-6-sol',
+    'gpt-6-luna',
+    'gpt-5.6-sol',
+    'gpt-5.6-terra',
+    'gpt-5.6-luna'
+  ]
 }
 
 // Hermes reads its first positional as a subcommand, so a bare prompt would be
@@ -75,8 +89,12 @@ const HERMES_AGENT: Agent = {
   id: 'hermes',
   name: 'Hermes',
   command: 'hermes',
-  headlessArgs: ['-z'],
-  promptArgs: ['chat', '-q']
+  headlessArgs: [],
+  headlessPromptArgs: ['-z'],
+  promptArgs: ['chat', '-q'],
+  modelArgs: ['-m'],
+  providerArgs: ['--provider'],
+  models: ['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5-5', 'openai-codex/gpt-6.3-astra', 'gemini/gemini-4-neon']
 }
 
 // `opencode run` is the non-interactive mode. The TUI reads its first positional
@@ -97,9 +115,13 @@ const OPENCODE_AGENT: Agent = {
     'anthropic/claude-opus-5-5',
     'anthropic/claude-sonnet-5-5',
     'anthropic/claude-haiku-5-5',
+    'openai/gpt-6.3-astra',
+    'openai/gpt-6.2-sol',
+    'openai/gpt-6.2-astra',
     'openai/gpt-6.1-sol',
     'openai/gpt-6.1-terra',
     'openai/gpt-5.6-sol',
+    'google/gemini-4-neon',
     'opencode/big-pickle'
   ]
 }
@@ -110,11 +132,26 @@ const OPTIONAL_BUILT_IN_AGENTS = [CODEX_AGENT, HERMES_AGENT, OPENCODE_AGENT]
 // CLI is one entry, not a code change. A saved agent with a built-in's id wins
 // over it — someone who configured their own codex keeps their binary and args —
 // except the default, which stays fixed as the fallback every ticket runs with.
-export const availableAgents = (state: Pick<ProjectTrackerState, 'agents'>): Agent[] => {
+export type DetectedModels = Record<string, string[]>
+
+export interface ModelDetection {
+  models: DetectedModels
+  fetchedAt: string
+}
+
+const withDetectedModels = (agent: Agent, detectedModels: DetectedModels): Agent => {
+  const detected = detectedModels[agent.id] ?? []
+  if (detected.length === 0) return agent
+  const merged = new Set([...(agent.models ?? []), ...detected])
+  return { ...agent, models: [...merged] }
+}
+
+export const availableAgents = (state: Pick<ProjectTrackerState, 'agents'>, detectedModels: DetectedModels = {}): Agent[] => {
   const savedAgents = (state.agents ?? []).filter((agent) => agent.id !== DEFAULT_AGENT.id)
   const savedAgentIds = new Set(savedAgents.map((agent) => agent.id))
   const unshadowedBuiltIns = OPTIONAL_BUILT_IN_AGENTS.filter((agent) => !savedAgentIds.has(agent.id))
-  return [DEFAULT_AGENT, ...unshadowedBuiltIns, ...savedAgents]
+  const builtIns = [DEFAULT_AGENT, ...unshadowedBuiltIns].map((agent) => withDetectedModels(agent, detectedModels))
+  return [...builtIns, ...savedAgents]
 }
 
 export const findAgent = (agents: Agent[], agentId?: string): Agent =>
@@ -489,11 +526,20 @@ export const ticketSessionName = (ticket: Pick<Ticket, 'number'>, lane: Pick<Swi
 
 // A model starting with "-" would read as another flag, so it counts as empty.
 // `quote` lets the terminal path shell-quote the model; argv needs no quoting.
+const isUsableWord = (word: string) => word !== '' && !word.startsWith('-')
+
+const splitProvider = (model: string) => {
+  const separatorIndex = model.indexOf('/')
+  return { provider: model.slice(0, separatorIndex), bareModel: model.slice(separatorIndex + 1) }
+}
+
 export const agentModelWords = (agent: Agent, model?: string, quote = (word: string) => word): string[] => {
   const trimmedModel = model?.trim() ?? ''
-  const isUsableModel = trimmedModel !== '' && !trimmedModel.startsWith('-')
-  if (!agent.modelArgs?.length || !isUsableModel) return []
-  return [...agent.modelArgs, quote(trimmedModel)]
+  if (!agent.modelArgs?.length || !isUsableWord(trimmedModel)) return []
+  if (!agent.providerArgs?.length || !trimmedModel.includes('/')) return [...agent.modelArgs, quote(trimmedModel)]
+  const { provider, bareModel } = splitProvider(trimmedModel)
+  if (!isUsableWord(bareModel)) return []
+  return [...agent.providerArgs, quote(provider), ...agent.modelArgs, quote(bareModel)]
 }
 
 // Strict v4: the id reaches argv and shell strings, so nothing else gets through.

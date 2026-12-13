@@ -27,23 +27,24 @@ Anyone handing tickets to an agent (Auto Run dialog, lane prompts, ticket agent/
 ### Static list bump (D4)
 - Codex `models`: prepend `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.2-astra`.
 - opencode `models`: add `openai/gpt-6.3-astra`, `openai/gpt-6.2-sol`, `openai/gpt-6.2-astra`, `google/gemini-4-neon`.
-- Hermes: `modelArgs: ['-m']`, `models` = `anthropic/claude-opus-5-5`, `anthropic/claude-sonnet-5-5`, `openai/gpt-6.3-astra`, `google/gemini-4-neon` (D5 below).
+- Hermes: `modelArgs: ['-m']`, `providerArgs: ['--provider']`, `models` = `anthropic/claude-opus-5-5`, `anthropic/claude-sonnet-5-5`, `openai-codex/gpt-6.3-astra`, `gemini/gemini-4-neon` (D5 below).
 - Claude Code list unchanged (already current).
 
-### Hermes model id (D5, checked 2026-12-13)
-- `hermes --help`: `-m MODEL` takes a `provider/model` id ("e.g. anthropic/claude-sonnet-4.6"); `--provider` is an optional per-run override of `model.provider` in config.yaml.
-- So `-m google/gemini-4-neon` alone is the form; no second arg next to `modelArgs`.
-- Dev check before merge: one `hermes -z "say ok" -m google/gemini-4-neon` run. If Hermes rejects it without `--provider`, fall back to free-text only for Neon in Hermes and note it in the PR, rather than adding a provider-args field. [~70% confidence the bare `-m` works — depends on the user's configured Hermes provider routing]
+### Hermes model id (D5, checked 2026-12-13, revised in development)
+- Dev check: `hermes -m google/gemini-4-neon -z …` failed (sent through the configured Codex provider); `-m openai/gpt-6.3-astra` and bare `-m gpt-6.3-astra` failed too ("No LLM provider configured").
+- `hermes --provider openai-codex -m gpt-6.3-astra -z …` worked; `--provider gemini -m gemini-4-neon` is accepted (asks for `GEMINI_API_KEY`); `--provider anthropic -m claude-opus-5-5` routes to Anthropic.
+- So Hermes ids are `<hermes-provider>/<model>` (`anthropic/…`, `openai-codex/…`, `gemini/…`), and Hermes gets `providerArgs: ['--provider']`: a picked `gemini/gemini-4-neon` launches as `--provider gemini -m gemini-4-neon`. An id without `/` passes as plain `-m <id>`.
+- Hermes headless takes the prompt as `-z`'s value, so `-z` moved to a new `headlessPromptArgs` that sits after the model flags.
 
 ### Detection (D1, D2)
 Runs in main, on app start and from a **Refresh models** button (in the API Keys panel). Each source is independent; any failure → that source contributes nothing, no error shown.
 
 | Source | Feeds | Needs key | How |
 |---|---|---|---|
-| `~/.codex/models_cache.json` | Codex, opencode (`openai/` prefix), Hermes (`openai/` prefix) | no | read `models[].slug` |
+| `~/.codex/models_cache.json` | Codex, opencode (`openai/` prefix), Hermes (`openai-codex/` prefix) | no | read `models[].slug`, skip `visibility: hide` |
 | `opencode models` | opencode | no | one id per line; spawn with a timeout (~10 s) |
 | Anthropic `GET /v1/models` | Claude Code (bare id), opencode + Hermes (`anthropic/` prefix) | `ANTHROPIC` key | `x-api-key` header, `anthropic-version` header |
-| Gemini `GET /v1beta/models` | opencode + Hermes (`google/` prefix) | Google key | `x-goog-api-key` header (not the `?key=` query, so it never lands in a URL log); keep models whose `supportedGenerationMethods` includes `generateContent`, strip the `models/` prefix |
+| Gemini `GET /v1beta/models` | opencode (`google/` prefix), Hermes (`gemini/` prefix) | Google key | `x-goog-api-key` header (not the `?key=` query, so it never lands in a URL log); keep models whose `supportedGenerationMethods` includes `generateContent`, strip the `models/` prefix |
 
 - Result stored in state as `detectedModels: { [agentId]: string[]; fetchedAt: string }`. Not re-run on every modal open.
 - Hermes' own `~/.hermes/provider_models_cache.json` is not used: stale (last refresh 2026-08) and needs `hermes model --refresh` to update.

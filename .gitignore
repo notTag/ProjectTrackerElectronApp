@@ -3,6 +3,8 @@ node-compile-cache/
 out/
 dist/
 *.log
+.env
+.env.*
 .DS_Store
 assets/app-icon-normalized.png
 assets/app-icon.iconset/
