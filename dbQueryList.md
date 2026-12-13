@@ -52,3 +52,15 @@ SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projec
 UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #263 (Idea lane, session 2a158064)
+```sql
+SELECT id, lane_id, title, branch_name, worktree_path, labels_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=263;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT description FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+SELECT labels_json, count(*) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND labels_json LIKE '%bug%' GROUP BY labels_json ORDER BY 2 DESC LIMIT 5;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["bug"]', branch_name='t263-bug-ticket-cloning', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t263', lane_id='prd', updated_at='2026-12-13T19:20:16.000Z' WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+SELECT lane_id, typeof(description), length(description), labels_json, branch_name, worktree_path FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+PRAGMA integrity_check;
+```
