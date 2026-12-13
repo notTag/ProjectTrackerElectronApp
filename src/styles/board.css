@@ -418,6 +418,7 @@ button.workflow-label:focus-visible {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  padding-block: 6px;
 }
 
 .lane-heading {
@@ -480,6 +481,12 @@ button.workflow-label:focus-visible {
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 8px;
   align-items: var(--ui-card-align-items, start);
+}
+
+.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried):hover {
+  position: relative;
+  z-index: 1;
+  transform: scaleY(1.05);
 }
 
 .ticket > :not(.ticket-select) {
