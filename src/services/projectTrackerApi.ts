@@ -350,6 +350,10 @@ export const projectTrackerApi = {
     return bridge().getMetrics(projectPaths)
   },
 
+  async activeSpaceId(): Promise<number | null> {
+    return (await window.projectTracker?.activeSpaceId?.()) ?? null
+  },
+
   canGenerateMetricsReport() {
     return Boolean(window.projectTracker?.generateMetricsReport)
   },

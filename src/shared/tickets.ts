@@ -100,6 +100,7 @@ export interface TicketAgentRun {
   // The title that tab opened with, looked for as-is even if the ticket is renamed.
   tabTitle?: string
   host?: string
+  spaceId?: number
 }
 
 export const finishedRunStatus = ({ succeeded, blocked }: { succeeded: boolean; blocked?: boolean }): AgentRunStatus => {

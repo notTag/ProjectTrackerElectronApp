@@ -181,5 +181,6 @@ contextBridge.exposeInMainWorld('projectTracker', {
   refreshModels: () => ipcRenderer.invoke('models:refresh'),
   apiKeyStatuses: () => ipcRenderer.invoke('api-keys:status'),
   setApiKey: (provider: ApiKeyProvider, key: string) => ipcRenderer.invoke('api-keys:set', provider, key),
-  clearApiKey: (provider: ApiKeyProvider) => ipcRenderer.invoke('api-keys:clear', provider)
+  clearApiKey: (provider: ApiKeyProvider) => ipcRenderer.invoke('api-keys:clear', provider),
+  activeSpaceId: () => ipcRenderer.invoke('app:active-space')
 } satisfies ProjectTrackerBridge)

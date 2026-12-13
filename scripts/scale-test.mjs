@@ -11,9 +11,20 @@
 
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import electronBinary from 'electron'
+
+import {
+  LIVE_DB,
+  backupLiveDb,
+  makeScratch,
+  makeThrowawayProject,
+  pointScanAtScratch,
+  ticketCountOf,
+  withoutDevServer
+} from './lib/isolated-app.mjs'
 
 export const THRESHOLD_SECONDS = 5
 export const TICKET_CAP = 20_000
@@ -47,46 +58,12 @@ export const stopReason = ({ medianCreationSeconds, ticketCount, elapsedMs }) =>
   return null
 }
 
-const LIVE_USER_DATA = path.join(os.homedir(), 'Library/Application Support/Project Tracker')
-const LIVE_DB = path.join(LIVE_USER_DATA, 'project-tracker.sqlite')
-const SQLITE = '/usr/bin/sqlite3'
 const SAMPLE_TIMEOUT_MS = 30_000
 const FILL_CHUNK = 250
 const FILL_DESCRIPTION = 'Filler ticket for the #118 scaling run. '.repeat(12).trim()
 
-const sqlite = (dbPath, sql) => execFileSync(SQLITE, [dbPath, sql], { encoding: 'utf8' }).trim()
-const ticketCountOf = (dbPath) => Number(sqlite(dbPath, 'SELECT count(*) FROM tickets'))
-const quoteSql = (value) => `'${String(value).replaceAll("'", "''")}'`
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const log = (message) => console.log(`[scale ${new Date().toISOString().slice(11, 19)}] ${message}`)
-
-const backupLiveDb = (copyPath) => {
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    fs.rmSync(copyPath, { force: true })
-    sqlite(LIVE_DB, `.backup ${quoteSql(copyPath)}`)
-    const integrity = sqlite(copyPath, 'PRAGMA integrity_check')
-    const copyCount = ticketCountOf(copyPath)
-    const liveCount = ticketCountOf(LIVE_DB)
-    log(`backup attempt ${attempt}: integrity=${integrity} copy=${copyCount} live=${liveCount}`)
-    if (integrity === 'ok' && copyCount === liveCount) return { integrity, ticketCount: copyCount }
-  }
-  throw new Error('Backup verification failed twice; refusing to run.')
-}
-
-// Scan only ever walks the scratch projects dir, never real repos.
-const pointScanAtScratch = (dbPath, projectsDir) => {
-  sqlite(dbPath, `BEGIN;
-    DELETE FROM user_paths WHERE kind = 'scan';
-    INSERT INTO user_paths (user_id, kind, path) SELECT id, 'scan', ${quoteSql(projectsDir)} FROM users;
-    COMMIT;`)
-}
-
-const makeThrowawayProject = (projectDir) => {
-  fs.mkdirSync(projectDir, { recursive: true })
-  execFileSync('git', ['init', '-q'], { cwd: projectDir })
-  fs.writeFileSync(path.join(projectDir, 'package.json'), '{ "name": "scale-board", "version": "0.0.0" }\n')
-  fs.writeFileSync(path.join(projectDir, 'README.md'), '# scale-board\n\nThrowaway board for the #118 scaling run.\n')
-}
 
 const OWN_RENDERER_URL = pathToFileURL(path.resolve('out/renderer/index.html')).href
 
@@ -322,24 +299,18 @@ const parseArgs = (argv) => ({
 
 const run = async () => {
   const options = parseArgs(process.argv.slice(2))
-  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pt-scale-')))
-  const userData = path.join(scratch, 'userdata')
-  const projectsDir = path.join(scratch, 'projects')
+  const { scratch, userData, projectsDir, dbPath: copyDb } = makeScratch('pt-scale-')
   const projectDir = path.join(projectsDir, 'scale-board')
-  if (path.resolve(userData) === path.resolve(LIVE_USER_DATA)) throw new Error('Scratch userData is the live one.')
-  fs.mkdirSync(userData, { recursive: true })
   log(`scratch ${scratch}`)
 
-  const copyDb = path.join(userData, 'project-tracker.sqlite')
-  const backup = backupLiveDb(copyDb)
+  const backup = backupLiveDb(copyDb, log)
   pointScanAtScratch(copyDb, projectsDir)
   makeThrowawayProject(projectDir)
 
-  const electronBin = path.resolve('node_modules/.bin/electron')
+  const electronBin = electronBinary
   // Production renderer from out/, never the Vite dev server (HMR skews timings).
-  const { VITE_DEV_SERVER_URL: _ignoredDevServer, ...parentEnv } = process.env
   const app = spawn(electronBin, ['.', `--remote-debugging-port=${options.port}`], {
-    env: { ...parentEnv, PROJECT_TRACKER_USER_DATA: userData },
+    env: { ...withoutDevServer(process.env), PROJECT_TRACKER_USER_DATA: userData, PROJECT_TRACKER_TEST_INSTANCE: '1' },
     stdio: 'ignore'
   })
   const runStartedAt = Date.now()

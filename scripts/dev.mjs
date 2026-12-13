@@ -52,7 +52,7 @@ const readGitPaths = () => {
 
 // A linked worktree has its own git dir under the common one; only the main
 // checkout's git dir is the common dir. Holds for --separate-git-dir too.
-const readCheckoutPaths = () => {
+export const readCheckoutPaths = () => {
   try {
     const [toplevel, gitDir, commonGitDir] = readGitPaths()
     const isMainCheckout = gitDir === commonGitDir
