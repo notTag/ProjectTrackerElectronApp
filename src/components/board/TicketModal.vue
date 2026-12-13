@@ -7,6 +7,7 @@ import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import FullAutoToggle from './FullAutoToggle.vue'
+import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
@@ -693,6 +694,8 @@ defineExpose({
           </label>
         </div>
       </details>
+
+      <HeadlessOrchestratorStatus :lane-id="ticket.laneId" />
 
       <details
         v-if="showsTicketSection('git')"
