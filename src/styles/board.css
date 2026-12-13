@@ -297,8 +297,24 @@ button.workflow-label:focus-visible {
   flex-direction: column;
   gap: 12px;
   flex: 0 0 auto;
+  width: var(--lane-width);
   min-width: 0;
   min-height: 0;
+  transition: width 200ms ease-out;
+}
+
+.lane-column:hover {
+  width: calc(var(--lane-width) * (1 + var(--ui-lane-hover-grow, 5) / 100));
+}
+
+.board-lane-resizing .lane-column {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lane-column {
+    transition: none;
+  }
 }
 
 .lane-column > .lane {
