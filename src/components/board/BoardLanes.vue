@@ -178,7 +178,8 @@ defineExpose({
     class="board"
     :class="{
       'board-lane-dragging': laneDrag?.active,
-      'board-lane-resizing': laneResize
+      'board-lane-resizing': laneResize,
+      'board-ticket-dragging': draggedTicketId
     }"
     aria-label="Swim lanes"
   >
