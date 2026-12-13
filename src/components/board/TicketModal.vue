@@ -1017,7 +1017,7 @@ defineExpose({
             openTicketRunBlocker ??
               (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
                 ? 'An agent is already running on this ticket in this lane'
-                : `Run ${agentForTicket(ticket, agents).name} in the background. It can write files but not run shell commands, and saves its output to Last agent run.`)
+                : `Run ${agentForTicket(ticket, agents).name} in the background and save its output to Last agent run`)
           "
           @click="runTicketAgent(ticket)"
         >

@@ -507,7 +507,7 @@ One section, two captioned groups laid out in wrapping rows that span the modal 
   - Precedence: ticket rules top to bottom, then the lane's rules top to bottom, then the ticket's Next Lane pick, then the lane's Next Lane. No match → the Next Lane as before.
   - Deleting a lane drops every row pointing at it.
 - **Run controls** sit in the modal footer, right of Done, so they work with Agent completion collapsed: Delete … Cancel · Done · ▶ Run · ⏯ Resume · ⌁ Run in. The row wraps at narrow widths; the Run in blocker hint shows under it. The modal shows no command preview (the command is built from the lane's prompt and the ticket, see 4.4).
-- **▶ Run** / **Running…** runs the agent in the background in the project folder. Its tooltip says so, that it can't run shell commands, and that output lands in Last agent run.
+- **▶ Run** / **Running…** runs the agent in the background in the project folder. Its tooltip says so and that output lands in Last agent run.
   - Disabled while another agent (terminal tab, Auto Run, Full auto) is running on the ticket in its current lane, with a tooltip saying so. The live agent's record stays untouched, so the one-agent-per-ticket-per-lane check (3.11) still sees the same session.
   - Claude Code and Codex runs can write files but can't run shell commands.
   - Other agents follow their own CLI's permission config. opencode allows everything, shell included, unless `opencode.json` says otherwise.
