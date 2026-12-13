@@ -58,6 +58,16 @@ export const UI_DEMO_CONTROLS: UiDemoControl[] = [
   alpha('lane', 'Swimlane opacity %'),
   alpha('card', 'Ticket card opacity %'),
   {
+    kind: 'range',
+    key: 'laneHoverGrow',
+    label: 'Swimlane hover grow %',
+    cssVar: '--ui-lane-hover-grow',
+    min: 0,
+    max: 25,
+    defaultValue: 5,
+    unit: ''
+  },
+  {
     kind: 'choice',
     key: 'cardTextAlign',
     label: 'Card text justify',

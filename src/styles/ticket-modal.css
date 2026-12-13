@@ -102,6 +102,8 @@
   background: var(--color-accent);
   border-color: var(--color-accent);
   color: var(--color-text-on-accent);
+  font-weight: 600;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
 
 .ticket-title-input {
@@ -232,28 +234,6 @@
 .info-tip-button:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
-}
-
-.info-tip-bubble {
-  position: fixed;
-  inset: auto;
-  top: calc(anchor(bottom) + 4px);
-  left: anchor(left);
-  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
-  position-visibility: anchors-visible;
-  margin: 0;
-  overflow: visible;
-  width: max-content;
-  max-width: min(280px, 70vw);
-  padding: 6px 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  color: var(--color-text);
-  background: var(--color-surface-raised);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  font-size: 0.75rem;
-  font-weight: normal;
-  white-space: pre-line;
 }
 
 .field-hint.field-error {
@@ -567,21 +547,6 @@ span.ticket-image-thumb {
   color: var(--color-text-muted);
 }
 
-.ticket-agent .agent-command {
-  align-self: stretch;
-  margin: 0;
-  padding: 8px;
-  max-height: 160px;
-  overflow: auto;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface-raised);
-  font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: 0.78rem;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 .field-row {
   align-self: stretch;
   display: flex;
@@ -602,12 +567,6 @@ span.ticket-image-thumb {
 
 .field-row select {
   width: 100%;
-}
-
-.ticket-agent .agent-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .board-view-switch {
