@@ -26,6 +26,11 @@ describe('parseSpaceSnapshot', () => {
     expect(parseSpaceSnapshot(text)).toEqual({ readable: true, activeSpaceId: null, visible: [] })
   })
 
+  it('reads the active Space JXA returns as a string', () => {
+    const text = JSON.stringify({ active: '4', visible: [{ space: 4, type: 0, display: 1 }] })
+    expect(parseSpaceSnapshot(text).activeSpaceId).toBe(4)
+  })
+
   it('keeps a Space whose display could not be matched', () => {
     const text = snapshotText(4, [{ space: 4, type: 0, display: null }])
     expect(parseSpaceSnapshot(text).visible).toEqual([{ spaceId: 4, displayId: null }])

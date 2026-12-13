@@ -48,8 +48,9 @@ export const parseSpaceSnapshot = (text: string): SpaceSnapshot => {
     const raw = JSON.parse(text)
     const rawVisible: RawVisibleSpace[] = Array.isArray(raw?.visible) ? raw.visible : []
     const visible = rawVisible.filter(isDesktopSpace).map(toVisibleSpace)
-    const activeIsDesktop = visible.some((space) => space.spaceId === raw.active)
-    return { readable: rawVisible.some(hasSpaceId), activeSpaceId: activeIsDesktop ? raw.active : null, visible }
+    const activeSpaceId = Number(raw.active)
+    const activeIsDesktop = visible.some((space) => space.spaceId === activeSpaceId)
+    return { readable: rawVisible.some(hasSpaceId), activeSpaceId: activeIsDesktop ? activeSpaceId : null, visible }
   } catch {
     return NO_SPACES
   }
