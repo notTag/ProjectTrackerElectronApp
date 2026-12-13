@@ -88,7 +88,18 @@ button.workflow-label:focus-visible {
   gap: 6px;
 }
 
-.workflows-list .theme-option {
+.workflows-list .theme-option,
+.workflow-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.workflow-rename {
+  display: flex;
+  gap: 6px;
+}
+
+.workflow-rename input {
   flex: 1;
   min-width: 0;
 }
