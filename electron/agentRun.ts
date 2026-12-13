@@ -172,8 +172,9 @@ export const runAgentHeadlessWithRetry = async (
   const canRetry = resumeWords.length > 0
   const firstPrompt = withRunStatusInstruction(prompt)
   const resumePrompt = withRunStatusInstruction(CONTINUE_PROMPT)
-  const firstArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...sessionWords, firstPrompt]
-  const resumeArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...resumeWords, resumePrompt]
+  const promptFlagWords = agent.headlessPromptArgs ?? []
+  const firstArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...sessionWords, ...promptFlagWords, firstPrompt]
+  const resumeArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...resumeWords, ...promptFlagWords, resumePrompt]
 
   let attempt = await runAgentProcess(agent, firstArgs, directory, homeDirectory, remote)
   // Every attempt's output is kept: the one that dropped often did the real work.

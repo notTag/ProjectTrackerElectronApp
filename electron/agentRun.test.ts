@@ -28,6 +28,18 @@ describe('runAgentHeadlessWithRetry argv and output', () => {
     expect(result).toEqual({ succeeded: true, blocked: false, output: `--model opus prompt\n\n${RUN_STATUS_INSTRUCTION}`, attempts: 1 })
   })
 
+  it('keeps a headless prompt flag next to the prompt, after the model flag', async () => {
+    const promptFlagAgent = {
+      ...echoLastArgument,
+      headlessArgs: ['-e', 'console.log(process.argv.slice(1).join(" "))', '--'],
+      headlessPromptArgs: ['-z'],
+      modelArgs: ['-m'],
+      providerArgs: ['--provider']
+    }
+    const result = await runAgentHeadlessWithRetry(promptFlagAgent, 'prompt', tmpdir(), tmpdir(), { model: 'gemini/gemini-4-neon' })
+    expect(result.output).toBe(`--provider gemini -m gemini-4-neon -z prompt\n\n${RUN_STATUS_INSTRUCTION}`)
+  })
+
   it('keeps what a failing agent printed alongside why it failed', async () => {
     const failing = { ...echoLastArgument, headlessArgs: ['-e', 'console.log("partial"); process.exit(2)'] }
     const result = await runAgentHeadlessWithRetry(failing, 'prompt', tmpdir(), tmpdir())

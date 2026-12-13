@@ -3,6 +3,7 @@ import { useRoute } from 'vue-router'
 import { useOpenInStore } from '@/stores/openIn'
 import { useProjectsStore } from '@/stores/projects'
 import { useMachinesStore } from '@/stores/machines'
+import { useModelsStore } from '@/stores/models'
 import type { OpenInTarget } from '@/shared/openInTargets'
 import { autoRunAgentFor, autoRunTerminalFor, knownAutoRunDefaults } from '@/shared/autoRun'
 import {
@@ -29,6 +30,8 @@ export const useBoardContext = () => {
   const store = useProjectsStore()
   const openInStore = useOpenInStore()
   const machines = useMachinesStore()
+  const models = useModelsStore()
+  void models.loadOnce()
 
   const projectPath = computed(() => decodeURIComponent(String(route.params.projectPath)))
   const project = computed(() => store.projects.find((entry) => entry.path === projectPath.value))
@@ -43,7 +46,7 @@ export const useBoardContext = () => {
   const assigneeName = (assigneeId?: string) =>
     users.value.find((user) => user.id === assigneeId)?.name ?? 'Unassigned'
 
-  const agents = computed<Agent[]>(() => availableAgents(store.state))
+  const agents = computed<Agent[]>(() => availableAgents(store.state, models.detected))
 
   // Widths, hidden columns and card fields are this user's view of a shared
   // board, so they persist alongside the board rather than in component state.

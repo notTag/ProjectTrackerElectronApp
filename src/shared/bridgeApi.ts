@@ -33,6 +33,8 @@ import type {
   WorkflowSummary
 } from './projectTypes.js'
 import type { ReportRequest, ReportResult } from './metricsReport.js'
+import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
+import type { ModelDetection } from './agents.js'
 
 // Channels both transports carry: Electron IPC (preload.cts) and the local web
 // server (electron/web/server.ts). The handlers for them live in
@@ -133,6 +135,11 @@ export interface ProjectTrackerBridge {
   onFindResult?(callback: (result: PageFindResult) => void): () => void
   setNativeTheme?(type: 'light' | 'dark'): Promise<void>
   generateMetricsReport?(request: ReportRequest): Promise<ReportResult>
+  detectedModels?(): Promise<ModelDetection>
+  refreshModels?(): Promise<ModelDetection>
+  apiKeyStatuses?(): Promise<ApiKeyStatus[]>
+  setApiKey?(provider: ApiKeyProvider, key: string): Promise<ApiKeyStatus[]>
+  clearApiKey?(provider: ApiKeyProvider): Promise<ApiKeyStatus[]>
 
   getProjectState(): Promise<ProjectTrackerState>
   saveProjectState(state: ProjectTrackerState): Promise<ProjectTrackerState>
