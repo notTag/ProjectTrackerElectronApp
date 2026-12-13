@@ -22,11 +22,12 @@ const trimmedDraftName = computed(() => draftName.value?.trim() ?? '')
 const draftProblem = computed(() => workflowNameProblem(trimmedDraftName.value, workflows.value))
 const draftNameTaken = computed(() => Boolean(trimmedDraftName.value) && Boolean(draftProblem.value))
 
-const triggerTitle = computed(() =>
+const triggerAction = computed(() =>
   agentsRunning.value
     ? workflowBlockedTitle('Switching workflows', store.boardRunningItems(props.projectPath))
     : 'Switch swim lane workflow'
 )
+const triggerTitle = computed(() => `Workflow: ${active.value.name}\n${triggerAction.value}`)
 
 const close = () => {
   open.value = false
