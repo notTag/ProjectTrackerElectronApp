@@ -75,6 +75,7 @@ import {
   SCHEMA_VERSION,
   SETTING_BOARD_PREFERENCES,
   SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT,
+  USER_RENAMABLE_DEFAULT_WORKFLOW_SCHEMA_VERSION,
   SETTING_SCAN_FAILURES,
   SETTING_SCANNED_AT,
   SETTING_THEME,
@@ -279,7 +280,7 @@ export class StateRepository {
       this.copyOrchestratorOverridesOnce()
       this.backfillLaneVisitsOnce()
       this.foldLaneOrchestratorDefaultsOnce()
-      this.renameLegacyDefaultWorkflow()
+      this.renameLegacyDefaultWorkflowOnce()
       this.removeRowsOfDeletedProjects()
       this.backfillLaneStoreVersions()
       this.removeLaneVisitsOfDeletedTickets()
@@ -432,7 +433,8 @@ export class StateRepository {
     this.run('DELETE FROM ticket_lane_visits WHERE ticket_id NOT IN (SELECT id FROM tickets)')
   }
 
-  private renameLegacyDefaultWorkflow() {
+  private renameLegacyDefaultWorkflowOnce() {
+    if (this.storedSchemaVersion() >= USER_RENAMABLE_DEFAULT_WORKFLOW_SCHEMA_VERSION) return
     this.run(
       `UPDATE workflows SET name = ?
        WHERE id = ? AND name = 'Default'
@@ -734,6 +736,19 @@ export class StateRepository {
     return this.getState()
   }
 
+  renameWorkflow(projectPath: string, workflowId: string, name: string): ProjectTrackerState {
+    const trimmedName = requiredWorkflowName(name)
+    this.transaction(() => {
+      this.ensureActiveWorkflow(projectPath)
+      this.assertWorkflowNameFree(projectPath, trimmedName, workflowId)
+      const { changes } = this.db
+        .prepare('UPDATE workflows SET name = ? WHERE project_path = ? AND id = ?')
+        .run(trimmedName, projectPath, workflowId)
+      if (changes === 0) throw new Error(`Workflow ${workflowId} does not exist.`)
+    })
+    return this.getState()
+  }
+
   private fallBackToDefaultWorkflow(projectPath: string) {
     const [defaultWorkflow] = this.select('SELECT lanes_json FROM workflows WHERE project_path = ? AND id = ?', [
       projectPath,
@@ -829,11 +844,11 @@ export class StateRepository {
     this.run('UPDATE projects SET active_workflow_id = ? WHERE path = ?', [workflowId, projectPath])
   }
 
-  private assertWorkflowNameFree(projectPath: string, name: string) {
-    const nameTaken = this.select('SELECT 1 FROM workflows WHERE project_path = ? AND lower(name) = lower(?)', [
-      projectPath,
-      name
-    ])
+  private assertWorkflowNameFree(projectPath: string, name: string, exceptWorkflowId: string | null = null) {
+    const nameTaken = this.select(
+      'SELECT 1 FROM workflows WHERE project_path = ? AND lower(name) = lower(?) AND id IS NOT ?',
+      [projectPath, name, exceptWorkflowId]
+    )
     if (nameTaken.length > 0) throw new Error(`A workflow named "${name}" already exists on this board.`)
   }
 

@@ -57,11 +57,16 @@ describe('TicketModal Full auto', () => {
     expect(updateTicket).toHaveBeenCalledWith('/project', 't1', { fullAuto: false })
   })
 
-  it('explains itself on hover and to screen readers', () => {
-    const toggle = mountTicket(ticketWith(false)).get('.full-auto-toggle')
+  it.each([
+    [false, 'is OFF', 'Full auto: Off'],
+    [true, 'is ON', 'Full auto: On'],
+  ])('states fullAuto=%s in label and hover, explains itself to screen readers', (fullAuto, hoverState, label) => {
+    const toggle = mountTicket(ticketWith(fullAuto)).get('.full-auto-toggle')
     const explanation = toggle.get(`#${toggle.attributes('aria-describedby')}`)
+    expect(toggle.text()).toContain(label)
+    expect(toggle.attributes('title')).toContain(hoverState)
     expect(toggle.attributes('title')).toContain("Same as a lane's Full auto")
-    expect(explanation.text()).toBe(toggle.attributes('title'))
+    expect(explanation.text()).toMatch(/^Same as a lane's Full auto/)
   })
 
   it('is absent when the field is hidden', () => {
@@ -177,5 +182,38 @@ describe('TicketModal text fields while a refresh lands', () => {
     await modal.setProps({ ticket: refreshedCopyOf(savedTicket) })
 
     expect((version.element as HTMLInputElement).value).toBe('not a version')
+  })
+})
+
+describe('TicketModal run controls', () => {
+  const interruptedRun = {
+    laneId: 'build',
+    at: '2026-12-04T00:00:00.000Z',
+    status: 'interrupted',
+    output: '',
+    sessionId: '0b6f1d2e-3c4a-4b5c-8d6e-7f8091a2b3c4'
+  }
+  const resumableTicket = { ...ticketWith(false), agentRun: interruptedRun } as Ticket
+  const footerLabels = (ticket: Ticket) =>
+    mountTicket(ticket)
+      .findAll('.modal-actions > button')
+      .map((button) => button.text())
+      .filter(Boolean)
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    preferences.value = { hiddenModalFields: [] }
+  })
+
+  it('no longer shows the run command', () => {
+    expect(mountTicket(ticketWith(false)).find('.agent-command').exists()).toBe(false)
+  })
+
+  it('puts Run and Run in after Done when the ticket cannot resume', () => {
+    expect(footerLabels(ticketWith(false))).toEqual(['Cancel', 'Done', '▶ Run', '⌁ Run in Terminal'])
+  })
+
+  it('puts Resume between Run and Run in when the ticket can resume', () => {
+    expect(footerLabels(resumableTicket)).toEqual(['Cancel', 'Done', '▶ Run', '⏯ Resume', '⌁ Run in Terminal'])
   })
 })

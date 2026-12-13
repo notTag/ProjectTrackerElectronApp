@@ -707,6 +707,17 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(repository.setDefaultWorkflow(normalizePath(projectPath), workflowId))
     },
 
+    'workflow:rename': (payload, { repository }) => {
+      const { projectPath, workflowId, name } = (payload ?? {}) as {
+        projectPath?: unknown
+        workflowId?: unknown
+        name?: unknown
+      }
+      const isValidPayload = typeof projectPath === 'string' && typeof workflowId === 'string' && typeof name === 'string'
+      if (!isValidPayload) throw new Error('Invalid workflow rename payload.')
+      return toPlainJson(repository.renameWorkflow(normalizePath(projectPath), workflowId, name))
+    },
+
     'workflow:summaries': (payload, { repository }) => {
       const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
       if (typeof projectPath !== 'string') throw new Error('Invalid workflow summaries payload.')

@@ -597,6 +597,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.writeWorkflow(projectPath, () => projectTrackerApi.deleteWorkflow(projectPath, workflowId))
     },
 
+    async renameWorkflow(projectPath: string, workflowId: string, name: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.renameWorkflow(projectPath, workflowId, name))
+    },
+
     // The identity board write first stores a never-saved board's default
     // lanes, so the workflow snapshot has lanes to copy. The swap returns a
     // fresh read, which main also took as its diff baseline.
