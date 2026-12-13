@@ -4,6 +4,7 @@ import { toPlainJson } from '@/shared/plainJson'
 import type {
   AgentRetryEvent,
   AutoRunTicketLaunch,
+  BackgroundAgentLaunch,
   TicketWorktreeRequest,
   Clearable,
   LaneMarkdownKind,
@@ -180,6 +181,10 @@ export const projectTrackerApi = {
     return bridge().deleteWorkflow(projectPath, workflowId)
   },
 
+  renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState> {
+    return bridge().renameWorkflow(projectPath, workflowId, name)
+  },
+
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord> {
     return bridge().updateProject(path, toPlainJson(patch))
   },
@@ -287,9 +292,22 @@ export const projectTrackerApi = {
     model?: string,
     sessionId?: string,
     cwd?: string,
-    remote?: RemoteTarget
+    remote?: RemoteTarget,
+    sessionName?: string
   ) {
-    return bridge().runTicketAgent(path, agentId, prompt, model, sessionId, cwd, remote)
+    return bridge().runTicketAgent(path, agentId, prompt, model, sessionId, cwd, remote, sessionName)
+  },
+
+  startBackgroundAgent(path: string, launch: BackgroundAgentLaunch, remote?: RemoteTarget) {
+    return bridge().startBackgroundAgent(path, launch, remote)
+  },
+
+  stopBackgroundAgent(path: string, agentId: string, backgroundId: string, remote?: RemoteTarget) {
+    return bridge().stopBackgroundAgent(path, agentId, backgroundId, remote)
+  },
+
+  runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget) {
+    return bridge().runningBackgroundAgents(path, agentId, remote)
   },
 
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void {

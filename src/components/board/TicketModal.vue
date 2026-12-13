@@ -7,6 +7,7 @@ import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import FullAutoToggle from './FullAutoToggle.vue'
+import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
@@ -694,6 +695,8 @@ defineExpose({
         </div>
       </details>
 
+      <HeadlessOrchestratorStatus :lane-id="ticket.laneId" />
+
       <details
         v-if="showsTicketSection('git')"
         class="modal-section"
@@ -981,48 +984,6 @@ defineExpose({
             />
           </template>
 
-          <p class="field-group-caption">
-            Run
-            <InfoTip
-              text="The agent gets this ticket, its lane's prompt, markdown file and output location. Run works in the background and saves its output below — it can write files but not run shell commands. Run in a terminal to watch and approve each step; editors get the command on the clipboard to paste."
-            />
-          </p>
-          <pre class="agent-command">{{ ticketCommand(ticket) }}</pre>
-          <div class="agent-actions">
-            <button
-              :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
-              :title="
-                openTicketRunBlocker ??
-                  (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
-                    ? 'An agent is already running on this ticket in this lane'
-                    : `Run ${agentForTicket(ticket, agents).name} in the background`)
-              "
-              @click="runTicketAgent(ticket)"
-            >
-              {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
-            </button>
-            <button
-              v-if="ticketCanResume(ticket)"
-              class="secondary"
-              :disabled="store.agentRunning[ticket.id]"
-              title="Resume the interrupted session in a terminal tab, in the directory it started in"
-              @click="resumeTicketAgent(ticket)"
-            >
-              ⏯ Resume
-            </button>
-            <button
-              class="secondary"
-              :disabled="Boolean(openTicketRunInBlocker)"
-              :title="
-                openTicketRunInBlocker ??
-                  `Run in ${openInStore.selectedTarget.label} — terminals run it, editors get it on the clipboard`
-              "
-              @click="openTicketInShell(ticket)"
-            >
-              ⌁ Run in {{ openInStore.selectedTarget.label }}
-            </button>
-          </div>
-          <p v-if="openTicketRunInBlocker" class="field-hint field-error">{{ openTicketRunInBlocker }}</p>
           <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
             <p class="eyebrow">
               Last agent run · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
@@ -1050,7 +1011,40 @@ defineExpose({
         </button>
         <button class="secondary" @click="cancelTicketEdits">Cancel</button>
         <button @click="emit('close')">Done</button>
+        <button
+          :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
+          :title="
+            openTicketRunBlocker ??
+              (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
+                ? 'An agent is already running on this ticket in this lane'
+                : `Run ${agentForTicket(ticket, agents).name} in the background and save its output to Last agent run`)
+          "
+          @click="runTicketAgent(ticket)"
+        >
+          {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
+        </button>
+        <button
+          v-if="ticketCanResume(ticket)"
+          class="secondary"
+          :disabled="store.agentRunning[ticket.id]"
+          title="Resume the interrupted session in a terminal tab, in the directory it started in"
+          @click="resumeTicketAgent(ticket)"
+        >
+          ⏯ Resume
+        </button>
+        <button
+          class="secondary"
+          :disabled="Boolean(openTicketRunInBlocker)"
+          :title="
+            openTicketRunInBlocker ??
+              `Run in ${openInStore.selectedTarget.label} — terminals run it, editors get it on the clipboard`
+          "
+          @click="openTicketInShell(ticket)"
+        >
+          ⌁ Run in {{ openInStore.selectedTarget.label }}
+        </button>
       </div>
+      <p v-if="openTicketRunInBlocker" class="field-hint field-error">{{ openTicketRunInBlocker }}</p>
     </section>
     <WorkflowMoveDialog
       v-if="workflowMove"

@@ -130,6 +130,7 @@ export const webBridge = {
     invoke('workflow-store:restore', { projectPath, workflowId, versionId }),
   getWorkflowUpdate: (projectPath, workflowId) => invoke('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath, workflowId) => invoke('workflow:delete', { projectPath, workflowId }),
+  renameWorkflow: (projectPath, workflowId, name) => invoke('workflow:rename', { projectPath, workflowId, name }),
   updateProject: (path, patch) => invoke('project:update', { path, patch }),
   onExternalChange: (callback) => subscribe('external-change', () => callback()),
   scanProjectDirectories: (scanDirectories, hiddenPaths, thirdPartyPaths) =>
@@ -151,8 +152,12 @@ export const webBridge = {
   testMachine: (machineRef) => invoke('machines:test', machineRef),
   prepareTicketWorktrees: (projectPath, tickets, remote) =>
     invoke('lane:prepare-worktrees', { projectPath, tickets, ...remote }),
-  runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd, remote) =>
-    invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, cwd, ...remote }),
+  runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd, remote, sessionName) =>
+    invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, sessionName, cwd, ...remote }),
+  startBackgroundAgent: (projectPath, launch, remote) => invoke('agent:start-background', { projectPath, ...launch, ...remote }),
+  stopBackgroundAgent: (projectPath, agentId, backgroundId, remote) =>
+    invoke('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
+  runningBackgroundAgents: (projectPath, agentId, remote) => invoke('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback) => subscribe('agent-retry', (notice) => callback(notice as AgentRetryEvent)),
   appStartedAt: () => invoke('app:started-at'),
   getDatabasePath: () => invoke('app:database-path'),

@@ -3,7 +3,7 @@ import { type ProjectBoard, getUnassignedLane } from './board.js'
 import { laneHasAgentWork, promptRules, rulesToPrompt } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
-import { type AutoRunLaunchEntry, type TerminalTab, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
+import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
 
 export const DEFAULT_ORCHESTRATOR_POLL_MINUTES = 2
 
@@ -253,7 +253,25 @@ const warpTabSection = (context: OrchestratorPromptContext, laneId: string): str
   ].join('\n')
 }
 
+const headlessSection = (context: OrchestratorPromptContext, laneId: string): string => {
+  const runStatusSql = [
+    "SELECT number, lane_id, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.status') FROM tickets",
+    watchedTicketsWhere(context.projectPath, laneId)
+  ].join(' ')
+  const runStatusQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(runStatusSql)}`
+  return [
+    'Headless run: there are no tabs. Each ticket agent runs in the background under the session name listed above, and SendMessage reaches it only while it runs.',
+    "A ticket's agent is running while its run's lane id is this lane and its status is running (number, lane id, run lane id, run status):",
+    runStatusQuery,
+    'Wherever these instructions mention tabs: never close one, there are none.',
+    '"Its tab is gone while it is still in this lane" means its run status is not running while it is still in this lane.',
+    'Ignore any rule to keep your own tab open or never exit: you run in the background and stay reachable after your turn ends.',
+    'Once no ticket is left in this lane and every followed ticket is done, print the final summary and end your turn.'
+  ].join('\n')
+}
+
 const tabSection = (context: OrchestratorPromptContext, laneId: string): string => {
+  if (context.terminalId === HEADLESS_AUTO_RUN_ID) return headlessSection(context, laneId)
   if (orchestratorIsRemote(context.placement)) {
     return `Tabs open in ${context.terminalLabel} on the user's Mac: ${reachableFromOrchestrator(context.placement)}`
   }
@@ -396,9 +414,10 @@ const orchestratorPromptParts = (
   }
   const agentFileLaneIds = new Set(context.lanesWithAgentFileText ?? [])
   const boardLaneHasAgentWork = (boardLane: SwimLane) => laneHasAgentWork(boardLane, agentFileLaneIds.has(boardLane.id))
+  const runPlaceWord = context.terminalId === HEADLESS_AUTO_RUN_ID ? 'session' : 'tab'
   const ticketLines = entries.map(({ ticket, launch, sessionId }) => {
     const tabTitle = launch.title ?? `#${launch.number}`
-    const line = `- #${launch.number} ${ticket.title}${sessionPartFor(sessionId)} — tab "${tabTitle}" — branch ${launch.branchName}`
+    const line = `- #${launch.number} ${ticket.title}${sessionPartFor(sessionId)} — ${runPlaceWord} "${tabTitle}" — branch ${launch.branchName}`
     const handsOff = ticket.fullAuto || fullAutoLanes.length > 0
     if (!handsOff) return line
     // ponytail: every agent lane, not the exact handoff path; closing an absent tab is a no-op.
@@ -532,6 +551,20 @@ export const buildOrchestratorLaunch = (
   const title = orchestratorTabTitle(lane, context.projectPath)
   return { command: agentShellCommand(agent, prompt, { model, sessionName: title }), title }
 }
+
+export const buildHeadlessOrchestratorLaunch = (
+  lane: SwimLane,
+  entries: AutoRunLaunchEntry[],
+  choice: AgentChoice,
+  context: OrchestratorPromptContext,
+  machine: string
+): HeadlessOrchestratorLaunch => ({
+  agentId: choice.agent.id,
+  model: choice.model,
+  prompt: orchestratorPrompt(lane, entries, context),
+  sessionName: orchestratorTabTitle(lane, context.projectPath),
+  machine
+})
 
 export interface AgentChoice {
   agent: Agent

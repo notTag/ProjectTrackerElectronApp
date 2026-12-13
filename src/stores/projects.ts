@@ -11,6 +11,8 @@ import {
   type AutoRunLaunchEntry,
   type RemoteTarget,
   type HeadlessAutoRunEntry,
+  type HeadlessOrchestratorLaunch,
+  type HeadlessOrchestratorRun,
   type TabLiveness,
   boardWrites,
   changedFields,
@@ -324,6 +326,24 @@ export const useProjectsStore = defineStore('projects', {
       }))
     },
 
+    headlessOrchestratorRun(projectPath: string, laneId: string): HeadlessOrchestratorRun | undefined {
+      return this.boardPreferences(projectPath).headlessOrchestrators?.[laneId]
+    },
+
+    async saveHeadlessOrchestratorRun(projectPath: string, laneId: string, run: HeadlessOrchestratorRun | undefined) {
+      await this.save((currentState) => {
+        const preferences = getBoardPreferences(currentState, projectPath)
+        const { [laneId]: _replaced, ...otherLaneRuns } = preferences.headlessOrchestrators ?? {}
+        const headlessOrchestrators = run ? { ...otherLaneRuns, [laneId]: run } : otherLaneRuns
+        const nextPreferences = { ...preferences, headlessOrchestrators }
+        return { ...currentState, boardPreferences: { ...currentState.boardPreferences, [projectPath]: nextPreferences } }
+      })
+    },
+
+    stopHeadlessOrchestrator(projectPath: string, laneId: string): Promise<void> {
+      return agentRuns.stopHeadlessOrchestrator(this, projectPath, laneId)
+    },
+
     async saveThemeId(themeId: string) {
       await this.save((currentState) => ({ ...currentState, themeId }))
     },
@@ -545,6 +565,10 @@ export const useProjectsStore = defineStore('projects', {
 
     async deleteWorkflow(projectPath: string, workflowId: string) {
       return this.writeWorkflow(projectPath, () => projectTrackerApi.deleteWorkflow(projectPath, workflowId))
+    },
+
+    async renameWorkflow(projectPath: string, workflowId: string, name: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.renameWorkflow(projectPath, workflowId, name))
     },
 
     // The identity board write first stores a never-saved board's default
@@ -1090,9 +1114,10 @@ export const useProjectsStore = defineStore('projects', {
       agentId: string,
       model: string,
       entries: HeadlessAutoRunEntry[],
-      useWorktrees: boolean
+      useWorktrees: boolean,
+      orchestrator?: HeadlessOrchestratorLaunch
     ): Promise<boolean> {
-      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees)
+      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator)
     },
 
     placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[], remote?: RemoteTarget): Promise<string[]> {
@@ -1108,9 +1133,9 @@ export const useProjectsStore = defineStore('projects', {
       ticket: Ticket,
       agentId: string,
       prompt: string,
-      { model = ticket.model, cwd, remote }: { model?: string; cwd?: string; remote?: RemoteTarget } = {}
+      { model = ticket.model, cwd, remote, sessionName }: agentRuns.TicketAgentRunOptions = {}
     ): Promise<void> {
-      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote })
+      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote, sessionName })
     },
 
     noteAgentRetry(retry: AgentRetryEvent): void {

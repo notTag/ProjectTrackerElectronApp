@@ -91,7 +91,7 @@ body {
 /* No tooltip: the title sits in the drag region, which receives no hover events. */
 .titlebar-title {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 6rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -125,22 +125,21 @@ body {
   white-space: nowrap;
 }
 
-/* Measured in-app: the Dashboard actions need ~850px, so with a ~225px title
-   the title stops fitting below ~1180px. The board needs less (~540px right
-   cluster + ~200px Open In/⌁ Open beside its title, so ~1070px). Tighten the
-   buttons to win back title width before it ellipsizes. */
-@media (max-width: 1180px) {
-  .titlebar-actions {
-    gap: 4px;
-  }
+.titlebar-overflow > button {
+  min-width: 36px;
+  padding: 0 10px;
+}
 
-  .titlebar-actions > button,
-  .titlebar-actions > .metrics-menu > button,
-  .titlebar-actions .filter-trigger,
-  .titlebar-actions .offline-badge {
-    min-width: 0;
-    padding: 0 6px;
-  }
+.titlebar-overflow-menu {
+  justify-items: stretch;
+}
+
+.titlebar-overflow-menu > button,
+.titlebar-overflow-menu .filter-trigger {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .offline-badge {
@@ -161,7 +160,7 @@ body {
   display: inline-flex;
   gap: 6px;
   min-width: 0;
-  max-width: 320px;
+  max-width: clamp(120px, 25vw, 320px);
   font-size: 0.8rem;
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -414,7 +413,8 @@ button.secondary:not(:disabled):hover,
   top: calc(100% + 6px);
   right: 0;
   display: grid;
-  min-width: 190px;
+  min-width: min(190px, 100vw - 24px);
+  max-width: calc(100vw - 24px);
   gap: 2px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
@@ -473,7 +473,7 @@ button.secondary:not(:disabled):hover,
 
 /* Theme picker dropdown */
 .theme-popover {
-  min-width: 220px;
+  min-width: min(220px, 100vw - 24px);
   max-height: 60vh;
   overflow: auto;
 }
@@ -682,3 +682,28 @@ code {
   font-size: 0.82rem;
 }
 
+.tooltip-bubble {
+  position: fixed;
+  inset: auto;
+  top: calc(anchor(bottom) + 4px);
+  left: anchor(left);
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  position-visibility: anchors-visible;
+  margin: 0;
+  overflow: visible;
+  width: max-content;
+  max-width: min(280px, 70vw);
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  font-size: 0.75rem;
+  font-weight: normal;
+  white-space: pre-line;
+}
+
+.title-tooltip {
+  pointer-events: none;
+}

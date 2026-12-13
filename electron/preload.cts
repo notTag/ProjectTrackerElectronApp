@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AgentRetryEvent,
   AutoRunTicketLaunch,
+  BackgroundAgentLaunch,
   TicketWorktreeRequest,
   LaneWritePatch,
   ProjectTrackerState,
@@ -94,6 +95,8 @@ contextBridge.exposeInMainWorld('projectTracker', {
   getWorkflowUpdate: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath: string, workflowId: string) => invokePlain('workflow:delete', { projectPath, workflowId }),
+  renameWorkflow: (projectPath: string, workflowId: string, name: string) =>
+    invokePlain('workflow:rename', { projectPath, workflowId, name }),
   updateProject: (path: string, patch: ProjectWritePatch) => invokePlain('project:update', { path, patch }),
   // The IPC event object is withheld so the renderer never gets ipcRenderer access.
   onExternalChange: (callback: () => void) => {
@@ -141,8 +144,15 @@ contextBridge.exposeInMainWorld('projectTracker', {
     model?: string,
     sessionId?: string,
     cwd?: string,
-    remote?: RemoteTarget
-  ) => invokePlain('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, cwd, ...remote }),
+    remote?: RemoteTarget,
+    sessionName?: string
+  ) => invokePlain('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, sessionName, cwd, ...remote }),
+  startBackgroundAgent: (projectPath: string, launch: BackgroundAgentLaunch, remote?: RemoteTarget) =>
+    invokePlain('agent:start-background', { projectPath, ...launch, ...remote }),
+  stopBackgroundAgent: (projectPath: string, agentId: string, backgroundId: string, remote?: RemoteTarget) =>
+    invokePlain('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
+  runningBackgroundAgents: (projectPath: string, agentId: string, remote?: RemoteTarget) =>
+    invokePlain('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback: (notice: AgentRetryEvent) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, notice: AgentRetryEvent) => callback(notice)
     ipcRenderer.on('ticket:agent-retry', listener)
