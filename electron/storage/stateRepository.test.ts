@@ -699,10 +699,57 @@ describe('row-level writes', () => {
       const userDataPath = freshUserDataPath()
       const { repository, projectPath } = opsBoard(userDataPath)
 
-      expect(() => repository.deleteWorkflow(projectPath, 'default')).toThrow("The default workflow can't be deleted.")
+      expect(() => repository.deleteWorkflow(projectPath, 'default')).toThrow("Development Workflow can't be deleted.")
       expect(() => repository.deleteWorkflow(projectPath, 'ghost')).toThrow('Workflow ghost does not exist.')
       const workflowIds = reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.id)
       expect(workflowIds).toContain('default')
+    })
+
+    it('sets and clears the default workflow, refusing an unknown id', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+
+      expect(repository.setDefaultWorkflow(projectPath, opsId).boards?.[projectPath].defaultWorkflowId).toBe(opsId)
+      expect(reopenedBoard(userDataPath, projectPath).defaultWorkflowId).toBe(opsId)
+      expect(() => repository.setDefaultWorkflow(projectPath, 'ghost')).toThrow('Workflow ghost does not exist.')
+      expect(reopenedBoard(userDataPath, projectPath).defaultWorkflowId).toBe(opsId)
+
+      repository.setDefaultWorkflow(projectPath, null)
+      expect(reopenedBoard(userDataPath, projectPath).defaultWorkflowId).toBeUndefined()
+    })
+
+    it('keeps the default across workflow switches', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.setDefaultWorkflow(projectPath, 'default')
+
+      const switched = repository.activateWorkflow(projectPath, opsId).boards?.[projectPath]
+
+      expect(switched?.activeWorkflowId).toBe(opsId)
+      expect(switched?.defaultWorkflowId).toBe('default')
+    })
+
+    it('clears the default when its workflow is deleted', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.setDefaultWorkflow(projectPath, opsId)
+
+      repository.deleteWorkflow(projectPath, opsId)
+
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      const [project] = database.prepare('SELECT default_workflow_id FROM projects WHERE path = ?').all(projectPath)
+      database.close()
+      expect(project.default_workflow_id).toBeNull()
+    })
+
+    it('reads a default pointing at a missing workflow as none', () => {
+      const userDataPath = freshUserDataPath()
+      const { projectPath } = opsBoard(userDataPath)
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      database.prepare("UPDATE projects SET default_workflow_id = 'ghost' WHERE path = ?").run(projectPath)
+      database.close()
+
+      expect(reopenedBoard(userDataPath, projectPath).defaultWorkflowId).toBeUndefined()
     })
 
     it('deletes an inactive workflow without touching the live lanes', () => {

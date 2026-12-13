@@ -73,7 +73,7 @@ const visibleColumns = computed(() => {
   return [...unassignedColumns, ...visibleBoardColumns]
 })
 
-const { laneWidth, startLaneResize, trackLaneResize, endLaneResize } = useLaneResize({
+const { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize } = useLaneResize({
   preferences,
   savePreferences,
   columnTopId
@@ -176,7 +176,10 @@ defineExpose({
   <section
     ref="boardElement"
     class="board"
-    :class="{ 'board-lane-dragging': laneDrag?.active }"
+    :class="{
+      'board-lane-dragging': laneDrag?.active,
+      'board-lane-resizing': laneResize
+    }"
     aria-label="Swim lanes"
   >
     <div
@@ -190,7 +193,7 @@ defineExpose({
       v-for="column in visibleColumns"
       :key="column[0].id"
       class="lane-column"
-      :style="{ width: `${laneWidth(column[0].id)}px` }"
+      :style="{ '--lane-width': `${laneWidth(column[0].id)}px` }"
     >
       <section
         v-for="lane in column"

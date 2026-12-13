@@ -295,6 +295,14 @@ watch(
   { immediate: true }
 )
 
+watch(
+  [projectPath, () => store.loaded],
+  ([path, loaded]) => {
+    if (loaded) void store.openOnDefaultWorkflow(path).catch(() => undefined)
+  },
+  { immediate: true }
+)
+
 // Unmounting a modal drops its own drafts and menus, so only the open flags reset here.
 const closeModals = () => {
   openTicketId.value = null

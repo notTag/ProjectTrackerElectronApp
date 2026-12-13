@@ -81,6 +81,7 @@ interface ProjectsStoreState {
   workflowStoreEntries: WorkflowStoreEntry[]
   databasePath?: string
   pendingWorkflowChange: PendingWorkflowChange | null
+  boardsOpenedThisSession: string[]
 }
 
 export type WorkflowChangeChoice = 'save' | 'discard' | 'cancel'
@@ -285,7 +286,8 @@ export const useProjectsStore = defineStore('projects', {
     autoRunning: {},
     laneStoreEntries: [],
     workflowStoreEntries: [],
-    pendingWorkflowChange: null
+    pendingWorkflowChange: null,
+    boardsOpenedThisSession: []
   }),
 
   getters: {
@@ -461,11 +463,40 @@ export const useProjectsStore = defineStore('projects', {
       return pending.apply(choice === 'save')
     },
 
+    markBoardOpened(projectPath: string) {
+      if (!this.boardsOpenedThisSession.includes(projectPath)) this.boardsOpenedThisSession.push(projectPath)
+    },
+
     async switchWorkflow(projectPath: string, workflowId: string) {
+      this.markBoardOpened(projectPath)
       if (workflowId === activeWorkflow(this.board(projectPath)).id) return false
       return this.requestWorkflowChange(projectPath, (saveFirst) =>
         this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, workflowId, saveFirst))
       )
+    },
+
+    async setDefaultWorkflow(projectPath: string, workflowId: string | null) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.setDefaultWorkflow(projectPath, workflowId))
+    },
+
+    async openOnDefaultWorkflow(projectPath: string) {
+      this.markBoardOpened(projectPath)
+      const defaultId = this.state.boards?.[projectPath]?.defaultWorkflowId
+      const openedOnId = activeWorkflow(this.board(projectPath)).id
+      const canSwitch = () =>
+        activeWorkflow(this.board(projectPath)).id === openedOnId && !this.boardAgentsRunning(projectPath)
+      if (!defaultId || defaultId === openedOnId || !canSwitch()) return false
+      await saveQueue.catch(() => undefined)
+      await this.refreshWorkflowSummaries(projectPath)
+      const active = activeWorkflow(this.board(projectPath))
+      if (active.unsaved || !canSwitch()) return false
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, defaultId, false))
+    },
+
+    async openAllOnDefaultWorkflow() {
+      const projectPaths = Object.keys(this.state.boards ?? {})
+      const unopenedPaths = projectPaths.filter((projectPath) => !this.boardsOpenedThisSession.includes(projectPath))
+      for (const projectPath of unopenedPaths) await this.openOnDefaultWorkflow(projectPath)
     },
 
     async createEmptyWorkflow(projectPath: string, name: string) {
@@ -709,7 +740,10 @@ export const useProjectsStore = defineStore('projects', {
       } finally {
         this.loading = false
       }
-      void this.reconcileAgentRuns().catch(() => undefined)
+      void this.reconcileAgentRuns()
+        .catch(() => undefined)
+        .then(() => this.openAllOnDefaultWorkflow())
+        .catch(() => undefined)
     },
 
     // Picks up writes from other processes. Queued behind pending saves so the

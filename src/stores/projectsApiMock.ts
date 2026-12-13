@@ -33,7 +33,9 @@ export const api = {
   getDatabasePath: vi.fn(async () => '/tmp/x y/project-tracker.sqlite'),
   terminalTabsAlive: vi.fn(),
   readLaneMarkdownContext: vi.fn(),
-  ensureLaneMarkdownFiles: vi.fn()
+  ensureLaneMarkdownFiles: vi.fn(),
+  activateWorkflow: vi.fn(),
+  workflowSummaries: vi.fn()
 }
 
 export const offlineError = new Error(

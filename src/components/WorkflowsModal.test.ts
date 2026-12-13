@@ -20,20 +20,22 @@ const workflowSummary = (id: string, name: string): WorkflowSummary => ({
 const devFlow = workflowSummary('default', 'dev flow')
 const releaseFlow = workflowSummary('release', 'Release Flow')
 
-const mountModal = () => {
+const mountModal = (defaultWorkflowId?: string) => {
   const pinia = createPinia()
   setActivePinia(pinia)
   const store = useProjectsStore()
   const board = getBoard(seed, projectPath)
   const workflows = [devFlow, releaseFlow]
-  store.state = { ...seed, boards: { [projectPath]: { ...board, workflows, activeWorkflowId: devFlow.id } } }
+  const workflowBoard = { ...board, workflows, activeWorkflowId: devFlow.id, defaultWorkflowId }
+  store.state = { ...seed, boards: { [projectPath]: workflowBoard } }
   const renameWorkflow = vi.spyOn(store, 'renameWorkflow').mockResolvedValue(undefined as never)
+  const setDefaultWorkflow = vi.spyOn(store, 'setDefaultWorkflow').mockResolvedValue(true)
   const modal = mount(WorkflowsModal, {
     props: { projectPath },
     attachTo: document.body,
     global: { plugins: [pinia], stubs: { WorkflowStoreSection: true, SwimlaneStoreSection: true } }
   })
-  return { modal, renameWorkflow }
+  return { modal, renameWorkflow, setDefaultWorkflow }
 }
 
 const startRenaming = async (modal: ReturnType<typeof mountModal>['modal'], workflowName: string) => {
@@ -119,5 +121,24 @@ describe('WorkflowsModal rename', () => {
     const renameInput = await startRenaming(modal, 'dev flow')
     await renameInput.setValue('   ')
     expect(confirmButtonOf(modal, 'dev flow').attributes('title')).toBe('Name the workflow.')
+  })
+})
+
+describe('WorkflowsModal default workflow', () => {
+  it('badges the default row and offers Set as default on the others', () => {
+    const { modal } = mountModal(releaseFlow.id)
+
+    expect(modal.find('[aria-label="Set dev flow as default"]').exists()).toBe(true)
+    expect(modal.find('[aria-label="Set Release Flow as default"]').exists()).toBe(false)
+    const badges = modal.findAll('.full-auto-badge')
+    expect(badges.map((badge) => badge.text())).toEqual(['Default'])
+  })
+
+  it('sets the clicked workflow as the default', async () => {
+    const { modal, setDefaultWorkflow } = mountModal()
+
+    await modal.get('[aria-label="Set Release Flow as default"]').trigger('click')
+
+    expect(setDefaultWorkflow).toHaveBeenCalledWith(projectPath, releaseFlow.id)
   })
 })

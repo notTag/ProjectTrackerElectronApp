@@ -1,6 +1,10 @@
 import { ref, type Ref } from 'vue'
 import { DEFAULT_LANE_WIDTH, clampLaneWidth, setLaneWidth, type BoardPreferences, type SwimLane } from '@/shared/projectTypes'
 
+import { uiDemoValues } from '@/uiDemo'
+
+const hoverGrowFactor = () => 1 + Number(uiDemoValues.laneHoverGrow) / 100
+
 type LaneResizeSources = {
   preferences: Ref<BoardPreferences>
   savePreferences: (next: BoardPreferences) => Promise<unknown>
@@ -25,15 +29,19 @@ export const useLaneResize = ({ preferences, savePreferences, columnTopId }: Lan
   const trackLaneResize = (event: PointerEvent) => {
     const resize = laneResize.value
     if (!resize) return
-    resize.width = clampLaneWidth(resize.startWidth + event.clientX - resize.startX)
+    const pointerTravel = event.clientX - resize.startX
+    const savedWidthTravel = pointerTravel / hoverGrowFactor()
+    resize.width = clampLaneWidth(resize.startWidth + savedWidthTravel)
   }
 
   const endLaneResize = async () => {
     const resize = laneResize.value
+    if (!resize) return
+    if (resize.width !== resize.startWidth) {
+      await savePreferences(setLaneWidth(preferences.value, resize.laneId, resize.width))
+    }
     laneResize.value = null
-    if (!resize || resize.width === resize.startWidth) return
-    await savePreferences(setLaneWidth(preferences.value, resize.laneId, resize.width))
   }
 
-  return { laneWidth, startLaneResize, trackLaneResize, endLaneResize }
+  return { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize }
 }
