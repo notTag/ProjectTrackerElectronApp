@@ -25,4 +25,9 @@ SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projec
 UPDATE tickets SET lane_id = 'in-pr', updated_at = '2026-12-13T08:15:11.000Z' WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
 SELECT lane_id FROM tickets WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
 PRAGMA integrity_check;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pull%';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/287', updated_at = '2026-12-13T08:16:02.000Z' WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+SELECT lane_id, pull_request_url FROM tickets WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+PRAGMA integrity_check;
 ```
