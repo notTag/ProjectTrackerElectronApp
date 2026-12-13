@@ -90,7 +90,7 @@
 
 .metrics-table tbody th,
 .metrics-table tfoot th {
-  max-width: 220px;
+  max-width: min(220px, 30vw);
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: left;
@@ -281,17 +281,13 @@
   margin: 0;
 }
 
-/* Outranks `.ticket-modal label` (column stack, muted text) and the narrow-viewport full-width .filter-menu. */
+/* Outranks `.ticket-modal label` (column stack, muted text). */
 .ticket-modal .filter-popover label,
 .lane-modal .filter-popover label {
   flex-direction: row;
   gap: 10px;
   color: var(--color-text);
   font-size: 0.9rem;
-}
-
-.ticket-modal-header .filter-menu {
-  width: auto;
 }
 
 .ui-demo-panel {
@@ -307,9 +303,9 @@
      stop a resize from running off the window's right or bottom edge. */
   resize: both;
   overflow: hidden;
-  width: 688px;
-  height: 520px;
-  min-width: 688px;
+  width: min(688px, 100vw - 32px);
+  height: min(520px, 100vh - 32px);
+  min-width: min(688px, 100vw - 32px);
   min-height: 280px;
   border: 1px solid var(--color-border);
   border-radius: 8px;

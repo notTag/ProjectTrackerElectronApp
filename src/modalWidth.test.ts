@@ -66,11 +66,17 @@ describe('clampGraphPanelWidth', () => {
     expect(clampGraphPanelWidth(100, 1400)).toBe(280)
   })
 
-  it('leaves the canvas 320px of the window', () => {
+  it('leaves the canvas 320px of the graph', () => {
     expect(clampGraphPanelWidth(1300, 1400)).toBe(1080)
   })
 
-  it('prefers the 280px minimum when the window is too narrow for both', () => {
+  it('stops growing where the canvas would drop under 320px in a 960px window', () => {
+    const graphWidthAtMinimumWindow = 920
+    expect(clampGraphPanelWidth(599, graphWidthAtMinimumWindow)).toBe(599)
+    expect(clampGraphPanelWidth(601, graphWidthAtMinimumWindow)).toBe(600)
+  })
+
+  it('prefers the 280px minimum when the graph is too narrow for both', () => {
     expect(clampGraphPanelWidth(400, 500)).toBe(280)
   })
 })
