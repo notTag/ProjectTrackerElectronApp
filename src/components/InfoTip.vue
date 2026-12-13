@@ -62,7 +62,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', dismissOnEscape, tru
       ref="bubble"
       role="tooltip"
       popover="manual"
-      class="info-tip-bubble"
+      class="tooltip-bubble"
       :style="{ positionAnchor: anchorName }"
       >{{ text }}</span
     >
