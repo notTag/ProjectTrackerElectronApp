@@ -169,6 +169,42 @@ const deleteWorkflow = async (workflow: WorkflowSummary) => {
   await store.deleteWorkflow(props.projectPath, workflow.id)
 }
 
+const renameInputRef = ref<HTMLInputElement[]>([])
+const renamingWorkflowId = ref<string | null>(null)
+const renameDraft = ref('')
+const renameProblem = computed(() => {
+  const otherWorkflows = workflows.value.filter((workflow) => workflow.id !== renamingWorkflowId.value)
+  return workflowNameProblem(renameDraft.value, otherWorkflows)
+})
+
+const startRename = async (workflow: WorkflowSummary) => {
+  cancelRowConfirm()
+  renamingWorkflowId.value = workflow.id
+  renameDraft.value = workflow.name
+  await nextTick()
+  const [renameInput] = renameInputRef.value
+  renameInput?.focus()
+  renameInput?.select()
+}
+
+const cancelRename = () => {
+  renamingWorkflowId.value = null
+}
+
+const cancelRenameOnFocusLeave = (event: FocusEvent) => {
+  const renameForm = event.currentTarget as HTMLElement
+  const focusStaysInForm = renameForm.contains(event.relatedTarget as Node | null)
+  if (!focusStaysInForm) cancelRename()
+}
+
+const commitRename = async (workflow: WorkflowSummary) => {
+  if (renameProblem.value) return
+  const newName = renameDraft.value.trim()
+  cancelRename()
+  if (newName === workflow.name) return
+  await store.renameWorkflow(props.projectPath, workflow.id, newName)
+}
+
 const select = async (workflowId: string) => {
   if (workflowId === active.value.id || agentsRunning.value) return
   emit('close')
@@ -204,7 +240,31 @@ const submitDraft = async () => {
       <ul ref="listRef" class="workflows-list" aria-label="Workflows">
         <template v-for="workflow in workflows" :key="workflow.id">
           <li class="workflow-row">
+            <form
+              v-if="renamingWorkflowId === workflow.id"
+              class="workflow-rename"
+              @submit.prevent="commitRename(workflow)"
+              @focusout="cancelRenameOnFocusLeave"
+              @keydown.escape.stop="cancelRename"
+            >
+              <input
+                ref="renameInputRef"
+                v-model="renameDraft"
+                :aria-label="`New name for ${workflow.name}`"
+                :aria-invalid="Boolean(renameProblem)"
+              />
+              <button
+                type="submit"
+                class="secondary workflow-row-button"
+                :aria-label="`Confirm rename ${workflow.name}`"
+                :title="renameProblem || `Rename ${workflow.name}`"
+                :disabled="Boolean(renameProblem)"
+              >
+                ✓
+              </button>
+            </form>
             <button
+              v-else
               type="button"
               class="theme-option"
               :class="{ selected: workflow.id === active.id }"
@@ -267,6 +327,16 @@ const submitDraft = async () => {
               @click="toggleHistory(workflow)"
             >
               History
+            </button>
+            <button
+              v-if="renamingWorkflowId !== workflow.id"
+              type="button"
+              class="secondary workflow-row-button"
+              :aria-label="`Rename ${workflow.name}`"
+              title="Rename this workflow"
+              @click="startRename(workflow)"
+            >
+              Rename
             </button>
             <template v-if="workflow.id !== DEFAULT_WORKFLOW_ID">
               <button
