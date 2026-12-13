@@ -1,6 +1,8 @@
 import type {
   AgentRetryEvent,
   AutoRunTicketLaunch,
+  BackgroundAgentLaunch,
+  BackgroundAgentStart,
   TicketWorktreeRequest,
   GithubIssueLists,
   LaneStoreEntry,
@@ -86,6 +88,9 @@ export const IPC_CHANNELS = [
   'machines:set-remote-path',
   'machines:test',
   'ticket:run-agent',
+  'agent:start-background',
+  'agent:stop-background',
+  'agent:running-background',
   'app:started-at',
   'app:database-path',
   'terminal:tabs-alive',
@@ -213,8 +218,12 @@ export interface ProjectTrackerBridge {
     model?: string,
     sessionId?: string,
     cwd?: string,
-    remote?: RemoteTarget
+    remote?: RemoteTarget,
+    sessionName?: string
   ): Promise<{ succeeded: boolean; blocked?: boolean; output: string; attempts?: number }>
+  startBackgroundAgent(path: string, launch: BackgroundAgentLaunch, remote?: RemoteTarget): Promise<BackgroundAgentStart>
+  stopBackgroundAgent(path: string, agentId: string, backgroundId: string, remote?: RemoteTarget): Promise<{ stopped: boolean; output: string }>
+  runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget): Promise<string[]>
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void
   appStartedAt(): Promise<string>
   getDatabasePath(): Promise<string>

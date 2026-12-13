@@ -16,7 +16,15 @@ const boardDefaults = ref<BoardAutoRunDefaults>({})
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
     agents: computed(() => [
-      { id: 'claude-code', name: 'Claude Code', command: 'claude' },
+      {
+        id: 'claude-code',
+        name: 'Claude Code',
+        command: 'claude',
+        sessionNameArgs: ['--name'],
+        backgroundArgs: ['--bg'],
+        backgroundStopArgs: ['stop'],
+        backgroundListArgs: ['agents', '--json']
+      },
       { id: 'codex', name: 'Codex', command: 'codex' }
     ]),
     autoRunDefaults: boardDefaults,
@@ -100,14 +108,33 @@ describe('AutoRunConfirmModal machine pick', () => {
     expect(launchedMachines).toEqual([REMOTE_MACHINE, undefined])
   })
 
-  it('splits ticket agent and orchestrator picks into two columns, and drops the orchestrator column when headless', async () => {
+  it('keeps the orchestrator column when headless, offering None plus agents that can run in the background', async () => {
     const wrapper = mountWithRemoteMachine()
     const columnHeadings = () => wrapper.findAll('.auto-run-column > .eyebrow').map((heading) => heading.text())
+    const orchestratorColumn = () => wrapper.findAll('.auto-run-column')[1]
+    const orchestratorAgentSelect = () => orchestratorColumn().find('select')
 
     expect(columnHeadings()).toEqual(['Ticket agents', 'Orchestrator'])
     const shellLabel = wrapper.findAll('label').find((label) => label.text().startsWith('Each opens in its own'))!
     await shellLabel.find('select').setValue('headless')
 
-    expect(columnHeadings()).toEqual(['Ticket agents'])
+    expect(columnHeadings()).toEqual(['Ticket agents', 'Orchestrator'])
+    const optionTexts = orchestratorAgentSelect().findAll('option').map((option) => option.text())
+    expect(optionTexts).toEqual(['None', 'Claude Code'])
+    expect(orchestratorColumn().text()).not.toContain('Machine')
+  })
+
+  it('honours the orchestrator machine pick in headless mode', async () => {
+    const wrapper = mountWithRemoteMachine()
+    const shellLabel = wrapper.findAll('label').find((label) => label.text().startsWith('Each opens in its own'))!
+    await shellLabel.find('select').setValue('headless')
+    const orchestratorColumn = wrapper.findAll('.auto-run-column')[1]
+    await orchestratorColumn.find('select').setValue('claude-code')
+    const orchestratorMachineLabel = orchestratorColumn.findAll('label').find((label) => label.text().startsWith('Machine'))!
+    await orchestratorMachineLabel.find('select').setValue(REMOTE_MACHINE)
+
+    const picks = await emittedPicks(wrapper)
+
+    expect(picks).toMatchObject({ terminalId: 'headless', orchestratorAgentId: 'claude-code', orchestratorMachine: REMOTE_MACHINE })
   })
 })
