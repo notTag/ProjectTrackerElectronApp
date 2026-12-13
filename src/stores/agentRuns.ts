@@ -242,7 +242,7 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
       const ticketHost = ticketMachinesHost(remoteHostLabels)
       const orchestratorLane = ticketHost ? { ...toLane, orchestratorPollActive: true } : toLane
       const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath)
-      const generatedContext = { ...boardContext, placement: { ticketHost } }
+      const generatedContext = { ...boardContext, projectName: store.projectName(projectPath), placement: { ticketHost } }
       const orchestratorFileReads = Promise.all([
         store.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),
         store.lanesWithAgentFileText(projectPath, generatedContext.lanes)

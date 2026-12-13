@@ -73,6 +73,7 @@ describe('Auto Run orchestrator', () => {
   const AGENT_WITHOUT_RESUME = { ...DEFAULT_AGENT, sessionArgs: undefined, resumeArgs: undefined }
   const context = (terminalId: string, terminalLabel = terminalId) => ({
     projectPath: "/Users/me/Code/it's-mine",
+    projectName: 'Me/it-s-mine',
     lanes: boardLanes,
     terminalId,
     terminalLabel,
@@ -198,7 +199,8 @@ describe('Auto Run orchestrator', () => {
 
     it('holds launch-time tokens in place of everything lane-, board- and machine-specific', () => {
       const template = CURRENT_ORCHESTRATOR_DEFAULT_PROMPT
-      expect(template).toContain('"{{lane_name}}" lane of {{project_path}}.')
+      expect(template).toContain('"{{lane_name}}" lane of project {{project_name}} (project id {{project_path}}).')
+      expect(template).toContain('Match agent messages by ticket id, not #<N>')
       expect(template).toContain('still in the {{lane_id}} lane')
       expect(template).toContain('Loop:\n{{poll_step}}\n2.')
       expect(template).toContain('\n- {{ticket_state}}\n')
@@ -208,7 +210,8 @@ describe('Auto Run orchestrator', () => {
         ORCHESTRATOR_PROMPT_TOKENS.nextLaneId,
         ORCHESTRATOR_PROMPT_TOKENS.machine,
         ORCHESTRATOR_PROMPT_TOKENS.databasePath,
-        ORCHESTRATOR_PROMPT_TOKENS.orchestratorName
+        ORCHESTRATOR_PROMPT_TOKENS.orchestratorName,
+        ORCHESTRATOR_PROMPT_TOKENS.ticketIds
       ]
       for (const token of allTokens.filter((token) => !optionalTokens.includes(token))) expect(template).toContain(token)
       for (const bakedIn of ['sleep', 'osascript', 'sqlite3', 'In Development', '/Users']) expect(template).not.toContain(bakedIn)
@@ -226,7 +229,7 @@ describe('Auto Run orchestrator', () => {
 
     it('fills the project path and the local ticket query', () => {
       const launched = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
-      expect(launched).toContain(`"In Development" lane of /Users/me/Code/it's-mine.`)
+      expect(launched).toContain(`"In Development" lane of project Me/it-s-mine (project id /Users/me/Code/it's-mine).`)
       expect(launched).toContain(`Ticket state (read-only):\n  sqlite3 -readonly ${quotedTrackerDatabasePath()} `)
     })
 
@@ -330,10 +333,11 @@ describe('Auto Run orchestrator', () => {
     })
 
     it('fills known tokens with launch data and leaves unknown ones', () => {
-      const override = 'Watch:\n{{tickets}}\nIN ({{ticket_numbers}})\n{{lanes}}\n{{terminal}}\n{{foo}}'
+      const override = 'Watch:\n{{tickets}}\nIN ({{ticket_numbers}})\nIDS ({{ticket_ids}}) of {{project_name}}\n{{lanes}}\n{{terminal}}\n{{foo}}'
       const filled = orchestratorPrompt({ ...inDev, currentAgentOrchestratorPrompt: override }, entries, ghostty)
-      expect(filled).toContain(`- #12 First thing — session ${sessionPrefix(0)} — tab "12-In-Development-First thing · ${sessionPrefix(0)}" — branch t12-first-thing`)
+      expect(filled).toContain(`- #12 First thing — id ticket-12 — session ${sessionPrefix(0)} — tab "12-In-Development-First thing · ${sessionPrefix(0)}" — branch t12-first-thing`)
       expect(filled).toContain('IN (12, 13)')
+      expect(filled).toContain("IDS ('ticket-12', 'ticket-13') of Me/it-s-mine")
       expect(filled).toContain('- done — Done — agent work: no')
       expect(filled).toContain('tell application "Ghostty" to get name of every tab of every window')
       expect(filled).toContain('{{foo}}')
@@ -420,8 +424,8 @@ describe('Auto Run orchestrator', () => {
     const prompt = orchestratorPrompt(inDev, entries, context('ghostty', 'Ghostty'))
 
     it('lists every ticket with its title, tab title and branch', () => {
-      expect(prompt).toContain(`- #12 First thing — session ${sessionPrefix(0)} — tab "12-In-Development-First thing · ${sessionPrefix(0)}" — branch t12-first-thing`)
-      expect(prompt).toContain(`- #13 Second thing — session ${sessionPrefix(1)} — tab "13-In-Development-Second thing · ${sessionPrefix(1)}" — branch t13-second-thing`)
+      expect(prompt).toContain(`- #12 First thing — id ticket-12 — session ${sessionPrefix(0)} — tab "12-In-Development-First thing · ${sessionPrefix(0)}" — branch t12-first-thing`)
+      expect(prompt).toContain(`- #13 Second thing — id ticket-13 — session ${sessionPrefix(1)} — tab "13-In-Development-Second thing · ${sessionPrefix(1)}" — branch t13-second-thing`)
       expect(prompt).not.toContain('handoff tabs "')
     })
 
@@ -573,7 +577,8 @@ describe('Auto Run orchestrator', () => {
       expect(warp).toContain("pgrep -f -- '--(session-id|resume) <SESSION>'")
       expect(warp).toContain('kill -TERM <pid>')
       expect(warp).toContain("json_extract(agent_run_json, '\\''$.sessionId'\\'')")
-      expect(warp).toContain(`First thing — session ${entries[0].sessionId} — tab `)
+      expect(warp).toContain(`First thing — id ticket-12 — session ${entries[0].sessionId} — tab `)
+      expect(warp).toContain("SELECT number, id, json_extract(agent_run_json, '\\''$.laneId'\\'')")
       expect(warp).not.toContain('by hand')
       expect(warp).not.toContain('osascript')
     })
@@ -671,7 +676,8 @@ describe('Auto Run orchestrator', () => {
     })
 
     it('words the headless orchestrator prompt by session and run status, never by tab', () => {
-      expect(launch.prompt).toContain('#12 First thing — session "12-In-Development" — branch t12-first-thing')
+      expect(launch.prompt).toContain('#12 First thing — id ticket-12 — session "12-In-Development" — branch t12-first-thing')
+      expect(launch.prompt).toContain("SELECT number, id, lane_id, json_extract(agent_run_json, '\\''$.laneId'\\'')")
       expect(launch.prompt).toContain('Headless run: there are no tabs.')
       expect(launch.prompt).toContain('$.status')
       expect(launch.prompt).toMatchSnapshot()
