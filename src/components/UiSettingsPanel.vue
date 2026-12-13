@@ -13,7 +13,6 @@ import {
   type SettingsSection,
   type UiDemoControl
 } from '@/uiDemo'
-
 import { REPEAT_INTERVAL, repeatIntervalSeconds, setRepeatInterval } from '@/keyRepeat'
 
 import InfoTip from './InfoTip.vue'

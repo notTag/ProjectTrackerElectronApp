@@ -26,10 +26,7 @@ export const repeatIntervalSeconds = ref(readStoredInterval())
 const storeInterval = (seconds: number) => {
   try {
     localStorage.setItem(STORAGE_KEY, String(seconds))
-    return true
-  } catch {
-    return false
-  }
+  } catch {}
 }
 
 export const setRepeatInterval = (raw: unknown) => {
