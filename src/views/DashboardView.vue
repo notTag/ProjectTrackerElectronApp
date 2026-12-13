@@ -10,6 +10,7 @@ import MessageBanners from '@/components/MessageBanners.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import ProjectToolbar from '@/components/ProjectToolbar.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
+import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
 import { useOpenInStore } from '@/stores/openIn'
 import { useProjectsStore } from '@/stores/projects'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
@@ -33,6 +34,7 @@ const selectedStatuses = ref<ProjectStatus[]>([])
 const selectedPriorities = ref<ProjectPriority[]>([])
 const activeMetric = ref<MetricFilter>(null)
 const showDirs = ref(false)
+const titlebarActionsCollapsed = ref(false)
 const directoryPendingRemoval = ref<string | null>(null)
 const expandedProjectPath = ref<string | null>(null)
 const activeTabs = ref<Record<string, ProjectTab>>({})
@@ -416,10 +418,12 @@ const renderMarkdown = (markdown: string | null) => {
     <div class="titlebar-actions">
       <OfflineBadge />
       <MetricsPanel :project-paths="metricsProjectPaths" scope="dashboard" />
-      <OpenInPicker />
-      <ThemePicker />
-      <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
-      <button class="secondary" @click="showDirs = !showDirs">Dirs</button>
+      <Teleport :to="TITLEBAR_OVERFLOW_MENU" :disabled="!titlebarActionsCollapsed" defer>
+        <OpenInPicker />
+        <ThemePicker />
+        <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
+        <button class="secondary" @click="showDirs = !showDirs">Dirs</button>
+      </Teleport>
       <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
         <span>{{ scanProgressLabel }}</span>
         <span v-if="store.scanProgress" class="scan-progress-path">{{ store.scanProgress.currentPath }}</span>
@@ -432,6 +436,7 @@ const renderMarkdown = (markdown: string | null) => {
       >
         {{ store.scanning ? 'Scanning...' : 'Scan' }}
       </button>
+      <TitlebarOverflow v-model:collapsed="titlebarActionsCollapsed" />
     </div>
   </header>
 

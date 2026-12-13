@@ -666,7 +666,7 @@ button.workflow-label:focus-visible {
   z-index: 60;
   right: auto;
   width: max-content;
-  max-width: 280px;
+  max-width: min(280px, 100vw - 16px);
 }
 
 .context-menu-header {
@@ -690,7 +690,7 @@ button.workflow-label:focus-visible {
   right: auto;
   left: calc(100% + 4px);
   width: max-content;
-  max-width: 260px;
+  max-width: min(260px, 100vw - 16px);
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }
