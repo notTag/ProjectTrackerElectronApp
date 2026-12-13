@@ -31,3 +31,24 @@ UPDATE tickets SET pull_request_url = 'https://github.com/notTag/ProjectTrackerE
 SELECT lane_id, pull_request_url FROM tickets WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #247 (Merge Request Review lane)
+```sql
+-- ownership check (start + pre-merge)
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=247;
+PRAGMA table_info(tickets);
+SELECT pull_request_url FROM tickets WHERE id='a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+-- isolated app run, on a scratch copy only
+.backup '<scratchpad>/userdata/project-tracker.sqlite'
+SELECT kind, path FROM user_paths;
+DELETE FROM user_paths WHERE kind='scan';
+PRAGMA table_info(user_paths);
+SELECT DISTINCT user_id FROM user_paths;
+SELECT id FROM users LIMIT 3;
+INSERT INTO user_paths (user_id, kind, path) VALUES ('local','scan','<scratchpad>/projects');
+-- post-merge lane move
+SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+PRAGMA integrity_check;
+```
