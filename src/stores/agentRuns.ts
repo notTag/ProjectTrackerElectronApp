@@ -454,10 +454,12 @@ export async function autoRunLaneHeadless(
       }
     }
     const orchestratorStart = orchestrator ? await headlessOrchestratorStart(store, path, laneId, orchestrator) : undefined
-    for (const { ticket, prompt, sessionName, machine = LOCAL_MACHINE } of startable) {
+    const orchestratorFailed = Boolean(orchestratorStart?.failure)
+    for (const { ticket, prompt, orchestratorFailedPrompt, sessionName, machine = LOCAL_MACHINE } of startable) {
       const cwd = cwdByTicketId.get(ticket.id)
       const remote = machines.remoteTarget(path, machine)
-      void store.runTicketAgent(path, ticket, agentId, prompt, { model, cwd, remote, sessionName })
+      const ticketPrompt = orchestratorFailed && orchestratorFailedPrompt ? orchestratorFailedPrompt : prompt
+      void store.runTicketAgent(path, ticket, agentId, ticketPrompt, { model, cwd, remote, sessionName })
     }
     const runWord = startable.length === 1 ? 'run' : 'runs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
@@ -487,7 +489,7 @@ const runningOrchestratorIds = async (path: string, run: HeadlessOrchestratorRun
 
 const isOrchestratorAlive = async (path: string, run: HeadlessOrchestratorRun | undefined): Promise<boolean> => {
   if (run?.status !== 'running' || !run.backgroundId) return false
-  const runningIds = await runningOrchestratorIds(path, run).catch((): string[] => [])
+  const runningIds = await runningOrchestratorIds(path, run)
   return runningIds.includes(run.backgroundId)
 }
 
@@ -523,8 +525,13 @@ const headlessOrchestratorStart = async (
   laneId: string,
   launch: HeadlessOrchestratorLaunch
 ): Promise<{ note: string; failure?: string }> => {
-  const alreadyRunning = await isOrchestratorAlive(path, store.headlessOrchestratorRun(path, laneId))
-  if (alreadyRunning) return { note: ' (handed to the headless orchestrator already running)' }
+  const previousRun = store.headlessOrchestratorRun(path, laneId)
+  try {
+    const alreadyRunning = await isOrchestratorAlive(path, previousRun)
+    if (alreadyRunning) return { note: ' (handed to the headless orchestrator already running)' }
+  } catch (error) {
+    return { note: '', failure: `Headless orchestrator not started: could not check the one already on this lane: ${errorText(error)}` }
+  }
   const run = await startHeadlessOrchestrator(store, path, laneId, launch)
   if (run.status === 'running') return { note: ' plus a headless orchestrator' }
   return { note: '', failure: `Headless orchestrator did not start: ${run.output}` }

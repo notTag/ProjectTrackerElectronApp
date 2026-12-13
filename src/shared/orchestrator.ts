@@ -271,10 +271,10 @@ const headlessSection = (context: OrchestratorPromptContext, laneId: string): st
 }
 
 const tabSection = (context: OrchestratorPromptContext, laneId: string): string => {
+  if (context.terminalId === HEADLESS_AUTO_RUN_ID) return headlessSection(context, laneId)
   if (orchestratorIsRemote(context.placement)) {
     return `Tabs open in ${context.terminalLabel} on the user's Mac: ${reachableFromOrchestrator(context.placement)}`
   }
-  if (context.terminalId === HEADLESS_AUTO_RUN_ID) return headlessSection(context, laneId)
   if (context.terminalId === 'warp') return warpTabSection(context, laneId)
   const recipes = TERMINAL_TAB_RECIPES[context.terminalId]
   if (!recipes) {

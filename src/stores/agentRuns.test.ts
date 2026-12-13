@@ -486,6 +486,23 @@ describe('autoRunLaneHeadless', () => {
       expect(store.notice).toBe('Auto Run started 1 headless run (handed to the headless orchestrator already running).')
     })
 
+    it('starts no second orchestrator when the running check fails, and runs tickets with the orchestrator-failed prompt', async () => {
+      api.runningBackgroundAgents.mockRejectedValueOnce(new Error('ssh timed out'))
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('dev')
+      const runningRecord = { ...orchestratorLaunch, backgroundId: '8ac806af', startedAt: 'then', at: 'then', status: 'running' as const, output: '' }
+      await store.saveHeadlessOrchestratorRun(PROJECT_PATH, 'dev', runningRecord)
+      const entryWithFallback = { ...headlessEntry(), orchestratorFailedPrompt: 'Build it without waiting.' }
+
+      await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [entryWithFallback], false, orchestratorLaunch)
+      await flushLaunches()
+
+      expect(api.startBackgroundAgent).not.toHaveBeenCalled()
+      expect(store.error).toContain('could not check the one already on this lane: ssh timed out')
+      const ticketPrompt = api.runTicketAgent.mock.calls[0][2]
+      expect(ticketPrompt).toBe('Build it without waiting.')
+    })
+
     it('stops a running orchestrator by its background id and marks it stopped', async () => {
       api.stopBackgroundAgent.mockResolvedValue({ stopped: true, output: 'stopped 8ac806af' })
       const store = useProjectsStore()
@@ -499,17 +516,20 @@ describe('autoRunLaneHeadless', () => {
       expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')?.status).toBe('stopped')
     })
 
-    it('records a failed orchestrator start and still runs the tickets', async () => {
+    it('records a failed orchestrator start and runs the tickets with the orchestrator-failed prompt', async () => {
       api.startBackgroundAgent.mockResolvedValue({ started: false, output: 'Workspace not trusted.' })
       const store = useProjectsStore()
       store.state = stateWithTicketIn('dev')
+      const entryWithFallback = { ...headlessEntry(), orchestratorFailedPrompt: 'Build it without waiting.' }
 
-      await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [headlessEntry()], false, orchestratorLaunch)
+      await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [entryWithFallback], false, orchestratorLaunch)
       await flushLaunches()
 
       expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')?.status).toBe('failed')
       expect(store.error).toBe('Headless orchestrator did not start: Workspace not trusted.')
       expect(api.runTicketAgent).toHaveBeenCalledTimes(1)
+      const ticketPrompt = api.runTicketAgent.mock.calls[0][2]
+      expect(ticketPrompt).toBe('Build it without waiting.')
     })
   })
 

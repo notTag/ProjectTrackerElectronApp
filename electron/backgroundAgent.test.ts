@@ -14,7 +14,7 @@ const fs = require('node:fs')
 const [, , logPath, ...args] = process.argv
 fs.appendFileSync(logPath, JSON.stringify(args) + '\\n')
 if (args[0] === '--bg') console.log('backgrounded · ${RUNNING_ID} · ' + args[args.indexOf('--name') + 1])
-if (args[0] === 'agents') console.log(JSON.stringify([{ id: '${RUNNING_ID}', status: 'idle' }, { id: 'not-an-id' }]))
+if (args[0] === 'agents') console.log(JSON.stringify([{ id: '${RUNNING_ID}', status: 'busy', state: 'working' }, { id: 'abcdef01', status: 'idle', state: 'done' }, { id: 'not-an-id' }]))
 if (args[0] === 'stop') console.log('stopped ' + args[1])
 `
 
@@ -54,7 +54,7 @@ describe('background agent (#238)', () => {
     expect(loggedCalls().at(-1)).toEqual(['--bg', '--model', 'opus', '--name', 'AUTORUN-ORCHESTRATOR-DEV', 'Instructions:\n- watch the lane'])
   })
 
-  it('lists only well-formed background ids', async () => {
+  it('lists only well-formed background ids of sessions whose turn has not ended', async () => {
     expect(await runningBackgroundIds(fakeAgent(), workDirectory, tmpdir())).toEqual([RUNNING_ID])
   })
 

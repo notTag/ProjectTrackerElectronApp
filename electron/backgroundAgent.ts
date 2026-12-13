@@ -61,7 +61,10 @@ export const startBackgroundAgent = async (
 const listedIds = (stdout: string): string[] => {
   const listing: unknown = JSON.parse(stdout)
   if (!Array.isArray(listing)) return []
-  return listing.flatMap((session) => (isBackgroundId(session?.id) ? [session.id] : []))
+  return listing.flatMap((session) => {
+    const isLive = isBackgroundId(session?.id) && session.state !== 'done'
+    return isLive ? [session.id] : []
+  })
 }
 
 export const runningBackgroundIds = async (

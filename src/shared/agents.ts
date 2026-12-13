@@ -148,9 +148,12 @@ export interface TicketPromptContext {
   orchestratorHost?: string
   orchestratorName?: string
   headlessSessionName?: string
+  orchestratorFailedToStart?: boolean
 }
 
 const NO_ORCHESTRATOR_INSTRUCTION = 'No orchestrator is watching this ticket: send no messages to other sessions.'
+
+export const ORCHESTRATOR_FAILED_INSTRUCTION = 'Non-Blocking: No orchestrator is watching because one failed to start'
 
 const orchestratorAddressInstruction = (orchestratorName: string): string =>
   `Your orchestrator is "${orchestratorName}": send orchestrator messages only to it, and never message, resume or wake any other session.`
@@ -167,6 +170,7 @@ const headlessIdentityInstruction = (ticket: Ticket, sessionName: string, orches
   ].join(' ')
 
 const sessionIdentityInstruction = (ticket: Ticket, context: TicketPromptContext): string => {
+  if (context.orchestratorFailedToStart) return ORCHESTRATOR_FAILED_INSTRUCTION
   if (!context.orchestratorName) return NO_ORCHESTRATOR_INSTRUCTION
   if (context.headlessSessionName) return headlessIdentityInstruction(ticket, context.headlessSessionName, context.orchestratorName)
   const orchestratorAddress = orchestratorAddressInstruction(context.orchestratorName)
@@ -512,8 +516,13 @@ export const laneTitleToken = (lane: Pick<SwimLane, 'id' | 'name'>): string => {
 }
 
 // Number and lane only: a title can be edited later, and the number is what people search for.
-export const ticketSessionName = (ticket: Pick<Ticket, 'number'>, lane: Pick<SwimLane, 'id' | 'name'>): string =>
-  `${ticket.number}-${laneTitleToken(lane)}`
+const LANE_SESSION_TOKEN_MAX_CODE_POINTS = 80
+
+export const ticketSessionName = (ticket: Pick<Ticket, 'number'>, lane: Pick<SwimLane, 'id' | 'name'>): string => {
+  const laneCodePoints = Array.from(laneTitleToken(lane))
+  const laneToken = laneCodePoints.slice(0, LANE_SESSION_TOKEN_MAX_CODE_POINTS).join('')
+  return `${ticket.number}-${laneToken}`
+}
 
 // A model starting with "-" would read as another flag, so it counts as empty.
 // `quote` lets the terminal path shell-quote the model; argv needs no quoting.

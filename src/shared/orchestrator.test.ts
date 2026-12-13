@@ -12,6 +12,7 @@ import {
 import {
   availableAgents,
   DEFAULT_AGENT,
+  ORCHESTRATOR_FAILED_INSTRUCTION,
   shellQuote,
   quotedTrackerDatabasePath,
   ticketAgentPrompt,
@@ -680,6 +681,13 @@ describe('Auto Run orchestrator', () => {
       expect(headlessEntries[0].sessionName).toBe('12-In-Development')
       expect(headlessEntries[0].prompt).toContain('Never end your turn to wait.')
       expect(headlessEntries[0].prompt).toMatchSnapshot()
+    })
+
+    it('keeps a non-blocking prompt for when the orchestrator fails to start', () => {
+      const fallbackPrompt = headlessEntries[0].orchestratorFailedPrompt
+      expect(fallbackPrompt).toContain(ORCHESTRATOR_FAILED_INSTRUCTION)
+      expect(fallbackPrompt).not.toContain(orchestratorName)
+      expect(fallbackPrompt).not.toContain('Never end your turn to wait.')
     })
   })
 

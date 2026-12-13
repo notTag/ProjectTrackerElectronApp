@@ -307,6 +307,7 @@ export interface HeadlessAutoRunEntry {
   prompt: string
   branchName: string
   sessionName?: string
+  orchestratorFailedPrompt?: string
   machine?: string
 }
 
@@ -365,8 +366,11 @@ export const buildHeadlessAutoRunEntry = (
 ): HeadlessAutoRunEntry => {
   const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees)
   const sessionName = ticketSessionName(ticket, lane)
-  const prompt = ticketAgentPrompt(ticketAsRun, lane, { ...context, headlessSessionName: sessionName })
-  return { ticket, prompt, branchName, sessionName }
+  const headlessContext = { ...context, headlessSessionName: sessionName }
+  const prompt = ticketAgentPrompt(ticketAsRun, lane, headlessContext)
+  if (!context.orchestratorName) return { ticket, prompt, branchName, sessionName }
+  const orchestratorFailedPrompt = ticketAgentPrompt(ticketAsRun, lane, { ...headlessContext, orchestratorFailedToStart: true })
+  return { ticket, prompt, branchName, sessionName, orchestratorFailedPrompt }
 }
 
 export const headlessOrchestratorEntries = (entries: HeadlessAutoRunEntry[]): AutoRunLaunchEntry[] =>
