@@ -32,6 +32,7 @@
 }
 
 .modal-actions {
+  flex-wrap: wrap;
   justify-content: flex-end;
   margin-top: 18px;
 }
@@ -43,44 +44,8 @@
   margin-right: auto;
 }
 
-@media (max-width: 760px) {
-  .app-shell {
-    width: min(100vw - 24px, 680px);
-    padding-top: 20px;
-  }
-
-  .toolbar,
-  .path-picker {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .metrics,
-  .project-list {
-    grid-template-columns: 1fr;
-  }
-
-  .project-card.expanded {
-    grid-column: auto;
-  }
-
-  .filter-menu,
-  .filter-trigger,
-  .sort-control,
-  .sort-direction,
-  .clear-filters {
-    width: 100%;
-  }
-
-  .filter-popover {
-    left: 0;
-    right: 0;
-  }
-}
-
-@media (min-width: 761px) and (max-width: 1040px) {
+@media (max-width: 1040px) {
   .metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-

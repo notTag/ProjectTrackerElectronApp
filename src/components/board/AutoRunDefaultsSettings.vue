@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import ModelField from '@/components/ModelField.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
-import { findAgent } from '@/shared/projectTypes'
+import { canRunInBackground, findAgent } from '@/shared/projectTypes'
 import {
   HEADLESS_AUTO_RUN_ID,
   withAutoRunDefault,
@@ -19,6 +19,8 @@ const isHeadless = computed(() => autoRunDefaults.value.terminalId === HEADLESS_
 const ticketAgent = computed(() => findAgent(agents.value, autoRunDefaults.value.agentId))
 const orchestratorAgentId = computed(() => autoRunDefaults.value.orchestratorAgentId ?? '')
 const orchestratorAgent = computed(() => findAgent(agents.value, orchestratorAgentId.value || ticketAgent.value.id))
+const orchestratorAgentOptions = computed(() => (isHeadless.value ? agents.value.filter(canRunInBackground) : agents.value))
+const runsOrchestrator = computed(() => !isHeadless.value || orchestratorAgentOptions.value.some((agent) => agent.id === orchestratorAgentId.value))
 
 const savedDefaults = computed(() => preferences.value.autoRunDefaults ?? {})
 const saveDefaults = (next: BoardAutoRunDefaults) => savePreferences({ ...preferences.value, autoRunDefaults: next })
@@ -80,16 +82,16 @@ const selectedValue = (event: Event) => (event.target as HTMLSelectElement).valu
           </select>
         </label>
       </section>
-      <section v-if="!isHeadless" class="auto-run-column">
+      <section class="auto-run-column">
         <p class="eyebrow">Orchestrator</p>
         <label>
           Agent
           <select :value="orchestratorAgentId" @change="setOrchestratorAgent(selectedValue($event))">
-            <option value="">Same as ticket agent</option>
-            <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
+            <option value="">{{ isHeadless ? 'None' : 'Same as ticket agent' }}</option>
+            <option v-for="agent in orchestratorAgentOptions" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
           </select>
         </label>
-        <label>
+        <label v-if="runsOrchestrator">
           Model
           <ModelField
             :model-value="autoRunDefaults.orchestratorModel ?? ''"
@@ -98,7 +100,7 @@ const selectedValue = (event: Event) => (event.target as HTMLSelectElement).valu
             @update:model-value="setDefault('orchestratorModel', $event)"
           />
         </label>
-        <label>
+        <label v-if="runsOrchestrator">
           Machine
           <MachineSelect
             :model-value="autoRunDefaults.orchestratorMachine ?? ''"

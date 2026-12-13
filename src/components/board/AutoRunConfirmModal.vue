@@ -6,10 +6,10 @@ import RemotePathField from '@/components/machines/RemotePathField.vue'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import {
   autoRunUsesWorktrees,
+  canRunInBackground,
   effectiveMachine,
   findAgent,
   isRemoteMachine,
-  LOCAL_MACHINE,
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
@@ -39,7 +39,12 @@ const laneMachine = ref(startPicks.machine)
 const orchestratorMachine = ref(startPicks.orchestratorMachine)
 const runLane = computed(() => ({ autoRunHost: laneMachine.value }))
 const machineOf = (ticket: Ticket) => effectiveMachine(ticket, runLane.value)
-const orchestratorMachinesInRun = computed(() => (isHeadless.value ? [] : [orchestratorMachine.value]))
+const backgroundAgents = computed(() => agents.value.filter(canRunInBackground))
+const orchestratorAgentOptions = computed(() => (isHeadless.value ? backgroundAgents.value : agents.value))
+const runsHeadlessOrchestrator = computed(() => backgroundAgents.value.some((agent) => agent.id === orchestratorAgentId.value))
+const runsOrchestrator = computed(() => !isHeadless.value || runsHeadlessOrchestrator.value)
+const orchestratorMachinesInRun = computed(() => (runsOrchestrator.value ? [orchestratorMachine.value] : []))
+const splitsMachines = computed(() => isHeadless.value && runsOrchestrator.value && orchestratorMachine.value !== laneMachine.value)
 const remoteMachinesInRun = computed(() => {
   const ticketMachines = props.tickets.map(machineOf)
   const machinesInRun = new Set([...ticketMachines, ...orchestratorMachinesInRun.value])
@@ -83,13 +88,13 @@ const confirm = () =>
     orchestratorModel: orchestratorModel.value,
     terminalId: terminalId.value,
     machine: laneMachine.value,
-    orchestratorMachine: isHeadless.value ? LOCAL_MACHINE : orchestratorMachine.value
+    orchestratorMachine: orchestratorMachine.value
   })
 </script>
 
 <template>
   <div class="modal-backdrop" @click.self="emit('close')">
-    <section class="modal auto-run-modal" :class="{ 'is-two-column': !isHeadless }" role="alertdialog" aria-labelledby="auto-run-confirm-question">
+    <section class="modal auto-run-modal is-two-column" role="alertdialog" aria-labelledby="auto-run-confirm-question">
       <p class="eyebrow">Auto Run · {{ lane.name }}</p>
       <p id="auto-run-confirm-question" class="auto-run-title">{{ runTitle }}</p>
       <div class="auto-run-columns">
@@ -126,16 +131,17 @@ const confirm = () =>
           </label>
           <p class="field-hint">{{ placementHint }}</p>
         </section>
-        <section v-if="!isHeadless" class="auto-run-column">
+        <section class="auto-run-column">
           <p class="eyebrow">Orchestrator</p>
           <label>
             Agent
             <select v-model="orchestratorAgentId" @change="orchestratorModel = ''">
-              <option value="">Same as ticket agent</option>
-              <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
+              <option value="">{{ isHeadless ? 'None' : 'Same as ticket agent' }}</option>
+              <option v-for="agent in orchestratorAgentOptions" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
             </select>
           </label>
-          <label>
+          <p v-if="isHeadless" class="field-hint">Runs in the background. Only agents that can be messaged are listed.</p>
+          <label v-if="runsOrchestrator">
             Model
             <ModelField
               v-model="orchestratorModel"
@@ -143,10 +149,11 @@ const confirm = () =>
               :placeholder="orchestratorAgentId ? 'CLI default' : 'Same as ticket model'"
             />
           </label>
-          <label>
+          <label v-if="runsOrchestrator">
             Machine
             <MachineSelect v-model="orchestratorMachine" />
           </label>
+          <p v-if="splitsMachines" class="field-hint">On another machine than the ticket agents, messages may need Remote Control.</p>
         </section>
       </div>
       <div class="auto-run-launch-checks">

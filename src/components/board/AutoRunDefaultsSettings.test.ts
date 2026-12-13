@@ -37,14 +37,14 @@ describe('AutoRunDefaultsSettings', () => {
     preferences.value = createDefaultBoardPreferences()
   })
 
-  it('shows the ticket agent and orchestrator columns, and hides the orchestrator when the shell is Headless', async () => {
+  it('shows the ticket agent and orchestrator columns, the orchestrator still there when the shell is Headless', async () => {
     const wrapper = mount(AutoRunDefaultsSettings)
     expect(columnHeadings(wrapper)).toEqual(['Ticket agents', 'Orchestrator'])
 
     await selectLabelled(wrapper, 'Shell').setValue('headless')
 
     expect(preferences.value.autoRunDefaults).toEqual({ terminalId: 'headless' })
-    expect(columnHeadings(wrapper)).toEqual(['Ticket agents'])
+    expect(columnHeadings(wrapper)).toEqual(['Ticket agents', 'Orchestrator'])
   })
 
   it('offers an unset option on every control', () => {

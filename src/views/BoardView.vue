@@ -32,6 +32,11 @@ import {
   autoRunUsesWorktrees,
   buildAutoRunLaunch,
   buildHeadlessAutoRunEntry,
+  buildHeadlessOrchestratorLaunch,
+  canRunInBackground,
+  headlessOrchestratorEntries,
+  type AgentChoice,
+  type HeadlessAutoRunEntry,
   buildOrchestratorLaunch,
   orchestratorSessionName,
   carriedTickets,
@@ -477,8 +482,7 @@ const autoRunConfirmLane = computed(() => laneColumns.value.find((lane) => lane.
 const rememberMachines = (lane: SwimLane, picks: AutoRunPicks) => {
   const startPicks = autoRunStartPicks(lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
   const ticketMachineChanged = startPicks.machine !== picks.machine
-  const isHeadless = picks.terminalId === HEADLESS_AUTO_RUN_ID
-  const orchestratorMachineChanged = !isHeadless && startPicks.orchestratorMachine !== picks.orchestratorMachine
+  const orchestratorMachineChanged = startPicks.orchestratorMachine !== picks.orchestratorMachine
   const patch: Partial<SwimLane> = {
     ...(ticketMachineChanged && { autoRunHost: picks.machine }),
     ...(orchestratorMachineChanged && { orchestratorHost: picks.orchestratorMachine })
@@ -523,14 +527,46 @@ const launchHeadlessAutoRun = async (
   useWorktrees: boolean
 ) => {
   const boardPath = projectPath.value
+  const orchestratorChoice = headlessOrchestratorChoice(agent, picks)
+  const orchestratorName = orchestratorChoice && orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
+  const orchestratorHost = orchestratorChoice && remoteHostLabel(picks.orchestratorMachine)
   const agentFileContext = await store.readLaneMarkdownContext(boardPath, lane, 'agent')
   const entries = runnable.map((ticket) => {
     const machine = machineForRun(ticket, picks)
-    const ticketPromptContext = { ...promptContext(ticket), agentFileContext, remoteHost: remoteHostLabel(machine) }
+    const remoteHost = remoteHostLabel(machine)
+    const ticketPromptContext = { ...promptContext(ticket), agentFileContext, remoteHost, orchestratorHost, orchestratorName }
     const entry = buildHeadlessAutoRunEntry(ticket, lane, ticketPromptContext, useWorktrees)
     return { ...entry, machine }
   })
-  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees)
+  const orchestrator = orchestratorChoice && (await headlessOrchestratorLaunch(lane, entries, orchestratorChoice, picks))
+  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator)
+}
+
+const headlessOrchestratorChoice = (agent: Agent, picks: AutoRunPicks) => {
+  if (!picks.orchestratorAgentId) return undefined
+  const orchestratorSettings = { orchestratorAgentId: picks.orchestratorAgentId, orchestratorModel: picks.orchestratorModel }
+  const choice = orchestratorAgentChoice(orchestratorSettings, { agent, model: picks.model }, agents.value)
+  return canRunInBackground(choice.agent) ? choice : undefined
+}
+
+const headlessOrchestratorLaunch = async (
+  lane: SwimLane,
+  entries: HeadlessAutoRunEntry[],
+  choice: AgentChoice,
+  picks: AutoRunPicks
+) => {
+  const boardPath = projectPath.value
+  const generatedContext = orchestratorContextFor({ id: HEADLESS_AUTO_RUN_ID, label: 'Headless' })
+  const [additionalContext, lanesWithAgentFileText] = await Promise.all([
+    store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
+    store.lanesWithAgentFileText(boardPath, generatedContext.lanes)
+  ])
+  const ticketMachineRefs = entries.map(({ machine = LOCAL_MACHINE }) => machine)
+  const ticketHost = ticketMachinesHost(ticketMachineRefs.map(remoteHostLabel))
+  const placement = { orchestratorHost: remoteHostLabel(picks.orchestratorMachine), ticketHost }
+  const orchestratorContext = { ...generatedContext, placement, additionalContext, lanesWithAgentFileText }
+  const launchEntries = headlessOrchestratorEntries(entries)
+  return buildHeadlessOrchestratorLaunch(lane, launchEntries, choice, orchestratorContext, picks.orchestratorMachine)
 }
 
 const launchTerminalAutoRun = async (

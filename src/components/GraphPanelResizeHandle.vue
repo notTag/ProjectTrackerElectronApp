@@ -5,7 +5,8 @@ import { clampGraphPanelWidth, graphPanelWidth } from '@/modalWidth'
 const KEYBOARD_STEP_PX = 16
 
 function resizeTo(width: number) {
-  graphPanelWidth.value = clampGraphPanelWidth(width, window.innerWidth)
+  const graphWidth = document.querySelector('.ticket-graph')?.clientWidth ?? window.innerWidth
+  graphPanelWidth.value = clampGraphPanelWidth(width, graphWidth)
 }
 
 function panelBesideHandle(handle: HTMLElement) {
