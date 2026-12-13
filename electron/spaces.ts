@@ -2,12 +2,12 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 export type VisibleSpace = { spaceId: number; displayId: number | null }
-export type SpaceSnapshot = { activeSpaceId: number | null; visible: VisibleSpace[] }
+export type SpaceSnapshot = { readable: boolean; activeSpaceId: number | null; visible: VisibleSpace[] }
 export type WindowShowDecision = { show: false } | { show: true; displayId: number | null }
 
 const execFileAsync = promisify(execFile)
 const DESKTOP_SPACE_TYPE = 0
-const NO_SPACES: SpaceSnapshot = { activeSpaceId: null, visible: [] }
+const NO_SPACES: SpaceSnapshot = { readable: false, activeSpaceId: null, visible: [] }
 
 const LIVE_WINDOW_SERVER_SPACES_SCRIPT = `
 ObjC.import("AppKit")
@@ -35,7 +35,8 @@ JSON.stringify({
 
 type RawVisibleSpace = { space?: unknown; type?: unknown; display?: unknown }
 
-const isDesktopSpace = (raw: RawVisibleSpace) => Number.isInteger(raw.space) && raw.type === DESKTOP_SPACE_TYPE
+const hasSpaceId = (raw: RawVisibleSpace) => Number.isInteger(raw.space)
+const isDesktopSpace = (raw: RawVisibleSpace) => hasSpaceId(raw) && raw.type === DESKTOP_SPACE_TYPE
 
 const toVisibleSpace = (raw: RawVisibleSpace): VisibleSpace => ({
   spaceId: raw.space as number,
@@ -48,7 +49,7 @@ export const parseSpaceSnapshot = (text: string): SpaceSnapshot => {
     const rawVisible: RawVisibleSpace[] = Array.isArray(raw?.visible) ? raw.visible : []
     const visible = rawVisible.filter(isDesktopSpace).map(toVisibleSpace)
     const activeIsDesktop = visible.some((space) => space.spaceId === raw.active)
-    return { activeSpaceId: activeIsDesktop ? raw.active : null, visible }
+    return { readable: rawVisible.some(hasSpaceId), activeSpaceId: activeIsDesktop ? raw.active : null, visible }
   } catch {
     return NO_SPACES
   }
@@ -67,8 +68,7 @@ export const readSpaceSnapshot = async (): Promise<SpaceSnapshot> => {
 export const readActiveSpaceId = async (): Promise<number | null> => (await readSpaceSnapshot()).activeSpaceId
 
 export const decideWindowShow = (originSpaceId: number | null, snapshot: SpaceSnapshot): WindowShowDecision => {
-  const spacesUnreadable = snapshot.visible.length === 0
-  if (originSpaceId === null || spacesUnreadable) return { show: true, displayId: null }
+  if (originSpaceId === null || !snapshot.readable) return { show: true, displayId: null }
   const origin = snapshot.visible.find((space) => space.spaceId === originSpaceId)
   return origin ? { show: true, displayId: origin.displayId } : { show: false }
 }

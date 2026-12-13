@@ -12,6 +12,7 @@ describe('parseSpaceSnapshot', () => {
       { space: 46, type: 0, display: 2 }
     ])
     expect(parseSpaceSnapshot(text)).toEqual({
+      readable: true,
       activeSpaceId: 4,
       visible: [
         { spaceId: 4, displayId: 1 },
@@ -20,9 +21,9 @@ describe('parseSpaceSnapshot', () => {
     })
   })
 
-  it('treats a fullscreen app Space as no Space', () => {
+  it('treats a fullscreen app Space as no Space, but still readable', () => {
     const text = snapshotText(9, [{ space: 9, type: 4, display: 1 }])
-    expect(parseSpaceSnapshot(text)).toEqual({ activeSpaceId: null, visible: [] })
+    expect(parseSpaceSnapshot(text)).toEqual({ readable: true, activeSpaceId: null, visible: [] })
   })
 
   it('keeps a Space whose display could not be matched', () => {
@@ -33,13 +34,14 @@ describe('parseSpaceSnapshot', () => {
   it.each(['', 'not json', '{}', '{"active":4}', '{"active":4,"visible":"x"}', '{"visible":[{"type":0}]}'])(
     'returns no Spaces for %j',
     (text) => {
-      expect(parseSpaceSnapshot(text)).toEqual({ activeSpaceId: null, visible: [] })
+      expect(parseSpaceSnapshot(text)).toEqual({ readable: false, activeSpaceId: null, visible: [] })
     }
   )
 })
 
 describe('decideWindowShow', () => {
   const twoDisplays: SpaceSnapshot = {
+    readable: true,
     activeSpaceId: 4,
     visible: [
       { spaceId: 4, displayId: 1 },
@@ -60,6 +62,10 @@ describe('decideWindowShow', () => {
   })
 
   it('shows at once when Spaces cannot be read', () => {
-    expect(decideWindowShow(5, { activeSpaceId: null, visible: [] })).toEqual({ show: true, displayId: null })
+    expect(decideWindowShow(5, { readable: false, activeSpaceId: null, visible: [] })).toEqual({ show: true, displayId: null })
+  })
+
+  it('waits while the user is on a fullscreen app Space', () => {
+    expect(decideWindowShow(5, { readable: true, activeSpaceId: null, visible: [] })).toEqual({ show: false })
   })
 })

@@ -38,7 +38,7 @@ if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride))
 const testInstance = isTestInstance(process.env)
 if (testInstance && isLiveUserData(app.getPath('userData'), app.getPath('home'))) {
   console.error(`Test instance refused: userData is the live database folder (${app.getPath('userData')}).`)
-  app.exit(1)
+  process.exit(1)
 }
 const attachmentsRoot = attachmentsRootOf(app.getPath('userData'))
 const databasePath = path.join(app.getPath('userData'), DATABASE_FILE_NAME)

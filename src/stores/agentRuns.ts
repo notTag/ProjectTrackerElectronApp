@@ -289,7 +289,7 @@ export const originSpaceId = async (): Promise<number | undefined> => {
   return spaceId ?? undefined
 }
 
-const orchestratorNoteFor =(liveness: TabLiveness, launchedOnMachine: string): string => {
+const orchestratorNoteFor = (liveness: TabLiveness, launchedOnMachine: string): string => {
   if (liveness === 'alive') return ' (handed to the lane orchestrator already open)'
   if (liveness === 'unknown') return ` plus an orchestrator tab${launchedOnMachine} (couldn't check for an open one)`
   return ` plus an orchestrator tab${launchedOnMachine}`
@@ -448,6 +448,7 @@ export async function autoRunLaneHeadless(
       store.notice = skippedNotice
       return false
     }
+    const spaceId = await originSpaceId()
     const machines = useMachinesStore()
     const startableMachines = startable.map(({ machine = LOCAL_MACHINE }) => machine)
     const orchestratorMachines = orchestrator ? [orchestrator.machine] : []
@@ -460,7 +461,6 @@ export async function autoRunLaneHeadless(
         machineEntries.forEach(({ ticket }, index) => cwdByTicketId.set(ticket.id, worktreePaths[index]))
       }
     }
-    const spaceId = await originSpaceId()
     const orchestratorStart = orchestrator ? await headlessOrchestratorStart(store, path, laneId, orchestrator) : undefined
     const orchestratorFailed = Boolean(orchestratorStart?.failure)
     for (const { ticket, prompt, orchestratorFailedPrompt, sessionName, machine = LOCAL_MACHINE } of startable) {
@@ -814,6 +814,7 @@ export async function resumeTicketAgent(store: ProjectsStore, projectPath: strin
     const ticketLane = currentLaneOf(getBoard(store.state, projectPath), ticket)
     const tabTitle = ticketTabTitle(ticket, ticketLane, run.sessionId)
     const remote = run.host ? { machine: run.host } : undefined
+    const spaceId = await originSpaceId()
     const ranInTab = await store.openIn(projectPath, terminal.id, command, tabTitle, remote)
     if (!ranInTab) return
     const startedAt = new Date().toISOString()
@@ -826,7 +827,8 @@ export async function resumeTicketAgent(store: ProjectsStore, projectPath: strin
       succeeded: undefined,
       seenAt: undefined,
       terminalId: terminal.id,
-      tabTitle
+      tabTitle,
+      spaceId
     }
     await store.updateTicket(projectPath, ticket.id, { agentRun: resumedRun })
   } finally {
