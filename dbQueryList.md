@@ -103,6 +103,8 @@ SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id='<in-dev-env lane id>', updated_at='<now>' WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446' AND lane_id='in-pr';
 SELECT lane_id FROM tickets WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
+PRAGMA integrity_check;
+```
 
 ## 2026-12-13 — ticket #263 (Idea lane, session 2a158064)
 ```sql
