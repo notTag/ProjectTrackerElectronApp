@@ -218,13 +218,13 @@ const clearMetricFilter = () => {
 
 const handleEscapeKey = (event: KeyboardEvent) => {
   if (event.key !== 'Escape') return
-  if (uiDemoPanelOpen.value) {
-    uiDemoPanelOpen.value = false
+  if (directoryPendingRemoval.value) {
+    directoryPendingRemoval.value = null
     event.preventDefault()
     return
   }
-  if (directoryPendingRemoval.value) {
-    directoryPendingRemoval.value = null
+  if (uiDemoPanelOpen.value) {
+    uiDemoPanelOpen.value = false
     event.preventDefault()
     return
   }
