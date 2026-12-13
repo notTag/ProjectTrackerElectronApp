@@ -11,15 +11,22 @@ const bubble = ref<HTMLElement>()
 let target: HTMLElement | null = null
 let openedByFocus = false
 let dismissed = false
+let bubbleShown = false
 let showTimer: ReturnType<typeof setTimeout> | undefined
-let originalDescribedBy: string | null = null
 let originalAnchorName = ''
 
 const hasText = (text: string | null) => Boolean(text?.trim())
 
 const setBubble = (visible: boolean) => {
   if (bubble.value?.isConnected) bubble.value.togglePopover(visible)
+  bubbleShown = visible
 }
+
+const withoutBubbleId = (describedBy: string | null) =>
+  (describedBy ?? '')
+    .split(' ')
+    .filter((id) => id && id !== bubbleId)
+    .join(' ')
 
 const stashTitle = (element: HTMLElement, title: string) => {
   element.dataset.titleTip = title
@@ -30,15 +37,19 @@ const stashTitle = (element: HTMLElement, title: string) => {
 
 const release = () => {
   clearTimeout(showTimer)
+  const hasPendingTitleChange = titleWatcher.takeRecords().length > 0
+  if (hasPendingTitleChange) onTitleChange()
   setBubble(false)
   titleWatcher.disconnect()
   if (!target) return
   const stashedTitle = target.dataset.titleTip
   delete target.dataset.titleTip
   if (stashedTitle !== undefined) target.setAttribute('title', stashedTitle)
-  if (originalDescribedBy === null) target.removeAttribute('aria-describedby')
-  else target.setAttribute('aria-describedby', originalDescribedBy)
-  target.style.setProperty('anchor-name', originalAnchorName)
+  const describedBy = withoutBubbleId(target.getAttribute('aria-describedby'))
+  if (describedBy) target.setAttribute('aria-describedby', describedBy)
+  else target.removeAttribute('aria-describedby')
+  const stillAnchored = target.style.getPropertyValue('anchor-name') === ANCHOR_NAME
+  if (stillAnchored) target.style.setProperty('anchor-name', originalAnchorName)
   target = null
   dismissed = false
 }
@@ -71,10 +82,9 @@ const arm = (element: HTMLElement | null, byFocus: boolean) => {
   if (!element || !hasText(title)) return
   target = element
   openedByFocus = byFocus
-  originalDescribedBy = element.getAttribute('aria-describedby')
   originalAnchorName = element.style.getPropertyValue('anchor-name')
   stashTitle(element, title!)
-  const describedBy = [originalDescribedBy, bubbleId].filter(Boolean).join(' ')
+  const describedBy = [element.getAttribute('aria-describedby'), bubbleId].filter(Boolean).join(' ')
   element.setAttribute('aria-describedby', describedBy)
   element.style.setProperty('anchor-name', ANCHOR_NAME)
   titleWatcher.observe(element, { attributeFilter: ['title'] })
@@ -109,8 +119,9 @@ const onFocusOut = () => {
 
 const onEscape = (event: KeyboardEvent) => {
   if (event.key !== 'Escape' || event.defaultPrevented || !target || dismissed) return
+  const wasShown = bubbleShown
   dismiss()
-  if (openedByFocus) event.stopPropagation()
+  if (openedByFocus && wasShown) event.stopPropagation()
 }
 
 const listeners = [

@@ -110,6 +110,30 @@ describe('TitleTooltip', () => {
     expect(bubbleShowing()).toBe(true)
   })
 
+  it('keeps a description the app changed while showing', () => {
+    hoverAndWait()
+
+    button.setAttribute('aria-describedby', `error ${bubble().id}`)
+    hover(elsewhere, button)
+
+    expect(button.getAttribute('aria-describedby')).toBe('error')
+  })
+
+  it('lets Escape through when the bubble is not on screen yet', () => {
+    button.removeAttribute('disabled')
+    button.focus()
+    vi.spyOn(button, 'matches').mockReturnValue(true)
+    button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    const escape = new KeyboardEvent('keydown', { key: 'Escape' })
+    const stopPropagation = vi.spyOn(escape, 'stopPropagation')
+
+    window.dispatchEvent(escape)
+    vi.advanceTimersByTime(400)
+
+    expect(stopPropagation).not.toHaveBeenCalled()
+    expect(bubbleShowing()).toBe(false)
+  })
+
   it('hides on pointerdown', () => {
     hoverAndWait()
 
