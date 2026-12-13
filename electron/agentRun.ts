@@ -10,7 +10,7 @@
 import { execFile, type ExecFileException } from 'node:child_process'
 import path from 'node:path'
 
-import { agentModelWords, agentResumeWords, agentSessionWords, type Agent } from '../src/shared/projectTypes.js'
+import { agentModelWords, agentResumeWords, agentSessionNameWords, agentSessionWords, type Agent } from '../src/shared/projectTypes.js'
 import { sshAgentArgs, type SshMachine } from './sshHosts.js'
 
 // ponytail: an agent run is one-shot prelim work, not a session. Half an hour
@@ -66,7 +66,7 @@ const withRunStatusInstruction = (prompt: string): string => `${prompt}\n\n${RUN
 
 type ProcessLaunch = { file: string; args: string[]; cwd: string }
 
-const processLaunch = (agent: Agent, args: string[], directory: string, homeDirectory: string, remote?: SshMachine): ProcessLaunch =>
+export const processLaunch = (agent: Agent, args: string[], directory: string, homeDirectory: string, remote?: SshMachine): ProcessLaunch =>
   remote
     ? { file: 'ssh', args: sshAgentArgs(remote, directory, [agent.command, ...args]), cwd: homeDirectory }
     : { file: agent.command, args, cwd: directory }
@@ -147,6 +147,7 @@ export interface AgentRetryNotice {
 export interface HeadlessRunOptions {
   model?: string
   sessionId?: string
+  sessionName?: string
   sleep?: (delayMs: number) => Promise<void>
   onRetry?: (notice: AgentRetryNotice) => void
   remote?: SshMachine
@@ -162,16 +163,17 @@ export const runAgentHeadlessWithRetry = async (
   prompt: string,
   directory: string,
   homeDirectory: string,
-  { model, sessionId, sleep = sleepFor, onRetry, remote }: HeadlessRunOptions = {}
+  { model, sessionId, sessionName, sleep = sleepFor, onRetry, remote }: HeadlessRunOptions = {}
 ): Promise<AgentRunResult & { attempts: number }> => {
   const modelWords = agentModelWords(agent, model)
+  const nameWords = agentSessionNameWords(agent, sessionName)
   const sessionWords = agentSessionWords(agent, sessionId)
   const resumeWords = agentResumeWords(agent, sessionId)
   const canRetry = resumeWords.length > 0
   const firstPrompt = withRunStatusInstruction(prompt)
   const resumePrompt = withRunStatusInstruction(CONTINUE_PROMPT)
-  const firstArgs = [...agent.headlessArgs, ...modelWords, ...sessionWords, firstPrompt]
-  const resumeArgs = [...agent.headlessArgs, ...modelWords, ...resumeWords, resumePrompt]
+  const firstArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...sessionWords, firstPrompt]
+  const resumeArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...resumeWords, resumePrompt]
 
   let attempt = await runAgentProcess(agent, firstArgs, directory, homeDirectory, remote)
   // Every attempt's output is kept: the one that dropped often did the real work.
