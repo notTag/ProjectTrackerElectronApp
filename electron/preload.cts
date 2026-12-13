@@ -94,6 +94,8 @@ contextBridge.exposeInMainWorld('projectTracker', {
   getWorkflowUpdate: (projectPath: string, workflowId: string) =>
     invokePlain('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath: string, workflowId: string) => invokePlain('workflow:delete', { projectPath, workflowId }),
+  setDefaultWorkflow: (projectPath: string, workflowId: string | null) =>
+    invokePlain('workflow:setDefault', { projectPath, workflowId }),
   renameWorkflow: (projectPath: string, workflowId: string, name: string) =>
     invokePlain('workflow:rename', { projectPath, workflowId, name }),
   updateProject: (path: string, patch: ProjectWritePatch) => invokePlain('project:update', { path, patch }),

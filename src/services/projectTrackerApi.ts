@@ -180,6 +180,10 @@ export const projectTrackerApi = {
     return bridge().deleteWorkflow(projectPath, workflowId)
   },
 
+  setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<ProjectTrackerState> {
+    return bridge().setDefaultWorkflow(projectPath, workflowId)
+  },
+
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState> {
     return bridge().renameWorkflow(projectPath, workflowId, name)
   },

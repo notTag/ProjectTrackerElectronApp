@@ -86,7 +86,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
       <strong>{{ active.name }}</strong>
       <span v-if="active.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
     </button>
-    <div v-if="open" class="filter-popover" role="menu" aria-label="Workflows">
+    <div v-if="open" class="filter-popover workflow-menu" role="menu" aria-label="Workflows">
       <button
         v-for="workflow in workflows"
         :key="workflow.id"
@@ -100,6 +100,9 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
         <span class="theme-name">
           {{ workflow.name }}
           <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
+          <span v-if="workflow.id === board.defaultWorkflowId" class="full-auto-badge" title="The board opens on this workflow">
+            Default
+          </span>
         </span>
         <span v-if="workflow.id === active.id" class="theme-check">✓</span>
       </button>
