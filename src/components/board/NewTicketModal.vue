@@ -101,7 +101,7 @@ const saveTicketDraft = () => {
 </script>
 
 <template>
-  <div class="modal-backdrop" @pointerdown="notePressTarget" @click.self="closeIfPressStartedOnBackdrop(() => emit('close'))">
+  <div class="modal-backdrop" @pointerdown="notePressTarget" @click.self="closeIfPressStartedOnBackdrop($event, () => emit('close'))">
     <section v-edge-resize="'ticket'" class="modal ticket-modal resizable" :class="{ expanded: ticketModalExpanded }" @paste="pasteDraftImages">
       <div class="ticket-modal-header">
         <p class="eyebrow">New ticket</p>

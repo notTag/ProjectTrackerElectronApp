@@ -560,7 +560,7 @@ defineExpose({
     :class="{ 'graph-ticket-panel': boardView === 'graph', 'modal-stepper': showsStepZones }"
     :style="boardView === 'graph' ? graphPanelStyle : undefined"
     @pointerdown="notePressTarget"
-    @click="closeIfPressStartedOnBackdrop(() => emit('close'))"
+    @click="closeIfPressStartedOnBackdrop($event, () => emit('close'))"
   >
     <GraphPanelResizeHandle v-if="boardView === 'graph'" />
     <ModalStepZone

@@ -282,7 +282,7 @@ defineExpose({
   <div
     class="modal-backdrop modal-stepper"
     @pointerdown="notePressTarget"
-    @click="closeIfPressStartedOnBackdrop(() => emit('close'))"
+    @click="closeIfPressStartedOnBackdrop($event, () => emit('close'))"
   >
     <ModalStepZone
       side="previous"

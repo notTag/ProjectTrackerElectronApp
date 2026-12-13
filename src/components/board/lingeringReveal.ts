@@ -1,8 +1,6 @@
 import { onBeforeUnmount, ref } from 'vue'
 
-// Shown on hover, lingers after the pointer leaves so a control doesn't vanish
-// mid-reach. Re-entering just cancels the pending hide.
-export const REVEAL_LINGER_MS = 3000
+const REVEAL_LINGER_MS = 3000
 
 export const useLingeringReveal = () => {
   const shown = ref(false)
