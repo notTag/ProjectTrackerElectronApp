@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createSeedState, type MachineSettings } from '../src/shared/projectTypes.js'
+import { createSeedState, type MachineSettings, type SwimLane } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { runningAgentsByProject } from './metrics.js'
 import { StateRepository } from './storage/stateRepository.js'
@@ -23,7 +23,9 @@ afterEach(() => {
   for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-const setUp = () => {
+const reviewLane: SwimLane = { id: 'review', name: 'In Review', agentPrompt: 'Review it.', agentFilePath: '', outputTarget: 'docs/' }
+
+const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
   const root = mkdtempSync(path.join(tmpdir(), 'ipc-handlers-test-'))
   createdRoots.push(root)
   const scanDirectory = path.join(root, 'Projects')
@@ -45,10 +47,7 @@ const setUp = () => {
       ]
     },
     boards: {
-      [sourcePath]: {
-        lanes: [{ id: 'review', name: 'In Review', agentPrompt: 'Review it.', agentFilePath: '', outputTarget: 'docs/' }],
-        tickets: []
-      },
+      [sourcePath]: { lanes: sourceLanes, tickets: [] },
       [targetPath]: { lanes: [{ id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '' }], tickets: [] }
     }
   })
@@ -66,7 +65,7 @@ const setUp = () => {
   })
   const context = { repository } as unknown as CallContext
   const call = (channel: keyof typeof handlers, payload?: unknown) => handlers[channel](payload, context)
-  return { call, repository, sourcePath, targetPath }
+  return { call, repository, sourcePath, targetPath, scanDirectory }
 }
 
 const laneFile = (projectPath: string, fileName: string) =>
@@ -247,6 +246,123 @@ describe('workflow-store:* handlers (#204)', () => {
   })
 })
 
+describe('publishing real prompt files (#242)', () => {
+  type State = ReturnType<StateRepository['getState']>
+
+  const prdLane: SwimLane = {
+    id: 'prd',
+    name: 'Product Requirements Document',
+    agentPrompt: '# PRD agent',
+    agentFilePath: 'SwimlaneAgentPrompt/PRD/AgentPrompt.md',
+    orchestratorFilePath: 'SwimlaneAgentPrompt/PRD/AgentOrchestratorPrompt.md',
+    currentAgentOrchestratorPrompt: 'Watch {{tickets}}',
+    fullAuto: true,
+    nextLaneId: 'dev',
+    nextLaneRules: [{ rule: 'needs design', laneId: 'dev' }],
+    autoRunAgentId: 'codex',
+    outputTarget: 'docs/prd/'
+  }
+  const devLane: SwimLane = { id: 'dev', name: 'Development', agentPrompt: '', agentFilePath: '' }
+  const orchestratorPrompt = 'Orch {{tickets}} {{ticket_numbers}}'
+
+  const writePromptFile = (projectPath: string, relativePath: string, content: string) => {
+    const filePath = path.join(projectPath, relativePath)
+    mkdirSync(path.dirname(filePath), { recursive: true })
+    writeFileSync(filePath, content, 'utf8')
+    return filePath
+  }
+
+  const setUpPrdBoard = () => {
+    const board = setUp([prdLane, devLane])
+    writePromptFile(board.sourcePath, prdLane.agentFilePath, prdLane.agentPrompt)
+    writePromptFile(board.sourcePath, prdLane.orchestratorFilePath ?? '', orchestratorPrompt)
+    return board
+  }
+
+  const cloneWorkflow = (call: ReturnType<typeof setUp>['call'], sourcePath: string) => {
+    const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'PRD Flow' }) as State
+    return cloned.boards?.[sourcePath].activeWorkflowId ?? ''
+  }
+
+  const targetPrompt = (targetPath: string, fileName: string) =>
+    readFileSync(path.join(targetPath, 'SwimlaneAgentPrompt', 'Product-Requirements-Document', fileName), 'utf8')
+
+  it('round-trips both prompt files and the lane config through publish, add and activate', async () => {
+    const { call, sourcePath, targetPath } = setUpPrdBoard()
+    const workflowId = cloneWorkflow(call, sourcePath)
+    call('workflow-store:publish', { projectPath: sourcePath, workflowId })
+    const [entry] = call('workflow-store:list') as { id: string }[]
+
+    const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+    const addedWorkflow = added.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'PRD Flow')
+    const activated = (await call('workflow:activate', { projectPath: targetPath, workflowId: addedWorkflow?.id })) as State
+
+    expect(targetPrompt(targetPath, 'AgentPrompt.md')).toBe(prdLane.agentPrompt)
+    expect(targetPrompt(targetPath, 'AgentOrchestratorPrompt.md')).toBe(orchestratorPrompt)
+    const liveLanes = activated.boards?.[targetPath].lanes ?? []
+    const livePrd = liveLanes.find((lane) => lane.name === prdLane.name)
+    const liveDev = liveLanes.find((lane) => lane.name === devLane.name)
+    expect(livePrd).toMatchObject({
+      agentPrompt: prdLane.agentPrompt,
+      currentAgentOrchestratorPrompt: prdLane.currentAgentOrchestratorPrompt,
+      fullAuto: true,
+      nextLaneId: liveDev?.id,
+      nextLaneRules: [{ rule: 'needs design', laneId: liveDev?.id }],
+      autoRunAgentId: 'codex',
+      outputTarget: 'docs/prd/'
+    })
+  })
+
+  it('round-trips both prompt files through the lane store', async () => {
+    const { call, sourcePath, targetPath } = setUpPrdBoard()
+    call('lane-store:publish', { projectPath: sourcePath, laneId: 'prd' })
+    const [entry] = call('lane-store:list') as { id: string }[]
+
+    await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
+
+    expect(targetPrompt(targetPath, 'AgentPrompt.md')).toBe(prdLane.agentPrompt)
+    expect(targetPrompt(targetPath, 'AgentOrchestratorPrompt.md')).toBe(orchestratorPrompt)
+  })
+
+  it('refuses to publish a prompt file outside the scan directories', () => {
+    const outsideFile = path.join(tmpdir(), 'outside-scan-AgentPrompt.md')
+    const { call, sourcePath } = setUp([{ ...devLane, agentFilePath: outsideFile }])
+    const workflowId = cloneWorkflow(call, sourcePath)
+
+    expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId })).toThrow(
+      `Can't publish "Development": its Agent markdown file is outside the scan directories (${outsideFile}).`
+    )
+    expect(() => call('lane-store:publish', { projectPath: sourcePath, laneId: 'dev' })).toThrow('outside the scan directories')
+    expect(call('workflow-store:list')).toEqual([])
+    expect(call('lane-store:list')).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses to publish a prompt file that links outside the scan directories', () => {
+    const outsideFile = path.join(mkdtempSync(path.join(tmpdir(), 'outside-scan-')), 'secret.md')
+    createdRoots.push(path.dirname(outsideFile))
+    writeFileSync(outsideFile, 'secret', 'utf8')
+    const { call, sourcePath } = setUp([devLane])
+    const linkPath = path.join(sourcePath, 'SwimlaneAgentPrompt', 'Development', 'AgentPrompt.md')
+    mkdirSync(path.dirname(linkPath), { recursive: true })
+    symlinkSync(outsideFile, linkPath)
+
+    expect(() => call('lane-store:publish', { projectPath: sourcePath, laneId: 'dev' })).toThrow('links outside the scan directories')
+    expect(call('lane-store:list')).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('refuses to publish an unreadable prompt file', () => {
+    const { call, sourcePath } = setUpPrdBoard()
+    const orchestratorFile = path.join(sourcePath, prdLane.orchestratorFilePath ?? '')
+    chmodSync(orchestratorFile, 0)
+    const workflowId = cloneWorkflow(call, sourcePath)
+
+    expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId })).toThrow(
+      `Can't publish "${prdLane.name}": couldn't read ${orchestratorFile} (EACCES).`
+    )
+    expect(call('workflow-store:list')).toEqual([])
+  })
+})
+
 describe('lane-store:* handlers (#146, #206)', () => {
   type State = ReturnType<StateRepository['getState']>
   const writeLanePrompt = (projectPath: string, fileName: string, content: string) => {
@@ -341,6 +457,21 @@ describe('lane-store:* handlers (#146, #206)', () => {
     expect(updated.boards?.[targetPath].laneStoreLinks?.review?.updatePending).toBe(false)
   })
 
+  it('keeps an orchestrator file that a pre-#242 publish stored as empty when taking an update', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    const { entry } = publishReview(call, sourcePath)
+    await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
+    writeLanePrompt(targetPath, 'AgentOrchestratorPrompt.md', 'Orch {{ticket_numbers}}')
+
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent v2')
+    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    await call('lane-store:get-update', { projectPath: targetPath, laneId: 'review' })
+
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent v2')
+    expect(readFileSync(laneFile(targetPath, 'AgentOrchestratorPrompt.md'), 'utf8')).toBe('Orch {{ticket_numbers}}')
+  })
+
   it('lists history and restores an old version onto the restoring board', async () => {
     const { call, sourcePath } = setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', '# Review agent')
@@ -358,21 +489,21 @@ describe('lane-store:* handlers (#146, #206)', () => {
     expect(call('lane-store:history', { entryId: entry.id })).toHaveLength(3)
   })
 
-  it('publishes a lane whose prompt file is outside the scan directories or not markdown, without that prompt', () => {
+  it('refuses to publish a lane whose prompt file is outside the scan directories or not markdown', () => {
     const { call, repository, sourcePath } = setUp()
     repository.updateSwimLane(sourcePath, 'review', { agentFilePath: '/etc/Prompt.md' })
-    const { entry } = publishReview(call, sourcePath)
+    expect(() => publishReview(call, sourcePath)).toThrow('outside the scan directories (/etc/Prompt.md)')
     repository.updateSwimLane(sourcePath, 'review', { agentFilePath: 'notes/review.rtf' })
-    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
-    expect(call('lane-store:list')).toEqual([expect.objectContaining({ id: entry.id })])
+    expect(() => publishReview(call, sourcePath)).toThrow('Agent markdown file must end in .md or .txt.')
+    expect(call('lane-store:list')).toEqual([])
   })
 
-  it('does not carry an old app-written copy of the agent prompt as markdown', async () => {
+  it('carries an agent prompt file even when it matches the lane prompt box', async () => {
     const { call, sourcePath, targetPath } = setUp()
     writeLanePrompt(sourcePath, 'AgentPrompt.md', 'Review it.\n')
     const { entry } = publishReview(call, sourcePath)
     await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
-    expect(existsSync(laneFile(targetPath, 'AgentPrompt.md'))).toBe(false)
+    expect(readFileSync(laneFile(targetPath, 'AgentPrompt.md'), 'utf8')).toBe('Review it.\n')
   })
 
   it('deletes an entry and unlinks the boards', () => {

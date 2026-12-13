@@ -12,12 +12,6 @@ export const formatDateTime = (value: string) => {
 
 export const projectFolderName = (projectPath: string) => projectPath.split(/[\\/]/).filter(Boolean).pop() ?? ''
 
-// Electron prefixes errors thrown in main with "Error invoking remote method '<channel>': Error: ".
-export const ipcErrorMessage = (error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-}
-
 const isAttachableFile = (file: File) => {
   const attachmentName = attachmentNameFor(file.name, file.type)
   return Boolean(attachmentKindOf(attachmentName))

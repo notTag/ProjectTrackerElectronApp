@@ -15,9 +15,11 @@ import {
 } from './board'
 import {
   GITHUB_IMPORT_LANE_ID,
+  GITHUB_OUTAGE_MESSAGE,
   GITHUB_UNREACHABLE_MESSAGE,
   githubErrorMessage,
   githubSyncNotice,
+  isGithubOutageError,
   isGithubUnreachableError,
   isPullRequestSettled,
   oldestImportedCreatedAt,
@@ -267,5 +269,27 @@ describe('githubErrorMessage', () => {
   it('passes other errors through', () => {
     expect(githubErrorMessage(new Error('Repository not found on GitHub.'))).toBe('Repository not found on GitHub.')
     expect(githubErrorMessage('boom')).toBe('boom')
+  })
+
+  it('strips the IPC wrapper from every other GitHub error', () => {
+    const wrapped = new Error(
+      "Error invoking remote method 'project:fetch-github-issues': Error: Repository not found on GitHub."
+    )
+    expect(githubErrorMessage(wrapped)).toBe('Repository not found on GitHub.')
+  })
+})
+
+describe('isGithubOutageError', () => {
+  it('matches the outage message after IPC wraps it', () => {
+    const wrapped = new Error(
+      `Error invoking remote method 'project:fetch-github-issues': Error: ${GITHUB_OUTAGE_MESSAGE} (HTTP 503). Try again in a while.`
+    )
+    expect(isGithubOutageError(wrapped)).toBe(true)
+  })
+
+  it('ignores rate limits, not found and offline', () => {
+    expect(isGithubOutageError(new Error('GitHub rate limit reached. Try again in a while.'))).toBe(false)
+    expect(isGithubOutageError(new Error('Repository not found on GitHub.'))).toBe(false)
+    expect(isGithubOutageError(new Error(GITHUB_UNREACHABLE_MESSAGE))).toBe(false)
   })
 })

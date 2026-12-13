@@ -20,7 +20,9 @@ describe('requestGithub error mapping', () => {
     ],
     [404, 'tok', 'Repository not found on GitHub.'],
     [403, 'tok', 'GitHub rate limit reached. Try again in a while.'],
-    [500, 'tok', 'GitHub request failed (HTTP 500).']
+    [500, 'tok', 'GitHub is having trouble right now (HTTP 500). Try again in a while.'],
+    [503, 'tok', 'GitHub is having trouble right now (HTTP 503). Try again in a while.'],
+    [422, 'tok', 'GitHub request failed (HTTP 422).']
   ])('HTTP %i with token=%s → user-facing message', async (status, token, message) => {
     const request = requestWith(respondWith(status), token)
     await expect(request('/repos/o/r')).rejects.toThrow(message)

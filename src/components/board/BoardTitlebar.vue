@@ -15,6 +15,9 @@ const { store, openInStore, projectPath } = useBoardContext()
 <template>
   <header class="titlebar">
     <div class="titlebar-lead">
+      <div class="titlebar-actions">
+        <button class="secondary" title="Back to projects" @click="router.push('/')">← Projects</button>
+      </div>
       <span class="titlebar-title">{{ projectTitle }}</span>
       <div class="titlebar-actions">
         <OpenInPicker />
@@ -29,7 +32,6 @@ const { store, openInStore, projectPath } = useBoardContext()
     </div>
     <div class="titlebar-actions">
       <OfflineBadge />
-      <button class="secondary" title="Back to projects" @click="router.push('/')">← Projects</button>
       <WorkflowPicker :project-path="projectPath" />
       <button
         class="secondary"

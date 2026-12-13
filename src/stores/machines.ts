@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 
-import { ipcErrorMessage } from '@/components/board/boardFormat'
+import { ipcErrorMessage } from '@/shared/ipcError'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
 import {
   isKnownMachine,

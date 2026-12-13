@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createSeedState,
   getBoard,
+  GITHUB_OUTAGE_MESSAGE,
   type ProjectRecord,
   type ProjectTrackerState,
   type Ticket
@@ -19,6 +20,10 @@ import {
 vi.mock('@/services/projectTrackerApi', async () => ({
   projectTrackerApi: (await import('@/stores/projectsApiMock')).api
 }))
+
+const outageError = new Error(
+  `Error invoking remote method 'project:fetch-github-issues': Error: ${GITHUB_OUTAGE_MESSAGE} (HTTP 503). Try again in a while.`
+)
 
 const projectRecord = (path: string, githubUrl?: string, name = 'app'): ProjectRecord => ({
   path,
@@ -224,6 +229,27 @@ describe('autoPullGithubIssues', () => {
     expect(store.notice).toBe('Imported 1 issue into app.')
   })
 
+  it('stays silent during a GitHub outage and pulls again on the next open', async () => {
+    api.fetchProjectGithubIssues.mockRejectedValueOnce(outageError).mockResolvedValueOnce({ open: [issue], closed: [] })
+    const store = storeWithProject('/code/outage', 'https://github.com/o/r')
+
+    await store.autoPullGithubIssues('/code/outage')
+    expect(store.error).toBeNull()
+
+    await store.autoPullGithubIssues('/code/outage')
+    expect(api.fetchProjectGithubIssues).toHaveBeenCalledTimes(2)
+    expect(store.notice).toBe('Imported 1 issue into app.')
+  })
+
+  it('shows a manual pull during a GitHub outage without the IPC wrapper', async () => {
+    api.fetchProjectGithubIssues.mockRejectedValueOnce(outageError)
+    const store = storeWithProject('/code/manual-outage', 'https://github.com/o/r')
+
+    await store.pullGithubIssues('/code/manual-outage')
+
+    expect(store.error).toBe('app: GitHub is having trouble right now (HTTP 503). Try again in a while.')
+  })
+
   it('names the pulled project, not whichever board is open when the fetch resolves', async () => {
     let resolveFetch: (issues: { open: (typeof issue)[]; closed: [] }) => void = () => undefined
     api.fetchProjectGithubIssues
@@ -283,5 +309,19 @@ describe('refreshBoardPullRequests', () => {
 
     expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(1)
     expect(store.error).toBeNull()
+  })
+
+  it('stops after the first request during a GitHub outage', async () => {
+    const store = storeWithProject(PROJECT_PATH, 'https://github.com/o/r')
+    const { boards } = stateWithTicketIn('dev')
+    const board = getBoard({ ...store.state, boards }, PROJECT_PATH)
+    const [template] = board.tickets
+    board.tickets = [1, 2, 3].map((number) => ({ ...template, id: `ticket-${number}`, number, branchName: `t${number}` }))
+    store.state = { ...store.state, boards }
+    api.fetchTicketPullRequest.mockRejectedValueOnce(outageError)
+
+    await store.refreshBoardPullRequests(PROJECT_PATH)
+
+    expect(api.fetchTicketPullRequest).toHaveBeenCalledTimes(1)
   })
 })

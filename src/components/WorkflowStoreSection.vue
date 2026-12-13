@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
-import { formatDate, formatDateTime, ipcErrorMessage, projectFolderName } from '@/components/board/boardFormat'
+import { formatDate, formatDateTime, projectFolderName } from '@/components/board/boardFormat'
+import { ipcErrorMessage } from '@/shared/ipcError'
 import { useRowConfirm, type RowAction } from '@/components/rowConfirm'
 import {
   boardWorkflows,
