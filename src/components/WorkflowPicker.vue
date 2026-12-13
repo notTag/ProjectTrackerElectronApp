@@ -99,6 +99,9 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
         <span class="theme-name">
           {{ workflow.name }}
           <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
+          <span v-if="workflow.id === board.defaultWorkflowId" class="full-auto-badge" title="The board opens on this workflow">
+            Default
+          </span>
         </span>
         <span v-if="workflow.id === active.id" class="theme-check">✓</span>
       </button>

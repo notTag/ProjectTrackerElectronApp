@@ -705,8 +705,19 @@ export class StateRepository {
     return this.getState()
   }
 
+  setDefaultWorkflow(projectPath: string, workflowId: string | null): ProjectTrackerState {
+    this.transaction(() => {
+      if (workflowId !== null) {
+        this.ensureActiveWorkflow(projectPath)
+        this.workflowRow(projectPath, workflowId)
+      }
+      this.run('UPDATE projects SET default_workflow_id = ? WHERE path = ?', [workflowId, projectPath])
+    })
+    return this.getState()
+  }
+
   deleteWorkflow(projectPath: string, workflowId: string): ProjectTrackerState {
-    if (workflowId === DEFAULT_WORKFLOW_ID) throw new Error("The default workflow can't be deleted.")
+    if (workflowId === DEFAULT_WORKFLOW_ID) throw new Error(`${DEFAULT_WORKFLOW_NAME} can't be deleted.`)
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
       const doomedWorkflow = this.workflowRow(projectPath, workflowId)
@@ -714,6 +725,10 @@ export class StateRepository {
       const doomedLaneIds = [...this.storedLaneIds(doomedWorkflow), ...(isActive ? this.liveLaneIds(projectPath) : [])]
       if (isActive) this.fallBackToDefaultWorkflow(projectPath)
       this.run('DELETE FROM workflows WHERE project_path = ? AND id = ?', [projectPath, workflowId])
+      this.run('UPDATE projects SET default_workflow_id = NULL WHERE path = ? AND default_workflow_id = ?', [
+        projectPath,
+        workflowId
+      ])
       this.moveOrphanedTicketsToNoStatus(projectPath, doomedLaneIds)
     })
     return this.getState()
@@ -724,7 +739,7 @@ export class StateRepository {
       projectPath,
       DEFAULT_WORKFLOW_ID
     ])
-    if (!defaultWorkflow) throw new Error("The default workflow is missing; it can't take over this board.")
+    if (!defaultWorkflow) throw new Error(`${DEFAULT_WORKFLOW_NAME} is missing; it can't take over this board.`)
     this.replaceLiveLanes(projectPath, DEFAULT_WORKFLOW_ID, String(defaultWorkflow.lanes_json))
   }
 
@@ -1946,6 +1961,13 @@ export class StateRepository {
       [this.userId]
     )
     for (const row of activeRows) boardFor(String(row.path)).activeWorkflowId = String(row.active_workflow_id)
+    const defaultRows = this.select(
+      `SELECT project.path, project.default_workflow_id FROM projects project
+       JOIN workflows workflow ON workflow.project_path = project.path AND workflow.id = project.default_workflow_id
+       WHERE project.path IN (${visibleProjects})`,
+      [this.userId]
+    )
+    for (const row of defaultRows) boardFor(String(row.path)).defaultWorkflowId = String(row.default_workflow_id)
 
     return boards
   }

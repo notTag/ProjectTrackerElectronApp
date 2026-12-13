@@ -166,6 +166,7 @@ export interface ProjectTrackerBridge {
   restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<ProjectTrackerState>
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
+  setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<ProjectTrackerState>
   addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>
   onExternalChange(callback: () => void): () => void

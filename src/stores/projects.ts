@@ -448,6 +448,25 @@ export const useProjectsStore = defineStore('projects', {
       )
     },
 
+    async setDefaultWorkflow(projectPath: string, workflowId: string | null) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.setDefaultWorkflow(projectPath, workflowId))
+    },
+
+    async openOnDefaultWorkflow(projectPath: string) {
+      const defaultId = this.state.boards?.[projectPath]?.defaultWorkflowId
+      if (!defaultId || defaultId === activeWorkflow(this.board(projectPath)).id) return false
+      if (this.boardAgentsRunning(projectPath)) return false
+      await saveQueue.catch(() => undefined)
+      await this.refreshWorkflowSummaries(projectPath)
+      if (activeWorkflow(this.board(projectPath)).unsaved) return false
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, defaultId, false))
+    },
+
+    async openAllOnDefaultWorkflow() {
+      const projectPaths = Object.keys(this.state.boards ?? {})
+      for (const projectPath of projectPaths) await this.openOnDefaultWorkflow(projectPath)
+    },
+
     async createEmptyWorkflow(projectPath: string, name: string) {
       return this.requestWorkflowChange(projectPath, (saveFirst) =>
         this.writeWorkflow(projectPath, () => projectTrackerApi.createEmptyWorkflow(projectPath, name, saveFirst))
@@ -685,7 +704,10 @@ export const useProjectsStore = defineStore('projects', {
       } finally {
         this.loading = false
       }
-      void this.reconcileAgentRuns().catch(() => undefined)
+      void this.reconcileAgentRuns()
+        .catch(() => undefined)
+        .then(() => this.openAllOnDefaultWorkflow())
+        .catch(() => undefined)
     },
 
     // Picks up writes from other processes. Queued behind pending saves so the

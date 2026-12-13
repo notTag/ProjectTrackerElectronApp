@@ -179,6 +179,10 @@ export const projectTrackerApi = {
     return bridge().deleteWorkflow(projectPath, workflowId)
   },
 
+  setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<ProjectTrackerState> {
+    return bridge().setDefaultWorkflow(projectPath, workflowId)
+  },
+
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord> {
     return bridge().updateProject(path, toPlainJson(patch))
   },

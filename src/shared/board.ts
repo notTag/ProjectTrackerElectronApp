@@ -77,6 +77,7 @@ export interface ProjectBoard {
   // Read-only here: written only through the workflow:* channels, never diffed.
   workflows?: WorkflowSummary[]
   activeWorkflowId?: string
+  defaultWorkflowId?: string
   laneStoreLinks?: Record<string, LaneStoreLink>
 }
 
