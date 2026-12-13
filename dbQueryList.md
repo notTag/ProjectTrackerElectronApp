@@ -16,3 +16,13 @@ UPDATE tickets SET lane_id='in-development', updated_at='2026-12-13T07:21:40.000
 SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #247 (In Development lane)
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 247;
+SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+UPDATE tickets SET lane_id = 'in-pr', updated_at = '2026-12-13T08:15:11.000Z' WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+SELECT lane_id FROM tickets WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+PRAGMA integrity_check;
+```
