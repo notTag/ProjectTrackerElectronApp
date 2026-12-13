@@ -101,6 +101,15 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 - A failed check (offline, no release published) is logged and otherwise ignored, so the app still launches.
 - Publishing a release (`bun run release`): `scripts/ensure-release-draft.mjs` creates or reuses the draft for `v<version>` before electron-builder uploads, so the dmg, zip, zip `.blockmap` and `latest-mac.yml` land on one release. Artifact names have no spaces, so the `.blockmap` name matches the zip.
 
+### 1.10 Hover tooltips — `src/components/TitleTooltip.vue`, `src/components/InfoTip.vue`
+
+- Every element with a `title` shows a themed bubble instead of the OS tooltip, with no per-element code; titles added later get it too. One instance mounted in `App.vue` listens on `document`.
+- The bubble is the same `.tooltip-bubble` the ⓘ InfoTip uses: raised surface, border, 6px radius, soft shadow, 0.75rem text, max 280px wide, line breaks kept. Placed below the element, left-aligned, flipping to stay on screen, hidden when the element scrolls out of view.
+- Shows after 400 ms of hover or keyboard focus (`:focus-visible`); hides at once on pointer leave, mousedown, window blur or Escape. After Escape or a click it stays hidden until the pointer leaves. Escape only stops propagating when the tooltip came from keyboard focus, so it still closes a modal from hover.
+- Works on disabled buttons, where the tooltip explains why the action is blocked.
+- While pending or shown, the element's `title` moves to `data-title-tip` (so no native tooltip doubles it) and `aria-describedby` points at the bubble; both are restored exactly afterwards. A `title` that changes meanwhile updates the bubble. Empty or whitespace titles show nothing.
+- Not covered: the drag-region title strip (no pointer events) and native UI outside the page (menu bar, window buttons, file dialogs).
+
 ---
 
 ## 2. Dashboard view (`/`)
