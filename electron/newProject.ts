@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process'
-import { lstatSync, mkdirSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 
 import type { NewProjectRequest } from '../src/shared/projectTypes.js'
-import { MAX_SCAN_DEPTH, SKIP_NAMES } from './scanner/projectScanner.js'
+import { MAX_SCAN_DEPTH, SKIP_NAMES, hasAnyMarker } from './scanner/projectScanner.js'
 import { GIT_TIMEOUT_MS } from './ticketWorktree.js'
 
 const execFileAsync = promisify(execFile)
@@ -88,7 +88,21 @@ const realDirectoryOf = (directory: string) => {
   return realDirectory
 }
 
-const gitErrorOf = (error: unknown) => (error as { stderr?: string }).stderr?.trim() || String(error)
+const isProjectFolder = (directory: string) => {
+  const lowerCaseEntries = new Set(readdirSync(directory).map((entry) => entry.toLowerCase()))
+  return hasAnyMarker(lowerCaseEntries)
+}
+
+const assertNoProjectOnDiskAbove = (target: string, scanDirectories: string[]) => {
+  const parent = path.dirname(target)
+  const scanRoot = closestScanRoot(parent, scanDirectories) ?? parent
+  const segmentsBelowRoot = path.relative(scanRoot, parent).split(path.sep).filter(Boolean)
+  const foldersScanWalks = segmentsBelowRoot.map((_, index) => path.join(scanRoot, ...segmentsBelowRoot.slice(0, index + 1)))
+  const enclosingProject = [scanRoot, ...foldersScanWalks].find(isProjectFolder)
+  if (enclosingProject) throw new Error(`${parent} is inside project ${enclosingProject}; it would not be scanned.`)
+}
+
+const gitErrorOf =(error: unknown) => (error as { stderr?: string }).stderr?.trim() || String(error)
 
 export const createProject = async (request: NewProjectRequest, scope: ScanScope, gitInit: GitInit = runGitInit) => {
   const realParent = realDirectoryOf(request.parentDirectory.trim())
@@ -98,6 +112,7 @@ export const createProject = async (request: NewProjectRequest, scope: ScanScope
     hiddenPaths: scope.hiddenPaths.map(realPathOrSelf)
   }
   const target = resolveNewProjectTarget(request.name.trim(), realParent, realScope)
+  assertNoProjectOnDiskAbove(target, realScope.scanDirectories)
   assertMissing(target)
   mkdirSync(target)
   try {

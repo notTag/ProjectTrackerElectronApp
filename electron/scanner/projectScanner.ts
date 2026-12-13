@@ -39,7 +39,7 @@ const normalizePath = (value: string) => path.resolve(value).split(path.sep).joi
 
 // Entry sets hold lower-cased names: the old existsSync checks matched any case on
 // case-insensitive APFS, and a rescan must not drop projects found that way.
-const hasAnyMarker = (lowerCaseEntries: Set<string>) =>
+export const hasAnyMarker =(lowerCaseEntries: Set<string>) =>
   PROJECT_MARKERS.some((marker) => lowerCaseEntries.has(marker.toLowerCase()))
 
 export const hasReadme = (entries: string[]) => entries.some((entry) => /^readme(\.|$)/i.test(entry))

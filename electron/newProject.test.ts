@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -93,6 +93,17 @@ describe('createProject', () => {
     mkdirSync(projectPath)
     const projectScope = { ...scope, projectPaths: [projectPath] }
     await expect(createProject({ name: 'demo', parentDirectory: projectPath }, projectScope)).rejects.toThrow('inside project')
+  })
+
+  it('refuses a parent that became a project on disk since the last scan', async () => {
+    const { scanDirectory, scope } = setUp()
+    const unscannedProject = path.join(scanDirectory, 'tools')
+    mkdirSync(unscannedProject)
+    writeFileSync(path.join(unscannedProject, 'Package.json'), '{}')
+    await expect(createProject({ name: 'demo', parentDirectory: unscannedProject }, scope)).rejects.toThrow(
+      `inside project ${unscannedProject}`
+    )
+    expect(existsSync(path.join(unscannedProject, 'demo'))).toBe(false)
   })
 
   it('removes the new folder when git init fails', async () => {

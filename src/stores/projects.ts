@@ -931,7 +931,8 @@ export const useProjectsStore = defineStore('projects', {
 
     async createProject(request: NewProjectRequest) {
       const created = await projectTrackerApi.createProject(request)
-      await this.scan()
+      const rescanned = await this.scan()
+      if (!rescanned) this.notice = `Created ${created.path}. Run Scan to show it.`
       return created
     },
 
