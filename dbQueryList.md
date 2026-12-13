@@ -1,0 +1,18 @@
+# DB query log
+
+DB: `~/Library/Application Support/Project Tracker/project-tracker.sqlite`
+
+## 2026-12-13 — ticket #247 (PRD lane)
+```sql
+PRAGMA table_info(tickets);
+SELECT id, lane_id, title, length(description) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=247;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT substr(description, -600), worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=242;
+SELECT branch_name, worktree_path, external_links_json FROM tickets WHERE id='a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at = '2026-12-13T07:21:40.000Z' WHERE id='a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+UPDATE tickets SET lane_id='in-development', updated_at='2026-12-13T07:21:40.000Z' WHERE id='a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
+PRAGMA integrity_check;
+```
