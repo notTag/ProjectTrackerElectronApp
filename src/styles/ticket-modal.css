@@ -569,21 +569,6 @@ span.ticket-image-thumb {
   color: var(--color-text-muted);
 }
 
-.ticket-agent .agent-command {
-  align-self: stretch;
-  margin: 0;
-  padding: 8px;
-  max-height: 160px;
-  overflow: auto;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface-raised);
-  font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: 0.78rem;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 .field-row {
   align-self: stretch;
   display: flex;
@@ -604,12 +589,6 @@ span.ticket-image-thumb {
 
 .field-row select {
   width: 100%;
-}
-
-.ticket-agent .agent-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .board-view-switch {

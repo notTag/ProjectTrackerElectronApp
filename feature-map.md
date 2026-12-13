@@ -487,7 +487,7 @@ In graph view this opens as a side panel instead of a centered modal.
 
 **Agent completion**
 
-One section, three captioned groups laid out in wrapping rows that span the modal (`.field-row`): **Who runs it** (Agent | Model | Machine — "Lane default: <machine>", Local, then each machine; a remote pick shows the remote repo path input, ▶ Run and ⏯/⌁ Run in run there, and ⌁ Run in is disabled for editors), **When it's done** (Next Lane | Move to Next Lane, then Move rules and Move rules pass), **Run** (command, buttons, last run). A caption hides when every control in its group is hidden. Row checkboxes are as tall as the dropdowns beside them, so both sit on one centre line (`.ticket-modal .field-row > .checkbox-label` in `src/styles/ticket-modal.css`).
+One section, two captioned groups laid out in wrapping rows that span the modal (`.field-row`): **Who runs it** (Agent | Model | Machine — "Lane default: <machine>", Local, then each machine; a remote pick shows the remote repo path input, ▶ Run and ⏯/⌁ Run in run there, and ⌁ Run in is disabled for editors), **When it's done** (Next Lane | Move to Next Lane, then Move rules and Move rules pass), then the last run. The run buttons are not in this section (see below). A caption hides when every control in its group is hidden. Row checkboxes are as tall as the dropdowns beside them, so both sit on one centre line (`.ticket-modal .field-row > .checkbox-label` in `src/styles/ticket-modal.css`).
 
 - **Agent** select: Claude Code (the default), Codex, Hermes, opencode, and any custom agents saved in state. The pick is saved with the ticket.
 - **Model** select (`src/components/ModelField.vue`): "CLI default", then every model the agent lists (`Agent.models`), then **Custom…** to type any other id. A saved id that isn't in the list still shows as an option. Switching agent clears it. Agents that take no model (Hermes) show a disabled "No models configured". Empty adds no flag. Used by ▶ Run and Run in, not by Auto Run.
@@ -507,8 +507,8 @@ One section, three captioned groups laid out in wrapping rows that span the moda
   - The app never matches rules. The lane agent reads them (4.4), picks the first match and writes that lane to the ticket's Next Lane (`move_to_lane_id`); the normal completion move then takes it there. Arming is unchanged. Remote headless runs report their pick (`NEXT LANE: <id>`) and the app writes it; remote terminal runs print it only (3.11).
   - Precedence: ticket rules top to bottom, then the lane's rules top to bottom, then the ticket's Next Lane pick, then the lane's Next Lane. No match → the Next Lane as before.
   - Deleting a lane drops every row pointing at it.
-- A preview of the exact shell command, built from the lane's prompt and the ticket (see 4.4). The **Run** caption's ⓘ says what the agent gets and how Run differs from Run in.
-- **▶ Run** / **Running…** runs the agent in the background in the project folder.
+- **Run controls** sit in the modal footer, right of Done, so they work with Agent completion collapsed: Delete … Cancel · Done · ▶ Run · ⏯ Resume · ⌁ Run in. The row wraps at narrow widths; the Run in blocker hint shows under it. The modal shows no command preview (the command is built from the lane's prompt and the ticket, see 4.4).
+- **▶ Run** / **Running…** runs the agent in the background in the project folder. Its tooltip says so and that output lands in Last agent run.
   - Disabled while another agent (terminal tab, Auto Run, Full auto) is running on the ticket in its current lane, with a tooltip saying so. The live agent's record stays untouched, so the one-agent-per-ticket-per-lane check (3.11) still sees the same session.
   - Claude Code and Codex runs can write files but can't run shell commands.
   - Other agents follow their own CLI's permission config. opencode allows everything, shell included, unless `opencode.json` says otherwise.
