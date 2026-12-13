@@ -14,6 +14,8 @@ import {
   type UiDemoControl
 } from '@/uiDemo'
 
+import { REPEAT_INTERVAL, repeatIntervalSeconds, setRepeatInterval } from '@/keyRepeat'
+
 import InfoTip from './InfoTip.vue'
 import MachineSettings from './machines/MachineSettings.vue'
 
@@ -37,7 +39,10 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
   {
     id: 'app',
     label: 'App Settings',
-    sections: [{ id: 'machine', icon: '🖥', label: 'Machine' }]
+    sections: [
+      { id: 'general', icon: '⚙', label: 'General' },
+      { id: 'machine', icon: '🖥', label: 'Machine' }
+    ]
   }
 ]
 
@@ -108,6 +113,11 @@ const commitNumber = (control: UiDemoControl, event: Event) => {
   const nextValue = isNumeric ? clampValue(control, typed) : uiDemoValues[control.key]
   uiDemoValues[control.key] = nextValue
   input.value = String(nextValue)
+}
+
+const commitRepeatInterval = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  input.value = String(setRepeatInterval(input.value))
 }
 
 const setRange = (control: UiDemoControl, event: Event) => {
@@ -183,6 +193,25 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         <slot v-else-if="selectedSettingsSection === 'display'" name="display" />
         <slot v-else-if="selectedSettingsSection === 'autoRun'" name="autoRun" />
         <MachineSettings v-else-if="selectedSettingsSection === 'machine'" />
+        <label v-else-if="selectedSettingsSection === 'general'" class="ui-demo-row">
+          <span class="label-with-tip">
+            Shortcut repeat interval
+            <InfoTip text="How often a held shortcut, such as Alt+Arrow to move a card, repeats." />
+          </span>
+          <span>
+            <input
+              type="number"
+              :min="REPEAT_INTERVAL.min"
+              :max="REPEAT_INTERVAL.max"
+              :step="REPEAT_INTERVAL.step"
+              :value="repeatIntervalSeconds"
+              aria-label="Shortcut repeat interval in seconds"
+              @change="commitRepeatInterval"
+              @keydown.esc="commitRepeatInterval"
+            />
+            seconds
+          </span>
+        </label>
         <template v-else>
           <label v-for="control in UI_DEMO_CONTROLS" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { allowKeyRepeat } from '@/keyRepeat'
 import { moveRule, promptRules, rulesToPrompt } from '@/shared/projectTypes'
 
 const props = defineProps<{ prompt: string; label: string }>()
@@ -83,6 +84,7 @@ function moveRuleByKey(index: number, event: KeyboardEvent) {
   const step = ruleStepByKey[event.key]
   if (!step) return
   event.preventDefault()
+  if (!allowKeyRepeat(event, 'move-prompt-rule')) return
   const targetIndex = index + step
   const isSameText = rules.value[targetIndex] === rules.value[index]
   if (targetIndex < 0 || targetIndex >= rules.value.length || isSameText) return

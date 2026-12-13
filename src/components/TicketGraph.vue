@@ -229,7 +229,7 @@ function onKeyDown(event: KeyboardEvent) {
   const isTyping = target?.closest('input, textarea, select, [contenteditable="true"]')
   if (isTyping) return
   event.preventDefault()
-  deleteEdge(fromLaneId)
+  if (!event.repeat) deleteEdge(fromLaneId)
 }
 
 onMounted(() => {

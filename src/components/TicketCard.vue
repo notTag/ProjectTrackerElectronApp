@@ -12,6 +12,7 @@ import {
   type TicketCardField
 } from '@/shared/projectTypes'
 import { currentLaneElapsed, formatDuration } from '@/shared/laneTime'
+import { allowKeyRepeat } from '@/keyRepeat'
 import { useMachinesStore } from '@/stores/machines'
 import { useLaneClock } from './board/laneClock'
 
@@ -57,19 +58,19 @@ const handleCardKey = (event: KeyboardEvent) => {
   if (event.target !== event.currentTarget) return
   if (isContextMenuKey(event)) {
     event.preventDefault()
-    openContextMenuFromKeyboard(event.currentTarget as HTMLElement)
+    if (!event.repeat) openContextMenuFromKeyboard(event.currentTarget as HTMLElement)
     return
   }
   const direction = ARROW_DIRECTIONS[event.key]
   if (event.altKey && direction) {
     event.preventDefault()
-    emit('move', direction)
+    if (allowKeyRepeat(event, 'move-card')) emit('move', direction)
     return
   }
   const opensCard = event.key === 'Enter' || event.key === ' '
   if (!opensCard) return
   event.preventDefault()
-  emit('open', props.ticket.id)
+  if (!event.repeat) emit('open', props.ticket.id)
 }
 
 const AGENT_BADGES: Record<AgentRunBadge, { className: string; label: string; glyph?: string }> = {

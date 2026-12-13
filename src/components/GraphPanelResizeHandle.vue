@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
+import { allowKeyRepeat } from '@/keyRepeat'
 import { clampGraphPanelWidth, graphPanelWidth } from '@/modalWidth'
 
 const KEYBOARD_STEP_PX = 16
@@ -40,6 +41,7 @@ function resizeByKey(event: KeyboardEvent) {
   const widthChange = widthChangeByKey[event.key]
   if (widthChange === undefined) return
   event.preventDefault()
+  if (!allowKeyRepeat(event, 'resize-graph-panel')) return
   const handle = event.currentTarget as HTMLElement
   const currentWidth = panelBesideHandle(handle).getBoundingClientRect().width
   resizeTo(currentWidth + widthChange)

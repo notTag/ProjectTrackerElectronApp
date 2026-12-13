@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { allowKeyRepeat } from '@/keyRepeat'
 import { useRoute } from 'vue-router'
 import { pageFindActive } from '@/pageFind'
 import type { PageFindResult } from '@/shared/bridgeApi'
@@ -112,7 +113,7 @@ function reclaimKeystroke(event: KeyboardEvent) {
   event.stopPropagation()
   if (event.key === 'Enter') {
     event.preventDefault()
-    step(!event.shiftKey)
+    if (allowKeyRepeat(event, 'step-find-match')) step(!event.shiftKey)
     return
   }
   reviveCaret()
@@ -130,6 +131,7 @@ async function keydown(event: KeyboardEvent) {
   if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'f') {
     event.preventDefault()
     event.stopPropagation()
+    if (event.repeat) return
     if (!visible.value) previousFocus = document.activeElement as HTMLElement | null
     visible.value = true
     await nextTick()

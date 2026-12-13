@@ -1,4 +1,5 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
+import { allowKeyRepeat } from '@/keyRepeat'
 import { placeLaneInBoard, UNASSIGNED_LANE_ID, type LanePlacement, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
 
 type LaneDragSources = {
@@ -209,6 +210,7 @@ export const useLaneDrag = ({
     const fromHeadingItself = event.target === event.currentTarget
     if (!fromHeadingItself || !event.altKey || !LANE_MOVE_KEYS.has(event.key) || !laneCanMove(lane.id)) return
     event.preventDefault()
+    if (!allowKeyRepeat(event, 'move-lane')) return
     const placement = keyboardPlacement(lane.id, event.key)
     if (!placement) return
     const saving = placeLane(lane.id, placement)

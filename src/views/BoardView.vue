@@ -304,11 +304,12 @@ const isFilterShortcut = (event: KeyboardEvent) => {
 const handleBoardKeydown = (event: KeyboardEvent) => {
   if (isFilterShortcut(event)) {
     event.preventDefault()
-    if (!anyModalOpen.value) filtersComponent.value?.focus()
+    if (!anyModalOpen.value && !event.repeat) filtersComponent.value?.focus()
     return
   }
   if (event.key !== 'Escape') return
   const claimEscape = () => event.preventDefault()
+  if (event.repeat) return claimEscape()
   if (ticketMenu.value) {
     closeTicketMenu()
     return claimEscape()
