@@ -19,6 +19,7 @@ import type {
 } from '../src/shared/projectTypes.js'
 import type { IpcChannel, PageFindResult, ProjectTrackerBridge } from '../src/shared/bridgeApi.js'
 import type { ReportRequest } from '../src/shared/metricsReport.js'
+import type { ApiKeyProvider } from '../src/shared/apiKeys.js'
 
 // Copy of src/shared/plainJson.ts: a sandboxed preload can only require('electron').
 const toPlainJson = <T,>(value: T): T => {
@@ -176,5 +177,10 @@ contextBridge.exposeInMainWorld('projectTracker', {
   fetchTicketPullRequest: (githubUrl: string, branchName: string, pullRequestUrl?: string) =>
     invokePlain('ticket:fetch-pull-request', { githubUrl, branchName, pullRequestUrl }),
   setNativeTheme: (type: 'light' | 'dark') => ipcRenderer.invoke('theme:set-native', type),
+  detectedModels: () => ipcRenderer.invoke('models:detected'),
+  refreshModels: () => ipcRenderer.invoke('models:refresh'),
+  apiKeyStatuses: () => ipcRenderer.invoke('api-keys:status'),
+  setApiKey: (provider: ApiKeyProvider, key: string) => ipcRenderer.invoke('api-keys:set', provider, key),
+  clearApiKey: (provider: ApiKeyProvider) => ipcRenderer.invoke('api-keys:clear', provider),
   activeSpaceId: () => ipcRenderer.invoke('app:active-space')
 } satisfies ProjectTrackerBridge)

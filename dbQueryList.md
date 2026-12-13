@@ -216,4 +216,30 @@ PRAGMA integrity_check;
 SELECT agent_run_json, lane_id, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=262; -- failed: no pr_url column
 SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=262;
 PRAGMA table_info(tickets);
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=262;
+-- test-app runs (scratch copies only): sqlite3 <live> ".backup <scratch copy>"; PRAGMA integrity_check; SELECT count(*) FROM tickets; scan-path rewrite of user_paths in the copy
+-- post-merge lane move:
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+UPDATE tickets SET lane_id='<in-dev-env lane id>', updated_at='<now>' WHERE id='4b1ee598-e524-4680-919c-de2f97a5e6aa';
+PRAGMA integrity_check;
+```
+
+## 2026-12-13 — ticket #248 (Merge Request Review lane, session 37796f3a)
+```sql
+SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=248;  -- no such column pr_url
+SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=248;
+PRAGMA table_info(tickets);
+SELECT pull_request_url, lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=248;
+-- copy for the app run: isolated DB
+.backup '<scratchpad>/app/userdata/project-tracker.sqlite'
+DELETE FROM user_paths WHERE kind='scan'; INSERT INTO user_paths(user_id,kind,path) VALUES('local','scan','<scratchpad>/app/projects');
+-- ownership check before merge
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=248;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+-- post merge: move to In Dev Env
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='f879e59e-6be0-44a1-b8bf-48b66b593f26';
+SELECT lane_id, updated_at FROM tickets WHERE id='f879e59e-6be0-44a1-b8bf-48b66b593f26';
+PRAGMA integrity_check;
 ```

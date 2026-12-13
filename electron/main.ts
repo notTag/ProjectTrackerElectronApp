@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, screen, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, screen, shell } from 'electron'
 // electron-updater exposes `autoUpdater` as a lazy getter on a CommonJS module,
 // which Node's ESM named-export detection cannot see. Default import or bust.
 import electronUpdater from 'electron-updater'
@@ -7,8 +7,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { createApiKeyStore, isApiKeyProvider } from './apiKeys.js'
 import { startUpdateCheck } from './autoUpdate.js'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, createIpcHandlers, type CallContext } from './ipcHandlers.js'
+import { detectModels } from './modelDetection.js'
 import { watchPageGone } from './pageGone.js'
 import { readActiveSpaceId } from './spaces.js'
 import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } from './testInstance.js'
@@ -17,7 +19,7 @@ import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
 import { addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
 import { ATTACHMENT_EXTENSIONS } from '../src/shared/attachments.js'
 import { IPC_CHANNELS } from '../src/shared/bridgeApi.js'
-import { isWebUrl } from '../src/shared/projectTypes.js'
+import { isWebUrl, type ModelDetection } from '../src/shared/projectTypes.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const devServerUrl = process.env.VITE_DEV_SERVER_URL
@@ -42,6 +44,14 @@ if (testInstance && isLiveUserData(app.getPath('userData'), app.getPath('home'))
 }
 const attachmentsRoot = attachmentsRootOf(app.getPath('userData'))
 const databasePath = path.join(app.getPath('userData'), DATABASE_FILE_NAME)
+const apiKeys = createApiKeyStore(app.getPath('userData'), safeStorage)
+
+let modelDetection: Promise<ModelDetection> | undefined
+const refreshModelDetection = () => {
+  const keys = { anthropic: apiKeys.resolve('anthropic'), gemini: apiKeys.resolve('gemini') }
+  modelDetection = detectModels(app.getPath('home'), keys)
+  return modelDetection
+}
 
 // Dev serves the renderer from the Vite http origin, where Chromium refuses
 // file:// images, so thumbnails load through this scheme in dev and packaged alike.
@@ -213,6 +223,31 @@ const registerIpc = () => {
     nativeTheme.themeSource = type
   })
 
+  ipcMain.handle('models:detected', (event) => {
+    assertTrustedSender(event)
+    return modelDetection ?? refreshModelDetection()
+  })
+  ipcMain.handle('models:refresh', (event) => {
+    assertTrustedSender(event)
+    return refreshModelDetection()
+  })
+  ipcMain.handle('api-keys:status', (event) => {
+    assertTrustedSender(event)
+    return apiKeys.statuses()
+  })
+  ipcMain.handle('api-keys:set', (event, provider: unknown, key: unknown) => {
+    assertTrustedSender(event)
+    if (!isApiKeyProvider(provider) || typeof key !== 'string') throw new Error('Invalid API key.')
+    apiKeys.set(provider, key)
+    return apiKeys.statuses()
+  })
+  ipcMain.handle('api-keys:clear', (event, provider: unknown) => {
+    assertTrustedSender(event)
+    if (!isApiKeyProvider(provider)) throw new Error('Invalid API key provider.')
+    apiKeys.clear(provider)
+    return apiKeys.statuses()
+  })
+
   // Electron-only: the web build picks files in the browser and sends their bytes.
   ipcMain.handle('ticket-images:pick', async (event, payload: unknown) => {
     assertTrustedSender(event)
@@ -313,6 +348,7 @@ app.whenReady().then(async () => {
     return
   }
   registerIpc()
+  void refreshModelDetection()
   protocol.handle(TICKET_IMAGE_SCHEME, (request) => {
     const requestUrl = new URL(request.url)
     const encodedPath = requestUrl.pathname.slice(1)

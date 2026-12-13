@@ -1,3 +1,4 @@
+import type { ApiKeyProvider } from '@/shared/apiKeys'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import type { ReportRequest } from '@/shared/metricsReport'
 import { toPlainJson } from '@/shared/plainJson'
@@ -367,5 +368,29 @@ export const projectTrackerApi = {
 
   fetchTicketPullRequest(githubUrl: string, branchName: string, pullRequestUrl?: string) {
     return bridge().fetchTicketPullRequest(githubUrl, branchName, pullRequestUrl)
+  },
+
+  canManageApiKeys() {
+    return Boolean(window.projectTracker?.apiKeyStatuses)
+  },
+
+  detectedModels() {
+    return window.projectTracker?.detectedModels?.()
+  },
+
+  refreshModels() {
+    return bridge().refreshModels!()
+  },
+
+  apiKeyStatuses() {
+    return bridge().apiKeyStatuses!()
+  },
+
+  setApiKey(provider: ApiKeyProvider, key: string) {
+    return bridge().setApiKey!(provider, key)
+  },
+
+  clearApiKey(provider: ApiKeyProvider) {
+    return bridge().clearApiKey!(provider)
   }
 }

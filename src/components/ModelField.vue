@@ -19,7 +19,7 @@ const CUSTOM_OPTION = '\u0000custom'
 const typingCustom = ref(false)
 const customInput = ref<HTMLInputElement | null>(null)
 
-// A CLI with no model flag (Hermes) has nothing to pass a model to, so the
+// A CLI with no model flag has nothing to pass a model to, so the
 // field shows but can't be changed.
 const agentTakesModel = computed(() => (props.agent.modelArgs?.length ?? 0) > 0)
 const suggestedModels = computed(() => props.agent.models ?? [])
