@@ -75,4 +75,25 @@ describe('openOnDefaultWorkflow', () => {
     expect(api.activateWorkflow).not.toHaveBeenCalled()
     expect(store.pendingWorkflowChange).toBeNull()
   })
+
+  it('keeps a workflow the user picked before the startup pass reaches the board', async () => {
+    const store = seedStore({ defaultWorkflowId: 'hotfix' })
+
+    store.markBoardOpened(PROJECT_PATH)
+    await store.openAllOnDefaultWorkflow()
+
+    expect(api.activateWorkflow).not.toHaveBeenCalled()
+  })
+
+  it('stays put when the user switches while the summaries load', async () => {
+    const store = seedStore({ defaultWorkflowId: 'hotfix' })
+    api.workflowSummaries.mockImplementation(async () => {
+      store.state = switchedTo(store.state, 'hotfix')
+      return store.state.boards![PROJECT_PATH].workflows
+    })
+
+    await store.openOnDefaultWorkflow(PROJECT_PATH)
+
+    expect(api.activateWorkflow).not.toHaveBeenCalled()
+  })
 })

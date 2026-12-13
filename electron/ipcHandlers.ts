@@ -702,8 +702,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
     'workflow:setDefault': (payload, { repository }) => {
       const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
-      const validWorkflowId = workflowId === null || typeof workflowId === 'string'
-      if (typeof projectPath !== 'string' || !validWorkflowId) throw new Error('Invalid default workflow payload.')
+      const isValidWorkflowId = workflowId === null || typeof workflowId === 'string'
+      if (typeof projectPath !== 'string' || !isValidWorkflowId) throw new Error('Invalid default workflow payload.')
       return toPlainJson(repository.setDefaultWorkflow(normalizePath(projectPath), workflowId))
     },
 
