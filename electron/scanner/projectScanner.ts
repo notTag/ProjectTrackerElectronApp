@@ -6,6 +6,8 @@ import type { ProjectRecord, ScanFailure, ScanProgress, ScanResult } from '../..
 
 const PROGRESS_INTERVAL_MS = 100
 
+export const MAX_SCAN_DEPTH = 4
+
 const PROJECT_MARKERS = [
   'package.json',
   'pnpm-workspace.yaml',
@@ -18,7 +20,7 @@ const PROJECT_MARKERS = [
   '.git'
 ]
 
-const SKIP_NAMES = new Set([
+export const SKIP_NAMES = new Set([
   '.DS_Store',
   '.cache',
   '.next',
@@ -37,7 +39,7 @@ const normalizePath = (value: string) => path.resolve(value).split(path.sep).joi
 
 // Entry sets hold lower-cased names: the old existsSync checks matched any case on
 // case-insensitive APFS, and a rescan must not drop projects found that way.
-const hasAnyMarker = (lowerCaseEntries: Set<string>) =>
+export const hasAnyMarker =(lowerCaseEntries: Set<string>) =>
   PROJECT_MARKERS.some((marker) => lowerCaseEntries.has(marker.toLowerCase()))
 
 export const hasReadme = (entries: string[]) => entries.some((entry) => /^readme(\.|$)/i.test(entry))
@@ -165,7 +167,7 @@ export const scanProjectDirectories = async (
       return
     }
 
-    if (depth >= 4) return
+    if (depth >= MAX_SCAN_DEPTH) return
 
     for (const dirent of dirents) {
       signal?.throwIfAborted()

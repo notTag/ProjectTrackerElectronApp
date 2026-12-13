@@ -11,6 +11,7 @@ import type {
   LaneMarkdownContext,
   LaneMarkdownKind,
   MachineSettings,
+  NewProjectRequest,
   MachineTestResult,
   ProjectGithubData,
   ProjectMetrics,
@@ -80,6 +81,7 @@ export const IPC_CHANNELS = [
   'projects:scan',
   'projects:scan-cancel',
   'dialog:pick-scan-directory',
+  'project:create',
   'project:open-in',
   'lane:auto-run',
   'lane:prepare-worktrees',
@@ -182,6 +184,7 @@ export interface ProjectTrackerBridge {
   onScanProgress(callback: (progress: ScanProgress) => void): () => void
   cancelScan(): Promise<void>
   pickScanDirectory(): Promise<string | null>
+  createProject(request: NewProjectRequest): Promise<{ path: string }>
   openProjectIn(
     path: string,
     targetId: string,

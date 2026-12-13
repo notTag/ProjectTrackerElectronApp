@@ -43,6 +43,7 @@ import {
   type FullAutoHandoff,
   type BoardPreferences,
   type LanePlacement,
+  type NewProjectRequest,
   type ProjectBoard,
   type ProjectPriority,
   type ProjectRecord,
@@ -966,6 +967,13 @@ export const useProjectsStore = defineStore('projects', {
         this.error = error instanceof Error ? error.message : String(error)
         return null
       }
+    },
+
+    async createProject(request: NewProjectRequest) {
+      const created = await projectTrackerApi.createProject(request)
+      const rescanned = await this.scan()
+      if (!rescanned) this.notice = `Created ${created.path}. Run Scan to show it.`
+      return created
     },
 
     async addScanDirectory(directory: string) {

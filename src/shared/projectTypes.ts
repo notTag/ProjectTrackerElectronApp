@@ -11,3 +11,8 @@ export * from './preferences.js'
 export * from './boardWrites.js'
 export * from './graph.js'
 export * from './machines.js'
+
+export interface NewProjectRequest {
+  name: string
+  parentDirectory: string
+}

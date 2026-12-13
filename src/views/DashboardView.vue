@@ -7,6 +7,7 @@ import CardMetrics from '@/components/CardMetrics.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import OfflineBadge from '@/components/OfflineBadge.vue'
 import MessageBanners from '@/components/MessageBanners.vue'
+import NewProjectModal from '@/components/NewProjectModal.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import ProjectToolbar from '@/components/ProjectToolbar.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
@@ -36,6 +37,12 @@ const selectedStatuses = ref<ProjectStatus[]>([])
 const selectedPriorities = ref<ProjectPriority[]>([])
 const activeMetric = ref<MetricFilter>(null)
 const showDirs = ref(false)
+const newProjectOpen = ref(false)
+const newProjectBlockedReason = computed(() => {
+  if (store.scanning) return 'Scanning…'
+  if (store.state.scanDirectories.length === 0) return 'Add a scan directory first'
+  return null
+})
 const titlebarActionsCollapsed = ref(false)
 const directoryPendingRemoval = ref<string | null>(null)
 const expandedProjectPath = ref<string | null>(null)
@@ -217,7 +224,7 @@ const clearMetricFilter = () => {
 }
 
 const handleEscapeKey = (event: KeyboardEvent) => {
-  if (event.key !== 'Escape') return
+  if (event.key !== 'Escape' || newProjectOpen.value) return
   if (directoryPendingRemoval.value) {
     directoryPendingRemoval.value = null
     event.preventDefault()
@@ -428,6 +435,14 @@ const renderMarkdown = (markdown: string | null) => {
       <Teleport :to="TITLEBAR_OVERFLOW_MENU" :disabled="!titlebarActionsCollapsed" defer>
         <OpenInPicker />
         <ThemePicker />
+        <button
+          class="secondary"
+          :disabled="Boolean(newProjectBlockedReason)"
+          :title="newProjectBlockedReason ?? 'Create a folder + git repo in a scan directory'"
+          @click="newProjectOpen = true"
+        >
+          + New project
+        </button>
         <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
         <button class="secondary" @click="showDirs = !showDirs">Dirs</button>
       </Teleport>
@@ -475,6 +490,8 @@ const renderMarkdown = (markdown: string | null) => {
     </section>
 
     <MessageBanners />
+
+    <NewProjectModal v-if="newProjectOpen" @close="newProjectOpen = false" />
 
     <section class="metrics">
       <button class="metric" :class="{ selected: activeMetric === 'total' }" @click="setMetricFilter('total')">

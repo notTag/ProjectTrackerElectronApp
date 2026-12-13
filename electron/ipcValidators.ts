@@ -2,6 +2,7 @@ import {
   isNextLaneRule,
   type AutoRunTicketLaunch,
   type LaneWritePatch,
+  type NewProjectRequest,
   type ProjectPriority,
   type ProjectStatus,
   type ProjectTrackerState,
@@ -37,6 +38,11 @@ export const isTicketWorktreeRequest = (value: unknown): value is TicketWorktree
 
 export const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+
+export const isNewProjectRequest = (value: unknown): value is NewProjectRequest => {
+  const candidate = value as Partial<NewProjectRequest> | null
+  return typeof candidate?.name === 'string' && typeof candidate.parentDirectory === 'string'
+}
 
 export const isProjectTrackerState = (value: unknown): value is ProjectTrackerState => {
   if (!value || typeof value !== 'object') return false

@@ -10,6 +10,7 @@ import type {
   LaneMarkdownKind,
   LaneStoreEntry,
   LaneStoreVersion,
+  NewProjectRequest,
   ProjectRecord,
   ProjectTrackerState,
   ProjectWritePatch,
@@ -214,6 +215,10 @@ export const projectTrackerApi = {
 
   pickScanDirectory() {
     return bridge().pickScanDirectory()
+  },
+
+  createProject(request: NewProjectRequest) {
+    return bridge().createProject(toPlainJson(request))
   },
 
   pickTicketImages(ticketId: string) {
