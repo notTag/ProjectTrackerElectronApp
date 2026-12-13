@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import type { Ticket } from '@/shared/projectTypes'
 import TicketModal from './TicketModal.vue'
+import { NO_NEIGHBOURS } from './neighbourIds'
 
 const updateTicket = vi.fn(async () => undefined)
 const preferences = ref({ hiddenModalFields: [] as string[] })
@@ -38,7 +39,7 @@ const ticketWith = (fullAuto: boolean): Ticket =>
   ({ id: 't1', number: 1, title: 'Ticket', description: '', laneId: 'build', createdAt: '2026-12-04T00:00:00.000Z', fullAuto }) as Ticket
 
 const mountTicket = (ticket: Ticket) =>
-  shallowMount(TicketModal, { props: { ticket, boardView: 'lanes' }, global: { stubs: { FullAutoToggle: false } } })
+  shallowMount(TicketModal, { props: { ticket, boardView: 'lanes', neighbours: NO_NEIGHBOURS }, global: { stubs: { FullAutoToggle: false } } })
 
 describe('TicketModal Full auto', () => {
   beforeEach(() => {
@@ -153,7 +154,7 @@ describe('TicketModal text fields while a refresh lands', () => {
 
   it('keeps the draft when the window, not the field, loses focus', async () => {
     const modal = shallowMount(TicketModal, {
-      props: { ticket: savedTicket, boardView: 'lanes' },
+      props: { ticket: savedTicket, boardView: 'lanes', neighbours: NO_NEIGHBOURS },
       attachTo: document.body
     })
     const description = modal.get('textarea')

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useLingeringReveal } from '@/components/board/lingeringReveal'
 import LaneCardList from '@/components/LaneCardList.vue'
 import TicketCard from '@/components/TicketCard.vue'
 import { pageFindActive } from '@/pageFind'
@@ -135,28 +136,12 @@ const autoRunTooltip = (lane: SwimLane) => {
   return `Auto Run ${ticketCount} — one ${terminalLabel} tab per ticket, running ${agentName}`
 }
 
-// Trailing "+" zone: shown on hover, lingers after the pointer leaves so it
-// doesn't vanish mid-reach. Re-entering just cancels the pending hide.
-const ADD_ZONE_HIDE_DELAY_MS = 3000
-const addZoneShown = ref(false)
-let addZoneHideTimer: ReturnType<typeof setTimeout> | undefined
-
-const showAddZone = () => {
-  clearTimeout(addZoneHideTimer)
-  addZoneShown.value = true
-}
-
-const hideAddZoneNow = () => {
-  clearTimeout(addZoneHideTimer)
-  addZoneShown.value = false
-}
-
-const hideAddZoneLater = () => {
-  clearTimeout(addZoneHideTimer)
-  addZoneHideTimer = setTimeout(hideAddZoneNow, ADD_ZONE_HIDE_DELAY_MS)
-}
-
-onBeforeUnmount(() => clearTimeout(addZoneHideTimer))
+const {
+  shown: addZoneShown,
+  show: showAddZone,
+  hideNow: hideAddZoneNow,
+  hideLater: hideAddZoneLater
+} = useLingeringReveal()
 
 const readyLaneNameByTicketId = computed(() => {
   const names = new Map<string, string>()

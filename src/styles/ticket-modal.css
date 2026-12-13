@@ -71,6 +71,65 @@
   min-width: min(760px, 100vw - 48px);
 }
 
+.modal-backdrop.modal-stepper {
+  --modal-step-zone-width: 88px;
+  --modal-stepper-room: calc(2 * var(--modal-step-zone-width));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-stepper > .modal.resizable {
+  min-width: min(560px, 100% - var(--modal-stepper-room));
+  max-width: calc(100% - var(--modal-stepper-room));
+}
+
+.modal-stepper > .ticket-modal.resizable {
+  min-width: min(760px, 100% - var(--modal-stepper-room));
+}
+
+.modal-step-zone {
+  flex: 0 0 var(--modal-step-zone-width);
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+
+.modal-step-zone.previous {
+  justify-content: flex-start;
+}
+
+.modal-step-zone.next {
+  justify-content: flex-end;
+}
+
+.modal-step-button {
+  pointer-events: none;
+}
+
+.modal-step-zone.previous .modal-step-button {
+  transform: translateX(100%);
+}
+
+.modal-step-zone.next .modal-step-button {
+  transform: translateX(-100%);
+}
+
+.modal-step-zone.shown .modal-step-button,
+.modal-step-zone .modal-step-button:focus-visible {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-step-zone.previous .modal-step-button,
+  .modal-step-zone.next .modal-step-button {
+    transform: none;
+    transition: opacity 200ms ease-out;
+  }
+}
+
 .ticket-modal-header {
   display: flex;
   align-items: center;
