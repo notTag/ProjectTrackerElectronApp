@@ -40,12 +40,14 @@ import {
   type SwimLane
 } from '@/shared/projectTypes'
 import { useBackdropPress } from './backdropPress'
+import ModalStepZone from './ModalStepZone.vue'
+import { NO_NEIGHBOURS, type NeighbourIds } from './neighbourIds'
 import { useBoardContext } from './boardContext'
 import { lanePublishButton } from './lanePublishButton'
 import { useRowConfirm } from '@/components/rowConfirm'
 
-const props = defineProps<{ lane: SwimLane }>()
-const emit = defineEmits<{ close: []; delete: [lane: SwimLane] }>()
+const props = defineProps<{ lane: SwimLane; neighbours: NeighbourIds }>()
+const emit = defineEmits<{ close: []; delete: [lane: SwimLane]; step: [laneId: string] }>()
 
 const {
   store,
@@ -262,6 +264,8 @@ const restoreAppOrchestratorPrompt = (lane: SwimLane) => {
   editLane(lane, { currentAgentOrchestratorPrompt: '' })
 }
 
+const stepTargets = computed(() => (laneFieldsMenuOpen.value ? NO_NEIGHBOURS : props.neighbours))
+
 // BoardView's single Escape handler calls this at its place in the order.
 defineExpose({
   closeMenuOnEscape: () => {
@@ -275,7 +279,17 @@ defineExpose({
 </script>
 
 <template>
-  <div class="modal-backdrop" @pointerdown="notePressTarget" @click.self="closeIfPressStartedOnBackdrop(() => emit('close'))">
+  <div
+    class="modal-backdrop modal-stepper"
+    @pointerdown="notePressTarget"
+    @click="closeIfPressStartedOnBackdrop(() => emit('close'))"
+  >
+    <ModalStepZone
+      side="previous"
+      label="Previous lane"
+      :target-id="stepTargets.previousId"
+      @step="emit('step', $event)"
+    />
     <section v-edge-resize="'lane'" class="modal lane-modal resizable" :class="{ expanded: laneModalExpanded }">
       <div class="ticket-modal-header">
         <p class="eyebrow">Swim lane</p>
@@ -732,5 +746,11 @@ defineExpose({
         <button @click="emit('close')">Done</button>
       </div>
     </section>
+    <ModalStepZone
+      side="next"
+      label="Next lane"
+      :target-id="stepTargets.nextId"
+      @step="emit('step', $event)"
+    />
   </div>
 </template>

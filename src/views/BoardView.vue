@@ -22,6 +22,7 @@ import TicketContextMenu, { type MenuPoint } from '@/components/board/TicketCont
 import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
+import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
 import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
 import { uiDemoPanelOpen } from '@/uiDemo'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
@@ -140,6 +141,19 @@ watch(laneDraftName, (name) => {
 
 const openTicket = computed(() => board.value.tickets.find((ticket) => ticket.id === openTicketId.value) ?? null)
 const openLane = computed(() => laneColumns.value.find((lane) => lane.id === openLaneId.value) ?? null)
+const openTicketNeighbours = computed(() => {
+  const ticket = openTicket.value
+  if (!ticket || ticketPendingDeletion.value) return NO_NEIGHBOURS
+  const laneTicketIds = ticketsInLane(ticket.laneId).map((laneTicket) => laneTicket.id)
+  return neighbourIds(laneTicketIds, ticket.id)
+})
+
+const openLaneNeighbours = computed(() => {
+  if (lanePendingDeletion.value) return NO_NEIGHBOURS
+  const boardLaneIds = visibleLanes.value.map((lane) => lane.id)
+  return neighbourIds(boardLaneIds, openLaneId.value)
+})
+
 const anyModalOpen = computed(
   () =>
     Boolean(
@@ -744,7 +758,9 @@ const launchTerminalAutoRun = async (
     :ticket="openTicket"
     :board-view="boardView"
     :initial-image-error="openTicketImageError"
+    :neighbours="openTicketNeighbours"
     @close="closeModals"
+    @step="openTicketId = $event"
     @delete="ticketPendingDeletion = $event"
     @clone="cloneTicket"
   />
@@ -773,7 +789,9 @@ const launchTerminalAutoRun = async (
     v-if="openLane"
     ref="laneSettingsComponent"
     :lane="openLane"
+    :neighbours="openLaneNeighbours"
     @close="openLaneId = null"
+    @step="openLaneId = $event"
     @delete="lanePendingDeletionId = $event.id"
   />
 

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
 import LaneSettingsModal from './LaneSettingsModal.vue'
+import { NO_NEIGHBOURS } from './neighbourIds'
 
 const editLane = vi.fn()
 const saveDefaultOrchestratorPrompt = vi.fn(async () => true)
@@ -33,7 +34,7 @@ vi.mock('./boardContext', () => ({
 const laneWith = (fullAuto: boolean): SwimLane => ({ id: 'build', name: 'Build', position: 0, agentPrompt: '', agentFilePath: '', fullAuto }) as SwimLane
 
 const mountLane = (lane: SwimLane) =>
-  shallowMount(LaneSettingsModal, { props: { lane }, global: { stubs: { FullAutoToggle: false } } })
+  shallowMount(LaneSettingsModal, { props: { lane, neighbours: NO_NEIGHBOURS }, global: { stubs: { FullAutoToggle: false } } })
 
 describe('LaneSettingsModal Full auto', () => {
   beforeEach(() => {

@@ -71,6 +71,8 @@ import { ipcErrorMessage } from '@/shared/ipcError'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
 import AttachmentThumb from './AttachmentThumb.vue'
 import WorkflowMoveDialog from './WorkflowMoveDialog.vue'
+import ModalStepZone from './ModalStepZone.vue'
+import { NO_NEIGHBOURS, type NeighbourIds } from './neighbourIds'
 import { formatDuration, laneTimeTotals } from '@/shared/laneTime'
 import { useLaneClock } from './laneClock'
 
@@ -79,8 +81,9 @@ const props = defineProps<{
   boardView: 'lanes' | 'graph'
   // An upload that failed while the new-ticket draft saved: shown on the ticket it belongs to.
   initialImageError?: string | null
+  neighbours: NeighbourIds
 }>()
-const emit = defineEmits<{ close: []; delete: [ticket: Ticket]; clone: [ticket: Ticket] }>()
+const emit = defineEmits<{ close: []; delete: [ticket: Ticket]; clone: [ticket: Ticket]; step: [ticketId: string] }>()
 
 const {
   store,
@@ -508,6 +511,10 @@ watch(() => props.ticket.id, () => {
   workflowMove.value = null
 })
 
+const showsStepZones = computed(() => props.boardView !== 'graph')
+const nestedDialogOpen = computed(() => modalFieldsMenuOpen.value || Boolean(workflowMove.value))
+const stepTargets = computed(() => (nestedDialogOpen.value ? NO_NEIGHBOURS : props.neighbours))
+
 const startWorkflowMove = (select: HTMLSelectElement) => {
   const pickedWorkflow = boardWorkflows(board.value).find((workflow) => workflow.id === select.value)
   select.value = ticketWorkflowId.value
@@ -550,12 +557,19 @@ defineExpose({
 <template>
   <div
     class="modal-backdrop"
-    :class="{ 'graph-ticket-panel': boardView === 'graph' }"
+    :class="{ 'graph-ticket-panel': boardView === 'graph', 'modal-stepper': showsStepZones }"
     :style="boardView === 'graph' ? graphPanelStyle : undefined"
     @pointerdown="notePressTarget"
-    @click.self="closeIfPressStartedOnBackdrop(() => emit('close'))"
+    @click="closeIfPressStartedOnBackdrop(() => emit('close'))"
   >
     <GraphPanelResizeHandle v-if="boardView === 'graph'" />
+    <ModalStepZone
+      v-if="showsStepZones"
+      side="previous"
+      label="Previous ticket"
+      :target-id="stepTargets.previousId"
+      @step="emit('step', $event)"
+    />
     <!-- Refresh before editing so fields include writes from other processes. -->
     <section
       v-edge-resize="'ticket'"
@@ -1055,6 +1069,13 @@ defineExpose({
         <button @click="emit('close')">Done</button>
       </div>
     </section>
+    <ModalStepZone
+      v-if="showsStepZones"
+      side="next"
+      label="Next ticket"
+      :target-id="stepTargets.nextId"
+      @step="emit('step', $event)"
+    />
     <WorkflowMoveDialog
       v-if="workflowMove"
       :board="board"

@@ -6,7 +6,9 @@ export const useBackdropPress = () => {
 
   const notePressTarget = (event: PointerEvent) => {
     const isEdgeResize = event.defaultPrevented
-    pressStartedOnBackdrop = event.target === event.currentTarget && !isEdgeResize
+    const pressedTarget = event.target as HTMLElement
+    const isBackdropArea = pressedTarget === event.currentTarget || 'backdrop' in pressedTarget.dataset
+    pressStartedOnBackdrop = isBackdropArea && !isEdgeResize
   }
 
   const closeIfPressStartedOnBackdrop = (close: () => void) => {
