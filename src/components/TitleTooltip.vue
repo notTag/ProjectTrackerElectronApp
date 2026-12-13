@@ -23,7 +23,7 @@ const setBubble = (visible: boolean) => {
 
 const stashTitle = (element: HTMLElement, title: string) => {
   element.dataset.titleTip = title
-  element.removeAttribute('title')
+  element.setAttribute('title', '')
   if (bubble.value) bubble.value.textContent = title
   titleWatcher.takeRecords()
 }

@@ -107,7 +107,7 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 - The bubble is the same `.tooltip-bubble` the ⓘ InfoTip uses: raised surface, border, 6px radius, soft shadow, 0.75rem text, max 280px wide, line breaks kept. Placed below the element, left-aligned, flipping to stay on screen, hidden when the element scrolls out of view.
 - Shows after 400 ms of hover or keyboard focus (`:focus-visible`); hides at once on pointer leave, mousedown, window blur or Escape. After Escape or a click it stays hidden until the pointer leaves. Escape only stops propagating when the tooltip came from keyboard focus, so it still closes a modal from hover.
 - Works on disabled buttons, where the tooltip explains why the action is blocked.
-- While pending or shown, the element's `title` moves to `data-title-tip` (so no native tooltip doubles it) and `aria-describedby` points at the bubble; both are restored exactly afterwards. A `title` that changes meanwhile updates the bubble. Empty or whitespace titles show nothing.
+- While pending or shown, the element's `title` moves to `data-title-tip` and is left empty (so no native tooltip doubles it, and a title the app removes meanwhile stays removed) and `aria-describedby` points at the bubble; both are restored exactly afterwards. A `title` that changes meanwhile updates the bubble. Empty or whitespace titles show nothing.
 - Not covered: the drag-region title strip (no pointer events) and native UI outside the page (menu bar, window buttons, file dialogs).
 
 ---

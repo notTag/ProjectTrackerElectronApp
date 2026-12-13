@@ -52,7 +52,7 @@ describe('TitleTooltip', () => {
 
     expect(bubbleShowing()).toBe(true)
     expect(bubble().textContent).toBe('Why it is disabled')
-    expect(button.hasAttribute('title')).toBe(false)
+    expect(button.getAttribute('title')).toBe('')
     expect(button.dataset.titleTip).toBe('Why it is disabled')
     expect(button.getAttribute('aria-describedby')).toBe(`hint ${bubble().id}`)
   })
@@ -84,7 +84,18 @@ describe('TitleTooltip', () => {
     await Promise.resolve()
 
     expect(bubble().textContent).toBe('An agent is running on this ticket.')
+    expect(button.getAttribute('title')).toBe('')
+  })
+
+  it('drops the title for good when it is removed while showing', async () => {
+    hoverAndWait()
+
+    button.removeAttribute('title')
+    await Promise.resolve()
+
+    expect(bubbleShowing()).toBe(false)
     expect(button.hasAttribute('title')).toBe(false)
+    expect(button.hasAttribute('data-title-tip')).toBe(false)
   })
 
   it('stays dismissed after Escape until the pointer leaves', () => {
