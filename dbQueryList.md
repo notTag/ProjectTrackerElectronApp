@@ -82,3 +82,26 @@ UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='57b2945e-537c-4
 SELECT lane_id FROM tickets WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #264 (Merge Request Review lane)
+```sql
+-- ownership check (start + pre-merge)
+SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=264;
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=264;
+PRAGMA table_info(tickets);
+SELECT pull_request_url, pull_request_state FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=264;
+-- PR link
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/292', updated_at='<now>' WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
+SELECT pull_request_url FROM tickets WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
+PRAGMA integrity_check;
+-- isolated app copy for local verification
+.backup '<scratchpad>/userdata/project-tracker.sqlite'
+DELETE FROM user_paths WHERE kind='scan';  -- on the scratchpad copy only
+-- post-merge lane move
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='<in-dev-env lane id>', updated_at='<now>' WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446' AND lane_id='in-pr';
+SELECT lane_id FROM tickets WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
+PRAGMA integrity_check;
+```
