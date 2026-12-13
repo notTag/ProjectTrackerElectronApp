@@ -306,7 +306,38 @@ export interface HeadlessAutoRunEntry {
   ticket: Ticket
   prompt: string
   branchName: string
+  sessionName?: string
   machine?: string
+}
+
+export type HeadlessOrchestratorStatus = 'running' | 'failed' | 'stopped' | 'ended'
+
+export interface HeadlessOrchestratorRun {
+  agentId: string
+  backgroundId?: string
+  sessionName: string
+  startedAt: string
+  at: string
+  status: HeadlessOrchestratorStatus
+  output: string
+  host?: string
+}
+
+export interface BackgroundAgentLaunch {
+  agentId: string
+  model?: string
+  prompt: string
+  sessionName: string
+}
+
+export interface BackgroundAgentStart {
+  started: boolean
+  backgroundId?: string
+  output: string
+}
+
+export interface HeadlessOrchestratorLaunch extends BackgroundAgentLaunch {
+  machine: string
 }
 
 export interface AutoRunLaunchEntry {
@@ -333,9 +364,16 @@ export const buildHeadlessAutoRunEntry = (
   useWorktrees: boolean
 ): HeadlessAutoRunEntry => {
   const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees)
-  const prompt = ticketAgentPrompt(ticketAsRun, lane, context)
-  return { ticket, prompt, branchName }
+  const sessionName = ticketSessionName(ticket, lane)
+  const prompt = ticketAgentPrompt(ticketAsRun, lane, { ...context, headlessSessionName: sessionName })
+  return { ticket, prompt, branchName, sessionName }
 }
+
+export const headlessOrchestratorEntries = (entries: HeadlessAutoRunEntry[]): AutoRunLaunchEntry[] =>
+  entries.map(({ ticket, branchName, sessionName }) => ({
+    ticket,
+    launch: { number: ticket.number, branchName, command: '', title: sessionName }
+  }))
 
 export const buildAutoRunLaunch = (
   ticket: Ticket,

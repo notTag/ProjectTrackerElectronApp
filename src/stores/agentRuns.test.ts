@@ -442,6 +442,77 @@ describe('autoRunLaneHeadless', () => {
     expect(store.notice).toBe('Auto Run started 1 headless run on box, one worktree each.')
   })
 
+  describe('with a headless orchestrator', () => {
+    const orchestratorLaunch = {
+      agentId: 'claude-code',
+      model: 'opus',
+      prompt: 'Watch the lane.',
+      sessionName: 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94',
+      machine: 'local'
+    }
+    const headlessEntry = () => ({ ...entry(), sessionName: '7-In-Development' })
+
+    it('starts the orchestrator in the background, records it on the lane, and names each ticket run', async () => {
+      api.startBackgroundAgent.mockResolvedValue({ started: true, backgroundId: '8ac806af', output: 'backgrounded · 8ac806af' })
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('dev')
+
+      await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [headlessEntry()], false, orchestratorLaunch)
+      await flushLaunches()
+
+      const { machine: _machine, ...backgroundLaunch } = orchestratorLaunch
+      expect(api.startBackgroundAgent).toHaveBeenCalledWith(PROJECT_PATH, backgroundLaunch, undefined)
+      expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')).toMatchObject({
+        status: 'running',
+        backgroundId: '8ac806af',
+        sessionName: orchestratorLaunch.sessionName
+      })
+      const sessionName = api.runTicketAgent.mock.calls[0][7]
+      expect(sessionName).toBe('7-In-Development')
+      expect(store.notice).toBe('Auto Run started 1 headless run plus a headless orchestrator.')
+    })
+
+    it("hands tickets to the lane's headless orchestrator still running instead of starting another", async () => {
+      api.runningBackgroundAgents.mockResolvedValue(['8ac806af'])
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('dev')
+      const runningRecord = { ...orchestratorLaunch, backgroundId: '8ac806af', startedAt: 'then', at: 'then', status: 'running' as const, output: '' }
+      await store.saveHeadlessOrchestratorRun(PROJECT_PATH, 'dev', runningRecord)
+
+      await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [headlessEntry()], false, orchestratorLaunch)
+      await flushLaunches()
+
+      expect(api.startBackgroundAgent).not.toHaveBeenCalled()
+      expect(store.notice).toBe('Auto Run started 1 headless run (handed to the headless orchestrator already running).')
+    })
+
+    it('stops a running orchestrator by its background id and marks it stopped', async () => {
+      api.stopBackgroundAgent.mockResolvedValue({ stopped: true, output: 'stopped 8ac806af' })
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('dev')
+      const runningRecord = { ...orchestratorLaunch, backgroundId: '8ac806af', startedAt: 'then', at: 'then', status: 'running' as const, output: '' }
+      await store.saveHeadlessOrchestratorRun(PROJECT_PATH, 'dev', runningRecord)
+
+      await store.stopHeadlessOrchestrator(PROJECT_PATH, 'dev')
+
+      expect(api.stopBackgroundAgent).toHaveBeenCalledWith(PROJECT_PATH, 'claude-code', '8ac806af', undefined)
+      expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')?.status).toBe('stopped')
+    })
+
+    it('records a failed orchestrator start and still runs the tickets', async () => {
+      api.startBackgroundAgent.mockResolvedValue({ started: false, output: 'Workspace not trusted.' })
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('dev')
+
+      await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [headlessEntry()], false, orchestratorLaunch)
+      await flushLaunches()
+
+      expect(store.headlessOrchestratorRun(PROJECT_PATH, 'dev')?.status).toBe('failed')
+      expect(store.error).toBe('Headless orchestrator did not start: Workspace not trusted.')
+      expect(api.runTicketAgent).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('starts no headless run when one of its machines cannot be reached', async () => {
     api.listMachines.mockResolvedValue({ machines: [], sshConfigPath: '', configHosts: ['box'], remoteRepoPaths: {} })
     api.testMachine.mockResolvedValueOnce({ ok: false, message: 'Cannot reach box over SSH: timed out' })

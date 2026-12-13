@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import LaneCardList from '@/components/LaneCardList.vue'
+import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
 import TicketCard from '@/components/TicketCard.vue'
 import { pageFindActive } from '@/pageFind'
 import {
@@ -271,6 +272,7 @@ defineExpose({
             ⚙
           </button>
         </header>
+        <HeadlessOrchestratorStatus :lane-id="lane.id" />
 
         <LaneCardList
           v-slot="{ ticket }"

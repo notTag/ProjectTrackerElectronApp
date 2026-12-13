@@ -19,6 +19,9 @@ import {
 } from './agents'
 import {
   buildAutoRunLaunch,
+  buildHeadlessAutoRunEntry,
+  HEADLESS_AUTO_RUN_ID,
+  headlessOrchestratorEntries,
   ticketTabTitle
 } from './autoRun'
 import { createHash } from 'node:crypto'
@@ -26,6 +29,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promptRules, rulesToPrompt } from './moveRules'
 import {
+  buildHeadlessOrchestratorLaunch,
   buildOrchestratorLaunch,
   laneInstructionsSection,
   laneOrchestratorPrompt,
@@ -642,6 +646,40 @@ describe('Auto Run orchestrator', () => {
         const corrupted = { ...inDev, orchestratorPollMinutes: badMinutes }
         expect(orchestratorPrompt(corrupted, entries, context('ghostty', 'Ghostty'))).toContain('every 2 minutes (sleep 120)')
       }
+    })
+  })
+
+  describe('buildHeadlessOrchestratorLaunch (#238)', () => {
+    const launchContext = { ...context(HEADLESS_AUTO_RUN_ID, 'Headless'), projectPath: '/code/app', appDefaultPrompt: CURRENT_ORCHESTRATOR_DEFAULT_PROMPT }
+    const orchestratorName = orchestratorSessionName(DEFAULT_AGENT, inDev, launchContext.projectPath)!
+    const headlessEntries = [ticket(12, 'First thing')].map((entry) =>
+      buildHeadlessAutoRunEntry(entry, inDev, { orchestratorName }, true)
+    )
+    const launch = buildHeadlessOrchestratorLaunch(
+      inDev,
+      headlessOrchestratorEntries(headlessEntries),
+      { agent: DEFAULT_AGENT, model: 'opus' },
+      launchContext,
+      'local'
+    )
+
+    it('names the headless orchestrator session as its ticket agents address it', () => {
+      expect(launch).toMatchObject({ agentId: 'claude-code', model: 'opus', sessionName: orchestratorName, machine: 'local' })
+      expect(headlessEntries[0].prompt).toContain(`Your orchestrator is "${orchestratorName}"`)
+      expect(headlessEntries[0].prompt).not.toContain('No orchestrator is watching this ticket')
+    })
+
+    it('words the headless orchestrator prompt by session and run status, never by tab', () => {
+      expect(launch.prompt).toContain('#12 First thing — session "12-In-Development" — branch t12-first-thing')
+      expect(launch.prompt).toContain('Headless run: there are no tabs.')
+      expect(launch.prompt).toContain('$.status')
+      expect(launch.prompt).toMatchSnapshot()
+    })
+
+    it('tells the headless ticket agent to wait for the orchestrator with tool calls', () => {
+      expect(headlessEntries[0].sessionName).toBe('12-In-Development')
+      expect(headlessEntries[0].prompt).toContain('Never end your turn to wait.')
+      expect(headlessEntries[0].prompt).toMatchSnapshot()
     })
   })
 
