@@ -85,7 +85,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
       <strong>{{ active.name }}</strong>
       <span v-if="active.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
     </button>
-    <div v-if="open" class="filter-popover" role="menu" aria-label="Workflows">
+    <div v-if="open" class="filter-popover workflow-menu" role="menu" aria-label="Workflows">
       <button
         v-for="workflow in workflows"
         :key="workflow.id"
