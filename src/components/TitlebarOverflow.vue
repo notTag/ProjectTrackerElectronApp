@@ -13,6 +13,7 @@ let titlebar: HTMLElement | null = null
 let widthNeededToExpand = 0
 
 const titlebarResizeObserver = new ResizeObserver(() => fitTitlebar())
+const titlebarContentObserver = new MutationObserver(() => fitTitlebar())
 
 const fitTitlebar = () => {
   if (!titlebar) return
@@ -42,13 +43,17 @@ watch(collapsed, (isCollapsed) => {
 
 onMounted(() => {
   titlebar = rootRef.value?.closest('.titlebar') ?? null
-  if (titlebar) titlebarResizeObserver.observe(titlebar)
+  if (titlebar) {
+    titlebarResizeObserver.observe(titlebar)
+    titlebarContentObserver.observe(titlebar, { childList: true, subtree: true, characterData: true })
+  }
   window.addEventListener('pointerdown', closeOnOutsideClick)
   void nextTick(fitTitlebar)
 })
 
 onBeforeUnmount(() => {
   titlebarResizeObserver.disconnect()
+  titlebarContentObserver.disconnect()
   window.removeEventListener('pointerdown', closeOnOutsideClick)
 })
 </script>

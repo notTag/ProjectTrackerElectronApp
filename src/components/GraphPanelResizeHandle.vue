@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted } from 'vue'
 import { clampGraphPanelWidth, graphPanelWidth } from '@/modalWidth'
 
 const KEYBOARD_STEP_PX = 16
 
-const handleRef = ref<HTMLElement | null>(null)
-
 function resizeTo(width: number) {
-  const graphWidth = handleRef.value?.parentElement?.clientWidth ?? window.innerWidth
+  const graphWidth = document.querySelector('.ticket-graph')?.clientWidth ?? window.innerWidth
   graphPanelWidth.value = clampGraphPanelWidth(width, graphWidth)
 }
 
@@ -60,7 +58,6 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepWithinWindow))
 
 <template>
   <div
-    ref="handleRef"
     class="graph-panel-resize-handle"
     role="separator"
     aria-orientation="vertical"
