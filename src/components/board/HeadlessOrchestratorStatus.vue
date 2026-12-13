@@ -31,28 +31,24 @@ const dismiss = () => store.saveHeadlessOrchestratorRun(projectPath.value, props
 </script>
 
 <template>
-  <details v-if="run" class="headless-orchestrator" :class="`is-${run.status}`">
-    <summary>
-      <span class="headless-orchestrator-label">Headless orchestrator {{ STATUS_LABELS[run.status] }}</span>
-      <button v-if="isRunning" class="secondary" :disabled="stopping" @click.prevent="stop">Stop</button>
-      <button v-else class="icon-button" title="Dismiss" aria-label="Dismiss headless orchestrator status" @click.prevent="dismiss">✕</button>
-    </summary>
-    <p class="field-hint">{{ run.sessionName }}</p>
-    <pre class="headless-orchestrator-output">{{ run.output }}</pre>
+  <details v-if="run" class="modal-section headless-orchestrator" :class="`is-${run.status}`">
+    <summary class="eyebrow">Headless orchestrator</summary>
+    <div class="modal-section-body">
+      <p class="headless-orchestrator-status">
+        <span class="headless-orchestrator-label">{{ run.sessionName }} · {{ STATUS_LABELS[run.status] }}</span>
+        <button v-if="isRunning" class="secondary" :disabled="stopping" @click="stop">Stop</button>
+        <button v-else class="secondary" @click="dismiss">Dismiss</button>
+      </p>
+      <pre class="headless-orchestrator-output">{{ run.output }}</pre>
+    </div>
   </details>
 </template>
 
 <style scoped>
-.headless-orchestrator {
-  margin: 0 0.5rem 0.5rem;
-  font-size: 0.8rem;
-}
-
-.headless-orchestrator summary {
+.headless-orchestrator-status {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  cursor: pointer;
 }
 
 .headless-orchestrator-label {
