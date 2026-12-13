@@ -57,6 +57,7 @@ export const IPC_CHANNELS = [
   'workflow:save',
   'workflow:clone',
   'workflow:delete',
+  'workflow:setDefault',
   'workflow:summaries',
   'lane-store:list',
   'lane-store:publish',

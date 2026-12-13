@@ -19,7 +19,7 @@ const mountModal = (defaultWorkflowId?: string) => {
   const workflows = [workflow('default', 'Development Workflow'), workflow('release', 'Release')]
   const board = { ...getBoard(seed, projectPath), workflows, activeWorkflowId: 'default', defaultWorkflowId }
   store.state = { ...seed, boards: { [projectPath]: board } }
-  store.setDefaultWorkflow = vi.fn(async () => [])
+  store.setDefaultWorkflow = vi.fn(async () => true)
   const wrapper = mount(WorkflowsModal, { props: { projectPath }, global: { plugins: [pinia] } })
   return { store, wrapper }
 }
