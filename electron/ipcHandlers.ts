@@ -23,6 +23,7 @@ import {
   TICKET_PATCH_KEYS,
   invalidPatchError,
   isAutoRunTicketLaunch,
+  isNewProjectRequest,
   isProjectPatch,
   isProjectTrackerState,
   isStringArray,
@@ -40,6 +41,7 @@ import {
   run
 } from './launchers.js'
 import { firstCommitDay, metricWindows, prCounts, pullRequestTimestamps, runningAgentsByProject } from './metrics.js'
+import { createProject } from './newProject.js'
 import { openProjectIn } from './openIn.js'
 import {
   defaultConfigHostLister,
@@ -863,6 +865,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     'dialog:pick-scan-directory': async () => {
       const picked = await dependencies.pickDirectory()
       return picked === null ? null : normalizePath(picked)
+    },
+
+    'project:create': async (payload, { repository }) => {
+      if (!isNewProjectRequest(payload)) throw new Error('Invalid new project payload.')
+      const state = repository.getState()
+      const projectPaths = state.snapshot.projects.map((project) => project.path)
+      const scope = { scanDirectories: state.scanDirectories, projectPaths, hiddenPaths: state.hiddenPaths }
+      return createProject(payload, scope)
     },
 
     'project:open-in': (payload, { repository }) => {

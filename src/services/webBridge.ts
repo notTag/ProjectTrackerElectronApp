@@ -137,6 +137,7 @@ export const webBridge = {
   onScanProgress: (callback) => subscribe('scan-progress', (progress) => callback(progress as ScanProgress)),
   cancelScan: () => invoke('projects:scan-cancel'),
   pickScanDirectory: () => invoke('dialog:pick-scan-directory'),
+  createProject: (request) => invoke('project:create', request),
   openProjectIn: (projectPath, targetId, command, title, remote) =>
     invoke('project:open-in', { projectPath, targetId, command, title, ...remote }),
   autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths) =>

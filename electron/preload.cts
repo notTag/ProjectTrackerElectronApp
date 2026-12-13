@@ -9,6 +9,7 @@ import type {
   ProjectWritePatch,
   RemoteTarget,
   SavedMachine,
+  NewProjectRequest,
   ScanProgress,
   SwimLane,
   TerminalTab,
@@ -111,6 +112,7 @@ contextBridge.exposeInMainWorld('projectTracker', {
   },
   cancelScan: () => invokePlain('projects:scan-cancel'),
   pickScanDirectory: () => invokePlain('dialog:pick-scan-directory'),
+  createProject: (request: NewProjectRequest) => invokePlain('project:create', request),
   openProjectIn: (projectPath: string, targetId: string, command?: string, title?: string, remote?: RemoteTarget) =>
     invokePlain('project:open-in', { projectPath, targetId, command, title, ...remote }),
   autoRunLane: (
