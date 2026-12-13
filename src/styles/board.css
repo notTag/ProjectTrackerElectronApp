@@ -292,11 +292,11 @@ button.workflow-label:focus-visible {
   transition: width 200ms ease-out;
 }
 
-.board:not(.board-gesture-active) .lane-column:hover {
+.lane-column:hover {
   width: calc(var(--lane-width) * (1 + var(--ui-lane-hover-grow, 5) / 100));
 }
 
-.board-gesture-active .lane-column {
+.board-lane-resizing .lane-column {
   transition: none;
 }
 
