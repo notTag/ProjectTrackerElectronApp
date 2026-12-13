@@ -150,8 +150,12 @@ export const webBridge = {
   testMachine: (machineRef) => invoke('machines:test', machineRef),
   prepareTicketWorktrees: (projectPath, tickets, remote) =>
     invoke('lane:prepare-worktrees', { projectPath, tickets, ...remote }),
-  runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd, remote) =>
-    invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, cwd, ...remote }),
+  runTicketAgent: (projectPath, agentId, prompt, model, sessionId, cwd, remote, sessionName) =>
+    invoke('ticket:run-agent', { projectPath, agentId, prompt, model, sessionId, sessionName, cwd, ...remote }),
+  startBackgroundAgent: (projectPath, launch, remote) => invoke('agent:start-background', { projectPath, ...launch, ...remote }),
+  stopBackgroundAgent: (projectPath, agentId, backgroundId, remote) =>
+    invoke('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
+  runningBackgroundAgents: (projectPath, agentId, remote) => invoke('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback) => subscribe('agent-retry', (notice) => callback(notice as AgentRetryEvent)),
   appStartedAt: () => invoke('app:started-at'),
   getDatabasePath: () => invoke('app:database-path'),

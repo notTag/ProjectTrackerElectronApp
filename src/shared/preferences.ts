@@ -1,4 +1,4 @@
-import type { BoardAutoRunDefaults } from './autoRun.js'
+import type { BoardAutoRunDefaults, HeadlessOrchestratorRun } from './autoRun.js'
 import type { ProjectTrackerState } from './projects.js'
 
 // What a ticket card can show on the board. Ids are persisted, so renaming one
@@ -107,6 +107,7 @@ export interface BoardPreferences {
   hiddenLaneModalFieldsByLane: Record<string, LaneModalField[]>
   hiddenFilterControls: BoardFilterControl[]
   autoRunDefaults?: BoardAutoRunDefaults
+  headlessOrchestrators?: Record<string, HeadlessOrchestratorRun>
 }
 
 const ALL_CARD_FIELDS = TICKET_CARD_FIELDS.map((field) => field.id)

@@ -32,8 +32,8 @@ export const graphPanelStyle = computed(() => (graphPanelWidth.value === null ? 
 const GRAPH_PANEL_MIN_PX = 280
 const GRAPH_CANVAS_MIN_PX = 320
 
-export function clampGraphPanelWidth(width: number, windowWidth: number) {
-  const widestPanel = windowWidth - GRAPH_CANVAS_MIN_PX
+export function clampGraphPanelWidth(width: number, graphWidth: number) {
+  const widestPanel = graphWidth - GRAPH_CANVAS_MIN_PX
   const notWiderThanWindowAllows = Math.min(width, widestPanel)
   return Math.max(GRAPH_PANEL_MIN_PX, notWiderThanWindowAllows)
 }

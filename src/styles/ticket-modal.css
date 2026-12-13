@@ -705,7 +705,7 @@ span.ticket-image-thumb {
 .graph-details-heading { margin: 18px 0 4px; font-size: 13px; color: var(--color-text-muted); }
 .graph-transition { margin: 4px 0; }
 .graph-back { margin-bottom: 12px; }
-.graph-details { width: 340px; flex-shrink: 0; padding: 20px; border-left: 1px solid var(--color-text-muted); overflow: auto; max-height: calc(100vh - 210px); }
+.graph-details { width: clamp(280px, 30%, 340px); flex-shrink: 0; padding: 20px; border-left: 1px solid var(--color-text-muted); overflow: auto; max-height: calc(100vh - 210px); }
 .graph-details h2 { overflow-wrap: anywhere; }
 .graph-rule {
   --rule-gap: 6px;
@@ -755,6 +755,7 @@ span.ticket-image-thumb {
 
 .page-find {
   position: fixed;
+  max-width: calc(100vw - 40px);
   top: 60px;
   right: 20px;
   z-index: 1000;
@@ -767,7 +768,7 @@ span.ticket-image-thumb {
   background: var(--color-surface-raised);
   box-shadow: 0 4px 18px #0002;
 }
-.page-find input { width: 220px; }
+.page-find input { width: clamp(140px, 20vw, 220px); }
 .page-find span { min-width: 65px; color: var(--color-text-muted); font-size: .8rem; }
 .page-find button { padding: 0 12px; }
 
@@ -827,18 +828,6 @@ span.ticket-image-thumb {
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .auto-run-columns {
-    grid-auto-flow: row;
-  }
-
-  .auto-run-column + .auto-run-column::before {
-    inset: -13px 0 auto;
-    border-left: 0;
-    border-top: 1px solid var(--color-border);
-  }
 }
 
 /* The fast-forward glyph is drawn larger than the ⚙ text glyph, so it drops
