@@ -153,7 +153,9 @@ const ticketsSentence = (ticketCount: number) => {
 
 const deleteTitle = (workflow: WorkflowSummary) => {
   if (agentsRunning.value) return workflowBlockedTitle('Deleting a workflow', runningItems.value)
-  const fallbackSentence = workflow.id === active.value.id ? ' The board switches to Development Workflow first.' : ''
+  const defaultWorkflow = workflows.value.find((candidate) => candidate.id === DEFAULT_WORKFLOW_ID)
+  const fallbackSentence =
+    workflow.id === active.value.id ? ` The board switches to ${defaultWorkflow?.name} first.` : ''
   return `You are deleting ${workflow.name}. ${ticketsSentence(ticketCountOf(workflow.id))}${fallbackSentence}`
 }
 
@@ -179,6 +181,7 @@ const renameProblem = computed(() => {
 
 const startRename = async (workflow: WorkflowSummary) => {
   cancelRowConfirm()
+  draftAction.value = null
   renamingWorkflowId.value = workflow.id
   renameDraft.value = workflow.name
   await nextTick()
