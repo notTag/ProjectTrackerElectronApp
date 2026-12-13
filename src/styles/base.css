@@ -407,6 +407,13 @@ button.secondary:not(:disabled):hover,
   line-height: 1;
 }
 
+.workflow-picker .filter-trigger strong {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: normal;
+}
+
 .filter-popover {
   position: absolute;
   z-index: 10;
