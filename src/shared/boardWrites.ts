@@ -87,7 +87,7 @@ export const boardWrites = (before: ProjectBoard, after: ProjectBoard): BoardWri
   for (const ticket of after.tickets) {
     const previous = beforeTicketById.get(ticket.id)
     if (!previous) {
-      ticketCreates.push({ kind: 'ticket:create', ticket })
+      ticketCreates.push({ kind: 'ticket:create', ticket: withoutLaneVisits(ticket) })
       continue
     }
     if (ticket === previous) continue
