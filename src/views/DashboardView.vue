@@ -3,10 +3,13 @@ import DOMPurify from 'dompurify'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { morphingProjectPath } from '@/boardMorph'
+
 import CardMetrics from '@/components/CardMetrics.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import OfflineBadge from '@/components/OfflineBadge.vue'
 import MessageBanners from '@/components/MessageBanners.vue'
+import ModalTransition from '@/components/ModalTransition.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import ProjectToolbar from '@/components/ProjectToolbar.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
@@ -516,7 +519,7 @@ const renderMarkdown = (markdown: string | null) => {
         v-for="project in displayProjects"
         :key="project.path"
         class="project-card"
-        :class="{ expanded: expandedProjectPath === project.path }"
+        :class="{ expanded: expandedProjectPath === project.path, morphing: morphingProjectPath === project.path }"
         @click="toggleProject(project)"
       >
         <div class="project-heading">
@@ -690,39 +693,43 @@ const renderMarkdown = (markdown: string | null) => {
       </div>
     </section>
 
-    <div v-if="onboardingOpen" class="modal-backdrop">
-      <section class="modal">
-        <p class="eyebrow">First launch</p>
-        <h2>Choose your projects folder</h2>
-        <p>Select the folder where your local projects live. You can skip this and use the seed snapshot until you scan.</p>
-        <div class="path-picker">
-          <input v-model="onboardingPath" placeholder="/Users/you/Code" />
-          <button class="secondary" @click="pickOnboardingPath">Browse</button>
-        </div>
-        <div class="modal-actions">
-          <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
-            <span>{{ scanProgressLabel }}</span>
-            <span v-if="store.scanProgress" class="scan-progress-path">{{ store.scanProgress.currentPath }}</span>
-          </span>
-          <button v-if="store.scanning" class="secondary" @click="store.cancelScan()">Cancel</button>
-          <button v-else class="secondary" @click="onboardingSkipped = true">Skip</button>
-          <button :disabled="!onboardingPath || store.scanning" @click="startFirstScan">
-            {{ store.scanning ? 'Scanning...' : 'Scan Folder' }}
-          </button>
-        </div>
-      </section>
-    </div>
+    <ModalTransition>
+      <div v-if="onboardingOpen" class="modal-backdrop">
+        <section class="modal">
+          <p class="eyebrow">First launch</p>
+          <h2>Choose your projects folder</h2>
+          <p>Select the folder where your local projects live. You can skip this and use the seed snapshot until you scan.</p>
+          <div class="path-picker">
+            <input v-model="onboardingPath" placeholder="/Users/you/Code" />
+            <button class="secondary" @click="pickOnboardingPath">Browse</button>
+          </div>
+          <div class="modal-actions">
+            <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
+              <span>{{ scanProgressLabel }}</span>
+              <span v-if="store.scanProgress" class="scan-progress-path">{{ store.scanProgress.currentPath }}</span>
+            </span>
+            <button v-if="store.scanning" class="secondary" @click="store.cancelScan()">Cancel</button>
+            <button v-else class="secondary" @click="onboardingSkipped = true">Skip</button>
+            <button :disabled="!onboardingPath || store.scanning" @click="startFirstScan">
+              {{ store.scanning ? 'Scanning...' : 'Scan Folder' }}
+            </button>
+          </div>
+        </section>
+      </div>
+    </ModalTransition>
 
-    <div v-if="directoryPendingRemoval" class="modal-backdrop" @click.self="directoryPendingRemoval = null">
-      <section class="modal">
-        <p class="eyebrow">Remove scan directory</p>
-        <h2>Would you like to delete this item?</h2>
-        <code>{{ directoryPendingRemoval }}</code>
-        <div class="modal-actions">
-          <button class="secondary" @click="directoryPendingRemoval = null">Cancel</button>
-          <button class="secondary danger" @click="removePendingDirectory">Delete</button>
-        </div>
-      </section>
-    </div>
+    <ModalTransition>
+      <div v-if="directoryPendingRemoval" class="modal-backdrop" @click.self="directoryPendingRemoval = null">
+        <section class="modal">
+          <p class="eyebrow">Remove scan directory</p>
+          <h2>Would you like to delete this item?</h2>
+          <code>{{ directoryPendingRemoval }}</code>
+          <div class="modal-actions">
+            <button class="secondary" @click="directoryPendingRemoval = null">Cancel</button>
+            <button class="secondary danger" @click="removePendingDirectory">Delete</button>
+          </div>
+        </section>
+      </div>
+    </ModalTransition>
   </main>
 </template>
