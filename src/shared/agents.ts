@@ -59,7 +59,7 @@ export const DEFAULT_AGENT: Agent = {
   sessionNameArgs: ['--name'],
   sessionArgs: ['--session-id', SESSION_ID_TOKEN],
   resumeArgs: ['--resume', SESSION_ID_TOKEN],
-  backgroundArgs: ['--bg', '--permission-mode', 'acceptEdits'],
+  backgroundArgs: ['--bg', '--permission-mode', 'auto'],
   backgroundStopArgs: ['stop'],
   backgroundListArgs: ['agents', '--json']
 }
