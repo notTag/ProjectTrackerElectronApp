@@ -135,8 +135,8 @@ export const agentForTicket = (ticket: Ticket, agents: Agent[]): Agent => findAg
 
 export interface TicketPromptContext {
   assigneeName?: string
-  // The board's project path, which the version instruction's SQL filters on.
   projectPath?: string
+  projectName?: string
   // The DB the version instruction points at. Evals swap in a throwaway one.
   databasePath?: string
   // This launch's session and tab, so the agent can name itself to the orchestrator (#124).
@@ -161,22 +161,27 @@ const orchestratorAddressInstruction = (orchestratorName: string): string =>
 const HEADLESS_WAIT_INSTRUCTION =
   'You run headless: your process ends when your turn ends, and after that no message can reach you. Whenever you wait for the orchestrator, keep your turn going with tool calls (sleep 60, then check again, in a loop) until its message arrives. Never end your turn to wait.'
 
-const headlessIdentityInstruction = (ticket: Ticket, sessionName: string, orchestratorName: string): string =>
+const ticketReference = (ticket: Ticket, projectName: string | undefined): string => {
+  const projectPart = projectName ? `, project ${projectName}` : ''
+  return `ticket #${ticket.number} (ticket id ${ticket.id}${projectPart})`
+}
+
+const headlessIdentityInstruction = (ticket: Ticket, context: TicketPromptContext, sessionName: string, orchestratorName: string): string =>
   [
     `Your session name is "${sessionName}".`,
     orchestratorAddressInstruction(orchestratorName),
-    `Include your session name, and "ticket #${ticket.number}", in every message to the orchestrator.`,
+    `Include your session name, and "${ticketReference(ticket, context.projectName)}", in every message to the orchestrator.`,
     HEADLESS_WAIT_INSTRUCTION
   ].join(' ')
 
 const sessionIdentityInstruction = (ticket: Ticket, context: TicketPromptContext): string => {
   if (context.orchestratorFailedToStart) return ORCHESTRATOR_FAILED_INSTRUCTION
   if (!context.orchestratorName) return NO_ORCHESTRATOR_INSTRUCTION
-  if (context.headlessSessionName) return headlessIdentityInstruction(ticket, context.headlessSessionName, context.orchestratorName)
+  if (context.headlessSessionName) return headlessIdentityInstruction(ticket, context, context.headlessSessionName, context.orchestratorName)
   const orchestratorAddress = orchestratorAddressInstruction(context.orchestratorName)
   if (!context.sessionId || !context.tabTitle) return orchestratorAddress
   const ownIdentity = `Your session id is ${context.sessionId}; your tab is "${context.tabTitle}".`
-  return `${ownIdentity} ${orchestratorAddress} Include both, and "ticket #${ticket.number}", in every message to the orchestrator.`
+  return `${ownIdentity} ${orchestratorAddress} Include both, and "${ticketReference(ticket, context.projectName)}", in every message to the orchestrator.`
 }
 
 // Only fields that carry a value become lines, so a bare ticket stays a short
@@ -187,6 +192,9 @@ const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketProm
   const imageLines = (ticket.images ?? []).map((imagePath) => `- ${imagePath}`)
   const lines = [
     `Ticket #${ticket.number}: ${ticket.title}`,
+    context.projectName ? `Project: ${context.projectName}` : '',
+    context.projectPath ? `Project id: ${context.projectPath}` : '',
+    `Ticket id: ${ticket.id}`,
     `Status: ${lane.name}`,
     context.assigneeName ? `Assignee: ${context.assigneeName}` : '',
     ticket.labels?.length ? `Labels: ${formatLabels(ticket.labels)}` : '',
@@ -271,7 +279,7 @@ const versionInstruction = (ticket: Ticket, context: TicketPromptContext): strin
   const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
   const updateSql =
     "UPDATE tickets SET version = '<X.Y.Z>', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
-    `WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND number = ${ticket.number};`
+    `WHERE id = ${sqlStringLiteral(ticket.id)};`
   const command = `sqlite3 ${quotedDatabasePath} ${shellQuote(updateSql)}`
   return [`${sentence} To set or change it:`, command].join('\n')
 }

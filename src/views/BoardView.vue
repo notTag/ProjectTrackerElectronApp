@@ -68,6 +68,7 @@ const router = useRouter()
 const {
   store,
   projectPath,
+  projectName,
   project,
   board,
   laneColumns,
@@ -99,7 +100,6 @@ const {
   clearFilterOf
 } = useBoardFilters({ board, laneColumns, laneIsHidden, projectPath, userId: () => store.state.userId })
 
-const projectTitle = computed(() => project.value?.name ?? projectPath.value.split('/').pop() ?? 'Board')
 const githubUrl = computed(() => project.value?.githubUrl)
 const pullingIssues = computed(() => Boolean(store.githubLoading[projectPath.value]))
 
@@ -627,7 +627,7 @@ const launchTerminalAutoRun = async (
 
 <template>
   <BoardTitlebar
-    :project-title="projectTitle"
+    :project-title="projectName"
     :github-url="githubUrl"
     :pulling-issues="pullingIssues"
     @new-ticket="startTicketDraft()"
@@ -669,7 +669,7 @@ const launchTerminalAutoRun = async (
 
     <TicketGraph
       v-if="boardView === 'graph'"
-      :project-name="projectTitle"
+      :project-name="projectName"
       :lanes="visibleLanes"
       :board-lanes="laneColumns"
       :tickets="visibleTickets"

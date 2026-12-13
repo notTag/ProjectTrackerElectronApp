@@ -6,6 +6,9 @@ exports[`assembled prompt: github-value-determination > bare 1`] = `
 - Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project Tracker ticket.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Github Value Determination
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -19,6 +22,9 @@ exports[`assembled prompt: github-value-determination > branch + worktree 1`] = 
 - Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project Tracker ticket.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Github Value Determination
 Branch: t7-add-the-thing
 Worktree: /eval/repo/.worktrees/t7
@@ -34,6 +40,9 @@ exports[`assembled prompt: github-value-determination > checklist 1`] = `
 - Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project Tracker ticket.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Github Value Determination
 Checklist:
 - [x] Write it
@@ -50,6 +59,9 @@ exports[`assembled prompt: github-value-determination > full auto 1`] = `
 - Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project Tracker ticket.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Github Value Determination
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -68,6 +80,9 @@ exports[`assembled prompt: idea > bare 1`] = `
 - When this agent ends, send a message to the Orchestrator agent letting them know that you have completed your work. Send your ticket number, current ticket status and next ticket status. Never exit or close your tab yourself. Tell the orchestrator agent whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Idea
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -89,6 +104,9 @@ exports[`assembled prompt: idea > branch + worktree 1`] = `
 - When this agent ends, send a message to the Orchestrator agent letting them know that you have completed your work. Send your ticket number, current ticket status and next ticket status. Never exit or close your tab yourself. Tell the orchestrator agent whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Idea
 Branch: t7-add-the-thing
 Worktree: /eval/repo/.worktrees/t7
@@ -112,6 +130,9 @@ exports[`assembled prompt: idea > checklist 1`] = `
 - When this agent ends, send a message to the Orchestrator agent letting them know that you have completed your work. Send your ticket number, current ticket status and next ticket status. Never exit or close your tab yourself. Tell the orchestrator agent whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Idea
 Checklist:
 - [x] Write it
@@ -136,6 +157,9 @@ exports[`assembled prompt: idea > full auto 1`] = `
 - When this agent ends, send a message to the Orchestrator agent letting them know that you have completed your work. Send your ticket number, current ticket status and next ticket status. Never exit or close your tab yourself. Tell the orchestrator agent whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Idea
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -153,6 +177,9 @@ exports[`assembled prompt: in-dev > bare 1`] = `
 - Wait for a message from the agent orchestrator for instructions.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Dev Env
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -165,6 +192,9 @@ exports[`assembled prompt: in-dev > branch + worktree 1`] = `
 - Wait for a message from the agent orchestrator for instructions.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Dev Env
 Branch: t7-add-the-thing
 Worktree: /eval/repo/.worktrees/t7
@@ -179,6 +209,9 @@ exports[`assembled prompt: in-dev > checklist 1`] = `
 - Wait for a message from the agent orchestrator for instructions.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Dev Env
 Checklist:
 - [x] Write it
@@ -194,6 +227,9 @@ exports[`assembled prompt: in-dev > full auto 1`] = `
 - Wait for a message from the agent orchestrator for instructions.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Dev Env
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -214,6 +250,9 @@ exports[`assembled prompt: in-development > bare 1`] = `
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Development
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -234,6 +273,9 @@ exports[`assembled prompt: in-development > branch + worktree 1`] = `
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Development
 Branch: t7-add-the-thing
 Worktree: /eval/repo/.worktrees/t7
@@ -256,6 +298,9 @@ exports[`assembled prompt: in-development > checklist 1`] = `
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Development
 Checklist:
 - [x] Write it
@@ -279,6 +324,9 @@ exports[`assembled prompt: in-development > full auto 1`] = `
 - As soon as you are done, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Development
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -327,6 +375,9 @@ exports[`assembled prompt: in-pr > bare 1`] = `
 7. As your very last action, message every running Orchestrator Agent watching this ticket that its PR is merged, so it can close the ticket's tabs. Never exit or close your tab yourself.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Merge Request
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -373,6 +424,9 @@ exports[`assembled prompt: in-pr > branch + worktree 1`] = `
 7. As your very last action, message every running Orchestrator Agent watching this ticket that its PR is merged, so it can close the ticket's tabs. Never exit or close your tab yourself.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Merge Request
 Branch: t7-add-the-thing
 Worktree: /eval/repo/.worktrees/t7
@@ -421,6 +475,9 @@ exports[`assembled prompt: in-pr > checklist 1`] = `
 7. As your very last action, message every running Orchestrator Agent watching this ticket that its PR is merged, so it can close the ticket's tabs. Never exit or close your tab yourself.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Merge Request
 Checklist:
 - [x] Write it
@@ -470,6 +527,9 @@ exports[`assembled prompt: in-pr > full auto 1`] = `
 7. As your very last action, message every running Orchestrator Agent watching this ticket that its PR is merged, so it can close the ticket's tabs. Never exit or close your tab yourself.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: Merge Request
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -485,6 +545,9 @@ exports[`assembled prompt: in-production > bare 1`] = `
 - Update the minor or patch fix version for all tickets in this lane.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Prod Env
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -498,6 +561,9 @@ exports[`assembled prompt: in-production > branch + worktree 1`] = `
 - Update the minor or patch fix version for all tickets in this lane.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Prod Env
 Branch: t7-add-the-thing
 Worktree: /eval/repo/.worktrees/t7
@@ -513,6 +579,9 @@ exports[`assembled prompt: in-production > checklist 1`] = `
 - Update the minor or patch fix version for all tickets in this lane.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Prod Env
 Checklist:
 - [x] Write it
@@ -529,6 +598,9 @@ exports[`assembled prompt: in-production > full auto 1`] = `
 - Update the minor or patch fix version for all tickets in this lane.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: In Prod Env
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -548,6 +620,9 @@ exports[`assembled prompt: prd > bare 1`] = `
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: PRD
 
 No orchestrator is watching this ticket: send no messages to other sessions.
@@ -568,6 +643,9 @@ exports[`assembled prompt: prd > branch + worktree 1`] = `
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: PRD
 Branch: t7-add-the-thing
 Worktree: /eval/repo/.worktrees/t7
@@ -590,6 +668,9 @@ exports[`assembled prompt: prd > checklist 1`] = `
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: PRD
 Checklist:
 - [x] Write it
@@ -613,6 +694,9 @@ exports[`assembled prompt: prd > full auto 1`] = `
 - As soon as you are done creating your PRD, send a message to the Orchestrator agent letting them know that you have completed your work. Never exit or close your tab yourself. Tell the Orchestrator whether it may close your tab: yes only if your final footer shows \`Open Questions: 0\`; otherwise tell it the questions that are open and stop with the open questions as the last thing on screen.
 
 Ticket #7: Add the thing
+Project: eval/repo
+Project id: /eval/repo
+Ticket id: snapshot-ticket
 Status: PRD
 
 No orchestrator is watching this ticket: send no messages to other sessions.

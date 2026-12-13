@@ -1,12 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`Auto Run orchestrator > app default prompt > fills the current version to a stable launch prompt 1`] = `
-"- You are the Auto Run orchestrator for the "In Development" lane of /Users/me/Code/it's-mine.
+"- You are the Auto Run orchestrator for the "In Development" lane of project Me/it-s-mine (project id /Users/me/Code/it's-mine).
 - You report only. Never write to the database, never move tickets, never edit files, never answer or message the ticket agents.
 - Watch this lane, not a fixed list. Launched with:
-  - #12 First thing — session <id> — tab "12-In-Development-First thing · <id>" — branch t12-first-thing
-  - #13 Second thing — session <id> — tab "13-In-Development-Second thing · <id>" — branch t13-second-thing
-- Followed tickets: start with 12, 13. Every pass, each ticket the ticket query shows in the in-dev lane joins them, including ones handed in after you started. A ticket whose agent messages you ("ticket #<N>") joins them too, even if it already left this lane.
+  - #12 First thing — id ticket-12 — session <id> — tab "12-In-Development-First thing · <id>" — branch t12-first-thing
+  - #13 Second thing — id ticket-13 — session <id> — tab "13-In-Development-Second thing · <id>" — branch t13-second-thing
+- Followed tickets: start with 12, 13. Every pass, each ticket the ticket query shows in the in-dev lane joins them, including ones handed in after you started. A ticket whose agent messages you ("ticket #<N> (ticket id <id>, project <name>)") joins them too, even if it already left this lane. Match agent messages by ticket id, not #<N>: other projects reuse ticket numbers.
   Keep following a ticket after it leaves this lane until it is done. In each query, replace <FOLLOWED> with the followed tickets that are not done yet (0 when none).
 - Board lanes (id — name — agent work):
   - in-dev — In Development — agent work: yes
@@ -14,7 +14,7 @@ exports[`Auto Run orchestrator > app default prompt > fills the current version 
   - done — Done — agent work: no
   - unassigned — No status — agent work: no
 - Ticket state (read-only):
-  sqlite3 -readonly "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" 'SELECT number, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/Users/me/Code/it'\\'''\\''s-mine'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
+  sqlite3 -readonly "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/Users/me/Code/it'\\'''\\''s-mine'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
 - PR state per ticket (use the branch_name from the database when it differs from the one above):
   gh pr list --head <branch> --state all --json number,url,state
 - Open tab titles in Ghostty:
@@ -53,18 +53,19 @@ exports[`Auto Run orchestrator > buildHeadlessOrchestratorLaunch (#238) > tells 
 "Build it.
 
 Ticket #12: First thing
+Ticket id: ticket-12
 Status: In Development
 Branch: t12-first-thing
 
-Your session name is "12-In-Development". Your orchestrator is "AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94": send orchestrator messages only to it, and never message, resume or wake any other session. Include your session name, and "ticket #12", in every message to the orchestrator. You run headless: your process ends when your turn ends, and after that no message can reach you. Whenever you wait for the orchestrator, keep your turn going with tool calls (sleep 60, then check again, in a loop) until its message arrives. Never end your turn to wait."
+Your session name is "12-In-Development". Your orchestrator is "AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94": send orchestrator messages only to it, and never message, resume or wake any other session. Include your session name, and "ticket #12 (ticket id ticket-12)", in every message to the orchestrator. You run headless: your process ends when your turn ends, and after that no message can reach you. Whenever you wait for the orchestrator, keep your turn going with tool calls (sleep 60, then check again, in a loop) until its message arrives. Never end your turn to wait."
 `;
 
 exports[`Auto Run orchestrator > buildHeadlessOrchestratorLaunch (#238) > words the headless orchestrator prompt by session and run status, never by tab 1`] = `
-"- You are the Auto Run orchestrator for the "In Development" lane of /code/app.
+"- You are the Auto Run orchestrator for the "In Development" lane of project Me/it-s-mine (project id /code/app).
 - You report only. Never write to the database, never move tickets, never edit files, never answer or message the ticket agents.
 - Watch this lane, not a fixed list. Launched with:
-  - #12 First thing — session "12-In-Development" — branch t12-first-thing
-- Followed tickets: start with 12. Every pass, each ticket the ticket query shows in the in-dev lane joins them, including ones handed in after you started. A ticket whose agent messages you ("ticket #<N>") joins them too, even if it already left this lane.
+  - #12 First thing — id ticket-12 — session "12-In-Development" — branch t12-first-thing
+- Followed tickets: start with 12. Every pass, each ticket the ticket query shows in the in-dev lane joins them, including ones handed in after you started. A ticket whose agent messages you ("ticket #<N> (ticket id <id>, project <name>)") joins them too, even if it already left this lane. Match agent messages by ticket id, not #<N>: other projects reuse ticket numbers.
   Keep following a ticket after it leaves this lane until it is done. In each query, replace <FOLLOWED> with the followed tickets that are not done yet (0 when none).
 - Board lanes (id — name — agent work):
   - in-dev — In Development — agent work: yes
@@ -72,12 +73,12 @@ exports[`Auto Run orchestrator > buildHeadlessOrchestratorLaunch (#238) > words 
   - done — Done — agent work: no
   - unassigned — No status — agent work: no
 - Ticket state (read-only):
-  sqlite3 -readonly "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" 'SELECT number, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
+  sqlite3 -readonly "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
 - PR state per ticket (use the branch_name from the database when it differs from the one above):
   gh pr list --head <branch> --state all --json number,url,state
 - Headless run: there are no tabs. Each ticket agent runs in the background under the session name listed above, and SendMessage reaches it only while it runs.
-  A ticket's agent is running while its run's lane id is this lane and its status is running (number, lane id, run lane id, run status):
-  sqlite3 -readonly "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" 'SELECT number, lane_id, json_extract(agent_run_json, '\\''$.laneId'\\''), json_extract(agent_run_json, '\\''$.status'\\'') FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
+  A ticket's agent is running while its run's lane id is this lane and its status is running (number, ticket id, lane id, run lane id, run status):
+  sqlite3 -readonly "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" 'SELECT number, id, lane_id, json_extract(agent_run_json, '\\''$.laneId'\\''), json_extract(agent_run_json, '\\''$.status'\\'') FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
   Wherever these instructions mention tabs: never close one, there are none.
   "Its tab is gone while it is still in this lane" means its run status is not running while it is still in this lane.
   Ignore any rule to keep your own tab open or never exit: you run in the background and stay reachable after your turn ends.

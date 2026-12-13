@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 
 import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { projectFolderName } from '@/components/board/boardFormat'
 import * as agentRuns from '@/stores/agentRuns'
 import * as githubSync from '@/stores/githubSync'
 import {
@@ -760,7 +761,12 @@ export const useProjectsStore = defineStore('projects', {
     promptContextFor(ticket: Ticket, projectPath: string) {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
       const lanes = boardLanesWithUnassigned(this.board(projectPath))
-      return { assigneeName: assignee?.name, projectPath, lanes, databasePath: this.databasePath }
+      return { assigneeName: assignee?.name, projectPath, projectName: this.projectName(projectPath), lanes, databasePath: this.databasePath }
+    },
+
+    projectName(projectPath: string): string {
+      const project = this.projects.find((candidate) => candidate.path === projectPath)
+      return project?.name || projectFolderName(projectPath)
     },
 
     // ponytail: one IPC call per entity, no transaction across them. A failed
