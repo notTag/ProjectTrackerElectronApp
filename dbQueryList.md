@@ -103,5 +103,60 @@ SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET lane_id='<in-dev-env lane id>', updated_at='<now>' WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446' AND lane_id='in-pr';
 SELECT lane_id FROM tickets WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
+
+## 2026-12-13 — ticket #263 (Idea lane, session 2a158064)
+```sql
+SELECT id, lane_id, title, branch_name, worktree_path, labels_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=263;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT description FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+SELECT labels_json, count(*) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND labels_json LIKE '%bug%' GROUP BY labels_json ORDER BY 2 DESC LIMIT 5;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["bug"]', branch_name='t263-bug-ticket-cloning', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t263', lane_id='prd', updated_at='2026-12-13T19:20:16.000Z' WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+SELECT lane_id, typeof(description), length(description), labels_json, branch_name, worktree_path FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+PRAGMA integrity_check;
+```
+
+## 2026-12-13 — ticket #263 (PRD lane, session f94df7cf)
+```sql
+SELECT substr(description,-500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=247;
+SELECT lane_id, branch_name, worktree_path FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), lane_id='in-development', updated_at='2026-12-13T19:21:23.000Z' WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a'; COMMIT;
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+PRAGMA integrity_check;
+```
+
+## 2026-12-13 — ticket #263 (In Development lane, session 8250a680)
+```sql
+-- real DB
+.backup '<scratchpad>/userdata/project-tracker.sqlite'
+-- isolated copy (<scratchpad>/userdata) for app test
+.tables
+SELECT kind, path FROM user_paths;
+.schema lane_visits
+.schema ticket_lane_visits
+DELETE FROM user_paths WHERE kind='scan'; INSERT INTO user_paths(kind,path) VALUES('scan','<scratchpad>/projects');  -- insert failed: user_id NOT NULL
+.schema user_paths
+SELECT id FROM users;
+SELECT count(*) FROM user_paths WHERE kind='scan';
+INSERT INTO user_paths(user_id,kind,path) VALUES('local','scan','<scratchpad>/projects');
+SELECT kind,path FROM user_paths WHERE kind='scan';
+SELECT project_path FROM projects WHERE project_path LIKE '%clonetest%';  -- no such column
+.schema projects
+SELECT path,status FROM projects WHERE path LIKE '%clonetest%';
+SELECT id,name FROM swim_lanes WHERE project_path LIKE '%clonetest%' ORDER BY position;
+.schema tickets
+SELECT lane_id, count(*) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' GROUP BY lane_id LIMIT 4;
+SELECT t.id,t.number,t.lane_id,(SELECT count(*) FROM ticket_lane_visits v WHERE v.ticket_id=t.id) FROM tickets t WHERE project_path LIKE '%clonetest%';
+SELECT t.number,t.title,t.lane_id,(SELECT count(*) FROM ticket_lane_visits v WHERE v.ticket_id=t.id) FROM tickets t WHERE project_path LIKE '%clonetest%';
+SELECT t.number,t.created_at,v.lane_id,v.entered_at,v.backfilled FROM tickets t JOIN ticket_lane_visits v ON v.ticket_id=t.id WHERE project_path LIKE '%clonetest%' ORDER BY t.number;
+-- real DB: move to Merge Request
+SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=263;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='2026-12-13T19:30:30.000Z' WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+SELECT lane_id, updated_at FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
 PRAGMA integrity_check;
 ```
