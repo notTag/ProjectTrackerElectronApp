@@ -46,6 +46,9 @@ const switchWorkflowTo = async (select: HTMLSelectElement) => {
   await store.switchWorkflow(projectPath.value, pickedWorkflowId)
 }
 
+const setDefaultWorkflowTo = (select: HTMLSelectElement) =>
+  store.setDefaultWorkflow(projectPath.value, select.value || null)
+
 // A hidden control can't be undone from the filter bar, so its filter is cleared with it.
 const toggleFilterControlOnBoard = (control: BoardFilterControl) => {
   if (showsFilterControl(control)) emit('filterControlHidden', control)
@@ -72,6 +75,17 @@ const toggleLaneFieldOnBoard = (field: LaneModalField) => savePreferences(toggle
       <option v-for="workflow in workflows" :key="workflow.id" :value="workflow.id">
         {{ workflow.name }}{{ workflow.unsaved ? ' •' : '' }}
       </option>
+    </select>
+  </label>
+  <label class="display-workflow">
+    <span class="eyebrow">Default workflow</span>
+    <select
+      :value="board.defaultWorkflowId ?? ''"
+      title="The workflow this board opens on"
+      @change="setDefaultWorkflowTo($event.target as HTMLSelectElement)"
+    >
+      <option value="">None</option>
+      <option v-for="workflow in workflows" :key="workflow.id" :value="workflow.id">{{ workflow.name }}</option>
     </select>
   </label>
 

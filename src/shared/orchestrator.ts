@@ -3,7 +3,7 @@ import { type ProjectBoard, getUnassignedLane } from './board.js'
 import { laneHasAgentWork, promptRules, rulesToPrompt } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
-import { type AutoRunLaunchEntry, type TerminalTab, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
+import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
 
 export const DEFAULT_ORCHESTRATOR_POLL_MINUTES = 2
 
@@ -152,6 +152,7 @@ export interface MachinePlacement {
 
 export interface OrchestratorPromptContext {
   projectPath: string
+  projectName?: string
   // Every lane a ticket can reach, the unassigned one included.
   lanes: SwimLane[]
   terminalId: string
@@ -234,13 +235,13 @@ const watchedTicketsWhere = (projectPath: string, laneId: string): string => {
 
 const warpTabSection = (context: OrchestratorPromptContext, laneId: string): string => {
   const handoffSql = [
-    "SELECT number, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.sessionId') FROM tickets",
+    "SELECT number, id, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.sessionId') FROM tickets",
     watchedTicketsWhere(context.projectPath, laneId)
   ].join(' ')
   const handoffQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(handoffSql)}`
   return [
     'Warp tabs are found by their agent\'s session id, not by tab title. Each ticket tab closes itself when its agent exits.',
-    'This lane\'s session id is the "session <uuid>" on the ticket\'s line above. A handoff tab\'s session id (number, lane id, session id; use it only when that lane id is not this lane). Each new handoff overwrites the last one\'s, so note every handoff session id the first time you see it:',
+    'This lane\'s session id is the "session <uuid>" on the ticket\'s line above. A handoff tab\'s session id (number, ticket id, lane id, session id; use it only when that lane id is not this lane). Each new handoff overwrites the last one\'s, so note every handoff session id the first time you see it:',
     handoffQuery,
     '',
     'A ticket\'s agent is running while exactly one pid matches its session id (replace <SESSION> with it):',
@@ -253,7 +254,25 @@ const warpTabSection = (context: OrchestratorPromptContext, laneId: string): str
   ].join('\n')
 }
 
+const headlessSection = (context: OrchestratorPromptContext, laneId: string): string => {
+  const runStatusSql = [
+    "SELECT number, id, lane_id, json_extract(agent_run_json, '$.laneId'), json_extract(agent_run_json, '$.status') FROM tickets",
+    watchedTicketsWhere(context.projectPath, laneId)
+  ].join(' ')
+  const runStatusQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(runStatusSql)}`
+  return [
+    'Headless run: there are no tabs. Each ticket agent runs in the background under the session name listed above, and SendMessage reaches it only while it runs.',
+    "A ticket's agent is running while its run's lane id is this lane and its status is running (number, ticket id, lane id, run lane id, run status):",
+    runStatusQuery,
+    'Wherever these instructions mention tabs: never close one, there are none.',
+    '"Its tab is gone while it is still in this lane" means its run status is not running while it is still in this lane.',
+    'Ignore any rule to keep your own tab open or never exit: you run in the background and stay reachable after your turn ends.',
+    'Once no ticket is left in this lane and every followed ticket is done, print the final summary and end your turn.'
+  ].join('\n')
+}
+
 const tabSection = (context: OrchestratorPromptContext, laneId: string): string => {
+  if (context.terminalId === HEADLESS_AUTO_RUN_ID) return headlessSection(context, laneId)
   if (orchestratorIsRemote(context.placement)) {
     return `Tabs open in ${context.terminalLabel} on the user's Mac: ${reachableFromOrchestrator(context.placement)}`
   }
@@ -300,6 +319,7 @@ const legacyLaneInstructionsSection = (orchestratorPrompt: string | undefined): 
 export const ORCHESTRATOR_PROMPT_TOKENS = {
   tickets: '{{tickets}}',
   ticketNumbers: '{{ticket_numbers}}',
+  ticketIds: '{{ticket_ids}}',
   lanes: '{{lanes}}',
   terminal: '{{terminal}}',
   laneName: '{{lane_name}}',
@@ -309,6 +329,7 @@ export const ORCHESTRATOR_PROMPT_TOKENS = {
   databasePath: '{{database_path}}',
   machine: '{{machine}}',
   projectPath: '{{project_path}}',
+  projectName: '{{project_name}}',
   ticketState: '{{ticket_state}}',
   laneInstructions: '{{lane_instructions}}',
   ...NEXT_LANE_TOKENS
@@ -324,8 +345,9 @@ const REQUIRED_ORCHESTRATOR_TOKENS: readonly string[] = [
 
 // Typed by token key, so a new token fails typecheck until it has a meaning.
 const ORCHESTRATOR_TOKEN_MEANINGS: Record<keyof typeof ORCHESTRATOR_PROMPT_TOKENS, string> = {
-  tickets: 'one line per launched ticket: number, title, tab, branch, handoff tabs',
+  tickets: 'one line per launched ticket: number, title, ticket id, tab, branch, handoff tabs',
   ticketNumbers: 'comma-separated ticket numbers, e.g. for SQL IN (…)',
+  ticketIds: 'comma-separated quoted ticket ids, e.g. for SQL IN (…); unique across projects, unlike numbers',
   lanes: 'board lanes: id — name — agent work yes/no',
   terminal: "the lane's Auto Run terminal tab section (list/close recipes)",
   laneName: "this lane's name",
@@ -334,7 +356,8 @@ const ORCHESTRATOR_TOKEN_MEANINGS: Record<keyof typeof ORCHESTRATOR_PROMPT_TOKEN
   pollStep: "Loop step 1, from the lane's Orchestrator poll setting",
   databasePath: 'the shell-quoted path of the database the app opened',
   machine: 'where the orchestrator and ticket agents run, and what each can reach (facts only)',
-  projectPath: "the board's project path",
+  projectPath: "the board's project path, also its project id",
+  projectName: "the board's project name",
   ticketState: 'the Ticket state section: the read-only ticket query, or where the ticket DB is reachable from',
   laneInstructions: "the lane's older Lane instructions section, empty when it has none",
   nextLane: "this lane's Next Lane name (none if unset)",
@@ -361,7 +384,7 @@ export const ticketStateSection = (
 ): string => {
   if (orchestratorIsRemote(placement)) return `Ticket state: ${reachableFromOrchestrator(placement)}`
   const ticketSql = [
-    "SELECT number, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
+    "SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '$.tabTitle') AS tab_title, description FROM tickets",
     watchedTicketsWhere(projectPath, laneId)
   ].join(' ')
   const ticketQuery = `sqlite3 -readonly ${quotedDatabasePath} ${shellQuote(ticketSql)}`
@@ -396,9 +419,10 @@ const orchestratorPromptParts = (
   }
   const agentFileLaneIds = new Set(context.lanesWithAgentFileText ?? [])
   const boardLaneHasAgentWork = (boardLane: SwimLane) => laneHasAgentWork(boardLane, agentFileLaneIds.has(boardLane.id))
+  const runPlaceWord = context.terminalId === HEADLESS_AUTO_RUN_ID ? 'session' : 'tab'
   const ticketLines = entries.map(({ ticket, launch, sessionId }) => {
     const tabTitle = launch.title ?? `#${launch.number}`
-    const line = `- #${launch.number} ${ticket.title}${sessionPartFor(sessionId)} — tab "${tabTitle}" — branch ${launch.branchName}`
+    const line = `- #${launch.number} ${ticket.title} — id ${ticket.id}${sessionPartFor(sessionId)} — ${runPlaceWord} "${tabTitle}" — branch ${launch.branchName}`
     const handsOff = ticket.fullAuto || fullAutoLanes.length > 0
     if (!handsOff) return line
     // ponytail: every agent lane, not the exact handoff path; closing an absent tab is a no-op.
@@ -415,12 +439,14 @@ const orchestratorPromptParts = (
     (boardLane) => `- ${boardLane.id} — ${boardLane.name} — agent work: ${boardLaneHasAgentWork(boardLane) ? 'yes' : 'no'}`
   )
   const ticketNumbers = entries.map(({ launch }) => launch.number).join(', ')
+  const ticketIds = entries.map(({ ticket }) => sqlStringLiteral(ticket.id)).join(', ')
   const databasePath = orchestratorIsRemote(context.placement)
     ? `<ticket DB ${reachableFromOrchestrator(context.placement)}>`
     : quotedTrackerDatabasePath(context.databasePath)
   return {
     tickets: ticketLines.join('\n'),
     ticketNumbers,
+    ticketIds,
     lanes: laneLines.join('\n'),
     terminal: tabSection(context, lane.id),
     laneName: lane.name,
@@ -430,6 +456,7 @@ const orchestratorPromptParts = (
     databasePath,
     machine: placementFacts(context.placement, context.terminalLabel),
     projectPath: context.projectPath,
+    projectName: context.projectName ?? context.projectPath,
     ticketState: ticketStateSection(lane.id, context.projectPath, databasePath, context.placement),
     laneInstructions: laneInstructionsSection(lane.orchestratorPrompt),
     ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
@@ -532,6 +559,20 @@ export const buildOrchestratorLaunch = (
   const title = orchestratorTabTitle(lane, context.projectPath)
   return { command: agentShellCommand(agent, prompt, { model, sessionName: title }), title }
 }
+
+export const buildHeadlessOrchestratorLaunch = (
+  lane: SwimLane,
+  entries: AutoRunLaunchEntry[],
+  choice: AgentChoice,
+  context: OrchestratorPromptContext,
+  machine: string
+): HeadlessOrchestratorLaunch => ({
+  agentId: choice.agent.id,
+  model: choice.model,
+  prompt: orchestratorPrompt(lane, entries, context),
+  sessionName: orchestratorTabTitle(lane, context.projectPath),
+  machine
+})
 
 export interface AgentChoice {
   agent: Agent

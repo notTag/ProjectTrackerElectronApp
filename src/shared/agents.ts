@@ -32,6 +32,9 @@ export interface Agent {
   // CLI can't resume: no session id is passed and Resume stays hidden.
   sessionArgs?: string[]
   resumeArgs?: string[]
+  backgroundArgs?: string[]
+  backgroundStopArgs?: string[]
+  backgroundListArgs?: string[]
 }
 
 const SESSION_ID_TOKEN = '{sessionId}'
@@ -57,8 +60,14 @@ export const DEFAULT_AGENT: Agent = {
   defaultModel: 'claude-opus-5-5',
   sessionNameArgs: ['--name'],
   sessionArgs: ['--session-id', SESSION_ID_TOKEN],
-  resumeArgs: ['--resume', SESSION_ID_TOKEN]
+  resumeArgs: ['--resume', SESSION_ID_TOKEN],
+  backgroundArgs: ['--bg', '--permission-mode', 'auto'],
+  backgroundStopArgs: ['stop'],
+  backgroundListArgs: ['agents', '--json']
 }
+
+export const canRunInBackground = (agent: Agent): boolean =>
+  Boolean(agent.sessionNameArgs?.length && agent.backgroundArgs?.length && agent.backgroundStopArgs?.length && agent.backgroundListArgs?.length)
 
 // Codex's workspace-write sandbox is the closest match to acceptEdits: files in
 // the project can change, nothing outside it can.
@@ -163,8 +172,8 @@ export const agentForTicket = (ticket: Ticket, agents: Agent[]): Agent => findAg
 
 export interface TicketPromptContext {
   assigneeName?: string
-  // The board's project path, which the version instruction's SQL filters on.
   projectPath?: string
+  projectName?: string
   // The DB the version instruction points at. Evals swap in a throwaway one.
   databasePath?: string
   // This launch's session and tab, so the agent can name itself to the orchestrator (#124).
@@ -175,19 +184,41 @@ export interface TicketPromptContext {
   remoteHost?: string
   orchestratorHost?: string
   orchestratorName?: string
+  headlessSessionName?: string
+  orchestratorFailedToStart?: boolean
 }
 
 const NO_ORCHESTRATOR_INSTRUCTION = 'No orchestrator is watching this ticket: send no messages to other sessions.'
 
+export const ORCHESTRATOR_FAILED_INSTRUCTION = 'Non-Blocking: No orchestrator is watching because one failed to start'
+
 const orchestratorAddressInstruction = (orchestratorName: string): string =>
   `Your orchestrator is "${orchestratorName}": send orchestrator messages only to it, and never message, resume or wake any other session.`
 
+const HEADLESS_WAIT_INSTRUCTION =
+  'You run headless: your process ends when your turn ends, and after that no message can reach you. Whenever you wait for the orchestrator, keep your turn going with tool calls (sleep 60, then check again, in a loop) until its message arrives. Never end your turn to wait.'
+
+const ticketReference = (ticket: Ticket, projectName: string | undefined): string => {
+  const projectPart = projectName ? `, project ${projectName}` : ''
+  return `ticket #${ticket.number} (ticket id ${ticket.id}${projectPart})`
+}
+
+const headlessIdentityInstruction = (ticket: Ticket, context: TicketPromptContext, sessionName: string, orchestratorName: string): string =>
+  [
+    `Your session name is "${sessionName}".`,
+    orchestratorAddressInstruction(orchestratorName),
+    `Include your session name, and "${ticketReference(ticket, context.projectName)}", in every message to the orchestrator.`,
+    HEADLESS_WAIT_INSTRUCTION
+  ].join(' ')
+
 const sessionIdentityInstruction = (ticket: Ticket, context: TicketPromptContext): string => {
+  if (context.orchestratorFailedToStart) return ORCHESTRATOR_FAILED_INSTRUCTION
   if (!context.orchestratorName) return NO_ORCHESTRATOR_INSTRUCTION
+  if (context.headlessSessionName) return headlessIdentityInstruction(ticket, context, context.headlessSessionName, context.orchestratorName)
   const orchestratorAddress = orchestratorAddressInstruction(context.orchestratorName)
   if (!context.sessionId || !context.tabTitle) return orchestratorAddress
   const ownIdentity = `Your session id is ${context.sessionId}; your tab is "${context.tabTitle}".`
-  return `${ownIdentity} ${orchestratorAddress} Include both, and "ticket #${ticket.number}", in every message to the orchestrator.`
+  return `${ownIdentity} ${orchestratorAddress} Include both, and "${ticketReference(ticket, context.projectName)}", in every message to the orchestrator.`
 }
 
 // Only fields that carry a value become lines, so a bare ticket stays a short
@@ -198,6 +229,9 @@ const ticketMetadataLines = (ticket: Ticket, lane: SwimLane, context: TicketProm
   const imageLines = (ticket.images ?? []).map((imagePath) => `- ${imagePath}`)
   const lines = [
     `Ticket #${ticket.number}: ${ticket.title}`,
+    context.projectName ? `Project: ${context.projectName}` : '',
+    context.projectPath ? `Project id: ${context.projectPath}` : '',
+    `Ticket id: ${ticket.id}`,
     `Status: ${lane.name}`,
     context.assigneeName ? `Assignee: ${context.assigneeName}` : '',
     ticket.labels?.length ? `Labels: ${formatLabels(ticket.labels)}` : '',
@@ -227,11 +261,16 @@ const outputInstruction = (outputTarget: string) =>
 // bullet list ("- Create a PRD…") failed with `error: unknown option`.
 // A leading heading avoids that without a per-agent `--` separator, which
 // custom agents with arbitrary flags couldn't be relied on to accept.
-const guardAgainstOptionParsing = (prompt: string): string =>
+export const guardAgainstOptionParsing = (prompt: string): string =>
   prompt.startsWith('-') ? `Instructions:\n${prompt}` : prompt
 
 const FULL_AUTO_INSTRUCTION =
   "Full auto is on. Work without stopping to ask for confirmation. Leave the ticket in this lane while you work, even if other instructions say to move it when work starts: any move starts the next lane's agent. Move it once, when this lane's work is done, to the next lane as instructed above. Not stopping to ask does not mean dropping questions: anything only the user can answer goes in your open questions. Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. With open questions, stop with them as the last thing on screen. Finish in this order: move the ticket (when allowed), print your final footer, then message the orchestrator, if one is watching this lane, as your very last action. Nothing comes after that message."
+
+const TAB_KEEPING_SENTENCE =
+  'Never exit, kill your own process or close your tab, even with zero open questions: only the orchestrator closes tabs. '
+
+const HEADLESS_FULL_AUTO_INSTRUCTION = FULL_AUTO_INSTRUCTION.replace(TAB_KEEPING_SENTENCE, '')
 
 const REMOTE_FULL_AUTO_INSTRUCTION =
   'Work without stopping to ask for confirmation. Exit only when nothing waits on you; otherwise leave open questions as the last thing on screen.'
@@ -277,7 +316,7 @@ const versionInstruction = (ticket: Ticket, context: TicketPromptContext): strin
   const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
   const updateSql =
     "UPDATE tickets SET version = '<X.Y.Z>', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') " +
-    `WHERE project_path = ${sqlStringLiteral(context.projectPath)} AND number = ${ticket.number};`
+    `WHERE id = ${sqlStringLiteral(ticket.id)};`
   const command = `sqlite3 ${quotedDatabasePath} ${shellQuote(updateSql)}`
   return [`${sentence} To set or change it:`, command].join('\n')
 }
@@ -423,7 +462,8 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const outputTarget = lane.outputTarget?.trim() ?? ''
   const output = outputTarget ? outputInstruction(outputTarget) : ''
   const versionSection = lane.agentSetsVersion && isLocal ? versionInstruction(ticket, context) : ''
-  const fullAutoInstruction = isLocal ? FULL_AUTO_INSTRUCTION : REMOTE_FULL_AUTO_INSTRUCTION
+  const localFullAutoInstruction = context.headlessSessionName ? HEADLESS_FULL_AUTO_INSTRUCTION : FULL_AUTO_INSTRUCTION
+  const fullAutoInstruction = isLocal ? localFullAutoInstruction : REMOTE_FULL_AUTO_INSTRUCTION
   const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
   const moveRules = isLocal ? moveRulesInstruction(ticket, context) : ''
   const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane)
@@ -521,8 +561,13 @@ export const laneTitleToken = (lane: Pick<SwimLane, 'id' | 'name'>): string => {
 }
 
 // Number and lane only: a title can be edited later, and the number is what people search for.
-export const ticketSessionName = (ticket: Pick<Ticket, 'number'>, lane: Pick<SwimLane, 'id' | 'name'>): string =>
-  `${ticket.number}-${laneTitleToken(lane)}`
+const LANE_SESSION_TOKEN_MAX_CODE_POINTS = 80
+
+export const ticketSessionName = (ticket: Pick<Ticket, 'number'>, lane: Pick<SwimLane, 'id' | 'name'>): string => {
+  const laneCodePoints = Array.from(laneTitleToken(lane))
+  const laneToken = laneCodePoints.slice(0, LANE_SESSION_TOKEN_MAX_CODE_POINTS).join('')
+  return `${ticket.number}-${laneToken}`
+}
 
 // A model starting with "-" would read as another flag, so it counts as empty.
 // `quote` lets the terminal path shell-quote the model; argv needs no quoting.
@@ -568,10 +613,10 @@ export const agentResumeWords = (agent: Agent, sessionId?: string): string[] => 
   return withSessionId(agent.resumeArgs ?? [], sessionId)
 }
 
-const sessionNameWords = (agent: Agent, sessionName?: string): string[] => {
+export const agentSessionNameWords = (agent: Agent, sessionName?: string, quote = (word: string) => word): string[] => {
   const sessionNameArgs = agent.sessionNameArgs ?? []
   if (!sessionName || sessionNameArgs.length === 0) return []
-  return [...sessionNameArgs, shellQuote(sessionName)]
+  return [...sessionNameArgs, quote(sessionName)]
 }
 
 // Model, name and session go before promptArgs so a prompt flag is never split from its value.
@@ -583,7 +628,7 @@ interface AgentLaunchOptions {
 
 export const agentShellCommand = (agent: Agent, prompt: string, { model, sessionName, sessionId }: AgentLaunchOptions = {}): string => {
   const modelWords = agentModelWords(agent, model, shellQuote)
-  const nameWords = sessionNameWords(agent, sessionName)
+  const nameWords = agentSessionNameWords(agent, sessionName, shellQuote)
   const sessionWords = agentSessionWords(agent, sessionId)
   const commandWords = [
     agent.command,

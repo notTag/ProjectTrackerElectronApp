@@ -15,6 +15,7 @@ import {
   resolveAgentMarkdownPath
 } from './agentMarkdown.js'
 import { runAgentHeadlessWithRetry } from './agentRun.js'
+import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgroundAgent } from './backgroundAgent.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
 import { promptFolderStatus, trashPromptFolder, type TrashItem } from './lanePromptFolder.js'
 import { createGithubRequest } from './githubRequest.js'
@@ -23,6 +24,7 @@ import {
   TICKET_PATCH_KEYS,
   invalidPatchError,
   isAutoRunTicketLaunch,
+  isNewProjectRequest,
   isProjectPatch,
   isProjectTrackerState,
   isStringArray,
@@ -40,6 +42,7 @@ import {
   run
 } from './launchers.js'
 import { firstCommitDay, metricWindows, prCounts, pullRequestTimestamps, runningAgentsByProject } from './metrics.js'
+import { createProject } from './newProject.js'
 import { openProjectIn } from './openIn.js'
 import {
   defaultConfigHostLister,
@@ -102,6 +105,7 @@ import {
 import { toPlainJson } from '../src/shared/plainJson.js'
 import {
   availableAgents,
+  canRunInBackground,
   homeRelativeRemotePath,
   isAppWrittenAgentCopy,
   isAppWrittenOrchestratorCopy,
@@ -111,6 +115,7 @@ import {
   pullRequestNumber,
   shellQuote,
   toPullRequestStatus,
+  type Agent,
   type AgentRetryEvent,
   type AutoRunTicketLaunch,
   type GithubPullRequest,
@@ -386,6 +391,18 @@ const withDefaultLaneMarkdownFiles = (repository: StateRepository, projectPath: 
   return hasMissingPaths ? repository.updateSwimLane(projectPath, lane.id, patch) : lane
 }
 
+const SESSION_NAME_MAX_LENGTH = 200
+
+const isSessionName = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= SESSION_NAME_MAX_LENGTH && !/\p{Cc}/u.test(value)
+
+const backgroundAgentOf = (repository: StateRepository, agentId: unknown): Agent => {
+  const agent = availableAgents(repository.getState()).find((entry) => entry.id === agentId)
+  if (!agent) throw new Error(`Unknown agent: ${String(agentId)}`)
+  if (!canRunInBackground(agent)) throw new Error(`${agent.name} cannot run in the background.`)
+  return agent
+}
+
 const agentRunDirectory = async (repository: StateRepository, projectPath: string, cwd: string | undefined) => {
   if (cwd === undefined) return projectPath
   if (normalizePath(cwd) === projectPath) return projectPath
@@ -404,6 +421,15 @@ let warpLaunchQueue: Promise<unknown> = Promise.resolve()
 export const createIpcHandlers = (dependencies: HandlerDependencies): Record<IpcChannel, IpcHandler> => {
   const listConfigHosts = dependencies.listSshConfigHosts ?? defaultConfigHostLister
   const machineSettingsOf = (repository: StateRepository) => readMachineSettings(repository, listConfigHosts)
+  const backgroundRunPlace = async (repository: StateRepository, projectPath: unknown, machine: unknown, remotePath: unknown) => {
+    if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
+    const normalized = assertScannedProjectPath(repository, projectPath)
+    const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
+    if (!isRemote) return { directory: normalized, remote: undefined }
+    const remote = resolveRemoteRun(machine, remotePath, machineSettingsOf(repository))
+    const { remoteRoot } = await prepareRemoteRun(remote, [], false, () => readOriginUrl(normalized))
+    return { directory: remoteRunDirectory(remoteRoot, undefined), remote: remote.machine }
+  }
   // This executes the command rather than pasting it. What makes that safe is the
   // single-quote wrapping applied in ticketShellCommand: ticket text — which can
   // arrive from a GitHub issue — lands as one literal argument to the agent, never
@@ -676,6 +702,24 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(repository.deleteWorkflow(normalized, workflowId))
     },
 
+    'workflow:setDefault': (payload, { repository }) => {
+      const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
+      const isValidWorkflowId = workflowId === null || typeof workflowId === 'string'
+      if (typeof projectPath !== 'string' || !isValidWorkflowId) throw new Error('Invalid default workflow payload.')
+      return toPlainJson(repository.setDefaultWorkflow(normalizePath(projectPath), workflowId))
+    },
+
+    'workflow:rename': (payload, { repository }) => {
+      const { projectPath, workflowId, name } = (payload ?? {}) as {
+        projectPath?: unknown
+        workflowId?: unknown
+        name?: unknown
+      }
+      const isValidPayload = typeof projectPath === 'string' && typeof workflowId === 'string' && typeof name === 'string'
+      if (!isValidPayload) throw new Error('Invalid workflow rename payload.')
+      return toPlainJson(repository.renameWorkflow(normalizePath(projectPath), workflowId, name))
+    },
+
     'workflow:summaries': (payload, { repository }) => {
       const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
       if (typeof projectPath !== 'string') throw new Error('Invalid workflow summaries payload.')
@@ -865,6 +909,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return picked === null ? null : normalizePath(picked)
     },
 
+    'project:create': async (payload, { repository }) => {
+      if (!isNewProjectRequest(payload)) throw new Error('Invalid new project payload.')
+      const state = repository.getState()
+      const projectPaths = state.snapshot.projects.map((project) => project.path)
+      const scope = { scanDirectories: state.scanDirectories, projectPaths, hiddenPaths: state.hiddenPaths }
+      return createProject(payload, scope)
+    },
+
     'project:open-in': (payload, { repository }) => {
       const isMac = process.platform === 'darwin'
       return openProjectIn(payload, {
@@ -990,12 +1042,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'ticket:run-agent': async (payload, { repository, onAgentRetry }) => {
-      const { projectPath, agentId, prompt, model, sessionId, cwd, machine, remotePath } = (payload ?? {}) as {
+      const { projectPath, agentId, prompt, model, sessionId, sessionName, cwd, machine, remotePath } = (payload ?? {}) as {
         projectPath?: unknown
         agentId?: unknown
         prompt?: unknown
         model?: unknown
         sessionId?: unknown
+        sessionName?: unknown
         cwd?: unknown
         machine?: unknown
         remotePath?: unknown
@@ -1006,6 +1059,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (model !== undefined && typeof model !== 'string') throw new Error('Invalid agent model.')
       if (sessionId !== undefined && !isUuid(sessionId)) throw new Error('Invalid agent session id.')
       if (cwd !== undefined && typeof cwd !== 'string') throw new Error('Invalid agent directory.')
+      if (sessionName !== undefined && !isSessionName(sessionName)) throw new Error('Invalid agent session name.')
       // Resolved by id against known agents rather than taking a command from the
       // payload, so the renderer can pick which agent runs but never what binary.
       const agent = availableAgents(repository.getState()).find((entry) => entry.id === agentId)
@@ -1015,15 +1069,60 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
       if (!isRemote) {
         const runDirectory = await agentRunDirectory(repository, normalized, cwd)
-        const options = { model, sessionId, onRetry }
+        const options = { model, sessionId, sessionName, onRetry }
         return toPlainJson(await runAgentHeadlessWithRetry(agent, prompt, runDirectory, dependencies.homeDirectory, options))
       }
       const remote = resolveRemoteRun(machine, remotePath, machineSettingsOf(repository))
       const { remoteRoot } = await prepareRemoteRun(remote, [], false, () => readOriginUrl(normalized))
       const remoteDirectory = remoteRunDirectory(remoteRoot, cwd)
-      const remoteOptions = { model, sessionId, onRetry, remote: remote.machine }
+      const remoteOptions = { model, sessionId, sessionName, onRetry, remote: remote.machine }
       const remoteResult = await runAgentHeadlessWithRetry(agent, prompt, remoteDirectory, dependencies.homeDirectory, remoteOptions)
       return toPlainJson(remoteResult)
+    },
+
+    'agent:start-background': async (payload, { repository }) => {
+      const { projectPath, agentId, prompt, model, sessionName, machine, remotePath } = (payload ?? {}) as {
+        projectPath?: unknown
+        agentId?: unknown
+        prompt?: unknown
+        model?: unknown
+        sessionName?: unknown
+        machine?: unknown
+        remotePath?: unknown
+      }
+      if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('Invalid agent prompt.')
+      if (model !== undefined && typeof model !== 'string') throw new Error('Invalid agent model.')
+      if (!isSessionName(sessionName)) throw new Error('Invalid agent session name.')
+      const agent = backgroundAgentOf(repository, agentId)
+      const place = await backgroundRunPlace(repository, projectPath, machine, remotePath)
+      const options = { model, sessionName, remote: place.remote }
+      return toPlainJson(await startBackgroundAgent(agent, prompt, place.directory, dependencies.homeDirectory, options))
+    },
+
+    'agent:stop-background': async (payload, { repository }) => {
+      const { projectPath, agentId, backgroundId, machine, remotePath } = (payload ?? {}) as {
+        projectPath?: unknown
+        agentId?: unknown
+        backgroundId?: unknown
+        machine?: unknown
+        remotePath?: unknown
+      }
+      if (!isBackgroundId(backgroundId)) throw new Error('Invalid background session id.')
+      const agent = backgroundAgentOf(repository, agentId)
+      const place = await backgroundRunPlace(repository, projectPath, machine, remotePath)
+      return toPlainJson(await stopBackgroundAgent(agent, backgroundId, place.directory, dependencies.homeDirectory, place.remote))
+    },
+
+    'agent:running-background': async (payload, { repository }) => {
+      const { projectPath, agentId, machine, remotePath } = (payload ?? {}) as {
+        projectPath?: unknown
+        agentId?: unknown
+        machine?: unknown
+        remotePath?: unknown
+      }
+      const agent = backgroundAgentOf(repository, agentId)
+      const place = await backgroundRunPlace(repository, projectPath, machine, remotePath)
+      return runningBackgroundIds(agent, place.directory, dependencies.homeDirectory, place.remote)
     },
 
     'app:started-at': () => dependencies.startedAt,

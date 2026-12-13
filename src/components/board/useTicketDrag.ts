@@ -51,10 +51,20 @@ export const useTicketDrag = ({
     return ghost
   }
 
+  const showAtRestingSizeForDragImage = (card: HTMLElement) => {
+    card.style.transition = 'none'
+    card.style.transform = 'none'
+    setTimeout(() => {
+      card.style.removeProperty('transition')
+      card.style.removeProperty('transform')
+    })
+  }
+
   const startTicketDrag = (event: DragEvent, ticketId: string) => {
     draggedTicketId.value = ticketId
     const carriedCount = carriedIds.value.size
     const card = event.currentTarget as HTMLElement
+    showAtRestingSizeForDragImage(card)
     if (carriedCount < 2 || !event.dataTransfer) return
     const ghost = buildStackGhost(card, carriedCount)
     document.body.append(ghost)

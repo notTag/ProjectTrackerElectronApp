@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
 import LaneSettingsModal from './LaneSettingsModal.vue'
+import { NO_NEIGHBOURS } from './neighbourIds'
 
 const editLane = vi.fn()
 const saveDefaultOrchestratorPrompt = vi.fn(async () => true)
@@ -33,7 +34,7 @@ vi.mock('./boardContext', () => ({
 const laneWith = (fullAuto: boolean): SwimLane => ({ id: 'build', name: 'Build', position: 0, agentPrompt: '', agentFilePath: '', fullAuto }) as SwimLane
 
 const mountLane = (lane: SwimLane) =>
-  shallowMount(LaneSettingsModal, { props: { lane }, global: { stubs: { FullAutoToggle: false } } })
+  shallowMount(LaneSettingsModal, { props: { lane, neighbours: NO_NEIGHBOURS }, global: { stubs: { FullAutoToggle: false } } })
 
 describe('LaneSettingsModal Full auto', () => {
   beforeEach(() => {
@@ -53,11 +54,16 @@ describe('LaneSettingsModal Full auto', () => {
     expect(editLane).toHaveBeenCalledWith(lane, { fullAuto: true })
   })
 
-  it('explains itself on hover and to screen readers', () => {
-    const toggle = mountLane(laneWith(false)).get('.full-auto-toggle')
+  it.each([
+    [false, 'is OFF', 'Full auto: Off'],
+    [true, 'is ON', 'Full auto: On'],
+  ])('states fullAuto=%s in label and hover, explains itself to screen readers', (fullAuto, hoverState, label) => {
+    const toggle = mountLane(laneWith(fullAuto)).get('.full-auto-toggle')
     const explanation = toggle.get(`#${toggle.attributes('aria-describedby')}`)
+    expect(toggle.text()).toContain(label)
+    expect(toggle.attributes('title')).toContain(hoverState)
     expect(toggle.attributes('title')).toContain("start the next lane's agent")
-    expect(explanation.text()).toBe(toggle.attributes('title'))
+    expect(explanation.text()).toMatch(/^Full auto: start the next lane's agent/)
   })
 
   it('is absent when the lane hides the field', () => {

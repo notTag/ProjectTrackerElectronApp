@@ -2,12 +2,13 @@
 // edit by any member is immediately what every other member sees. Users attach
 // to that shared data two ways — membership (who can see a project) and
 // assignment (who is working a ticket) — never by owning a private copy.
-export const SCHEMA_VERSION = 9
+export const SCHEMA_VERSION = 10
 // First version with closing lanes; opening an older file seeds and backfills them once.
 export const CLOSING_LANES_SCHEMA_VERSION = 5
 export const CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 7
 export const LANE_VISITS_SCHEMA_VERSION = 8
 export const APP_DEFAULT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION = 9
+export const USER_RENAMABLE_DEFAULT_WORKFLOW_SCHEMA_VERSION = 10
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -294,6 +295,7 @@ export const ADDED_COLUMNS = [
   { table: 'tickets', column: 'next_lane_rules_json', definition: 'TEXT' },
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
+  { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },
   { table: 'workflows', column: 'store_entry_id', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_at', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_fingerprint', definition: 'TEXT' },

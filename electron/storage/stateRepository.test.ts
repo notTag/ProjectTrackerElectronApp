@@ -699,10 +699,57 @@ describe('row-level writes', () => {
       const userDataPath = freshUserDataPath()
       const { repository, projectPath } = opsBoard(userDataPath)
 
-      expect(() => repository.deleteWorkflow(projectPath, 'default')).toThrow("The default workflow can't be deleted.")
+      expect(() => repository.deleteWorkflow(projectPath, 'default')).toThrow("Development Workflow can't be deleted.")
       expect(() => repository.deleteWorkflow(projectPath, 'ghost')).toThrow('Workflow ghost does not exist.')
       const workflowIds = reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.id)
       expect(workflowIds).toContain('default')
+    })
+
+    it('sets and clears the default workflow, refusing an unknown id', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+
+      expect(repository.setDefaultWorkflow(projectPath, opsId).boards?.[projectPath].defaultWorkflowId).toBe(opsId)
+      expect(reopenedBoard(userDataPath, projectPath).defaultWorkflowId).toBe(opsId)
+      expect(() => repository.setDefaultWorkflow(projectPath, 'ghost')).toThrow('Workflow ghost does not exist.')
+      expect(reopenedBoard(userDataPath, projectPath).defaultWorkflowId).toBe(opsId)
+
+      repository.setDefaultWorkflow(projectPath, null)
+      expect(reopenedBoard(userDataPath, projectPath).defaultWorkflowId).toBeUndefined()
+    })
+
+    it('keeps the default across workflow switches', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.setDefaultWorkflow(projectPath, 'default')
+
+      const switched = repository.activateWorkflow(projectPath, opsId).boards?.[projectPath]
+
+      expect(switched?.activeWorkflowId).toBe(opsId)
+      expect(switched?.defaultWorkflowId).toBe('default')
+    })
+
+    it('clears the default when its workflow is deleted', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.setDefaultWorkflow(projectPath, opsId)
+
+      repository.deleteWorkflow(projectPath, opsId)
+
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      const [project] = database.prepare('SELECT default_workflow_id FROM projects WHERE path = ?').all(projectPath)
+      database.close()
+      expect(project.default_workflow_id).toBeNull()
+    })
+
+    it('reads a default pointing at a missing workflow as none', () => {
+      const userDataPath = freshUserDataPath()
+      const { projectPath } = opsBoard(userDataPath)
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      database.prepare("UPDATE projects SET default_workflow_id = 'ghost' WHERE path = ?").run(projectPath)
+      database.close()
+
+      expect(reopenedBoard(userDataPath, projectPath).defaultWorkflowId).toBeUndefined()
     })
 
     it('deletes an inactive workflow without touching the live lanes', () => {
@@ -751,7 +798,7 @@ describe('row-level writes', () => {
     })
   })
 
-  it('renames a stored built-in "Default" workflow on open unless the new name is taken', () => {
+  it('renames a legacy built-in "Default" workflow once on upgrade unless the new name is taken', () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = seededRepository(userDataPath)
     const created = repository.cloneWorkflow(projectPath, 'Hotfix')
@@ -759,15 +806,108 @@ describe('row-level writes', () => {
     const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
     const renameWorkflow = (workflowId: string, name: string) =>
       database.prepare('UPDATE workflows SET name = ? WHERE project_path = ? AND id = ?').run(name, projectPath, workflowId)
+    const downgradeToLegacySchema = () => database.prepare('UPDATE schema_meta SET version = 9').run()
     const workflowNames = () => reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.name)
 
     renameWorkflow('default', 'Default')
+    downgradeToLegacySchema()
     expect(workflowNames()).toEqual(['Development Workflow', 'Hotfix'])
 
     renameWorkflow('default', 'Default')
+    expect(workflowNames()).toEqual(['Default', 'Hotfix'])
+
     renameWorkflow(hotfixId, 'Development Workflow')
+    downgradeToLegacySchema()
     expect(workflowNames()).toEqual(['Default', 'Development Workflow'])
     database.close()
+  })
+
+  describe('renameWorkflow', () => {
+    const opsBoard = (userDataPath: string) => {
+      const { repository, projectPath } = seededRepository(userDataPath)
+      const clonedState = repository.cloneWorkflow(projectPath, 'ops flow')
+      const opsId = clonedState.boards?.[projectPath]?.activeWorkflowId ?? ''
+      return { repository, projectPath, opsId }
+    }
+
+    const workflowNamed = (state: ProjectTrackerState, projectPath: string, workflowId: string) =>
+      state.boards?.[projectPath]?.workflows?.find((workflow) => workflow.id === workflowId)
+
+    it('renames in place, trimmed, and survives a reopen', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+
+      const renamed = repository.renameWorkflow(projectPath, opsId, '  Release Flow  ')
+
+      expect(workflowNamed(renamed, projectPath, opsId)?.name).toBe('Release Flow')
+      expect(renamed.boards?.[projectPath]?.activeWorkflowId).toBe(opsId)
+      const reopenedNames = reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.name)
+      expect(reopenedNames).toEqual(['Development Workflow', 'Release Flow'])
+    })
+
+    it('allows the same name and a case-only change', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+
+      repository.renameWorkflow(projectPath, opsId, 'ops flow')
+      const renamed = repository.renameWorkflow(projectPath, opsId, 'Ops Flow')
+
+      expect(workflowNamed(renamed, projectPath, opsId)?.name).toBe('Ops Flow')
+    })
+
+    it('rejects a blank name, a name another workflow has, and an unknown id', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+
+      expect(() => repository.renameWorkflow(projectPath, opsId, '   ')).toThrow('A workflow needs a name.')
+      expect(() => repository.renameWorkflow(projectPath, opsId, 'development workflow')).toThrow(
+        'A workflow named "development workflow" already exists on this board.'
+      )
+      expect(() => repository.renameWorkflow(projectPath, 'ghost', 'Ghost')).toThrow('Workflow ghost does not exist.')
+      const reopenedNames = reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.name)
+      expect(reopenedNames).toEqual(['Development Workflow', 'ops flow'])
+    })
+
+    it('leaves lanes and unsaved lane edits untouched', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      repository.createSwimLane(projectPath, { id: 'ops-queue', name: 'Ops queue', agentPrompt: '', agentFilePath: '' })
+      const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      const lanesJsonOf = () => database.prepare('SELECT lanes_json FROM workflows WHERE id = ?').get(opsId)?.lanes_json
+      const liveLaneIds = () => database.prepare('SELECT id FROM swim_lanes WHERE project_path = ? ORDER BY id').all(projectPath)
+      const lanesJsonBefore = lanesJsonOf()
+      const liveLaneIdsBefore = liveLaneIds()
+
+      const renamed = repository.renameWorkflow(projectPath, opsId, 'Ops')
+
+      expect(workflowNamed(renamed, projectPath, opsId)?.unsaved).toBe(true)
+      expect(lanesJsonOf()).toBe(lanesJsonBefore)
+      expect(liveLaneIds()).toEqual(liveLaneIdsBefore)
+      database.close()
+    })
+
+    it('stores the virtual Default under its new name', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = seededRepository(userDataPath)
+
+      const renamed = repository.renameWorkflow(projectPath, 'default', 'Default')
+
+      expect(workflowNamed(renamed, projectPath, 'default')?.name).toBe('Default')
+      const reopenedNames = reopenedBoard(userDataPath, projectPath).workflows?.map((workflow) => workflow.name)
+      expect(reopenedNames).toEqual(['Default'])
+    })
+
+    it('keeps the store link of a published workflow', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath, opsId } = opsBoard(userDataPath)
+      const published = repository.publishWorkflow(projectPath, opsId, memoryPromptFiles(new Map()))
+      const storeEntryId = workflowNamed(published, projectPath, opsId)?.storeEntryId
+
+      const renamed = repository.renameWorkflow(projectPath, opsId, 'Ops renamed')
+
+      expect(storeEntryId).toBeTruthy()
+      expect(workflowNamed(renamed, projectPath, opsId)?.storeEntryId).toBe(storeEntryId)
+    })
   })
 
   it('un-closes tickets when a swap lands them in a lane that no longer closes', () => {

@@ -22,6 +22,7 @@ import TicketContextMenu, { type MenuPoint } from '@/components/board/TicketCont
 import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
+import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
 import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
 import { uiDemoPanelOpen } from '@/uiDemo'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
@@ -32,6 +33,11 @@ import {
   autoRunUsesWorktrees,
   buildAutoRunLaunch,
   buildHeadlessAutoRunEntry,
+  buildHeadlessOrchestratorLaunch,
+  canRunInBackground,
+  headlessOrchestratorEntries,
+  type AgentChoice,
+  type HeadlessAutoRunEntry,
   buildOrchestratorLaunch,
   orchestratorSessionName,
   carriedTickets,
@@ -63,6 +69,7 @@ const router = useRouter()
 const {
   store,
   projectPath,
+  projectName,
   project,
   board,
   laneColumns,
@@ -94,7 +101,6 @@ const {
   clearFilterOf
 } = useBoardFilters({ board, laneColumns, laneIsHidden, projectPath, userId: () => store.state.userId })
 
-const projectTitle = computed(() => project.value?.name ?? projectPath.value.split('/').pop() ?? 'Board')
 const githubUrl = computed(() => project.value?.githubUrl)
 const pullingIssues = computed(() => Boolean(store.githubLoading[projectPath.value]))
 
@@ -135,6 +141,19 @@ watch(laneDraftName, (name) => {
 
 const openTicket = computed(() => board.value.tickets.find((ticket) => ticket.id === openTicketId.value) ?? null)
 const openLane = computed(() => laneColumns.value.find((lane) => lane.id === openLaneId.value) ?? null)
+const openTicketNeighbours = computed(() => {
+  const ticket = openTicket.value
+  if (!ticket || ticketPendingDeletion.value) return NO_NEIGHBOURS
+  const laneTicketIds = ticketsInLane(ticket.laneId).map((laneTicket) => laneTicket.id)
+  return neighbourIds(laneTicketIds, ticket.id)
+})
+
+const openLaneNeighbours = computed(() => {
+  if (lanePendingDeletion.value) return NO_NEIGHBOURS
+  const boardLaneIds = visibleLanes.value.map((lane) => lane.id)
+  return neighbourIds(boardLaneIds, openLaneId.value)
+})
+
 const anyModalOpen = computed(
   () =>
     Boolean(
@@ -272,6 +291,14 @@ watch(
   [projectPath, githubUrl],
   ([path, url]) => {
     if (url) void store.autoPullGithubIssues(path)
+  },
+  { immediate: true }
+)
+
+watch(
+  [projectPath, () => store.loaded],
+  ([path, loaded]) => {
+    if (loaded) void store.openOnDefaultWorkflow(path).catch(() => undefined)
   },
   { immediate: true }
 )
@@ -469,8 +496,7 @@ const autoRunConfirmLane = computed(() => laneColumns.value.find((lane) => lane.
 const rememberMachines = (lane: SwimLane, picks: AutoRunPicks) => {
   const startPicks = autoRunStartPicks(lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
   const ticketMachineChanged = startPicks.machine !== picks.machine
-  const isHeadless = picks.terminalId === HEADLESS_AUTO_RUN_ID
-  const orchestratorMachineChanged = !isHeadless && startPicks.orchestratorMachine !== picks.orchestratorMachine
+  const orchestratorMachineChanged = startPicks.orchestratorMachine !== picks.orchestratorMachine
   const patch: Partial<SwimLane> = {
     ...(ticketMachineChanged && { autoRunHost: picks.machine }),
     ...(orchestratorMachineChanged && { orchestratorHost: picks.orchestratorMachine })
@@ -515,14 +541,46 @@ const launchHeadlessAutoRun = async (
   useWorktrees: boolean
 ) => {
   const boardPath = projectPath.value
+  const orchestratorChoice = headlessOrchestratorChoice(agent, picks)
+  const orchestratorName = orchestratorChoice && orchestratorSessionName(orchestratorChoice.agent, lane, boardPath)
+  const orchestratorHost = orchestratorChoice && remoteHostLabel(picks.orchestratorMachine)
   const agentFileContext = await store.readLaneMarkdownContext(boardPath, lane, 'agent')
   const entries = runnable.map((ticket) => {
     const machine = machineForRun(ticket, picks)
-    const ticketPromptContext = { ...promptContext(ticket), agentFileContext, remoteHost: remoteHostLabel(machine) }
+    const remoteHost = remoteHostLabel(machine)
+    const ticketPromptContext = { ...promptContext(ticket), agentFileContext, remoteHost, orchestratorHost, orchestratorName }
     const entry = buildHeadlessAutoRunEntry(ticket, lane, ticketPromptContext, useWorktrees)
     return { ...entry, machine }
   })
-  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees)
+  const orchestrator = orchestratorChoice && (await headlessOrchestratorLaunch(lane, entries, orchestratorChoice, picks))
+  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator)
+}
+
+const headlessOrchestratorChoice = (agent: Agent, picks: AutoRunPicks) => {
+  if (!picks.orchestratorAgentId) return undefined
+  const orchestratorSettings = { orchestratorAgentId: picks.orchestratorAgentId, orchestratorModel: picks.orchestratorModel }
+  const choice = orchestratorAgentChoice(orchestratorSettings, { agent, model: picks.model }, agents.value)
+  return canRunInBackground(choice.agent) ? choice : undefined
+}
+
+const headlessOrchestratorLaunch = async (
+  lane: SwimLane,
+  entries: HeadlessAutoRunEntry[],
+  choice: AgentChoice,
+  picks: AutoRunPicks
+) => {
+  const boardPath = projectPath.value
+  const generatedContext = orchestratorContextFor({ id: HEADLESS_AUTO_RUN_ID, label: 'Headless' })
+  const [additionalContext, lanesWithAgentFileText] = await Promise.all([
+    store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
+    store.lanesWithAgentFileText(boardPath, generatedContext.lanes)
+  ])
+  const ticketMachineRefs = entries.map(({ machine = LOCAL_MACHINE }) => machine)
+  const ticketHost = ticketMachinesHost(ticketMachineRefs.map(remoteHostLabel))
+  const placement = { orchestratorHost: remoteHostLabel(picks.orchestratorMachine), ticketHost }
+  const orchestratorContext = { ...generatedContext, placement, additionalContext, lanesWithAgentFileText }
+  const launchEntries = headlessOrchestratorEntries(entries)
+  return buildHeadlessOrchestratorLaunch(lane, launchEntries, choice, orchestratorContext, picks.orchestratorMachine)
 }
 
 const launchTerminalAutoRun = async (
@@ -591,7 +649,7 @@ const launchTerminalAutoRun = async (
 
 <template>
   <BoardTitlebar
-    :project-title="projectTitle"
+    :project-title="projectName"
     :github-url="githubUrl"
     :pulling-issues="pullingIssues"
     @new-ticket="startTicketDraft()"
@@ -633,7 +691,7 @@ const launchTerminalAutoRun = async (
 
     <TicketGraph
       v-if="boardView === 'graph'"
-      :project-name="projectTitle"
+      :project-name="projectName"
       :lanes="visibleLanes"
       :board-lanes="laneColumns"
       :tickets="visibleTickets"
@@ -708,7 +766,9 @@ const launchTerminalAutoRun = async (
     :ticket="openTicket"
     :board-view="boardView"
     :initial-image-error="openTicketImageError"
+    :neighbours="openTicketNeighbours"
     @close="closeModals"
+    @step="openTicketId = $event"
     @delete="ticketPendingDeletion = $event"
     @clone="cloneTicket"
   />
@@ -737,7 +797,9 @@ const launchTerminalAutoRun = async (
     v-if="openLane"
     ref="laneSettingsComponent"
     :lane="openLane"
+    :neighbours="openLaneNeighbours"
     @close="openLaneId = null"
+    @step="openLaneId = $event"
     @delete="lanePendingDeletionId = $event.id"
   />
 

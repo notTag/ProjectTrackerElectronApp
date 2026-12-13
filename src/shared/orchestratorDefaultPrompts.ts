@@ -70,7 +70,15 @@ const V3 = V2.replace(
   'including ones handed in after you started. A ticket whose agent messages you ("ticket #<N>") joins them too, even if it already left this lane.'
 )
 
-export const ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS: readonly string[] = [V1, V2, V3]
+const V4 = V3.replace(
+  'lane of {{project_path}}.',
+  'lane of project {{project_name}} (project id {{project_path}}).'
+).replace(
+  'A ticket whose agent messages you ("ticket #<N>") joins them too, even if it already left this lane.',
+  'A ticket whose agent messages you ("ticket #<N> (ticket id <id>, project <name>)") joins them too, even if it already left this lane. Match agent messages by ticket id, not #<N>: other projects reuse ticket numbers.'
+)
+
+export const ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS: readonly string[] = [V1, V2, V3, V4]
 
 export const CURRENT_ORCHESTRATOR_DEFAULT_PROMPT = ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS.at(-1)!
 

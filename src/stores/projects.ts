@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 
 import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { projectFolderName } from '@/components/board/boardFormat'
 import * as agentRuns from '@/stores/agentRuns'
 import * as githubSync from '@/stores/githubSync'
 import {
@@ -11,6 +12,8 @@ import {
   type AutoRunLaunchEntry,
   type RemoteTarget,
   type HeadlessAutoRunEntry,
+  type HeadlessOrchestratorLaunch,
+  type HeadlessOrchestratorRun,
   type TabLiveness,
   boardWrites,
   changedFields,
@@ -40,6 +43,7 @@ import {
   type FullAutoHandoff,
   type BoardPreferences,
   type LanePlacement,
+  type NewProjectRequest,
   type ProjectBoard,
   type ProjectPriority,
   type ProjectRecord,
@@ -79,6 +83,7 @@ interface ProjectsStoreState {
   workflowStoreEntries: WorkflowStoreEntry[]
   databasePath?: string
   pendingWorkflowChange: PendingWorkflowChange | null
+  boardsOpenedThisSession: string[]
 }
 
 export type WorkflowChangeChoice = 'save' | 'discard' | 'cancel'
@@ -283,7 +288,8 @@ export const useProjectsStore = defineStore('projects', {
     autoRunning: {},
     laneStoreEntries: [],
     workflowStoreEntries: [],
-    pendingWorkflowChange: null
+    pendingWorkflowChange: null,
+    boardsOpenedThisSession: []
   }),
 
   getters: {
@@ -321,6 +327,24 @@ export const useProjectsStore = defineStore('projects', {
         ...currentState,
         boardPreferences: { ...currentState.boardPreferences, [projectPath]: preferences }
       }))
+    },
+
+    headlessOrchestratorRun(projectPath: string, laneId: string): HeadlessOrchestratorRun | undefined {
+      return this.boardPreferences(projectPath).headlessOrchestrators?.[laneId]
+    },
+
+    async saveHeadlessOrchestratorRun(projectPath: string, laneId: string, run: HeadlessOrchestratorRun | undefined) {
+      await this.save((currentState) => {
+        const preferences = getBoardPreferences(currentState, projectPath)
+        const { [laneId]: _replaced, ...otherLaneRuns } = preferences.headlessOrchestrators ?? {}
+        const headlessOrchestrators = run ? { ...otherLaneRuns, [laneId]: run } : otherLaneRuns
+        const nextPreferences = { ...preferences, headlessOrchestrators }
+        return { ...currentState, boardPreferences: { ...currentState.boardPreferences, [projectPath]: nextPreferences } }
+      })
+    },
+
+    stopHeadlessOrchestrator(projectPath: string, laneId: string): Promise<void> {
+      return agentRuns.stopHeadlessOrchestrator(this, projectPath, laneId)
     },
 
     async saveThemeId(themeId: string) {
@@ -441,11 +465,40 @@ export const useProjectsStore = defineStore('projects', {
       return pending.apply(choice === 'save')
     },
 
+    markBoardOpened(projectPath: string) {
+      if (!this.boardsOpenedThisSession.includes(projectPath)) this.boardsOpenedThisSession.push(projectPath)
+    },
+
     async switchWorkflow(projectPath: string, workflowId: string) {
+      this.markBoardOpened(projectPath)
       if (workflowId === activeWorkflow(this.board(projectPath)).id) return false
       return this.requestWorkflowChange(projectPath, (saveFirst) =>
         this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, workflowId, saveFirst))
       )
+    },
+
+    async setDefaultWorkflow(projectPath: string, workflowId: string | null) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.setDefaultWorkflow(projectPath, workflowId))
+    },
+
+    async openOnDefaultWorkflow(projectPath: string) {
+      this.markBoardOpened(projectPath)
+      const defaultId = this.state.boards?.[projectPath]?.defaultWorkflowId
+      const openedOnId = activeWorkflow(this.board(projectPath)).id
+      const canSwitch = () =>
+        activeWorkflow(this.board(projectPath)).id === openedOnId && !this.boardAgentsRunning(projectPath)
+      if (!defaultId || defaultId === openedOnId || !canSwitch()) return false
+      await saveQueue.catch(() => undefined)
+      await this.refreshWorkflowSummaries(projectPath)
+      const active = activeWorkflow(this.board(projectPath))
+      if (active.unsaved || !canSwitch()) return false
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, defaultId, false))
+    },
+
+    async openAllOnDefaultWorkflow() {
+      const projectPaths = Object.keys(this.state.boards ?? {})
+      const unopenedPaths = projectPaths.filter((projectPath) => !this.boardsOpenedThisSession.includes(projectPath))
+      for (const projectPath of unopenedPaths) await this.openOnDefaultWorkflow(projectPath)
     },
 
     async createEmptyWorkflow(projectPath: string, name: string) {
@@ -544,6 +597,10 @@ export const useProjectsStore = defineStore('projects', {
 
     async deleteWorkflow(projectPath: string, workflowId: string) {
       return this.writeWorkflow(projectPath, () => projectTrackerApi.deleteWorkflow(projectPath, workflowId))
+    },
+
+    async renameWorkflow(projectPath: string, workflowId: string, name: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.renameWorkflow(projectPath, workflowId, name))
     },
 
     // The identity board write first stores a never-saved board's default
@@ -685,7 +742,10 @@ export const useProjectsStore = defineStore('projects', {
       } finally {
         this.loading = false
       }
-      void this.reconcileAgentRuns().catch(() => undefined)
+      void this.reconcileAgentRuns()
+        .catch(() => undefined)
+        .then(() => this.openAllOnDefaultWorkflow())
+        .catch(() => undefined)
     },
 
     // Picks up writes from other processes. Queued behind pending saves so the
@@ -740,7 +800,12 @@ export const useProjectsStore = defineStore('projects', {
     promptContextFor(ticket: Ticket, projectPath: string) {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
       const lanes = boardLanesWithUnassigned(this.board(projectPath))
-      return { assigneeName: assignee?.name, projectPath, lanes, databasePath: this.databasePath }
+      return { assigneeName: assignee?.name, projectPath, projectName: this.projectName(projectPath), lanes, databasePath: this.databasePath }
+    },
+
+    projectName(projectPath: string): string {
+      const project = this.projects.find((candidate) => candidate.path === projectPath)
+      return project?.name || projectFolderName(projectPath)
     },
 
     // ponytail: one IPC call per entity, no transaction across them. A failed
@@ -902,6 +967,13 @@ export const useProjectsStore = defineStore('projects', {
         this.error = error instanceof Error ? error.message : String(error)
         return null
       }
+    },
+
+    async createProject(request: NewProjectRequest) {
+      const created = await projectTrackerApi.createProject(request)
+      const rescanned = await this.scan()
+      if (!rescanned) this.notice = `Created ${created.path}. Run Scan to show it.`
+      return created
     },
 
     async addScanDirectory(directory: string) {
@@ -1083,9 +1155,10 @@ export const useProjectsStore = defineStore('projects', {
       agentId: string,
       model: string,
       entries: HeadlessAutoRunEntry[],
-      useWorktrees: boolean
+      useWorktrees: boolean,
+      orchestrator?: HeadlessOrchestratorLaunch
     ): Promise<boolean> {
-      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees)
+      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator)
     },
 
     placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[], remote?: RemoteTarget): Promise<string[]> {
@@ -1101,9 +1174,9 @@ export const useProjectsStore = defineStore('projects', {
       ticket: Ticket,
       agentId: string,
       prompt: string,
-      { model = ticket.model, cwd, remote }: { model?: string; cwd?: string; remote?: RemoteTarget } = {}
+      { model = ticket.model, cwd, remote, sessionName }: agentRuns.TicketAgentRunOptions = {}
     ): Promise<void> {
-      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote })
+      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote, sessionName })
     },
 
     noteAgentRetry(retry: AgentRetryEvent): void {

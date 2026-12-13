@@ -49,6 +49,8 @@ import {
   type AutoRunLaunchEntry,
   type FullAutoHandoff,
   type HeadlessAutoRunEntry,
+  type HeadlessOrchestratorLaunch,
+  type HeadlessOrchestratorRun,
   type ProjectBoard,
   type RemoteTarget,
   type TabLiveness,
@@ -240,7 +242,7 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
       const ticketHost = ticketMachinesHost(remoteHostLabels)
       const orchestratorLane = ticketHost ? { ...toLane, orchestratorPollActive: true } : toLane
       const boardContext = orchestratorPromptContext(store.board(projectPath), projectPath, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath)
-      const generatedContext = { ...boardContext, placement: { ticketHost } }
+      const generatedContext = { ...boardContext, projectName: store.projectName(projectPath), placement: { ticketHost } }
       const orchestratorFileReads = Promise.all([
         store.readLaneMarkdownContext(projectPath, toLane, 'orchestrator'),
         store.lanesWithAgentFileText(projectPath, generatedContext.lanes)
@@ -424,7 +426,8 @@ export async function autoRunLaneHeadless(
   agentId: string,
   model: string,
   entries: HeadlessAutoRunEntry[],
-  useWorktrees: boolean
+  useWorktrees: boolean,
+  orchestrator?: HeadlessOrchestratorLaunch
 ): Promise<boolean> {
   const runKey = autoRunKey(path, laneId)
   if (store.autoRunning[runKey]) return false
@@ -440,7 +443,8 @@ export async function autoRunLaneHeadless(
     }
     const machines = useMachinesStore()
     const startableMachines = startable.map(({ machine = LOCAL_MACHINE }) => machine)
-    await assertMachinesReachable(startableMachines)
+    const orchestratorMachines = orchestrator ? [orchestrator.machine] : []
+    await assertMachinesReachable([...startableMachines, ...orchestratorMachines])
     const cwdByTicketId = new Map<string, string>()
     if (useWorktrees) {
       for (const [machineRef, machineEntries] of groupByMachine(startable)) {
@@ -449,16 +453,21 @@ export async function autoRunLaneHeadless(
         machineEntries.forEach(({ ticket }, index) => cwdByTicketId.set(ticket.id, worktreePaths[index]))
       }
     }
-    for (const { ticket, prompt, machine = LOCAL_MACHINE } of startable) {
+    const orchestratorStart = orchestrator ? await headlessOrchestratorStart(store, path, laneId, orchestrator) : undefined
+    const orchestratorFailed = Boolean(orchestratorStart?.failure)
+    for (const { ticket, prompt, orchestratorFailedPrompt, sessionName, machine = LOCAL_MACHINE } of startable) {
       const cwd = cwdByTicketId.get(ticket.id)
       const remote = machines.remoteTarget(path, machine)
-      void store.runTicketAgent(path, ticket, agentId, prompt, { model, cwd, remote })
+      const ticketPrompt = orchestratorFailed && orchestratorFailedPrompt ? orchestratorFailedPrompt : prompt
+      void store.runTicketAgent(path, ticket, agentId, ticketPrompt, { model, cwd, remote, sessionName })
     }
     const runWord = startable.length === 1 ? 'run' : 'runs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
     const machineNote = remoteMachinesNote(startable.map(({ machine = LOCAL_MACHINE }) => machine))
-    const startedNotice = `Auto Run started ${startable.length} headless ${runWord}${machineNote}${worktreeNote}.`
+    const orchestratorNote = orchestratorStart?.note ?? ''
+    const startedNotice = `Auto Run started ${startable.length} headless ${runWord}${orchestratorNote}${machineNote}${worktreeNote}.`
     store.notice = joinNotices(startedNotice, skippedNotice)
+    if (orchestratorStart?.failure) store.error = orchestratorStart.failure
     return true
   } catch (error) {
     store.error = error instanceof Error ? error.message : String(error)
@@ -467,6 +476,89 @@ export async function autoRunLaneHeadless(
   } finally {
     store.autoRunning[runKey] = false
     store.startDeferredHandoffs(runKey)
+  }
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const remoteOfRun = (path: string, run: Pick<HeadlessOrchestratorRun, 'host'>) =>
+  useMachinesStore().remoteTarget(path, run.host ?? LOCAL_MACHINE)
+
+const runningOrchestratorIds = async (path: string, run: HeadlessOrchestratorRun): Promise<string[]> =>
+  projectTrackerApi.runningBackgroundAgents(path, run.agentId, remoteOfRun(path, run))
+
+const isOrchestratorAlive = async (path: string, run: HeadlessOrchestratorRun | undefined): Promise<boolean> => {
+  if (run?.status !== 'running' || !run.backgroundId) return false
+  const runningIds = await runningOrchestratorIds(path, run)
+  return runningIds.includes(run.backgroundId)
+}
+
+export async function startHeadlessOrchestrator(
+  store: ProjectsStore,
+  path: string,
+  laneId: string,
+  launch: HeadlessOrchestratorLaunch
+): Promise<HeadlessOrchestratorRun> {
+  const { machine, ...backgroundLaunch } = launch
+  const remote = useMachinesStore().remoteTarget(path, machine)
+  const startedAt = new Date().toISOString()
+  const start = await projectTrackerApi
+    .startBackgroundAgent(path, backgroundLaunch, remote)
+    .catch((error: unknown) => ({ started: false, backgroundId: undefined, output: errorText(error) }))
+  const run: HeadlessOrchestratorRun = {
+    agentId: launch.agentId,
+    backgroundId: start.backgroundId,
+    sessionName: launch.sessionName,
+    startedAt,
+    at: new Date().toISOString(),
+    status: start.started ? 'running' : 'failed',
+    output: start.output,
+    host: remote?.machine
+  }
+  await store.saveHeadlessOrchestratorRun(path, laneId, run)
+  return run
+}
+
+const headlessOrchestratorStart = async (
+  store: ProjectsStore,
+  path: string,
+  laneId: string,
+  launch: HeadlessOrchestratorLaunch
+): Promise<{ note: string; failure?: string }> => {
+  const previousRun = store.headlessOrchestratorRun(path, laneId)
+  try {
+    const alreadyRunning = await isOrchestratorAlive(path, previousRun)
+    if (alreadyRunning) return { note: ' (handed to the headless orchestrator already running)' }
+  } catch (error) {
+    return { note: '', failure: `Headless orchestrator not started: could not check the one already on this lane: ${errorText(error)}` }
+  }
+  const run = await startHeadlessOrchestrator(store, path, laneId, launch)
+  if (run.status === 'running') return { note: ' plus a headless orchestrator' }
+  return { note: '', failure: `Headless orchestrator did not start: ${run.output}` }
+}
+
+export async function stopHeadlessOrchestrator(store: ProjectsStore, path: string, laneId: string): Promise<void> {
+  const run = store.headlessOrchestratorRun(path, laneId)
+  if (!run?.backgroundId || run.status !== 'running') return
+  try {
+    const stop = await projectTrackerApi.stopBackgroundAgent(path, run.agentId, run.backgroundId, remoteOfRun(path, run))
+    if (!stop.stopped) {
+      store.error = `Headless orchestrator did not stop: ${stop.output}`
+      return
+    }
+    await store.saveHeadlessOrchestratorRun(path, laneId, { ...run, status: 'stopped', at: new Date().toISOString() })
+  } catch (error) {
+    store.error = `Headless orchestrator did not stop: ${errorText(error)}`
+  }
+}
+
+const reconcileHeadlessOrchestrators = async (store: ProjectsStore, path: string): Promise<void> => {
+  const runsByLaneId = store.boardPreferences(path).headlessOrchestrators ?? {}
+  for (const [laneId, run] of Object.entries(runsByLaneId)) {
+    if (run.status !== 'running' || !run.backgroundId) continue
+    const runningIds = await runningOrchestratorIds(path, run).catch(() => undefined)
+    const hasEnded = runningIds !== undefined && !runningIds.includes(run.backgroundId)
+    if (hasEnded) await store.saveHeadlessOrchestratorRun(path, laneId, { ...run, status: 'ended', at: new Date().toISOString() })
   }
 }
 
@@ -518,6 +610,13 @@ const remoteNextLanePick = (board: ProjectBoard, ticketId: string, agentRun: Tic
   return reportedNextLaneId(agentRun.output, routedLaneIds)
 }
 
+export interface TicketAgentRunOptions {
+  model?: string
+  cwd?: string
+  remote?: RemoteTarget
+  sessionName?: string
+}
+
 // The lane is captured at start, not read back at the end: the ticket may be
 // dragged to another column mid-run, and the record should say which lane's
 // prompt actually produced the output. Run always starts a fresh session.
@@ -527,7 +626,7 @@ export async function runTicketAgent(
   ticket: Ticket,
   agentId: string,
   prompt: string,
-  { model = ticket.model, cwd, remote }: { model?: string; cwd?: string; remote?: RemoteTarget } = {}
+  { model = ticket.model, cwd, remote, sessionName }: TicketAgentRunOptions = {}
 ): Promise<void> {
   if (store.agentRunning[ticket.id]) return
   const board = store.board(projectPath)
@@ -561,7 +660,7 @@ export async function runTicketAgent(
     // A run that throws is still recorded as a failed run, so an older
     // success in this lane stops showing its checkmark.
     const result = await projectTrackerApi
-      .runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, cwd, remote)
+      .runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, cwd, remote, sessionName)
       .catch((error: unknown) => ({
         output: error instanceof Error ? error.message : String(error),
         succeeded: false,
@@ -654,6 +753,7 @@ export async function tabLivenessFor(board: ProjectBoard, candidates: Ticket[]):
 export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
   const startedAt = await appStartedAt()
   for (const projectPath of Object.keys(store.state.boards ?? {})) {
+    await reconcileHeadlessOrchestrators(store, projectPath)
     const board = getBoard(store.state, projectPath)
     const markedRunning = [...runningAgentRuns(board.tickets), ...leftLaneAgentRuns(board.tickets)]
     const candidates = markedRunning.filter((ticket) => !store.agentRunning[ticket.id])

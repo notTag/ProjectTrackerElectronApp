@@ -7,6 +7,7 @@ import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import FullAutoToggle from './FullAutoToggle.vue'
+import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
@@ -70,6 +71,8 @@ import { ipcErrorMessage } from '@/shared/ipcError'
 import { attachImages, editTicketImages, saveImageFiles } from './ticketImages'
 import AttachmentThumb from './AttachmentThumb.vue'
 import WorkflowMoveDialog from './WorkflowMoveDialog.vue'
+import ModalStepZone from './ModalStepZone.vue'
+import { NO_NEIGHBOURS, type NeighbourIds } from './neighbourIds'
 import { formatDuration, laneTimeTotals } from '@/shared/laneTime'
 import { useLaneClock } from './laneClock'
 
@@ -78,8 +81,9 @@ const props = defineProps<{
   boardView: 'lanes' | 'graph'
   // An upload that failed while the new-ticket draft saved: shown on the ticket it belongs to.
   initialImageError?: string | null
+  neighbours: NeighbourIds
 }>()
-const emit = defineEmits<{ close: []; delete: [ticket: Ticket]; clone: [ticket: Ticket] }>()
+const emit = defineEmits<{ close: []; delete: [ticket: Ticket]; clone: [ticket: Ticket]; step: [ticketId: string] }>()
 
 const {
   store,
@@ -507,6 +511,10 @@ watch(() => props.ticket.id, () => {
   workflowMove.value = null
 })
 
+const showsStepZones = computed(() => props.boardView !== 'graph')
+const nestedDialogOpen = computed(() => modalFieldsMenuOpen.value || Boolean(workflowMove.value))
+const stepTargets = computed(() => (nestedDialogOpen.value ? NO_NEIGHBOURS : props.neighbours))
+
 const startWorkflowMove = (select: HTMLSelectElement) => {
   const pickedWorkflow = boardWorkflows(board.value).find((workflow) => workflow.id === select.value)
   select.value = ticketWorkflowId.value
@@ -549,12 +557,19 @@ defineExpose({
 <template>
   <div
     class="modal-backdrop"
-    :class="{ 'graph-ticket-panel': boardView === 'graph' }"
+    :class="{ 'graph-ticket-panel': boardView === 'graph', 'modal-stepper': showsStepZones }"
     :style="boardView === 'graph' ? graphPanelStyle : undefined"
     @pointerdown="notePressTarget"
-    @click.self="closeIfPressStartedOnBackdrop(() => emit('close'))"
+    @click="closeIfPressStartedOnBackdrop($event, () => emit('close'))"
   >
     <GraphPanelResizeHandle v-if="boardView === 'graph'" />
+    <ModalStepZone
+      v-if="showsStepZones"
+      side="previous"
+      label="Previous ticket"
+      :target-id="stepTargets.previousId"
+      @step="emit('step', $event)"
+    />
     <!-- Refresh before editing so fields include writes from other processes. -->
     <section
       v-edge-resize="'ticket'"
@@ -693,6 +708,8 @@ defineExpose({
           </label>
         </div>
       </details>
+
+      <HeadlessOrchestratorStatus :lane-id="ticket.laneId" />
 
       <details
         v-if="showsTicketSection('git')"
@@ -981,48 +998,6 @@ defineExpose({
             />
           </template>
 
-          <p class="field-group-caption">
-            Run
-            <InfoTip
-              text="The agent gets this ticket, its lane's prompt, markdown file and output location. Run works in the background and saves its output below — it can write files but not run shell commands. Run in a terminal to watch and approve each step; editors get the command on the clipboard to paste."
-            />
-          </p>
-          <pre class="agent-command">{{ ticketCommand(ticket) }}</pre>
-          <div class="agent-actions">
-            <button
-              :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
-              :title="
-                openTicketRunBlocker ??
-                  (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
-                    ? 'An agent is already running on this ticket in this lane'
-                    : `Run ${agentForTicket(ticket, agents).name} in the background`)
-              "
-              @click="runTicketAgent(ticket)"
-            >
-              {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
-            </button>
-            <button
-              v-if="ticketCanResume(ticket)"
-              class="secondary"
-              :disabled="store.agentRunning[ticket.id]"
-              title="Resume the interrupted session in a terminal tab, in the directory it started in"
-              @click="resumeTicketAgent(ticket)"
-            >
-              ⏯ Resume
-            </button>
-            <button
-              class="secondary"
-              :disabled="Boolean(openTicketRunInBlocker)"
-              :title="
-                openTicketRunInBlocker ??
-                  `Run in ${openInStore.selectedTarget.label} — terminals run it, editors get it on the clipboard`
-              "
-              @click="openTicketInShell(ticket)"
-            >
-              ⌁ Run in {{ openInStore.selectedTarget.label }}
-            </button>
-          </div>
-          <p v-if="openTicketRunInBlocker" class="field-hint field-error">{{ openTicketRunInBlocker }}</p>
           <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
             <p class="eyebrow">
               Last agent run · {{ laneName(ticket.agentRun.laneId) }} · {{ formatDateTime(ticket.agentRun.at) }}
@@ -1050,8 +1025,48 @@ defineExpose({
         </button>
         <button class="secondary" @click="cancelTicketEdits">Cancel</button>
         <button @click="emit('close')">Done</button>
+        <button
+          :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
+          :title="
+            openTicketRunBlocker ??
+              (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
+                ? 'An agent is already running on this ticket in this lane'
+                : `Run ${agentForTicket(ticket, agents).name} in the background and save its output to Last agent run`)
+          "
+          @click="runTicketAgent(ticket)"
+        >
+          {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
+        </button>
+        <button
+          v-if="ticketCanResume(ticket)"
+          class="secondary"
+          :disabled="store.agentRunning[ticket.id]"
+          title="Resume the interrupted session in a terminal tab, in the directory it started in"
+          @click="resumeTicketAgent(ticket)"
+        >
+          ⏯ Resume
+        </button>
+        <button
+          class="secondary"
+          :disabled="Boolean(openTicketRunInBlocker)"
+          :title="
+            openTicketRunInBlocker ??
+              `Run in ${openInStore.selectedTarget.label} — terminals run it, editors get it on the clipboard`
+          "
+          @click="openTicketInShell(ticket)"
+        >
+          ⌁ Run in {{ openInStore.selectedTarget.label }}
+        </button>
       </div>
+      <p v-if="openTicketRunInBlocker" class="field-hint field-error">{{ openTicketRunInBlocker }}</p>
     </section>
+    <ModalStepZone
+      v-if="showsStepZones"
+      side="next"
+      label="Next ticket"
+      :target-id="stepTargets.nextId"
+      @step="emit('step', $event)"
+    />
     <WorkflowMoveDialog
       v-if="workflowMove"
       :board="board"

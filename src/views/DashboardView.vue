@@ -7,9 +7,13 @@ import CardMetrics from '@/components/CardMetrics.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import OfflineBadge from '@/components/OfflineBadge.vue'
 import MessageBanners from '@/components/MessageBanners.vue'
+import NewProjectModal from '@/components/NewProjectModal.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import ProjectToolbar from '@/components/ProjectToolbar.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
+import TitlebarOverflow, { TITLEBAR_OVERFLOW_MENU } from '@/components/TitlebarOverflow.vue'
+import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
+import { uiDemoPanelOpen } from '@/uiDemo'
 import { useOpenInStore } from '@/stores/openIn'
 import { useProjectsStore } from '@/stores/projects'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
@@ -33,6 +37,13 @@ const selectedStatuses = ref<ProjectStatus[]>([])
 const selectedPriorities = ref<ProjectPriority[]>([])
 const activeMetric = ref<MetricFilter>(null)
 const showDirs = ref(false)
+const newProjectOpen = ref(false)
+const newProjectBlockedReason = computed(() => {
+  if (store.scanning) return 'Scanning…'
+  if (store.state.scanDirectories.length === 0) return 'Add a scan directory first'
+  return null
+})
+const titlebarActionsCollapsed = ref(false)
 const directoryPendingRemoval = ref<string | null>(null)
 const expandedProjectPath = ref<string | null>(null)
 const activeTabs = ref<Record<string, ProjectTab>>({})
@@ -213,9 +224,14 @@ const clearMetricFilter = () => {
 }
 
 const handleEscapeKey = (event: KeyboardEvent) => {
-  if (event.key !== 'Escape') return
+  if (event.key !== 'Escape' || newProjectOpen.value) return
   if (directoryPendingRemoval.value) {
     directoryPendingRemoval.value = null
+    event.preventDefault()
+    return
+  }
+  if (uiDemoPanelOpen.value) {
+    uiDemoPanelOpen.value = false
     event.preventDefault()
     return
   }
@@ -416,10 +432,20 @@ const renderMarkdown = (markdown: string | null) => {
     <div class="titlebar-actions">
       <OfflineBadge />
       <MetricsPanel :project-paths="metricsProjectPaths" scope="dashboard" />
-      <OpenInPicker />
-      <ThemePicker />
-      <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
-      <button class="secondary" @click="showDirs = !showDirs">Dirs</button>
+      <Teleport :to="TITLEBAR_OVERFLOW_MENU" :disabled="!titlebarActionsCollapsed" defer>
+        <OpenInPicker />
+        <ThemePicker />
+        <button
+          class="secondary"
+          :disabled="Boolean(newProjectBlockedReason)"
+          :title="newProjectBlockedReason ?? 'Create a folder + git repo in a scan directory'"
+          @click="newProjectOpen = true"
+        >
+          + New project
+        </button>
+        <button class="secondary" :disabled="store.scanning" @click="addScanDirectory">Add</button>
+        <button class="secondary" @click="showDirs = !showDirs">Dirs</button>
+      </Teleport>
       <span v-if="store.scanning" class="scan-progress" :title="store.scanProgress?.currentPath">
         <span>{{ scanProgressLabel }}</span>
         <span v-if="store.scanProgress" class="scan-progress-path">{{ store.scanProgress.currentPath }}</span>
@@ -432,8 +458,12 @@ const renderMarkdown = (markdown: string | null) => {
       >
         {{ store.scanning ? 'Scanning...' : 'Scan' }}
       </button>
+      <button class="secondary" title="Settings" @click="uiDemoPanelOpen = !uiDemoPanelOpen">⚙ Settings</button>
+      <TitlebarOverflow v-model:collapsed="titlebarActionsCollapsed" />
     </div>
   </header>
+
+  <UiSettingsPanel v-if="uiDemoPanelOpen" />
 
   <main class="app-shell">
     <section v-if="showDirs" class="scan-paths">
@@ -460,6 +490,8 @@ const renderMarkdown = (markdown: string | null) => {
     </section>
 
     <MessageBanners />
+
+    <NewProjectModal v-if="newProjectOpen" @close="newProjectOpen = false" />
 
     <section class="metrics">
       <button class="metric" :class="{ selected: activeMetric === 'total' }" @click="setMetricFilter('total')">

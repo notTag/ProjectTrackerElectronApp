@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
 
 import {
   UI_DEMO_CONTROLS,
@@ -46,6 +46,14 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
     ]
   }
 ]
+
+const slots = useSlots()
+const hasBoard = computed(() => Boolean(slots.display || slots.metrics || slots.autoRun))
+const visibleGroups = computed(() => SECTION_GROUPS.filter((group) => hasBoard.value || group.id !== 'board'))
+const visibleSectionIds = computed(() => visibleGroups.value.flatMap((group) => group.sections.map((section) => section.id)))
+const activeSection = computed<SettingsSection>(() =>
+  visibleSectionIds.value.includes(selectedSettingsSection.value) ? selectedSettingsSection.value : 'ui'
+)
 
 const panel = ref<HTMLElement | null>(null)
 // Component state, not module state: the panel opens centered every time (#145).
@@ -163,7 +171,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
     <div class="settings-layout">
       <nav class="settings-sidebar" aria-label="Settings sections">
         <div
-          v-for="group in SECTION_GROUPS"
+          v-for="group in visibleGroups"
           :key="group.id"
           role="group"
           class="settings-sidebar-group"
@@ -175,8 +183,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
             :key="section.id"
             type="button"
             class="settings-sidebar-item"
-            :class="{ selected: selectedSettingsSection === section.id }"
-            :aria-current="selectedSettingsSection === section.id ? 'true' : undefined"
+            :class="{ selected: activeSection === section.id }"
+            :aria-current="activeSection === section.id ? 'true' : undefined"
             @click="selectedSettingsSection = section.id"
           >
             <span class="settings-sidebar-icon" aria-hidden="true">{{ section.icon }}</span>
@@ -185,11 +193,11 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         </div>
       </nav>
       <div class="ui-demo-body">
-        <slot v-if="selectedSettingsSection === 'metrics'" name="metrics" />
-        <slot v-else-if="selectedSettingsSection === 'display'" name="display" />
-        <slot v-else-if="selectedSettingsSection === 'autoRun'" name="autoRun" />
-        <MachineSettings v-else-if="selectedSettingsSection === 'machine'" />
-        <ApiKeysSettings v-else-if="selectedSettingsSection === 'apiKeys'" />
+        <slot v-if="activeSection === 'metrics'" name="metrics" />
+        <slot v-else-if="activeSection === 'display'" name="display" />
+        <slot v-else-if="activeSection === 'autoRun'" name="autoRun" />
+        <MachineSettings v-else-if="activeSection === 'machine'" />
+        <ApiKeysSettings v-else-if="activeSection === 'apiKeys'" />
         <template v-else>
           <label v-for="control in UI_DEMO_CONTROLS" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>

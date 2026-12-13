@@ -13,6 +13,8 @@ import {
   patchRejection
 } from './ipcValidators.js'
 import { createSeedState } from '../src/shared/projectTypes.js'
+import { cloneTicketOnBoard } from '../src/shared/board.js'
+import { boardWrites } from '../src/shared/boardWrites.js'
 
 describe('isProjectTrackerState', () => {
   const seed = createSeedState()
@@ -147,5 +149,26 @@ describe('nextLaneRules patches', () => {
     expect(patchRejection(TICKET_PATCH_KEYS, { nextLaneRules: [{ rule: 'x' }] })).toBe(rejection)
     expect(patchRejection(LANE_PATCH_KEYS, { nextLaneRules: [{ rule: 1, laneId: 'dev' }] })).toBe(rejection)
     expect(patchRejection(LANE_PATCH_KEYS, { nextLaneRules: [null] })).toBe(rejection)
+  })
+})
+
+describe('ticket:create from a clone', () => {
+  const visitedTicket = {
+    id: 'source',
+    number: 1,
+    laneId: 'dev',
+    title: 'Visited',
+    description: '',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    laneVisits: [{ laneId: 'dev', enteredAt: '2026-01-01T00:00:00.000Z' }]
+  }
+  const board = { lanes: [{ id: 'dev', name: 'Dev', agentPrompt: '', agentFilePath: '' }], tickets: [visitedTicket] }
+
+  it('sends a valid ticket without lane visits', () => {
+    const [write] = boardWrites(board, cloneTicketOnBoard(board, 'source', 'clone'))
+    expect(write.kind).toBe('ticket:create')
+    const createdTicket = write.kind === 'ticket:create' ? write.ticket : undefined
+    expect(createdTicket).not.toHaveProperty('laneVisits')
+    expect(isTicket(createdTicket)).toBe(true)
   })
 })

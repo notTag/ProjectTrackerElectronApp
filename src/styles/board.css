@@ -88,7 +88,18 @@ button.workflow-label:focus-visible {
   gap: 6px;
 }
 
-.workflows-list .theme-option {
+.workflows-list .theme-option,
+.workflow-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.workflow-rename {
+  display: flex;
+  gap: 6px;
+}
+
+.workflow-rename input {
   flex: 1;
   min-width: 0;
 }
@@ -206,6 +217,15 @@ button.workflow-label:focus-visible {
   box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
+.theme-option.selected .full-auto-badge {
+  color: inherit;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.workflow-menu {
+  width: max-content;
+}
+
 /* Same fixed green as .agent-status: no theme token means "success". */
 .ready-badge {
   color: #22c55e;
@@ -286,8 +306,24 @@ button.workflow-label:focus-visible {
   flex-direction: column;
   gap: 12px;
   flex: 0 0 auto;
+  width: var(--lane-width);
   min-width: 0;
   min-height: 0;
+  transition: width 200ms ease-out;
+}
+
+.lane-column:hover {
+  width: calc(var(--lane-width) * (1 + var(--ui-lane-hover-grow, 5) / 100));
+}
+
+.board-lane-resizing .lane-column {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lane-column {
+    transition: none;
+  }
 }
 
 .lane-column > .lane {
@@ -313,7 +349,8 @@ button.workflow-label:focus-visible {
   justify-content: center;
 }
 
-.lane-add-button {
+.lane-add-button,
+.modal-step-button {
   width: 64px;
   height: 64px;
   padding: 0;
@@ -381,6 +418,7 @@ button.workflow-label:focus-visible {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  padding-block: 6px;
 }
 
 .lane-heading {
@@ -443,6 +481,12 @@ button.workflow-label:focus-visible {
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 8px;
   align-items: var(--ui-card-align-items, start);
+}
+
+.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried):hover {
+  position: relative;
+  z-index: 1;
+  transform: scaleY(1.05);
 }
 
 .ticket > :not(.ticket-select) {
@@ -650,7 +694,7 @@ button.workflow-label:focus-visible {
   z-index: 60;
   right: auto;
   width: max-content;
-  max-width: 280px;
+  max-width: min(280px, 100vw - 16px);
 }
 
 .context-menu-header {
@@ -674,7 +718,7 @@ button.workflow-label:focus-visible {
   right: auto;
   left: calc(100% + 4px);
   width: max-content;
-  max-width: 260px;
+  max-width: min(260px, 100vw - 16px);
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }

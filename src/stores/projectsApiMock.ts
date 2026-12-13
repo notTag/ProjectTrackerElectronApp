@@ -23,6 +23,9 @@ export const api = {
   testMachine: vi.fn(async () => ({ ok: true, message: 'Connected.' })),
   setRemoteRepoPath: vi.fn(async (): Promise<MachineSettings> => ({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })),
   runTicketAgent: vi.fn(),
+  startBackgroundAgent: vi.fn(),
+  stopBackgroundAgent: vi.fn(),
+  runningBackgroundAgents: vi.fn(async (): Promise<string[]> => []),
   prepareTicketWorktrees: vi.fn(),
   fetchProjectGithubIssues: vi.fn(),
   fetchTicketPullRequest: vi.fn(),
@@ -30,7 +33,9 @@ export const api = {
   getDatabasePath: vi.fn(async () => '/tmp/x y/project-tracker.sqlite'),
   terminalTabsAlive: vi.fn(),
   readLaneMarkdownContext: vi.fn(),
-  ensureLaneMarkdownFiles: vi.fn()
+  ensureLaneMarkdownFiles: vi.fn(),
+  activateWorkflow: vi.fn(),
+  workflowSummaries: vi.fn()
 }
 
 export const offlineError = new Error(

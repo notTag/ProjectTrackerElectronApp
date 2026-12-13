@@ -425,7 +425,8 @@ describe('cloning a ticket', () => {
     pullRequestState: 'open',
     pullRequestMergedAt: '2026-01-03T00:00:00.000Z',
     agentRun: { at: '2026-01-02T00:00:00.000Z', laneId: 'prd', output: 'done' },
-    images: ['/attachments/b/x.png']
+    images: ['/attachments/b/x.png'],
+    laneVisits: [{ laneId: 'prd', enteredAt: '2026-01-01T00:00:00.000Z' }]
   }
   const boardWithOriginal = (): ProjectBoard => ({ ...boardWithTickets(), tickets: [boardWithTickets().tickets[0], original] })
   const cloneOf = (board: ProjectBoard) => board.tickets.find((ticket) => ticket.id === 'clone')
@@ -464,7 +465,8 @@ describe('cloning a ticket', () => {
       'externalId',
       'images',
       'moveRulesPassedLaneId',
-      'readyLaneId'
+      'readyLaneId',
+      'laneVisits'
     ] as const
     for (const field of resetFields) expect(clone?.[field]).toBeUndefined()
   })

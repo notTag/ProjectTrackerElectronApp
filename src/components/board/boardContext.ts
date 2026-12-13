@@ -35,6 +35,7 @@ export const useBoardContext = () => {
 
   const projectPath = computed(() => decodeURIComponent(String(route.params.projectPath)))
   const project = computed(() => store.projects.find((entry) => entry.path === projectPath.value))
+  const projectName = computed(() => store.projectName(projectPath.value))
   const board = computed(() => store.board(projectPath.value))
 
   // The unassigned column is prepended for rendering but kept out of board.lanes,
@@ -92,6 +93,7 @@ export const useBoardContext = () => {
   const promptContext = (ticket: Ticket) => ({
     assigneeName: ticket.assigneeId ? assigneeName(ticket.assigneeId) : undefined,
     projectPath: projectPath.value,
+    projectName: projectName.value,
     lanes: boardLanesWithUnassigned(board.value),
     databasePath: store.databasePath
   })
@@ -100,13 +102,16 @@ export const useBoardContext = () => {
 
   const autoRunAgent = (lane: SwimLane) => autoRunAgentFor(lane, autoRunDefaults.value, agents.value)
 
-  const orchestratorContextFor = (terminal: OpenInTarget) =>
-    orchestratorPromptContext(board.value, projectPath.value, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath)
+  const orchestratorContextFor = (terminal: Pick<OpenInTarget, 'id' | 'label'>) => ({
+    ...orchestratorPromptContext(board.value, projectPath.value, terminal, store.state.defaultAgentOrchestratorPrompt ?? '', store.databasePath),
+    projectName: projectName.value
+  })
 
   return {
     store,
     openInStore,
     projectPath,
+    projectName,
     project,
     board,
     laneColumns,
