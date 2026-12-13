@@ -6,6 +6,7 @@ import {
   getBoard,
   type ProjectTrackerState
 } from '@/shared/projectTypes'
+import { originSpaceId } from '@/stores/agentRuns'
 import { useMachinesStore } from '@/stores/machines'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
@@ -287,6 +288,36 @@ describe('mid-session failure recovery', () => {
 
     expect(runDuringLaunch!).toMatchObject({ status: 'running', mode: 'terminal', terminalId: 'ghostty' })
     expect(storedRun(store)).toMatchObject({ status: 'running', cwd: '/code/app/.worktrees/t7' })
+  })
+
+  it.each([
+    [36, 36],
+    [null, undefined]
+  ])('records the Space the Auto Run started on (%j → %j)', async (activeSpace, recordedSpace) => {
+    api.activeSpaceId.mockResolvedValue(activeSpace)
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const ticket = store.board(PROJECT_PATH).tickets[0]
+    api.autoRunLane.mockResolvedValue({ runDirectories: [] })
+    const launch = { number: 7, branchName: 't7-add', command: 'claude' }
+
+    await store.autoRunLane(PROJECT_PATH, 'dev', 'ghostty', 'Ghostty', [
+      { ticket, launch, agentId: 'claude-code', sessionId: '3b241101-e2bb-4255-8caf-4136c566a962' }
+    ], false)
+
+    expect(storedRun(store)?.spaceId).toBe(recordedSpace)
+  })
+
+  it('records the Space a headless run started on', async () => {
+    api.activeSpaceId.mockResolvedValue(36)
+    api.runTicketAgent.mockResolvedValue({ output: 'done', succeeded: true, attempts: 1 })
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    const ticket = store.board(PROJECT_PATH).tickets[0]
+
+    await store.runTicketAgent(PROJECT_PATH, ticket, 'claude-code', 'prompt', { spaceId: await originSpaceId() })
+
+    expect(storedRun(store)?.spaceId).toBe(36)
   })
 
   it("keeps the previous lane's notice up while the next lane launches, then replaces it", async () => {

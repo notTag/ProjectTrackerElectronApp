@@ -186,11 +186,23 @@ Either of these sets works instead (both `dist` and `release` accept them):
 | `bun run typecheck` | Run TypeScript checks for Vue and Electron code |
 | `bun run test` | Run Vitest unit tests |
 | `bun run start:dev` | Run the built app with Electron's development host |
+| `bun run test-app [--ticket <id>] [--port <n>] [--dev]` | Launch an isolated test instance (see [Test instances](#test-instances)) |
 | `bun run web` | Build the web mode and serve it at `http://127.0.0.1:5174` |
 | `bun run start:prod` | Open the packaged `Project Tracker.app` from `dist/` |
 | `bun run dist` | Build a signed, notarized `.dmg` and `.zip` in `dist/` |
 | `bun run release` | Build and upload a GitHub release for automatic updates |
 | `bun run set-version <version> <ticket>...` | Stamp one SemVer on tickets (`12 14 15,16`; quote a `#` prefix: `'#14'`) in this repo's board; `--project <path>` / `--db <path>` override the defaults (relative = package root) |
+
+### Test instances
+
+`bun run test-app` builds the app and starts a test copy that never touches your real data:
+
+- Copies the live database with `sqlite3 .backup` into a scratch folder under the system temp dir, and points scans at a throwaway `projects/test-board` repo there.
+- Picks a free Chrome DevTools Protocol port (or `--port <n>`), and drops any inherited `VITE_DEV_SERVER_URL`. `--dev` loads this checkout's own Vite dev server instead of `out/`; start `bun run dev` first.
+- Prints one line and returns: `TEST_APP port=<port> pid=<pid> userData=<path> scratch=<path> space=<id|none>`. Stop it with `kill <pid>`, then delete `scratch`.
+- Refuses to start, in the launcher and in the app, when its `userData` would be the live folder.
+
+Window placement (macOS): the instance never takes focus. `--ticket <id>` reads the Mission Control Space that ticket's run started on (`agent_run_json.spaceId`) and shows the window only on that Space. It stays hidden while you are on another Space, and shows up as soon as you switch back. A hidden window still renders, so CDP driving works. With no Space (manual launch, a run that predates this, other platforms), the window shows at once on the current Space. `PROJECT_TRACKER_ORIGIN_SPACE=<id>` sets the Space directly.
 
 ## Project structure
 

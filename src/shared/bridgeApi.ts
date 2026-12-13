@@ -132,6 +132,7 @@ export interface ProjectTrackerBridge {
   stopFindInPage?(): Promise<void>
   onFindResult?(callback: (result: PageFindResult) => void): () => void
   setNativeTheme?(type: 'light' | 'dark'): Promise<void>
+  activeSpaceId?(): Promise<number | null>
   generateMetricsReport?(request: ReportRequest): Promise<ReportResult>
 
   getProjectState(): Promise<ProjectTrackerState>

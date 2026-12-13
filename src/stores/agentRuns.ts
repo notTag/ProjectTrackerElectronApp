@@ -284,7 +284,12 @@ const tabLiveness = async (terminalId: string, title: string | undefined): Promi
   }
 }
 
-const orchestratorNoteFor = (liveness: TabLiveness, launchedOnMachine: string): string => {
+export const originSpaceId = async (): Promise<number | undefined> => {
+  const spaceId = await projectTrackerApi.activeSpaceId().catch(() => null)
+  return spaceId ?? undefined
+}
+
+const orchestratorNoteFor =(liveness: TabLiveness, launchedOnMachine: string): string => {
   if (liveness === 'alive') return ' (handed to the lane orchestrator already open)'
   if (liveness === 'unknown') return ` plus an orchestrator tab${launchedOnMachine} (couldn't check for an open one)`
   return ` plus an orchestrator tab${launchedOnMachine}`
@@ -310,6 +315,7 @@ export async function autoRunLane(
   // Recorded before any tab opens, so a session that dies straight away
   // still leaves its id behind to resume from.
   const startedAt = new Date().toISOString()
+  const spaceId = await originSpaceId()
   const runByTicketId = new Map(
     launches.map(({ ticket, launch, agentId, sessionId }) => {
       const remoteMachine = isRemoteMachine(launch.machine ?? LOCAL_MACHINE) ? launch.machine : undefined
@@ -328,7 +334,8 @@ export async function autoRunLane(
         agentId,
         terminalId: targetId,
         tabTitle: launch.title,
-        host: remoteMachine
+        host: remoteMachine,
+        spaceId
       }
       return [ticket.id, agentRun]
     })
@@ -453,13 +460,14 @@ export async function autoRunLaneHeadless(
         machineEntries.forEach(({ ticket }, index) => cwdByTicketId.set(ticket.id, worktreePaths[index]))
       }
     }
+    const spaceId = await originSpaceId()
     const orchestratorStart = orchestrator ? await headlessOrchestratorStart(store, path, laneId, orchestrator) : undefined
     const orchestratorFailed = Boolean(orchestratorStart?.failure)
     for (const { ticket, prompt, orchestratorFailedPrompt, sessionName, machine = LOCAL_MACHINE } of startable) {
       const cwd = cwdByTicketId.get(ticket.id)
       const remote = machines.remoteTarget(path, machine)
       const ticketPrompt = orchestratorFailed && orchestratorFailedPrompt ? orchestratorFailedPrompt : prompt
-      void store.runTicketAgent(path, ticket, agentId, ticketPrompt, { model, cwd, remote, sessionName })
+      void store.runTicketAgent(path, ticket, agentId, ticketPrompt, { model, cwd, remote, sessionName, spaceId })
     }
     const runWord = startable.length === 1 ? 'run' : 'runs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
@@ -615,6 +623,7 @@ export interface TicketAgentRunOptions {
   cwd?: string
   remote?: RemoteTarget
   sessionName?: string
+  spaceId?: number
 }
 
 // The lane is captured at start, not read back at the end: the ticket may be
@@ -626,7 +635,7 @@ export async function runTicketAgent(
   ticket: Ticket,
   agentId: string,
   prompt: string,
-  { model = ticket.model, cwd, remote, sessionName }: TicketAgentRunOptions = {}
+  { model = ticket.model, cwd, remote, sessionName, spaceId }: TicketAgentRunOptions = {}
 ): Promise<void> {
   if (store.agentRunning[ticket.id]) return
   const board = store.board(projectPath)
@@ -653,7 +662,8 @@ export async function runTicketAgent(
     cwd: cwd ?? (remote?.remotePath ? homeRelativeRemotePath(remote.remotePath) : projectPath),
     agentId: agent.id,
     attempts: 1,
-    host: remote?.machine
+    host: remote?.machine,
+    spaceId
   }
   try {
     await store.updateTicket(projectPath, ticket.id, { agentRun: runningRecord })

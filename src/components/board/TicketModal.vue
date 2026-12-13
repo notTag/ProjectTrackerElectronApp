@@ -14,6 +14,7 @@ import CopyIcon from '@/components/icons/CopyIcon.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
+import { originSpaceId } from '@/stores/agentRuns'
 import { useMachinesStore } from '@/stores/machines'
 import {
   addChecklistItem,
@@ -536,7 +537,8 @@ const runTicketAgent = async (ticket: Ticket) => {
   const agentFileContext = await store.readLaneMarkdownContext(projectPath.value, lane, 'agent')
   const prompt = ticketAgentPrompt(ticket, lane, { ...remotePromptContext(ticket), agentFileContext })
   const remote = machines.remoteTarget(projectPath.value, machineOfTicket(ticket))
-  void store.runTicketAgent(projectPath.value, ticket, agent.id, prompt, { remote })
+  const spaceId = await originSpaceId()
+  void store.runTicketAgent(projectPath.value, ticket, agent.id, prompt, { remote, spaceId })
 }
 
 // Like the delete confirm: Escape closes the fields menu, not the modal under it.

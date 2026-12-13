@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, screen, shell } from 'electron'
 // electron-updater exposes `autoUpdater` as a lazy getter on a CommonJS module,
 // which Node's ESM named-export detection cannot see. Default import or bust.
 import electronUpdater from 'electron-updater'
@@ -10,6 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { startUpdateCheck } from './autoUpdate.js'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { watchPageGone } from './pageGone.js'
+import { readActiveSpaceId } from './spaces.js'
+import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } from './testInstance.js'
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
 import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
 import { addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
@@ -33,6 +35,11 @@ app.setName(APP_NAME)
 // (smoke test, corrupt-DB check). Must run before anything reads userData.
 const userDataOverride = process.env.PROJECT_TRACKER_USER_DATA
 if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride))
+const testInstance = isTestInstance(process.env)
+if (testInstance && isLiveUserData(app.getPath('userData'), app.getPath('home'))) {
+  console.error(`Test instance refused: userData is the live database folder (${app.getPath('userData')}).`)
+  app.exit(1)
+}
 const attachmentsRoot = attachmentsRootOf(app.getPath('userData'))
 const databasePath = path.join(app.getPath('userData'), DATABASE_FILE_NAME)
 
@@ -66,13 +73,16 @@ const createWindow = async () => {
     // space; the traffic lights stay and are inset to sit inside the strip.
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 12, y: 17 },
+    show: !testInstance,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      backgroundThrottling: !testInstance
     }
   })
+  if (testInstance) void showOnOriginSpace(mainWindow, originSpaceIdFrom(process.env), screen)
 
   mainWindow.webContents.on('found-in-page', (_event, result) => {
     mainWindow?.webContents.send('page-find:result', { activeMatchOrdinal: result.activeMatchOrdinal, matches: result.matches, finalUpdate: result.finalUpdate })
@@ -188,6 +198,11 @@ const registerIpc = () => {
   ipcMain.handle('page-find:stop', (event) => {
     assertTrustedSender(event)
     event.sender.stopFindInPage('keepSelection')
+  })
+
+  ipcMain.handle('app:active-space', (event) => {
+    assertTrustedSender(event)
+    return readActiveSpaceId()
   })
 
   ipcMain.handle('theme:set-native', (event, type: unknown) => {

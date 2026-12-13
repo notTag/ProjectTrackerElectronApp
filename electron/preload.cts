@@ -175,5 +175,6 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('project:fetch-github-issues', { githubUrl, since }),
   fetchTicketPullRequest: (githubUrl: string, branchName: string, pullRequestUrl?: string) =>
     invokePlain('ticket:fetch-pull-request', { githubUrl, branchName, pullRequestUrl }),
-  setNativeTheme: (type: 'light' | 'dark') => ipcRenderer.invoke('theme:set-native', type)
+  setNativeTheme: (type: 'light' | 'dark') => ipcRenderer.invoke('theme:set-native', type),
+  activeSpaceId: () => ipcRenderer.invoke('app:active-space')
 } satisfies ProjectTrackerBridge)

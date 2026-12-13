@@ -23,6 +23,7 @@ export const api = {
   testMachine: vi.fn(async () => ({ ok: true, message: 'Connected.' })),
   setRemoteRepoPath: vi.fn(async (): Promise<MachineSettings> => ({ machines: [], sshConfigPath: '', configHosts: [], remoteRepoPaths: {} })),
   runTicketAgent: vi.fn(),
+  activeSpaceId: vi.fn(async (): Promise<number | null> => null),
   startBackgroundAgent: vi.fn(),
   stopBackgroundAgent: vi.fn(),
   runningBackgroundAgents: vi.fn(async (): Promise<string[]> => []),

@@ -1174,9 +1174,9 @@ export const useProjectsStore = defineStore('projects', {
       ticket: Ticket,
       agentId: string,
       prompt: string,
-      { model = ticket.model, cwd, remote, sessionName }: agentRuns.TicketAgentRunOptions = {}
+      { model = ticket.model, cwd, remote, sessionName, spaceId }: agentRuns.TicketAgentRunOptions = {}
     ): Promise<void> {
-      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote, sessionName })
+      return agentRuns.runTicketAgent(this, projectPath, ticket, agentId, prompt, { model, cwd, remote, sessionName, spaceId })
     },
 
     noteAgentRetry(retry: AgentRetryEvent): void {

@@ -17,7 +17,8 @@
     "start:prod": "node scripts/open-packaged-app.mjs",
     "start:dev": "electron .",
     "web": "vite build --mode web && tsc -p tsconfig.electron.json && node out/main/electron/web/server.js",
-    "scale-test": "bun run build && node scripts/scale-test.mjs"
+    "scale-test": "bun run build && node scripts/scale-test.mjs",
+    "test-app": "node scripts/test-app.mjs"
   },
   "dependencies": {
     "@nick_tag_tech/themes": "^0.1.2",
