@@ -10,6 +10,8 @@ import MessageBanners from '@/components/MessageBanners.vue'
 import OpenInPicker from '@/components/OpenInPicker.vue'
 import ProjectToolbar from '@/components/ProjectToolbar.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
+import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
+import { uiDemoPanelOpen } from '@/uiDemo'
 import { useOpenInStore } from '@/stores/openIn'
 import { useProjectsStore } from '@/stores/projects'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
@@ -214,6 +216,11 @@ const clearMetricFilter = () => {
 
 const handleEscapeKey = (event: KeyboardEvent) => {
   if (event.key !== 'Escape') return
+  if (uiDemoPanelOpen.value) {
+    uiDemoPanelOpen.value = false
+    event.preventDefault()
+    return
+  }
   if (directoryPendingRemoval.value) {
     directoryPendingRemoval.value = null
     event.preventDefault()
@@ -432,8 +439,11 @@ const renderMarkdown = (markdown: string | null) => {
       >
         {{ store.scanning ? 'Scanning...' : 'Scan' }}
       </button>
+      <button class="secondary" title="Settings" @click="uiDemoPanelOpen = !uiDemoPanelOpen">⚙ Settings</button>
     </div>
   </header>
+
+  <UiSettingsPanel v-if="uiDemoPanelOpen" />
 
   <main class="app-shell">
     <section v-if="showDirs" class="scan-paths">
