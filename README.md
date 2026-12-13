@@ -186,7 +186,7 @@ Either of these sets works instead (both `dist` and `release` accept them):
 | `bun run typecheck` | Run TypeScript checks for Vue and Electron code |
 | `bun run test` | Run Vitest unit tests |
 | `bun run start:dev` | Run the built app with Electron's development host |
-| `bun run test-app [--ticket <id>] [--port <n>] [--dev]` | Launch an isolated test instance (see [Test instances](#test-instances)) |
+| `bun run test-app [--ticket <id or #number>] [--port <n>] [--dev]` | Launch an isolated test instance (see [Test instances](#test-instances)) |
 | `bun run web` | Build the web mode and serve it at `http://127.0.0.1:5174` |
 | `bun run start:prod` | Open the packaged `Project Tracker.app` from `dist/` |
 | `bun run dist` | Build a signed, notarized `.dmg` and `.zip` in `dist/` |

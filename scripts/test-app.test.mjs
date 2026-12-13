@@ -47,7 +47,7 @@ describe('resolveOriginSpace', () => {
     const runJson = JSON.stringify(agentRun).replaceAll("'", "''")
     execFileSync('/usr/bin/sqlite3', [
       dbPath,
-      `CREATE TABLE tickets (id TEXT, agent_run_json TEXT); INSERT INTO tickets VALUES ('t-1', '${runJson}');`
+      `CREATE TABLE tickets (id TEXT, number INTEGER, project_path TEXT, agent_run_json TEXT); INSERT INTO tickets VALUES ('t-1', 262, '/repo', '${runJson}');`
     ])
     return dbPath
   }
@@ -55,6 +55,18 @@ describe('resolveOriginSpace', () => {
   it('reads the ticket run’s Space from the DB copy', () => {
     const dbPath = dbWithRun({ spaceId: 36 })
     expect(resolveOriginSpace({ ticketId: 't-1', dbPath, inheritedSpace: '4' })).toBe('36')
+  })
+
+  it('finds the ticket by number within the project', () => {
+    const dbPath = dbWithRun({ spaceId: 36 })
+    expect(resolveOriginSpace({ ticketId: '#262', dbPath, projectPath: '/repo' })).toBe('36')
+    expect(resolveOriginSpace({ ticketId: '262', dbPath, projectPath: '/repo' })).toBe('36')
+  })
+
+  it('fails when no ticket matches', () => {
+    const dbPath = dbWithRun({ spaceId: 36 })
+    expect(() => resolveOriginSpace({ ticketId: '262', dbPath, projectPath: '/other' })).toThrow('matches no ticket')
+    expect(() => resolveOriginSpace({ ticketId: 't-9', dbPath, projectPath: '/repo' })).toThrow('matches no ticket')
   })
 
   it('is none when the ticket run recorded no Space', () => {

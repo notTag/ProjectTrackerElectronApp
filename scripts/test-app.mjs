@@ -33,13 +33,28 @@ export const parseArgs = (argv) => {
 
 export const asSpaceId = (value) => (/^[1-9]\d*$/.test(String(value ?? '').trim()) ? String(value).trim() : null)
 
-export const originSpaceOf = (dbPath, ticketId) => {
-  const spaceId = sqlite(dbPath, `SELECT json_extract(agent_run_json, '$.spaceId') FROM tickets WHERE id = ${quoteSql(ticketId)}`)
-  return asSpaceId(spaceId)
+const ticketNumberOf = (ticketRef) => /^#?\d+$/.test(ticketRef) ? Number(ticketRef.replace('#', '')) : null
+
+export const ticketMatch = (ticketRef, projectPath) => {
+  const ticketNumber = ticketNumberOf(ticketRef)
+  if (ticketNumber === null) return `id = ${quoteSql(ticketRef)}`
+  return `number = ${ticketNumber} AND project_path = ${quoteSql(projectPath)}`
 }
 
-export const resolveOriginSpace = ({ ticketId, dbPath, inheritedSpace }) =>
-  ticketId ? originSpaceOf(dbPath, ticketId) : asSpaceId(inheritedSpace)
+export const originSpaceOf = (dbPath, ticketRef, projectPath) => {
+  const rows = sqlite(dbPath, `SELECT 'run=' || coalesce(json_extract(agent_run_json, '$.spaceId'), '') FROM tickets WHERE ${ticketMatch(ticketRef, projectPath)}`)
+  if (!rows) throw new Error(`--ticket ${ticketRef} matches no ticket in ${projectPath}.`)
+  return asSpaceId(rows.replace('run=', ''))
+}
+
+export const resolveOriginSpace = ({ ticketId, dbPath, inheritedSpace, projectPath }) =>
+  ticketId ? originSpaceOf(dbPath, ticketId, projectPath) : asSpaceId(inheritedSpace)
+
+const mainCheckoutPath = () => {
+  const gitArgs = ['rev-parse', '--path-format=absolute', '--git-common-dir']
+  const commonGitDir = execFileSync('git', gitArgs, { encoding: 'utf8' }).trim()
+  return path.dirname(commonGitDir)
+}
 
 export const testAppLine = ({ port, pid, userData, scratch, space }) =>
   `TEST_APP port=${port} pid=${pid} userData=${userData} scratch=${scratch} space=${space ?? 'none'}`
@@ -81,7 +96,8 @@ const launch = async () => {
   makeThrowawayProject(path.join(projectsDir, 'test-board'))
 
   const inheritedSpace = process.env.PROJECT_TRACKER_ORIGIN_SPACE
-  const space = resolveOriginSpace({ ticketId: options.ticketId, dbPath, inheritedSpace })
+  const projectPath = mainCheckoutPath()
+  const space = resolveOriginSpace({ ticketId: options.ticketId, dbPath, inheritedSpace, projectPath })
   const port = options.port ?? (await freePort())
   const app = spawn(electronBinary, ['.', `--remote-debugging-port=${port}`], {
     env: appEnvironment({ dev: options.dev, userData, space }),
