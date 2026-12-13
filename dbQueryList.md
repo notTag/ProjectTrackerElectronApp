@@ -64,3 +64,15 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), l
 SELECT lane_id, typeof(description), length(description), labels_json, branch_name, worktree_path FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #263 (PRD lane, session f94df7cf)
+```sql
+SELECT substr(description,-500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=247;
+SELECT lane_id, branch_name, worktree_path FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), lane_id='in-development', updated_at='2026-12-13T19:21:23.000Z' WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a'; COMMIT;
+SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='c409b662-9983-4266-8e3e-24fa75b4ce8a';
+PRAGMA integrity_check;
+```
