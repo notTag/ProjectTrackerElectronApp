@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { API_KEY_PROVIDERS, type ApiKeyProvider, type ApiKeyStatus } from '../src/shared/apiKeys.js'
@@ -21,14 +21,28 @@ type StoredKeys = Partial<Record<ApiKeyProvider, string>>
 export const isApiKeyProvider = (value: unknown): value is ApiKeyProvider =>
   API_KEY_PROVIDERS.includes(value as ApiKeyProvider)
 
-const lastFourOf = (key: string) => key.slice(-4)
+const MIN_KEY_LENGTH_TO_REVEAL_LAST_FOUR = 12
+
+const lastFourOf = (key: string) => (key.length >= MIN_KEY_LENGTH_TO_REVEAL_LAST_FOUR ? key.slice(-4) : '')
+
+const parseStoredKeys = (fileText: string): StoredKeys => {
+  try {
+    return JSON.parse(fileText)
+  } catch {
+    return {}
+  }
+}
 
 export const createApiKeyStore = (userDataPath: string, cipher: KeyCipher, environment: NodeJS.ProcessEnv = process.env) => {
   const filePath = path.join(userDataPath, API_KEYS_FILE_NAME)
+  const partialWritePath = `${filePath}.partial`
 
-  const readStored = (): StoredKeys => (existsSync(filePath) ? JSON.parse(readFileSync(filePath, 'utf8')) : {})
+  const readStored = (): StoredKeys => (existsSync(filePath) ? parseStoredKeys(readFileSync(filePath, 'utf8')) : {})
 
-  const writeStored = (stored: StoredKeys) => writeFileSync(filePath, JSON.stringify(stored), { mode: 0o600 })
+  const writeStored = (stored: StoredKeys) => {
+    writeFileSync(partialWritePath, JSON.stringify(stored), { mode: 0o600 })
+    renameSync(partialWritePath, filePath)
+  }
 
   const decryptSaved = (provider: ApiKeyProvider): string | undefined => {
     const cipherText = readStored()[provider]

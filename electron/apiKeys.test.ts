@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -58,6 +58,22 @@ describe('API key store', () => {
     const store = createApiKeyStore(userDataPath, reversingCipher(false), {})
     expect(() => store.set('anthropic', FAKE_KEY)).toThrow(/Secure storage is unavailable/)
     expect(store.resolve('anthropic')).toBeUndefined()
+  })
+
+  it('masks a short key completely', () => {
+    const store = createApiKeyStore(userDataPath, reversingCipher(), {})
+    store.set('anthropic', 'ab12')
+    expect(store.statuses()[0]).toEqual({ provider: 'anthropic', source: 'settings', last4: '' })
+  })
+
+  it('recovers from a corrupt key file so keys can still be saved and cleared', () => {
+    writeFileSync(path.join(userDataPath, API_KEYS_FILE_NAME), '{"anthropic":"abc')
+    const store = createApiKeyStore(userDataPath, reversingCipher(), {})
+    expect(store.resolve('anthropic')).toBeUndefined()
+    store.set('gemini', FAKE_KEY)
+    expect(store.resolve('gemini')).toBe(FAKE_KEY)
+    store.clear('gemini')
+    expect(store.resolve('gemini')).toBeUndefined()
   })
 
   it('rejects an empty key', () => {
