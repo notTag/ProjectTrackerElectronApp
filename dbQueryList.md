@@ -68,3 +68,17 @@ UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '
 SELECT lane_id FROM tickets WHERE id = '57b2945e-537c-46a2-8317-d2bc9eea0446';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #264 (In Development lane)
+```sql
+-- isolated app copy for local verification
+.backup '<scratchpad>/userdata/project-tracker.sqlite'
+DELETE FROM user_paths WHERE kind='scan';  -- on the scratchpad copy only
+-- lane move
+SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=264;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446' AND lane_id='in-development';
+SELECT lane_id FROM tickets WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
+PRAGMA integrity_check;
+```
