@@ -52,3 +52,19 @@ SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projec
 UPDATE tickets SET lane_id = 'in-dev', updated_at = '<now>' WHERE id = 'a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #264 (Product Requirements Document lane)
+```sql
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.schema tickets
+SELECT number, substr(external_links_json,1,300), worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY number DESC LIMIT 2;
+SELECT lane_id, branch_name, worktree_path, external_links_json, length(description) FROM tickets WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
+SELECT number, lane_id, external_links_json, substr(description, -400) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (255,261);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd-section.md') AS TEXT), updated_at = '<now>' WHERE id = '57b2945e-537c-46a2-8317-d2bc9eea0446' AND lane_id = 'prd';
+SELECT lane_id, substr(description,-200) FROM tickets WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '57b2945e-537c-46a2-8317-d2bc9eea0446' AND lane_id = 'prd';
+SELECT lane_id FROM tickets WHERE id = '57b2945e-537c-46a2-8317-d2bc9eea0446';
+PRAGMA integrity_check;
+```
