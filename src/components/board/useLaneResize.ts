@@ -35,5 +35,5 @@ export const useLaneResize = ({ preferences, savePreferences, columnTopId }: Lan
     await savePreferences(setLaneWidth(preferences.value, resize.laneId, resize.width))
   }
 
-  return { laneWidth, startLaneResize, trackLaneResize, endLaneResize }
+  return { laneResize, laneWidth, startLaneResize, trackLaneResize, endLaneResize }
 }
