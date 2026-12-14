@@ -1142,3 +1142,12 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t269-desc.md') AS TEXT), lane_id = 'in-development', updated_at = '2026-12-14T02:51:43.000Z' WHERE id = '2bd4ca1c-219f-4627-a2af-135b94708338';` (prd → in-development)
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, typeof(description), branch_name, worktree_path FROM tickets WHERE id='2bd4ca1c-219f-4627-a2af-135b94708338';`
+
+## #269 Settings panel updates — In Development lane (2026-12-14, session 6db5a4e1)
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 269;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id = 'in-pr', updated_at = '2026-12-14T02:57:42.000Z' WHERE id = '2bd4ca1c-219f-4627-a2af-135b94708338';` (in-development → in-pr)
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, updated_at FROM tickets WHERE id = '2bd4ca1c-219f-4627-a2af-135b94708338';`
+- Test app (`bun run test-app --ticket 2bd4ca1c-…`) made its own isolated DB copy via the script's backup + scan-path rewrite; no writes to the live DB
