@@ -257,3 +257,20 @@ UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='f79f3c7c-18ae-403
 SELECT lane_id,branch_name,worktree_path,labels_json,typeof(description),length(description) FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #266 (Product Requirements Document lane, session 0a364af4)
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT lane_id, length(description), attachments_json FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';  -- no such column attachments_json
+SELECT number, substr(images_json,1,300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%PRD%' ORDER BY updated_at DESC LIMIT 2;
+SELECT images_json, worktree_path, branch_name FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, images_json, agent_run_json IS NOT NULL FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+UPDATE tickets SET images_json=json_insert(images_json,'$[#]','<attachments>/f79f3c7c-18ae-403f-a028-5749b2071ea5/013a012f-a046-43f7-9aea-562cc2a715c0/PRD-t266-ticket-modal-updates.md'), updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT json_array_length(images_json), typeof(images_json) FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT lane_id, json_array_length(images_json), branch_name, worktree_path FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+PRAGMA integrity_check;
+```
