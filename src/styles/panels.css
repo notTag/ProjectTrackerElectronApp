@@ -299,18 +299,79 @@
   z-index: 250;
   display: flex;
   flex-direction: column;
-  /* Native corner grip. Inline max-width/max-height (from the panel's position)
-     stop a resize from running off the window's right or bottom edge. */
-  resize: both;
   overflow: hidden;
   width: min(688px, 100vw - 32px);
   height: min(520px, 100vh - 32px);
-  min-width: min(688px, 100vw - 32px);
+  min-width: min(480px, 100vw - 32px);
   min-height: 280px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-surface-raised);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+
+.panel-resize-handle {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.resize-n,
+.resize-s {
+  left: 10px;
+  right: 10px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.resize-e,
+.resize-w {
+  top: 10px;
+  bottom: 10px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.resize-ne,
+.resize-nw,
+.resize-se,
+.resize-sw {
+  width: 10px;
+  height: 10px;
+}
+
+.resize-n,
+.resize-ne,
+.resize-nw {
+  top: 0;
+}
+
+.resize-s,
+.resize-se,
+.resize-sw {
+  bottom: 0;
+}
+
+.resize-e,
+.resize-ne,
+.resize-se {
+  right: 0;
+}
+
+.resize-w,
+.resize-nw,
+.resize-sw {
+  left: 0;
+}
+
+.resize-nw,
+.resize-se {
+  cursor: nwse-resize;
+}
+
+.resize-ne,
+.resize-sw {
+  cursor: nesw-resize;
 }
 
 .ui-demo-titlebar {
