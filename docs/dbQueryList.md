@@ -1148,3 +1148,17 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `UPDATE tickets SET description = replace(description, ', uncommitted until dev picks it up', ', committed 047f84e'), updated_at = '2026-12-14T02:51:50.000Z' WHERE id = '1480bdc7-3f0b-414a-b731-f0925815753c';`
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, instr(description,'committed 047f84e')>0 FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
+
+### #268 In Development (session 039a3bab)
+- `bun run test-app --ticket 1480bdc7-3f0b-414a-b731-f0925815753c` — script's own `.backup` of live DB + `SELECT` of the ticket's `agent_run_json` spaceId
+- Isolated copy only: `SELECT kind, path FROM user_paths WHERE kind='scan';`
+- Isolated copy only: `SELECT path FROM projects WHERE path LIKE '%test-board%';`
+- `SELECT id, lane_id, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=268;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT group_concat(name, ',') FROM pragma_table_info('tickets');`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/299', pull_request_state='open', updated_at='2026-12-14T02:56:50.000Z' WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, pull_request_url, pull_request_state FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
+- `SELECT DISTINCT pull_request_state FROM tickets WHERE pull_request_state IS NOT NULL;`
+- Moved in-development → in-pr (0 open questions)
