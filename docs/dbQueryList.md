@@ -1059,3 +1059,65 @@ INSERT INTO tickets (id, project_path, lane_id, number, title, description, crea
 SELECT number, lane_id, agent_id FROM tickets WHERE id='t266-review-test';
 SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 ```
+
+## Folded in from SwimlaneAgentPrompt/dbQueryList.md (ticket #249)
+
+
+### Ticket #249 — Idea lane — 2026-12-13T07:21:52.000Z
+- `SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=249;`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t249-desc.md') AS TEXT), updated_at = '2026-12-13T07:21:52.000Z' WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, branch_name, worktree_path, length(description) FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- Not moved to PRD: open questions remain
+
+### Ticket #249 — Idea lane (re-run) — 2026-12-13
+- `SELECT id, lane_id, title, branch FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=249;` (failed: no column `branch`)
+- `PRAGMA table_info(tickets);`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT id, lane_id, branch_name, worktree_path, agent_id, labels_json, updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=249;`
+- `SELECT description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=249;`
+- No writes: details, branch + worktree already recorded; not moved to PRD (open questions remain)
+
+### Ticket #249 — Idea lane (answers applied) — 2026-12-13T20:08:46.000Z
+- `SELECT description FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t249-desc.md') AS TEXT), lane_id = 'prd', updated_at = '2026-12-13T20:08:46.000Z' WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(description), branch_name, worktree_path FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- Moved idea → prd (open questions resolved by user)
+
+### Ticket #249 — PRD lane — 2026-12-13T20:10:15.000Z
+- `.schema tickets`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, substr(external_links_json,1,300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY number DESC LIMIT 3;`
+- `SELECT lane_id, branch_name, worktree_path, external_links_json FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `SELECT substr(description, instr(description,'PRD')-80, 300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=242;`
+- `SELECT number, substr(description, instr(description,'docs/prd')-60, 200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description LIKE '%docs/prd%' ORDER BY number DESC LIMIT 2;`
+- `SELECT lane_id FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `SELECT description FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t249-desc.md') AS TEXT), lane_id = 'in-development', updated_at = '2026-12-13T20:10:15.000Z' WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(description), branch_name, worktree_path FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- Moved prd → in-development (no design, 0 open questions)
+
+### #249 In Development (session 5650de6e) — dropped
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 249;`
+- `SELECT description FROM tickets WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `SELECT branch_name, worktree_path FROM tickets WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `SELECT quote(branch_name), quote(worktree_path), count(*) FROM tickets WHERE branch_name IS NULL OR branch_name = '' GROUP BY 1,2;`
+- `.schema tickets`
+- `.backup '<scratchpad>/db-backup.sqlite'` (x2)
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t249-desc.md') AS TEXT), branch_name = NULL, worktree_path = NULL, updated_at = '2026-12-14T01:17:29.000Z' WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t249-desc.md') AS TEXT), branch_name = 't249-claude-code-running', worktree_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t249', updated_at = '2026-12-14T01:17:55.000Z' WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';` (restored: branch/worktree deletion not yet approved)
+- `PRAGMA integrity_check;` (x2)
+- `SELECT lane_id, typeof(description), quote(branch_name), quote(worktree_path) FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+- No lane move (stays in-development)
+- User approved drop + deletion:
+  - `SELECT description FROM tickets WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+  - `.backup '<scratchpad>/db-backup.sqlite'`
+  - `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t249-desc.md') AS TEXT), branch_name = NULL, worktree_path = NULL, updated_at = '2026-12-14T02:06:04.000Z' WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+  - `PRAGMA integrity_check;`
+  - `SELECT lane_id, typeof(description), quote(branch_name), quote(worktree_path) FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
