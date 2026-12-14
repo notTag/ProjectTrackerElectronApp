@@ -243,3 +243,17 @@ UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='f879e59e-6be0-
 SELECT lane_id, updated_at FROM tickets WHERE id='f879e59e-6be0-44a1-b8bf-48b66b593f26';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #266 (Idea lane, session b1ccd038)
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,branch_name,worktree_path,labels_json,substr(checklist_json,1,300),substr(description,1,1200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (262,248);
+SELECT count(*) FILTER (WHERE move_rules<>''), count(*) FILTER (WHERE move_to_lane_id<>''), count(*) FILTER (WHERE next_lane_rules_json<>'') FROM tickets;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t266-desc.md') AS TEXT), labels_json='["ui","feature"]', branch_name='t266-ticket-modal-updates', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t266', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT lane_id,branch_name,worktree_path,labels_json,typeof(description),length(description) FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+PRAGMA integrity_check;
+```
