@@ -67,6 +67,7 @@ const panel = ref<HTMLElement | null>(null)
 // Component state, not module state: the panel opens centered every time (#145).
 const position = ref({ x: 0, y: 0 })
 const size = ref<PanelSize | null>(null)
+let userSize: PanelSize | null = null
 
 watch(
   uiDemoValues,
@@ -119,7 +120,7 @@ const storeSize = (panelSize: PanelSize) => {
 }
 
 const keepInViewport = async () => {
-  if (size.value) size.value = clampSizeIntoViewport(size.value)
+  if (userSize) size.value = clampSizeIntoViewport(userSize)
   await nextTick()
   position.value = clampIntoViewport(position.value.x, position.value.y)
 }
@@ -143,8 +144,9 @@ const startResize = (event: PointerEvent, edge: ResizeEdge) => {
 
 const resizeAxis = (start: number, length: number, delta: number, minLength: number, viewportLength: number, dragsStartEdge: boolean) => {
   if (!dragsStartEdge) {
-    const nextLength = clampBetween(length + delta, minLength, viewportLength - start)
-    return { start, length: nextLength }
+    const nextLength = clampBetween(length + delta, minLength, Math.max(minLength, viewportLength - start))
+    const nextStart = clampBetween(start, 0, viewportLength - nextLength)
+    return { start: nextStart, length: nextLength }
   }
   const end = start + length
   const nextStart = clampBetween(start + delta, 0, end - minLength)
@@ -165,7 +167,10 @@ const resize = (event: PointerEvent) => {
 }
 
 const endResize = () => {
-  if (resizeStart && size.value) storeSize(size.value)
+  if (resizeStart && size.value) {
+    userSize = size.value
+    storeSize(userSize)
+  }
   resizeStart = null
 }
 
@@ -211,8 +216,8 @@ const setChoice = (control: UiDemoControl, event: Event) => {
 
 onMounted(async () => {
   window.addEventListener('resize', keepInViewport)
-  const storedSize = readStoredSize()
-  if (storedSize) size.value = clampSizeIntoViewport(storedSize)
+  userSize = readStoredSize()
+  if (userSize) size.value = clampSizeIntoViewport(userSize)
   await nextTick()
   centerInViewport()
 })

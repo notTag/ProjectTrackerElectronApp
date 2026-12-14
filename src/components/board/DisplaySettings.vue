@@ -58,7 +58,6 @@ const toggleFilterControlOnBoard = (control: BoardFilterControl) => {
 const showsField = (field: TicketCardField) => preferences.value.cardFields.includes(field)
 const toggleField = (field: TicketCardField) => savePreferences(toggleCardField(preferences.value, field))
 
-// This list is every lane's default; a lane's own eye button can only hide further.
 type DisplaySection = 'dashboard' | 'swimlane' | 'ticketCard' | 'laneSettings'
 
 const sectionStorageKey = (section: DisplaySection) => `display-settings-open:${section}`
