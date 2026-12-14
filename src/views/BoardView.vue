@@ -12,7 +12,7 @@ import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunPicks } from '@/sh
 import BoardFilters from '@/components/board/BoardFilters.vue'
 import BoardLanes from '@/components/board/BoardLanes.vue'
 import BoardTitlebar from '@/components/board/BoardTitlebar.vue'
-import WorkflowsModal from '@/components/WorkflowsModal.vue'
+import WorkflowsSettings from '@/components/WorkflowsSettings.vue'
 import ConfirmDeleteModal from '@/components/board/ConfirmDeleteModal.vue'
 import DisplaySettings from '@/components/board/DisplaySettings.vue'
 import LaneSettingsModal from '@/components/board/LaneSettingsModal.vue'
@@ -24,7 +24,7 @@ import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
 import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
 import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
-import { uiDemoPanelOpen } from '@/uiDemo'
+import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
@@ -113,7 +113,6 @@ const laneSettingsComponent = ref<InstanceType<typeof LaneSettingsModal> | null>
 
 const openTicketId = ref<string | null>(null)
 const openLaneId = ref<string | null>(null)
-const workflowsModalOpen = ref(false)
 
 const ticketDraft = ref<TicketDraft | null>(null)
 // Set when a new ticket's staged images fail to upload: shown on that ticket's
@@ -164,7 +163,6 @@ const anyModalOpen = computed(
         autoRunConfirmRequest.value ||
         ticketPendingDeletion.value ||
         lanePendingDeletion.value ||
-        workflowsModalOpen.value ||
         workflowMoveRequest.value
     )
 )
@@ -309,11 +307,15 @@ const closeModals = () => {
   openLaneId.value = null
   ticketDraft.value = null
   laneDraftName.value = null
-  workflowsModalOpen.value = false
   autoRunConfirmRequest.value = null
   ticketPendingDeletion.value = null
   lanePendingDeletionId.value = null
   workflowMoveRequest.value = null
+}
+
+const openWorkflowsSettings = () => {
+  selectedSettingsSection.value = 'workflows'
+  uiDemoPanelOpen.value = true
 }
 
 const isFilterShortcut = (event: KeyboardEvent) => {
@@ -683,6 +685,9 @@ const launchTerminalAutoRun = async (
     <template #autoRun>
       <AutoRunDefaultsSettings />
     </template>
+    <template #workflows>
+      <WorkflowsSettings :project-path="projectPath" />
+    </template>
   </UiSettingsPanel>
 
   <main class="app-shell board-shell">
@@ -701,7 +706,7 @@ const launchTerminalAutoRun = async (
       :board-view="boardView"
       @clear="clearFilters"
       @switch-view="switchBoardView"
-      @open-workflows="workflowsModalOpen = true"
+      @open-workflows="openWorkflowsSettings"
     />
 
     <TicketGraph
@@ -759,8 +764,6 @@ const launchTerminalAutoRun = async (
     @cancel="workflowMoveRequest = null"
     @confirm="confirmWorkflowMove"
   />
-
-  <WorkflowsModal v-if="workflowsModalOpen" :project-path="projectPath" @close="workflowsModalOpen = false" />
 
   <NewTicketModal v-if="ticketDraft" :draft="ticketDraft" @close="ticketDraft = null" @save="saveTicketDraft" />
 

@@ -28,7 +28,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', cancelOnEscape, true
 </script>
 
 <template>
-  <div v-if="store.pendingWorkflowChange" class="modal-backdrop" @click.self="choose('cancel')">
+  <div v-if="store.pendingWorkflowChange" class="modal-backdrop above-settings-panel" @click.self="choose('cancel')">
     <section class="modal" role="alertdialog" aria-modal="true" aria-labelledby="unsaved-workflow-title">
       <h2 id="unsaved-workflow-title">Unsaved workflow changes</h2>
       <p>{{ store.pendingWorkflowChange.workflowName }} has lane edits that are not saved to the store.</p>
@@ -40,3 +40,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', cancelOnEscape, true
     </section>
   </div>
 </template>
+
+<style scoped>
+.above-settings-panel {
+  z-index: 260;
+}
+</style>

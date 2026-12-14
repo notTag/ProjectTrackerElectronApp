@@ -84,13 +84,14 @@ button.workflow-label:focus-visible {
 
 .workflow-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
 .workflows-list .theme-option,
 .workflow-rename {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
 }
 
