@@ -1304,3 +1304,14 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, images_json, branch_name, worktree_path FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
 - Moved prd → in-development (0 open questions)
+
+### #267 In Development (session dd961259)
+- `bun run test-app --ticket a2b40657-b3ee-4ff5-b48c-9db8da466d87` — script's own `.backup` of live DB + `SELECT` of the ticket's `agent_run_json` spaceId; isolated copy only: scan-path `UPDATE` on `user_paths`
+- `SELECT id, lane_id, move_to_lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=267;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET move_to_lane_id = 'prd', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87' AND lane_id = 'in-development';`
+- `UPDATE tickets SET lane_id = 'prd', pull_request_url = '<pr-url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- Moved in-development → prd (Next Lane rule "always → prd"; 0 open questions)
