@@ -1132,3 +1132,15 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
 - Moved idea → prd (0 open questions)
+
+### #268 Product Requirements Document (session aa89aa62)
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `PRAGMA table_info(tickets);`
+- `SELECT number, external_links_json, substr(description, instr(description,'PRD')-80, 250) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description LIKE '%docs/prd/%' ORDER BY updated_at DESC LIMIT 2;`
+- `SELECT lane_id, branch_name, worktree_path, external_links_json, full_auto FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
+- `SELECT description FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t268-desc.md') AS TEXT), lane_id = 'in-development', updated_at = '2026-12-14T02:51:35.000Z' WHERE id = '1480bdc7-3f0b-414a-b731-f0925815753c';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
+- Moved prd → in-development (0 open questions)
