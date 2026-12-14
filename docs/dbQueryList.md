@@ -1165,3 +1165,13 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `UPDATE tickets SET pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/301', updated_at = '2026-12-14T03:01:51.000Z' WHERE id = '0302167c-73b4-47b5-a0fe-371866d47ce9';`
 - `PRAGMA integrity_check;`
 - `SELECT pull_request_url FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+
+### #270 Merge Request Review, post-merge (session f5a84236)
+- `SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 270;` (ownership re-check, unchanged)
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT lane_id FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id = 'in-dev', updated_at = '2026-12-14T03:03:33.000Z' WHERE id = '0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- Moved in-pr → in-dev after PR #301 merged
