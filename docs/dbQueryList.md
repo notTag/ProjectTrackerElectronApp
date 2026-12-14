@@ -1151,3 +1151,17 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, updated_at FROM tickets WHERE id = '2bd4ca1c-219f-4627-a2af-135b94708338';`
 - Test app (`bun run test-app --ticket 2bd4ca1c-…`) made its own isolated DB copy via the script's backup + scan-path rewrite; no writes to the live DB
+
+## #269 Settings panel updates — Merge Request Review lane (2026-12-14, session f03f3465)
+- `SELECT agent_run_json, github_pr_url, lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=269;` (failed: no such column `github_pr_url`)
+- `SELECT group_concat(name, ',') FROM pragma_table_info('tickets');`
+- `SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=269;` (ownership check: sessionId f03f3465, startedAt 2026-12-14T02:57:44.718Z)
+- `SELECT pull_request_url FROM tickets WHERE id='2bd4ca1c-219f-4627-a2af-135b94708338';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/300', updated_at='2026-12-14T02:58:26.000Z' WHERE id='2bd4ca1c-219f-4627-a2af-135b94708338';`
+- `PRAGMA integrity_check;`
+- `SELECT pull_request_url, lane_id FROM tickets WHERE id='2bd4ca1c-219f-4627-a2af-135b94708338';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- Pre-merge ownership re-check: `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=269;`
+- Post-merge move (in-pr → in-dev): `.backup '<scratchpad>/db-backup.sqlite'`, then `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='2bd4ca1c-219f-4627-a2af-135b94708338';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='2bd4ca1c-219f-4627-a2af-135b94708338';`
+- Test app (`bun run test-app --ticket 2bd4ca1c-…`) used its own isolated DB copy; no writes to the live DB
