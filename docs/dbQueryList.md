@@ -1121,3 +1121,13 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
   - `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t249-desc.md') AS TEXT), branch_name = NULL, worktree_path = NULL, updated_at = '2026-12-14T02:06:04.000Z' WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
   - `PRAGMA integrity_check;`
   - `SELECT lane_id, typeof(description), quote(branch_name), quote(worktree_path) FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+
+## #269 Settings panel updates — Idea lane (2026-12-14)
+- `SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=269;`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.schema tickets`
+- `SELECT number, substr(description,1,1500) d, labels_json, checklist_json, branch_name, worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' ORDER BY updated_at DESC LIMIT 1;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t269-desc.md') AS TEXT), branch_name = 't269-settings-panel-updates', worktree_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t269', lane_id = 'prd', updated_at = '2026-12-14T02:49:40.000Z' WHERE id = '2bd4ca1c-219f-4627-a2af-135b94708338';` (idea → prd)
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(description), branch_name, worktree_path FROM tickets WHERE id='2bd4ca1c-219f-4627-a2af-135b94708338';`
