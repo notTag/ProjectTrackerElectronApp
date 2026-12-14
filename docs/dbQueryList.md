@@ -1281,3 +1281,11 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path, labels_json FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
 - No lane move: 1 open question (Jev), stays idea
+- Jev answered (jevai.net):
+  - `SELECT lane_id, updated_at FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+  - `SELECT description FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+  - `.backup '<scratchpad>/db-backup.sqlite'`
+  - `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t267-desc.md') AS TEXT), lane_id = 'prd', updated_at = '2026-12-14T23:39:54.000Z' WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+  - `PRAGMA integrity_check;`
+  - `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+  - Moved idea → prd (0 open questions)
