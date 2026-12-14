@@ -663,6 +663,8 @@ defineExpose({
           <template v-if="showsLaneField('nextLane', lane.id)">
             <hr />
             <NextLaneRulesTable
+              :key="lane.id"
+              requires-rule-text
               :rules="lane.nextLaneRules"
               :lanes="nextLaneOptionsFor(lane.id)"
               @update:rules="editLane(lane, { nextLaneRules: $event })"

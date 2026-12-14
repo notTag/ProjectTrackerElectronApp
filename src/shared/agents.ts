@@ -1,7 +1,7 @@
 import type { ProjectTrackerState } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
 import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
-import { isFullAuto, moveRulesList, rulesToPrompt } from './moveRules.js'
+import { isFullAuto } from './moveRules.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
 // prompt as its last argument and runs in the project directory; `headlessArgs`
@@ -321,25 +321,6 @@ const versionInstruction = (ticket: Ticket, context: TicketPromptContext): strin
   return [`${sentence} To set or change it:`, command].join('\n')
 }
 
-const moveRulesInstruction = (ticket: Ticket, context: TicketPromptContext): string => {
-  const rules = moveRulesList(ticket)
-  if (rules.length === 0) return ''
-  const quotedDatabasePath = quotedTrackerDatabasePath(context.databasePath)
-  // The prompt's lane, not the row's: a ticket moved mid-run must not get its
-  // rules confirmed for a lane the agent never checked them in.
-  const promptLaneId = sqlStringLiteral(ticket.laneId)
-  const confirmSql =
-    `UPDATE tickets SET move_rules_passed_lane_id = ${promptLaneId}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ` +
-    `WHERE id = ${sqlStringLiteral(ticket.id)} AND lane_id = ${promptLaneId};`
-  const confirmCommand = `sqlite3 ${quotedDatabasePath} ${shellQuote(confirmSql)}`
-  return [
-    'Move rules: move this ticket only when every rule below and every checklist item pass.',
-    rulesToPrompt(rules),
-    'Once every rule passes, confirm it:',
-    confirmCommand
-  ].join('\n')
-}
-
 const nextLaneRulesInstruction = (
   ticket: Ticket,
   lane: SwimLane,
@@ -465,7 +446,6 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
   const localFullAutoInstruction = context.headlessSessionName ? HEADLESS_FULL_AUTO_INSTRUCTION : FULL_AUTO_INSTRUCTION
   const fullAutoInstruction = isLocal ? localFullAutoInstruction : REMOTE_FULL_AUTO_INSTRUCTION
   const fullAuto = isFullAuto(ticket, lane) ? fullAutoInstruction : ''
-  const moveRules = isLocal ? moveRulesInstruction(ticket, context) : ''
   const nextLaneRules = nextLaneRulesInstruction(ticket, lane, context, nextLaneValues.nextLane)
   const sharesOrchestratorMachine = remoteHost === context.orchestratorHost
   const sessionIdentity = sharesOrchestratorMachine ? sessionIdentityInstruction(ticket, context) : ''
@@ -476,7 +456,6 @@ export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: Ticke
     ticketMetadata,
     sessionIdentity,
     ticketDescription,
-    moveRules,
     nextLaneRules,
     versionSection,
     fullAuto,

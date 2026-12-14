@@ -243,3 +243,70 @@ UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='f879e59e-6be0-
 SELECT lane_id, updated_at FROM tickets WHERE id='f879e59e-6be0-44a1-b8bf-48b66b593f26';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #266 (Idea lane, session b1ccd038)
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,branch_name,worktree_path,labels_json,substr(checklist_json,1,300),substr(description,1,1200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (262,248);
+SELECT count(*) FILTER (WHERE move_rules<>''), count(*) FILTER (WHERE move_to_lane_id<>''), count(*) FILTER (WHERE next_lane_rules_json<>'') FROM tickets;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t266-desc.md') AS TEXT), labels_json='["ui","feature"]', branch_name='t266-ticket-modal-updates', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t266', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT lane_id,branch_name,worktree_path,labels_json,typeof(description),length(description) FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+PRAGMA integrity_check;
+```
+
+## 2026-12-13 — ticket #266 (Product Requirements Document lane, session 0a364af4)
+```sql
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT lane_id, length(description), attachments_json FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';  -- no such column attachments_json
+SELECT number, substr(images_json,1,300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%PRD%' ORDER BY updated_at DESC LIMIT 2;
+SELECT images_json, worktree_path, branch_name FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT lane_id, images_json, agent_run_json IS NOT NULL FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+UPDATE tickets SET images_json=json_insert(images_json,'$[#]','<attachments>/f79f3c7c-18ae-403f-a028-5749b2071ea5/013a012f-a046-43f7-9aea-562cc2a715c0/PRD-t266-ticket-modal-updates.md'), updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT json_array_length(images_json), typeof(images_json) FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT lane_id, json_array_length(images_json), branch_name, worktree_path FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+PRAGMA integrity_check;
+```
+
+## 2026-12-13 — ticket #266 (In Development lane, session ff5cd300)
+Isolated test-app copy (`<scratch>/userdata/project-tracker.sqlite`):
+```sql
+SELECT (SELECT count(*) FROM tickets WHERE coalesce(move_to_lane_id,'')<>''), (SELECT count(*) FROM tickets WHERE next_lane_rules_json LIKE '[{"rule":"",%'), (SELECT version FROM schema_meta);
+SELECT number, lane_id, next_lane_rules_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND next_lane_rules_json LIKE '[{"rule":"",%' AND id NOT IN (SELECT id FROM tickets WHERE agent_run_json LIKE '%"running"%') LIMIT 3;
+SELECT number FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND checklist_json LIKE '[{%' LIMIT 1;
+SELECT next_lane_rules_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=242;
+```
+Real DB:
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=266;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT lane_id FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+PRAGMA integrity_check;
+```
+
+## 2026-12-13 — ticket #266 (Merge Request Review lane, session 50027129)
+```sql
+SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=266; -- failed: no pr_url column
+PRAGMA table_info(tickets);
+SELECT agent_run_json, pull_request_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=266;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/296', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+PRAGMA integrity_check;
+```
+Isolated test-app copy (`<scratch>/userdata/project-tracker.sqlite`):
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT max(number), (SELECT id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=1) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, labels_json, checklist_json, agent_id, model, next_lane_rules_json, move_on_complete, version) VALUES ('t266-review-test', '/Users/nicktag/Code/Projects/ProjectTracker/electron-app', 'idea', 9266, 'T266 review test ticket', 'Reply ok and stop. Do not run tools.', '<now>', '<now>', '[]', '[]', 'codex', 'gpt-5', '[{"rule":"","laneId":"prd"}]', 1, NULL);
+SELECT number, lane_id, agent_id FROM tickets WHERE id='t266-review-test';
+SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
+```

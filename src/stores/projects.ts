@@ -44,6 +44,7 @@ import {
   type BoardPreferences,
   type LanePlacement,
   type NewProjectRequest,
+  type NextLaneRule,
   type ProjectBoard,
   type ProjectPriority,
   type ProjectRecord,
@@ -629,7 +630,7 @@ export const useProjectsStore = defineStore('projects', {
       laneId: string,
       title: string,
       description = '',
-      completion: { moveToLaneId?: string; moveOnComplete?: boolean } = {}
+      completion: { nextLaneRules?: NextLaneRule[]; moveOnComplete?: boolean } = {}
     ): Promise<string | null> {
       const ticketId = crypto.randomUUID()
       // Built inside the mutate callback so the ticket number is derived from the

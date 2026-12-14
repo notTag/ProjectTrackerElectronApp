@@ -4,7 +4,6 @@ import { graphPanelStyle, ticketModalExpanded, ticketModalSectionsOpen, vEdgeRes
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import GraphPanelResizeHandle from '@/components/GraphPanelResizeHandle.vue'
 import ModelField from '@/components/ModelField.vue'
-import InfoTip from '@/components/InfoTip.vue'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import FullAutoToggle from './FullAutoToggle.vue'
 import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
@@ -13,14 +12,11 @@ import RemotePathField from '@/components/machines/RemotePathField.vue'
 import CopyIcon from '@/components/icons/CopyIcon.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
-import { TERMINAL_TARGETS } from '@/shared/openInTargets'
-import { originSpaceId } from '@/stores/agentRuns'
 import { useMachinesStore } from '@/stores/machines'
 import {
   addChecklistItem,
   addExternalLink,
   agentForTicket,
-  boardLaneById,
   boardWorkflows,
   canResume,
   isTicketOnActiveWorkflow,
@@ -37,7 +33,6 @@ import {
   formatLabels,
   githubErrorMessage,
   isWebUrl,
-  moveRulesList,
   normalizeSemanticVersion,
   parseLabels,
   pullRequestLabel,
@@ -47,9 +42,6 @@ import {
   isAgentRunningOn,
   runningAgentRuns,
   setChecklistItemDone,
-  ticketAgentPrompt,
-  ticketShellCommand,
-  ticketTabTitle,
   toggleModalField,
   TICKET_MODAL_FIELDS,
   UNASSIGNED_LANE_ID,
@@ -84,11 +76,16 @@ const props = defineProps<{
   initialImageError?: string | null
   neighbours: NeighbourIds
 }>()
-const emit = defineEmits<{ close: []; delete: [ticket: Ticket]; clone: [ticket: Ticket]; step: [ticketId: string] }>()
+const emit = defineEmits<{
+  close: []
+  delete: [ticket: Ticket]
+  clone: [ticket: Ticket]
+  step: [ticketId: string]
+  autoRun: [ticket: Ticket]
+}>()
 
 const {
   store,
-  openInStore,
   projectPath,
   project,
   board,
@@ -97,10 +94,8 @@ const {
   preferences,
   savePreferences,
   laneName,
-  laneNextLaneId,
   nextLaneOptionsFor,
-  laneOfTicket,
-  promptContext
+  laneOfTicket
 } = useBoardContext()
 const { notePressTarget, closeIfPressStartedOnBackdrop } = useBackdropPress()
 const machines = useMachinesStore()
@@ -196,7 +191,6 @@ type DraftField =
   | 'branchName'
   | 'worktreePath'
   | 'pullRequestUrl'
-  | 'moveRules'
 type FieldDraft = { text: string; focused: boolean }
 
 const fieldDrafts = ref<Partial<Record<DraftField, FieldDraft>>>({})
@@ -399,17 +393,6 @@ const openTicketImage = (imagePath: string) =>
     imageError.value = ipcErrorMessage(error)
   })
 
-const openTicketNextLaneId = computed(() =>
-  effectiveNextLaneId(props.ticket, boardLaneById(board.value, props.ticket.laneId))
-)
-
-// '' = inherit. A stale override naming the ticket's own lane shows as inherit
-// too, matching how effectiveNextLaneId resolves it.
-const openTicketOverrideId = computed(() => {
-  const ticket = props.ticket
-  if (!ticket.moveToLaneId || ticket.moveToLaneId === ticket.laneId) return ''
-  return ticket.moveToLaneId
-})
 
 const showsWhoRunsIt = computed(
   () => !hidesModalField('agent') || !hidesModalField('model') || !hidesModalField('machine')
@@ -422,52 +405,9 @@ const openTicketLaneMachineLabel = computed(() => {
   return `Lane default: ${machines.labelOf(laneMachine)}`
 })
 const openTicketRunBlocker = computed(() => machines.launchBlocker(projectPath.value, openTicketMachine.value))
-const selectedTargetRunsCommands = computed(() =>
-  TERMINAL_TARGETS.some((target) => target.id === openInStore.selectedId)
-)
-const openTicketRunInBlocker = computed(() => {
-  const runsRemotely = isRemoteMachine(openTicketMachine.value)
-  if (runsRemotely && !selectedTargetRunsCommands.value) return 'A remote machine runs in a terminal, not an editor.'
-  return openTicketRunBlocker.value
-})
+const openTicketNextLaneId = computed(() => effectiveNextLaneId(props.ticket, laneOfTicket(props.ticket)))
 
-const remotePromptContext = (ticket: Ticket) => {
-  const machineRef = machineOfTicket(ticket)
-  const remoteHost = isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined
-  return { ...promptContext(ticket), remoteHost }
-}
-const showsMoveRules = computed(() => Boolean(openTicketNextLaneId.value || props.ticket.moveRules))
-const showsWhenItsDone = computed(() => !hidesModalField('nextLane') || showsMoveRules.value)
-
-const openTicketLaneDefaultLabel = computed(() => {
-  const laneDefaultId = laneNextLaneId(props.ticket.laneId)
-  return laneDefaultId ? `Lane default: ${laneName(laneDefaultId)}` : 'None'
-})
-
-// Picking a lane arms it — the checkbox starts ticked. Picking the lane default
-// (or the lane it already inherits) drops the override, so the ticket follows
-// later changes to its lane's Next Lane; it stays armed only if there is one.
-const setMoveToLane = (ticket: Ticket, laneId: string) => {
-  const laneDefaultId = laneNextLaneId(ticket.laneId)
-  const overridesLaneDefault = laneId !== '' && laneId !== laneDefaultId
-  if (overridesLaneDefault) {
-    editTicket(ticket, { moveToLaneId: laneId, moveOnComplete: true })
-    return
-  }
-  editTicket(ticket, { moveToLaneId: undefined, moveOnComplete: Boolean(laneDefaultId) })
-}
-
-const ticketCommand = (ticket: Ticket) => {
-  const agent = agentForTicket(ticket, agents.value)
-  return ticketShellCommand(ticket, laneOfTicket(ticket), agent, remotePromptContext(ticket), ticket.model)
-}
-
-const openTicketInShell = (ticket: Ticket) => {
-  const command = ticketCommand(ticket)
-  const tabTitle = ticketTabTitle(ticket, laneOfTicket(ticket))
-  const remote = machines.remoteTarget(projectPath.value, machineOfTicket(ticket))
-  return store.openIn(projectPath.value, openInStore.selectedId, command, tabTitle, remote)
-}
+const showsActionItems = computed(() => !hidesModalField('checklist') && Boolean(props.ticket.checklist?.length))
 
 // Watching the open ticket (not the card click) also covers opening from the
 // graph view, and a run that finishes while its modal is already open.
@@ -529,16 +469,6 @@ const confirmWorkflowMove = (laneId: string) => {
   editTicket(props.ticket, { laneId })
   const staysOnBoard = isTicketOnActiveWorkflow(board.value, { laneId })
   if (!staysOnBoard) emit('close')
-}
-
-const runTicketAgent = async (ticket: Ticket) => {
-  const agent = agentForTicket(ticket, agents.value)
-  const lane = laneOfTicket(ticket)
-  const agentFileContext = await store.readLaneMarkdownContext(projectPath.value, lane, 'agent')
-  const prompt = ticketAgentPrompt(ticket, lane, { ...remotePromptContext(ticket), agentFileContext })
-  const remote = machines.remoteTarget(projectPath.value, machineOfTicket(ticket))
-  const spaceId = await originSpaceId()
-  void store.runTicketAgent(projectPath.value, ticket, agent.id, prompt, { remote, spaceId })
 }
 
 // Like the delete confirm: Escape closes the fields menu, not the modal under it.
@@ -839,20 +769,18 @@ defineExpose({
       </details>
 
       <details
-        v-if="!hidesModalField('checklist')"
+        v-if="showsActionItems"
         class="modal-section"
         :open="ticketModalSectionsOpen.checklist"
         @toggle="rememberTicketSectionOpen('checklist', $event)"
       >
         <summary class="eyebrow">
-          Checklist
-          <span v-if="ticket.checklist?.length">
-            {{ checklistProgress(ticket.checklist).done }}/{{ checklistProgress(ticket.checklist).total }}
-          </span>
+          Action Item List
+          <span>{{ checklistProgress(ticket.checklist).done }}/{{ checklistProgress(ticket.checklist).total }}</span>
         </summary>
         <div class="modal-section-body">
           <section class="ticket-checklist">
-            <ul v-if="ticket.checklist?.length">
+            <ul>
               <li v-for="(item, index) in ticket.checklist" :key="index">
                 <input
                   type="checkbox"
@@ -942,26 +870,14 @@ defineExpose({
             :machine-ref="openTicketMachine"
           />
 
-          <p v-if="showsWhenItsDone" class="field-group-caption">When it's done</p>
-          <div v-if="!hidesModalField('nextLane')" class="field-row">
-            <label for="ticket-next-lane-select">
-              <span>
-                <span id="ticket-next-lane-label">Next Lane</span> <InfoTip
-                  text="Where this ticket goes when its checklist is done or ▶ Run succeeds. Defaults to the lane's Next Lane."
-                />
-              </span>
-              <select
-                id="ticket-next-lane-select"
-                aria-labelledby="ticket-next-lane-label"
-                :value="openTicketOverrideId"
-                @change="setMoveToLane(ticket, ($event.target as HTMLSelectElement).value)"
-              >
-                <option value="">{{ openTicketLaneDefaultLabel }}</option>
-                <option v-for="lane in nextLaneOptionsFor(ticket.laneId)" :key="lane.id" :value="lane.id">
-                  {{ lane.name }}
-                </option>
-              </select>
-            </label>
+          <template v-if="!hidesModalField('nextLane')">
+            <p class="field-group-caption">When it's done</p>
+            <NextLaneRulesTable
+              :key="ticket.id"
+              :rules="ticket.nextLaneRules"
+              :lanes="nextLaneOptionsFor(ticket.laneId)"
+              @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
+            />
             <label v-if="openTicketNextLaneId" class="checkbox-label">
               <input
                 type="checkbox"
@@ -970,34 +886,6 @@ defineExpose({
               />
               Move to Next Lane: {{ laneName(openTicketNextLaneId) }}
             </label>
-          </div>
-          <label v-if="showsMoveRules">
-            Move rules
-            <textarea
-              v-bind="draftBinding('moveRules', ticket.moveRules ?? '')"
-              placeholder="One rule per line, e.g. PR merged; no open questions"
-              @change="editTicket(ticket, { moveRules: ($event.target as HTMLTextAreaElement).value })"
-            />
-          </label>
-          <label v-if="moveRulesList(ticket).length" class="checkbox-label">
-            <input
-              type="checkbox"
-              :checked="ticket.moveRulesPassedLaneId === ticket.laneId"
-              @change="
-                editTicket(ticket, {
-                  moveRulesPassedLaneId: ($event.target as HTMLInputElement).checked ? ticket.laneId : undefined
-                })
-              "
-            />
-            Move rules pass
-          </label>
-          <template v-if="!hidesModalField('nextLane')">
-            <hr />
-            <NextLaneRulesTable
-              :rules="ticket.nextLaneRules"
-              :lanes="nextLaneOptionsFor(ticket.laneId)"
-              @update:rules="editTicket(ticket, { nextLaneRules: $event })"
-            />
           </template>
 
           <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">
@@ -1026,16 +914,15 @@ defineExpose({
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
         </button>
         <button class="secondary" @click="cancelTicketEdits">Cancel</button>
-        <button @click="emit('close')">Done</button>
         <button
           :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
           :title="
             openTicketRunBlocker ??
               (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
                 ? 'An agent is already running on this ticket in this lane'
-                : `Run ${agentForTicket(ticket, agents).name} in the background and save its output to Last agent run`)
+                : 'Open Auto Run for this ticket')
           "
-          @click="runTicketAgent(ticket)"
+          @click="emit('autoRun', ticket)"
         >
           {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
         </button>
@@ -1048,19 +935,7 @@ defineExpose({
         >
           ⏯ Resume
         </button>
-        <button
-          class="secondary"
-          :disabled="Boolean(openTicketRunInBlocker)"
-          :title="
-            openTicketRunInBlocker ??
-              `Run in ${openInStore.selectedTarget.label} — terminals run it, editors get it on the clipboard`
-          "
-          @click="openTicketInShell(ticket)"
-        >
-          ⌁ Run in {{ openInStore.selectedTarget.label }}
-        </button>
       </div>
-      <p v-if="openTicketRunInBlocker" class="field-hint field-error">{{ openTicketRunInBlocker }}</p>
     </section>
     <ModalStepZone
       v-if="showsStepZones"

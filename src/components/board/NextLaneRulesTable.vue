@@ -1,33 +1,50 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
-import type { NextLaneRule, SwimLane } from '@/shared/projectTypes'
+import { meaningfulNextLaneRules, nextLaneRuleErrors, type NextLaneRule, type SwimLane } from '@/shared/projectTypes'
 
-const props = defineProps<{ rules: NextLaneRule[] | undefined; lanes: SwimLane[] }>()
+const props = defineProps<{ rules: NextLaneRule[] | undefined; lanes: SwimLane[]; requiresRuleText?: boolean }>()
 const emit = defineEmits<{ 'update:rules': [rules: NextLaneRule[] | undefined] }>()
 
-const EMPTY_ROW: NextLaneRule = { rule: '', laneId: '' }
+const placeholderRow = (): NextLaneRule => ({ rule: '', laneId: '' })
 
 const copyRows = (rules: NextLaneRule[] | undefined) => (rules ?? []).map((row) => ({ ...row }))
-const rows = ref(copyRows(props.rules))
+const withPlaceholder = (rows: NextLaneRule[]) => (rows.length ? rows : [placeholderRow()])
+const sameRules = (left: NextLaneRule[] | undefined, right: NextLaneRule[] | undefined) =>
+  JSON.stringify(left ?? []) === JSON.stringify(right ?? [])
+
+const rows = ref(withPlaceholder(copyRows(props.rules)))
 watch(
   () => props.rules,
-  (rules) => {
-    rows.value = copyRows(rules)
+  (rules, previousRules) => {
+    if (sameRules(rules, previousRules)) return
+    rows.value = withPlaceholder(copyRows(rules))
   }
 )
 
+const laneName = (laneId: string) => props.lanes.find((lane) => lane.id === laneId)?.name ?? laneId
+const errorsOf = (candidateRows: NextLaneRule[]) =>
+  nextLaneRuleErrors(candidateRows, laneName, { requiresRuleText: props.requiresRuleText })
+const rowErrors = computed(() => errorsOf(rows.value))
+const ruleTip = computed(() =>
+  props.requiresRuleText
+    ? "Checked in order; the ticket goes to the first lane whose rule matches. No match → the lane's Next Lane."
+    : "Checked in order; the ticket goes to the first lane whose rule matches. One rule with no text = always go there. No match → the lane's Next Lane."
+)
+
 function saveRows(nextRows: NextLaneRule[]) {
-  const plainRows = copyRows(nextRows)
-  rows.value = plainRows
-  emit('update:rules', plainRows.length ? copyRows(plainRows) : undefined)
+  rows.value = withPlaceholder(copyRows(nextRows))
+  const hasErrors = errorsOf(rows.value).some(Boolean)
+  const savedRules = meaningfulNextLaneRules(rows.value)
+  if (hasErrors || sameRules(savedRules, props.rules)) return
+  emit('update:rules', savedRules.length ? copyRows(savedRules) : undefined)
 }
 function editRow(index: number, edit: Partial<NextLaneRule>) {
   const nextRows = rows.value.map((row, rowIndex) => (rowIndex === index ? { ...row, ...edit } : row))
   saveRows(nextRows)
 }
 function onRuleChange(index: number, event: Event) {
-  const ruleInput = event.target as HTMLInputElement
+  const ruleInput = event.target as HTMLTextAreaElement
   editRow(index, { rule: ruleInput.value })
 }
 function onLaneChange(index: number, event: Event) {
@@ -38,7 +55,7 @@ function deleteRow(index: number) {
   saveRows(rows.value.filter((_, rowIndex) => rowIndex !== index))
 }
 function addRow() {
-  saveRows([...rows.value, { ...EMPTY_ROW }])
+  saveRows([...rows.value, placeholderRow()])
 }
 </script>
 
@@ -46,34 +63,36 @@ function addRow() {
   <div class="next-lane-rules">
     <p class="field-group-caption">
       Next Lane rules
-      <InfoTip
-        text="The agent checks these in order and sends the ticket to the first lane whose rule matches. Ticket rules come before lane rules. No match → Next Lane."
-      />
+      <InfoTip :text="ruleTip" />
     </p>
-    <div v-if="rows.length" class="next-lane-rules-header" aria-hidden="true">
+    <div class="next-lane-rules-header" aria-hidden="true">
       <span>Rules</span>
       <span>Next Lane</span>
     </div>
-    <div v-for="(row, index) in rows" :key="index" class="graph-rule next-lane-rule">
-      <input
-        type="text"
-        :value="row.rule"
-        :aria-label="`Rule ${index + 1}`"
-        placeholder="e.g. it's a bug"
-        @change="onRuleChange(index, $event)"
-      />
-      <select :value="row.laneId" :aria-label="`Next Lane for rule ${index + 1}`" @change="onLaneChange(index, $event)">
-        <option value="">None</option>
-        <option v-for="lane in lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
-      </select>
-      <button
-        type="button"
-        class="secondary graph-rule-delete"
-        :aria-label="`Delete rule ${index + 1}`"
-        title="Delete rule"
-        @click="deleteRow(index)"
-      >×</button>
-    </div>
+    <template v-for="(row, index) in rows" :key="index">
+      <div class="graph-rule next-lane-rule">
+        <textarea
+          rows="1"
+          :value="row.rule"
+          :aria-label="`Rule ${index + 1}`"
+          :aria-invalid="Boolean(rowErrors[index])"
+          placeholder="e.g. it's a bug"
+          @change="onRuleChange(index, $event)"
+        />
+        <select :value="row.laneId" :aria-label="`Next Lane for rule ${index + 1}`" @change="onLaneChange(index, $event)">
+          <option value="">None</option>
+          <option v-for="lane in lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
+        </select>
+        <button
+          type="button"
+          class="secondary graph-rule-delete"
+          :aria-label="`Delete rule ${index + 1}`"
+          title="Delete rule"
+          @click="deleteRow(index)"
+        >×</button>
+      </div>
+      <span v-if="rowErrors[index]" class="field-hint field-error">{{ rowErrors[index] }}</span>
+    </template>
     <button type="button" class="secondary graph-rule-add" @click="addRow">+ Add rule</button>
   </div>
 </template>

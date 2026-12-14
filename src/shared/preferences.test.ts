@@ -11,6 +11,7 @@ import {
   MIN_LANE_WIDTH,
   setLaneWidth,
   TICKET_CARD_FIELDS,
+  TICKET_MODAL_FIELDS,
   toggleCardField,
   toggleFilterControl,
   toggleHiddenLane,
@@ -68,11 +69,26 @@ describe('board preferences', () => {
   it('toggles the card time in lane and the modal time in lanes independently', () => {
     const cardOff = toggleCardField(createDefaultBoardPreferences(), 'laneTime')
     expect(cardOff.cardFields).not.toContain('laneTime')
-    expect(cardOff.hiddenModalFields).not.toContain('laneTimes')
+    expect(cardOff.hiddenModalFields).toContain('laneTimes')
 
-    const modalOff = toggleModalField(createDefaultBoardPreferences(), 'laneTimes')
-    expect(modalOff.hiddenModalFields).toContain('laneTimes')
-    expect(modalOff.cardFields).toContain('laneTime')
+    const modalOn = toggleModalField(createDefaultBoardPreferences(), 'laneTimes')
+    expect(modalOn.hiddenModalFields).not.toContain('laneTimes')
+    expect(modalOn.cardFields).toContain('laneTime')
+  })
+
+  it('hides the modal time in lanes by default, once, on boards saved before it was', () => {
+    expect(createDefaultBoardPreferences().hiddenModalFields).toEqual(['laneTimes'])
+    const savedBefore = getBoardPreferences(stateWith({ hiddenModalFields: ['labels'] }), '/repo')
+    expect(savedBefore.hiddenModalFields).toEqual(['labels', 'laneTimes'])
+    const shownAgain = toggleModalField(savedBefore, 'laneTimes')
+    expect(getBoardPreferences(stateWith(shownAgain), '/repo').hiddenModalFields).toEqual(['labels'])
+  })
+
+  it('labels the checklist fields as action items', () => {
+    const modalLabel = TICKET_MODAL_FIELDS.find((field) => field.id === 'checklist')?.label
+    const cardLabel = TICKET_CARD_FIELDS.find((field) => field.id === 'checklist')?.label
+    expect(modalLabel).toBe('Action Item List')
+    expect(cardLabel).toBe('Action Item progress')
   })
 
   it('toggles a lane out of view and back', () => {
@@ -87,15 +103,15 @@ describe('board preferences', () => {
     expect(preferences.cardFields).toContain('number')
   })
 
-  it('reads preferences saved before modal fields could be hidden as all shown', () => {
+  it('reads preferences saved before modal fields could be hidden with only the default-hidden ones hidden', () => {
     const savedBeforeModalFields = getBoardPreferences(stateWith({ hiddenLaneIds: [] }), '/repo')
-    expect(savedBeforeModalFields.hiddenModalFields).toEqual([])
+    expect(savedBeforeModalFields.hiddenModalFields).toEqual(['laneTimes'])
   })
 
   it('hides a modal field and shows it again', () => {
     const original = createDefaultBoardPreferences()
     const hidden = toggleModalField(original, 'labels')
-    expect(hidden.hiddenModalFields).toEqual(['labels'])
+    expect(hidden.hiddenModalFields).toEqual(['laneTimes', 'labels'])
     expect(toggleModalField(hidden, 'labels').hiddenModalFields).toEqual(original.hiddenModalFields)
   })
 

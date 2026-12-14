@@ -2,6 +2,8 @@
 // nextLaneId stays null until the user picks one, so the field follows the
 // Status lane's default as Status changes. Images wait as Files until Save,
 // since their folder is keyed by a ticket id that doesn't exist yet.
+import type { NextLaneRule } from '@/shared/projectTypes'
+
 export type TicketDraft = {
   title: string
   description: string
@@ -14,7 +16,7 @@ export type TicketDraftSave = {
   laneId: string
   title: string
   description: string
-  completion: { moveToLaneId?: string; moveOnComplete: boolean }
+  completion: { nextLaneRules?: NextLaneRule[]; moveOnComplete: boolean }
   files: File[]
 }
 </script>
@@ -83,11 +85,9 @@ const saveTicketDraft = () => {
   const description = draft.description.trim()
   const templateWasLeftUntouched = description === TICKET_DESCRIPTION_TEMPLATE.trim()
   const resolvedNextLaneId = draftNextLaneId.value
-  // Matching the lane default is stored as no override, so the ticket keeps
-  // inheriting if the lane's Next Lane changes later.
   const overridesLaneDefault = resolvedNextLaneId !== laneNextLaneId(draft.laneId)
   const completion = {
-    moveToLaneId: overridesLaneDefault && resolvedNextLaneId ? resolvedNextLaneId : undefined,
+    nextLaneRules: overridesLaneDefault && resolvedNextLaneId ? [{ rule: '', laneId: resolvedNextLaneId }] : undefined,
     moveOnComplete: Boolean(resolvedNextLaneId)
   }
   emit('save', {
