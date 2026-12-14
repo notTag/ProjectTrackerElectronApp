@@ -302,3 +302,11 @@ SELECT agent_run_json, pull_request_url FROM tickets WHERE project_path='/Users/
 UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/296', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
 PRAGMA integrity_check;
 ```
+Isolated test-app copy (`<scratch>/userdata/project-tracker.sqlite`):
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT max(number), (SELECT id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=1) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, labels_json, checklist_json, agent_id, model, next_lane_rules_json, move_on_complete, version) VALUES ('t266-review-test', '/Users/nicktag/Code/Projects/ProjectTracker/electron-app', 'idea', 9266, 'T266 review test ticket', 'Reply ok and stop. Do not run tools.', '<now>', '<now>', '[]', '[]', 'codex', 'gpt-5', '[{"rule":"","laneId":"prd"}]', 1, NULL);
+SELECT number, lane_id, agent_id FROM tickets WHERE id='t266-review-test';
+SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
+```
