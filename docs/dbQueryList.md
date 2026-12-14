@@ -1121,3 +1121,14 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
   - `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t249-desc.md') AS TEXT), branch_name = NULL, worktree_path = NULL, updated_at = '2026-12-14T02:06:04.000Z' WHERE id = '932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
   - `PRAGMA integrity_check;`
   - `SELECT lane_id, typeof(description), quote(branch_name), quote(worktree_path) FROM tickets WHERE id='932e6576-6dbd-46f9-af78-8bf5fa854bd1';`
+
+### #268 Idea (session 720b09c2)
+- `SELECT * FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number,title,substr(description,1,1500) d,labels_json,checklist_json,branch_name,worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' ORDER BY updated_at DESC LIMIT 1;`
+- `SELECT number,lane_id,title,substr(description,1,1800) d,labels_json,checklist_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id NOT IN ('idea','backlog') AND length(description)>300 ORDER BY updated_at DESC LIMIT 1;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t268-desc.md') AS TEXT), branch_name = 't268-workflow-settings-should', worktree_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t268', lane_id = 'prd', updated_at = '2026-12-14T02:49:39.000Z' WHERE id = '1480bdc7-3f0b-414a-b731-f0925815753c';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
+- Moved idea → prd (0 open questions)
