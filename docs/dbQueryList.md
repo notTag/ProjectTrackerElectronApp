@@ -1162,3 +1162,11 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `SELECT lane_id, pull_request_url, pull_request_state FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
 - `SELECT DISTINCT pull_request_state FROM tickets WHERE pull_request_state IS NOT NULL;`
 - Moved in-development → in-pr (0 open questions)
+
+### #268 Merge Request Review (session 85357670)
+- `SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=268;` (failed: no `pr_url` column)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=268;`
+- `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url, lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=268;`
+- Isolated test-app copy only: `SELECT DISTINCT project_path FROM swim_lanes LIMIT 5;`
+- Isolated test-app copy only (x2): `UPDATE tickets SET agent_run_json = NULL WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND json_extract(agent_run_json,'$.status')='running';`
