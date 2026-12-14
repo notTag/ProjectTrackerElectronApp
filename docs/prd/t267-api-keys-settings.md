@@ -49,7 +49,12 @@ The board owner who runs agents through opencode (and later Jev, #89) and wants 
 - Prefixes verified: `xai` is opencode's provider id for xAI (models.dev catalog, env `XAI_API_KEY`). opencode on this machine lists only `openai/` and `opencode/` today because xAI isn't configured there
 - Failures stay silent: any source error → that source contributes nothing, as today
 
-### Icons (`src/components/providerIcons.ts`, new)
+### Icons — as built (PR #303)
+- Shipped as `src/components/icons/ProviderIcon.vue` (prop `provider`), matching the existing icon-component pattern. Templated SVG, no `v-html`, so the `providerIcons.ts` string map below was not needed
+- Anthropic + Gemini: Simple Icons CC0 paths. OpenAI, xAI, Jev: monochrome letter glyphs (OpenAI was dropped from Simple Icons, xAI was never in it, Jev has no clean mark)
+- Size, `currentColor`, `aria-hidden` and placement match the plan below
+
+### Icons — original plan (`src/components/providerIcons.ts`)
 - `export const PROVIDER_ICONS: Record<ApiKeyProvider, string>`: one inline `<svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true" focusable="false"><path d="…"/></svg>` string per provider. Single path, monochrome, no gradients, no `<text>`
 - Sources: Anthropic, Google Gemini, OpenAI, xAI marks from Simple Icons (CC0 path data) where it still ships them, else the brand's own press kit. Each mark is used only to identify that provider's key row (nominative use). Check each brand's guidelines when copying. If a mark is missing or its terms forbid this use, fall back to a letter glyph like Jev's
 - Jev: jevai.net has no usable mark (its `favicon.svg` is a gradient square with a `<text>` letter). Use a monochrome "J" path glyph, drawn as a path, not `<text>`, so it renders the same without fonts

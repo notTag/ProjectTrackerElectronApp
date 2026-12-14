@@ -1315,3 +1315,11 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
 - Moved in-development → prd (Next Lane rule "always → prd"; 0 open questions)
+
+### #267 PRD re-entry (session 3e53835c)
+- `SELECT id, lane_id, title, length(description), updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=267;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT * FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('in-development','prd');`
+- `SELECT lane_id, move_to_lane_id, branch_name, worktree_path, pull_request_url, pull_request_state, images_json FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `SELECT substr(description, -700) FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- No writes: PRD attachment file refreshed in place (images_json unchanged); ticket left in prd pending open question
