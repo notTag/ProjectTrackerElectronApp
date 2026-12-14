@@ -8,7 +8,7 @@ export const TICKET_CARD_FIELDS = [
   { id: 'description', label: 'Description' },
   { id: 'assignee', label: 'Assignee' },
   { id: 'labels', label: 'Labels' },
-  { id: 'checklist', label: 'Checklist progress' },
+  { id: 'checklist', label: 'Action Item progress' },
   { id: 'branch', label: 'Branch' },
   { id: 'worktree', label: 'Worktree' },
   { id: 'pullRequest', label: 'GitHub PR' },
@@ -40,7 +40,7 @@ export const TICKET_MODAL_FIELDS = [
   { id: 'pullRequest', label: 'Merge Request', section: 'git' },
   { id: 'externalLinks', label: 'External Links', section: 'links' },
   { id: 'images', label: 'Attachments', section: 'links' },
-  { id: 'checklist', label: 'Checklist', section: 'checklist' },
+  { id: 'checklist', label: 'Action Item List', section: 'checklist' },
   { id: 'agent', label: 'Agent', section: 'agent' },
   { id: 'model', label: 'Model', section: 'agent' },
   { id: 'fullAuto', label: 'Full auto', section: 'header' },
@@ -99,6 +99,7 @@ export interface BoardPreferences {
   knownCardFields?: TicketCardField[]
   // The hidden list, not the shown one, so modal fields added later show by default.
   hiddenModalFields: TicketModalField[]
+  knownModalFields?: TicketModalField[]
   // Lane settings modal fields hidden in every lane (Display modal). Hidden list
   // for the same reason as hiddenModalFields.
   hiddenLaneModalFields: LaneModalField[]
@@ -111,6 +112,10 @@ export interface BoardPreferences {
 }
 
 const ALL_CARD_FIELDS = TICKET_CARD_FIELDS.map((field) => field.id)
+
+const ALL_MODAL_FIELDS = TICKET_MODAL_FIELDS.map((field) => field.id)
+
+const MODAL_FIELDS_HIDDEN_BY_DEFAULT: TicketModalField[] = ['laneTimes']
 
 // ponytail: the card fields that shipped before knownCardFields was recorded.
 const CARD_FIELDS_BEFORE_TRACKING: TicketCardField[] = [
@@ -127,7 +132,8 @@ export const createDefaultBoardPreferences = (): BoardPreferences => ({
   hiddenLaneIds: [],
   cardFields: [...ALL_CARD_FIELDS],
   knownCardFields: [...ALL_CARD_FIELDS],
-  hiddenModalFields: [],
+  hiddenModalFields: [...MODAL_FIELDS_HIDDEN_BY_DEFAULT],
+  knownModalFields: [...ALL_MODAL_FIELDS],
   hiddenLaneModalFields: [],
   hiddenLaneModalFieldsByLane: {},
   hiddenFilterControls: []
@@ -135,9 +141,24 @@ export const createDefaultBoardPreferences = (): BoardPreferences => ({
 
 // Spread over the defaults rather than returned as-is, so preferences saved
 // before a field existed read back complete instead of undefined.
+const withNewDefaultHiddenModalFields = (preferences: BoardPreferences, saved: Partial<BoardPreferences>) => {
+  const savedHidden = saved.hiddenModalFields
+  if (!savedHidden) return preferences
+  const knownWhenSaved = saved.knownModalFields ?? []
+  const newlyHidden = MODAL_FIELDS_HIDDEN_BY_DEFAULT.filter(
+    (field) => !knownWhenSaved.includes(field) && !savedHidden.includes(field)
+  )
+  return {
+    ...preferences,
+    hiddenModalFields: [...savedHidden, ...newlyHidden],
+    knownModalFields: [...ALL_MODAL_FIELDS]
+  }
+}
+
 export const getBoardPreferences = (state: ProjectTrackerState, projectPath: string): BoardPreferences => {
   const saved = state.boardPreferences?.[projectPath]
-  const preferences = { ...createDefaultBoardPreferences(), ...saved }
+  const defaultsFilled = { ...createDefaultBoardPreferences(), ...saved }
+  const preferences = saved ? withNewDefaultHiddenModalFields(defaultsFilled, saved) : defaultsFilled
   if (!saved?.cardFields) return preferences
 
   const knownWhenSaved = saved.knownCardFields ?? CARD_FIELDS_BEFORE_TRACKING

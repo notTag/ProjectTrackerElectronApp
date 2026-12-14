@@ -231,51 +231,6 @@ describe('full auto', () => {
       expect(moves).toEqual([])
     })
 
-    describe('move rules', () => {
-      const withRules = { moveRules: '- PR merged\n- no open questions' }
-      const rulesPassed = { ...withRules, moveRulesPassedLaneId: 'prd' }
-
-      it('holds a done checklist until the rules pass, then moves and resets the rules pass', () => {
-        const checklistDone = movesBetween(armed(withRules), completed(withRules))
-        expect(checklistDone.moves).toEqual([])
-        expect(checklistDone.board.tickets[0].laneId).toBe('prd')
-
-        const { board, moves } = movesBetween(completed(withRules), completed(rulesPassed))
-        expect(moves.map((move) => move.toLane.id)).toEqual(['dev'])
-        expect(board.tickets[0]).toMatchObject({ laneId: 'dev', moveRulesPassedLaneId: undefined })
-      })
-
-      it('ignores a rules pass confirmed in an earlier lane', () => {
-        const staleRules = { ...withRules, moveRulesPassedLaneId: 'idea' }
-        expect(movesBetween(armed(staleRules), completed(staleRules)).moves).toEqual([])
-      })
-
-      it('completes with an empty checklist once the rules pass', () => {
-        const noChecklist = { checklist: undefined }
-        expect(movesBetween(armed({ ...withRules, ...noChecklist }), armed({ ...rulesPassed, ...noChecklist })).moves)
-          .toHaveLength(1)
-      })
-
-      it('voids a rules pass when the ticket is dragged out and back', () => {
-        const draggedAway = completed({ ...rulesPassed, laneId: 'dev' })
-        const draggedBack = completed(rulesPassed)
-        const { board, moves } = movesBetween(draggedAway, draggedBack)
-        expect(moves).toEqual([])
-        expect(board.tickets[0]).toMatchObject({ laneId: 'prd', moveRulesPassedLaneId: undefined })
-      })
-
-      it('voids a rules pass when the rules text changes', () => {
-        const editedRules = completed({ ...rulesPassed, moveRules: '- PR merged\n- QA sign-off' })
-        const { board, moves } = movesBetween(armed(rulesPassed), editedRules)
-        expect(moves).toEqual([])
-        expect(board.tickets[0].moveRulesPassedLaneId).toBeUndefined()
-      })
-
-      it('needs the rules for a reported ▶ Run completion too', () => {
-        expect(movesBetween(armed(withRules), armed(withRules), ['ticket-1']).moves).toEqual([])
-      })
-    })
-
     describe('ready to move', () => {
       const unarmed = { moveToLaneId: undefined, moveOnComplete: false }
       const nextLane = { nextLaneId: 'dev' }
@@ -306,24 +261,27 @@ describe('full auto', () => {
         expect(isReadyToMove({ ...movedOn, readyLaneId: 'dev' }, boardWith([movedOn]))).toBe('empty')
       })
 
-      it('reads the gate live for tickets with rules, so an outside confirm shows', () => {
-        const confirmed = completed({ ...unarmed, moveRules: 'PR merged', moveRulesPassedLaneId: 'prd' })
-        expect(isReadyToMove(confirmed, boardWith([confirmed], nextLane))).toBe('dev')
-        const unconfirmed = { ...confirmed, moveRulesPassedLaneId: undefined }
-        expect(isReadyToMove(unconfirmed, boardWith([unconfirmed], nextLane))).toBeUndefined()
+    })
+
+    describe('unconditional Next Lane rule', () => {
+      const alwaysToDev = { moveToLaneId: undefined, nextLaneRules: [{ rule: '', laneId: 'dev' }] }
+
+      it('moves to its lane and is spent on landing', () => {
+        const { board, moves } = movesBetween(armed(alwaysToDev), completed(alwaysToDev))
+        expect(moves.map((move) => move.toLane.id)).toEqual(['dev'])
+        expect(board.tickets[0]).toMatchObject({ laneId: 'dev', nextLaneRules: undefined })
+      })
+
+      it('keeps conditional rules after a move', () => {
+        const conditional = { moveToLaneId: 'dev', nextLaneRules: [{ rule: 'it is a bug', laneId: 'empty' }] }
+        const { board } = movesBetween(armed(conditional), completed(conditional))
+        expect(board.tickets[0].nextLaneRules).toEqual(conditional.nextLaneRules)
       })
     })
   })
 
-  it('ticketAgentPrompt lists move rules with the confirm write only when the ticket has rules', () => {
-    const prdLane = lane('prd')
-    const withRules = ticketAgentPrompt(ticket({ moveRules: '- PR merged' }), prdLane)
-    expect(withRules).toContain('move this ticket only when every rule below and every checklist item pass')
-    expect(withRules).toContain('- PR merged')
-    // shellQuote escapes the SQL literal's quotes inside the single-quoted argument.
-    expect(withRules).toContain(`SET move_rules_passed_lane_id = '\\''prd'\\''`)
-    expect(withRules).toContain(`WHERE id = '\\''ticket-1'\\'' AND lane_id = '\\''prd'\\'';`)
-    expect(ticketAgentPrompt(ticket(), prdLane)).not.toContain('Move rules')
+  it('ticketAgentPrompt never adds a Move rules section', () => {
+    expect(ticketAgentPrompt(ticket({ moveRules: '- PR merged' }), lane('prd'))).not.toContain('Move rules')
   })
 
   describe('effectiveNextLaneId', () => {
@@ -339,6 +297,16 @@ describe('full auto', () => {
 
     it('treats an override naming the ticket\'s own lane as stale and inherits', () => {
       expect(effectiveNextLaneId({ ...inPrd, moveToLaneId: 'prd' }, lane('prd', { nextLaneId: 'dev' }))).toBe('dev')
+    })
+
+    it('resolves a single rule with no text as the ticket\'s Next Lane', () => {
+      const prdLane = lane('prd', { nextLaneId: 'qa' })
+      const always = (laneId: string) => ({ ...inPrd, nextLaneRules: [{ rule: '', laneId }] })
+      expect(effectiveNextLaneId(always('dev'), prdLane)).toBe('dev')
+      expect(effectiveNextLaneId(always('prd'), prdLane)).toBe('qa')
+      expect(effectiveNextLaneId({ ...always('dev'), moveToLaneId: 'empty' }, prdLane)).toBe('empty')
+      const conditional = { ...inPrd, nextLaneRules: [{ rule: 'it is a bug', laneId: 'dev' }] }
+      expect(effectiveNextLaneId(conditional, prdLane)).toBe('qa')
     })
   })
 

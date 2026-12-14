@@ -8,16 +8,23 @@ export const boardLaneById = (board: ProjectBoard, laneId: string): SwimLane | u
 export const currentLaneOf = (board: ProjectBoard, ticket: Pick<Ticket, 'laneId'>): SwimLane =>
   boardLaneById(board, ticket.laneId) ?? getUnassignedLane(board)
 
+export const unconditionalNextLaneId = (rules: NextLaneRule[] | undefined): string | undefined => {
+  const isSingleRule = rules?.length === 1
+  const onlyRule = isSingleRule ? rules[0] : undefined
+  const hasNoCondition = onlyRule !== undefined && onlyRule.rule.trim() === ''
+  return hasNoCondition ? onlyRule.laneId || undefined : undefined
+}
+
 // A ticket's own Next Lane wins; without one it inherits its lane's. The modal
 // and completionMoves both resolve through here so what is shown is what moves.
 // An override naming the ticket's own lane is stale (it was dragged there by
 // hand), so it falls through to the lane's Next Lane instead of pinning it.
 export const effectiveNextLaneId = (
-  ticket: Pick<Ticket, 'moveToLaneId' | 'laneId'>,
+  ticket: Pick<Ticket, 'moveToLaneId' | 'laneId' | 'nextLaneRules'>,
   lane: SwimLane | undefined
 ): string | undefined => {
-  const overridesCurrentLane = ticket.moveToLaneId === ticket.laneId
-  const override = overridesCurrentLane ? undefined : ticket.moveToLaneId
+  const ticketTargets = [ticket.moveToLaneId, unconditionalNextLaneId(ticket.nextLaneRules)]
+  const override = ticketTargets.find((laneId) => laneId && laneId !== ticket.laneId)
   return override ?? lane?.nextLaneId
 }
 
@@ -32,6 +39,28 @@ export const usableNextLaneRules = (
   (rules ?? []).filter(
     ({ rule, laneId }) => rule.trim() !== '' && laneId !== currentLaneId && isLaneOnBoard(board, laneId)
   )
+
+const isPlaceholderRule = ({ rule, laneId }: NextLaneRule) => rule.trim() === '' && laneId === ''
+
+export const meaningfulNextLaneRules = (rows: NextLaneRule[]): NextLaneRule[] =>
+  rows.filter((row) => !isPlaceholderRule(row))
+
+export const nextLaneRuleErrors = (
+  rows: NextLaneRule[],
+  laneName: (laneId: string) => string
+): (string | undefined)[] => {
+  const hasSeveralRules = meaningfulNextLaneRules(rows).length > 1
+  const claimedLaneIds = new Set<string>()
+  return rows.map((row) => {
+    if (isPlaceholderRule(row)) return undefined
+    if (!row.laneId) return 'Pick a Next Lane'
+    if (!hasSeveralRules) return undefined
+    if (row.rule.trim() === '') return 'Add a rule, or remove this row'
+    const laneAlreadyClaimed = claimedLaneIds.has(row.laneId)
+    claimedLaneIds.add(row.laneId)
+    return laneAlreadyClaimed ? `Another rule already goes to ${laneName(row.laneId)}` : undefined
+  })
+}
 
 export const routedNextLaneRules = (
   ticket: Pick<Ticket, 'nextLaneRules' | 'laneId'>,
@@ -440,7 +469,14 @@ export const keepParkedLaneIds = (stored: ProjectBoard | undefined, edited: Proj
 
 export const addTicketToBoard = (
   board: ProjectBoard,
-  input: { id?: string; laneId: string; title: string; description: string; moveToLaneId?: string; moveOnComplete?: boolean }
+  input: {
+    id?: string
+    laneId: string
+    title: string
+    description: string
+    nextLaneRules?: NextLaneRule[]
+    moveOnComplete?: boolean
+  }
 ): ProjectBoard => {
   const { id = crypto.randomUUID(), ...fields } = input
   const ticket = { id, number: nextTicketNumber(board), createdAt: new Date().toISOString(), ...fields }

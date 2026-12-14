@@ -73,6 +73,7 @@ import {
   PATH_KIND_THIRD_PARTY,
   SCHEMA_SQL,
   SCHEMA_VERSION,
+  TICKET_NEXT_LANE_RULES_SCHEMA_VERSION,
   SETTING_BOARD_PREFERENCES,
   SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT,
   USER_RENAMABLE_DEFAULT_WORKFLOW_SCHEMA_VERSION,
@@ -281,6 +282,7 @@ export class StateRepository {
       this.backfillLaneVisitsOnce()
       this.foldLaneOrchestratorDefaultsOnce()
       this.renameLegacyDefaultWorkflowOnce()
+      this.moveTicketNextLaneIntoRulesOnce()
       this.removeRowsOfDeletedProjects()
       this.backfillLaneStoreVersions()
       this.removeLaneVisitsOfDeletedTickets()
@@ -443,6 +445,17 @@ export class StateRepository {
            WHERE other.project_path = workflows.project_path AND lower(other.name) = lower(?)
          )`,
       [DEFAULT_WORKFLOW_NAME, DEFAULT_WORKFLOW_ID, DEFAULT_WORKFLOW_NAME]
+    )
+  }
+
+  private moveTicketNextLaneIntoRulesOnce() {
+    if (this.storedSchemaVersion() >= TICKET_NEXT_LANE_RULES_SCHEMA_VERSION) return
+    this.run(
+      `UPDATE tickets
+       SET next_lane_rules_json = json_array(json_object('rule', '', 'laneId', move_to_lane_id)),
+           move_to_lane_id = NULL
+       WHERE coalesce(move_to_lane_id, '') <> ''
+         AND coalesce(next_lane_rules_json, '[]') IN ('', '[]')`
     )
   }
 

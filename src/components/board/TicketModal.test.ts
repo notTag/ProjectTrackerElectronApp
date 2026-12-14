@@ -210,11 +210,43 @@ describe('TicketModal run controls', () => {
     expect(mountTicket(ticketWith(false)).find('.agent-command').exists()).toBe(false)
   })
 
-  it('puts Run and Run in after Done when the ticket cannot resume', () => {
-    expect(footerLabels(ticketWith(false))).toEqual(['Cancel', 'Done', '▶ Run', '⌁ Run in Terminal'])
+  it('shows Cancel and Run, with no Done or Run in, when the ticket cannot resume', () => {
+    expect(footerLabels(ticketWith(false))).toEqual(['Cancel', '▶ Run'])
   })
 
-  it('puts Resume between Run and Run in when the ticket can resume', () => {
-    expect(footerLabels(resumableTicket)).toEqual(['Cancel', 'Done', '▶ Run', '⏯ Resume', '⌁ Run in Terminal'])
+  it('puts Resume after Run when the ticket can resume', () => {
+    expect(footerLabels(resumableTicket)).toEqual(['Cancel', '▶ Run', '⏯ Resume'])
+  })
+
+  it('asks the board to open Auto Run for this ticket on Run', async () => {
+    const modal = mountTicket(ticketWith(false))
+    const runButton = modal.findAll('.modal-actions > button').find((button) => button.text() === '▶ Run')
+    await runButton!.trigger('click')
+    expect(modal.emitted('autoRun')).toEqual([[ticketWith(false)]])
+  })
+})
+
+describe('TicketModal sections', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    preferences.value = { hiddenModalFields: [] }
+  })
+
+  const summaries = (ticket: Ticket) =>
+    mountTicket(ticket)
+      .findAll('summary')
+      .map((summary) => summary.text())
+
+  it('shows the Action Item List only once the ticket has an item', () => {
+    expect(summaries(ticketWith(false)).some((text) => text.startsWith('Action Item List'))).toBe(false)
+    const withItem = { ...ticketWith(false), checklist: [{ text: 'ship it', done: false }] } as Ticket
+    expect(summaries(withItem)).toContain('Action Item List 0/1')
+  })
+
+  it('routes only through Next Lane rules: no Next Lane select and no Move rules', () => {
+    const modal = mountTicket(ticketWith(false))
+    expect(modal.find('#ticket-next-lane-select').exists()).toBe(false)
+    expect(modal.text()).not.toContain('Move rules')
+    expect(modal.findComponent({ name: 'NextLaneRulesTable' }).exists()).toBe(true)
   })
 })

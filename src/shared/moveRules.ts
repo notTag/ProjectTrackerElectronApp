@@ -1,5 +1,5 @@
 import type { SwimLane, Ticket } from './tickets.js'
-import { type ProjectBoard, boardLaneById, effectiveNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
+import { type ProjectBoard, boardLaneById, effectiveNextLaneId, unconditionalNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
 
 // Either toggle is enough: the lane's covers every ticket it runs, the
 // ticket's covers that ticket wherever it runs.
@@ -76,63 +76,36 @@ export const fullAutoHandoffs = (previousBoard: ProjectBoard, nextBoard: Project
   return handoffs
 }
 
-export const moveRulesList = (ticket: Pick<Ticket, 'moveRules'>): string[] => promptRules(ticket.moveRules ?? '')
-
-// Checklist AND rules. An empty checklist passes only alongside rules, so a
-// bare ticket keeps completing the old way: only a successful ▶ Run does it.
 export const moveGatePasses = (ticket: Ticket | undefined): boolean => {
-  if (!ticket) return false
-  const hasRules = moveRulesList(ticket).length > 0
-  const checklist = ticket.checklist ?? []
-  const allItemsDone = checklist.every((item) => item.done)
-  const checklistPasses = allItemsDone && (checklist.length > 0 || hasRules)
-  return checklistPasses && moveRulesPass(ticket)
+  const checklist = ticket?.checklist ?? []
+  return checklist.length > 0 && checklist.every((item) => item.done)
 }
 
-const moveRulesPass = (ticket: Ticket): boolean => {
-  const hasRules = moveRulesList(ticket).length > 0
-  return !hasRules || ticket.moveRulesPassedLaneId === ticket.laneId
-}
-
-// The lane a ticket is ready to move to, for the card label. With rules the gate
-// is read live: the pass is lane-scoped so it can't go stale, and an agent's
-// sqlite3 confirm shows after the poll. Without rules the checklist alone stays
-// all-done after a move, so only a completion stamped in this lane counts.
 export const isReadyToMove = (ticket: Ticket, board: ProjectBoard): string | undefined => {
   const currentLane = boardLaneById(board, ticket.laneId)
   const targetLaneId = effectiveNextLaneId(ticket, currentLane)
   if (!targetLaneId || targetLaneId === ticket.laneId) return undefined
   if (!boardLaneById(board, targetLaneId)) return undefined
-  const hasRules = moveRulesList(ticket).length > 0
-  const ready = hasRules ? moveGatePasses(ticket) : ticket.readyLaneId === ticket.laneId
-  return ready ? targetLaneId : undefined
+  return ticket.readyLaneId === ticket.laneId ? targetLaneId : undefined
 }
 
-// A rules pass vouches for one lane and one set of rules, and a ready stamp for
-// one lane. Any lane change (drag, outside write) or rules edit voids them, so
-// dragging a ticket back can't revive a pass nobody re-checked.
 const withoutStaleConfirmations = (ticket: Ticket, previousTicket: Ticket | undefined): Ticket => {
-  if (!previousTicket) return ticket
-  const laneChanged = previousTicket.laneId !== ticket.laneId
-  const rulesChanged = (previousTicket.moveRules ?? '') !== (ticket.moveRules ?? '')
-  const clearsPass = (laneChanged || rulesChanged) && ticket.moveRulesPassedLaneId !== undefined
-  const clearsStamp = laneChanged && ticket.readyLaneId !== undefined
-  if (!clearsPass && !clearsStamp) return ticket
-  const cleared = { ...ticket }
-  if (clearsPass) cleared.moveRulesPassedLaneId = undefined
-  if (clearsStamp) cleared.readyLaneId = undefined
-  return cleared
+  const laneChanged = previousTicket !== undefined && previousTicket.laneId !== ticket.laneId
+  if (!laneChanged || ticket.readyLaneId === undefined) return ticket
+  return { ...ticket, readyLaneId: undefined }
 }
+
+const nextLaneRulesAfterLanding = (ticket: Ticket, landedLaneId: string) =>
+  unconditionalNextLaneId(ticket.nextLaneRules) === landedLaneId ? undefined : ticket.nextLaneRules
 
 export interface CompletionMove {
   ticket: Ticket
   toLane: SwimLane
 }
 
-// Completed = the move gate (checklist + rules) just started passing, or the
-// caller saw it finish another way (a successful ▶ Run, passed in
-// alsoCompletedIds; with rules, only while they pass). A transition, not a
-// state: a ticket already passing in previousBoard stays put. An unarmed
+// Completed = the checklist gate just started passing, or the caller saw it
+// finish another way (a successful ▶ Run, passed in alsoCompletedIds). A
+// transition, not a state: a ticket already passing in previousBoard stays put. An unarmed
 // completion is stamped as readyLaneId for the card label instead, and cleared
 // once the gate stops passing. Every completed ticket with Next Lane armed is
 // disarmed, even when it is already in its target lane or that lane is gone,
@@ -148,8 +121,7 @@ export const completionMoves = (
     const previousTicket = previousTicketById.get(ticket.id)
     const gatePassesNow = moveGatePasses(ticket)
     const gateJustPassed = gatePassesNow && !moveGatePasses(previousTicket)
-    const hasRules = moveRulesList(ticket).length > 0
-    const runCompleted = alsoCompletedIds.includes(ticket.id) && (!hasRules || gatePassesNow)
+    const runCompleted = alsoCompletedIds.includes(ticket.id)
     return gateJustPassed || runCompleted
   }
   const gateJustFailed = (ticket: Ticket) =>
@@ -173,13 +145,13 @@ export const completionMoves = (
     const movesLane = toLane !== undefined && toLane.id !== ticket.laneId
     const disarmed = { ...ticket, moveOnComplete: false, updatedAt: at }
     if (!movesLane) return disarmed
-    // The override is spent once it lands: from here the ticket inherits its new
-    // lane's Next Lane instead of pointing at the lane it already sits in.
+    // The override and an unconditional rule are spent once they land: from here
+    // the ticket inherits its new lane's Next Lane instead of bouncing back.
     const moved = {
       ...disarmed,
       laneId: toLane.id,
       moveToLaneId: undefined,
-      moveRulesPassedLaneId: undefined,
+      nextLaneRules: nextLaneRulesAfterLanding(ticket, toLane.id),
       readyLaneId: undefined
     }
     moves.push({ ticket: moved, toLane })

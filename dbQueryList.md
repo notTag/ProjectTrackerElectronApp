@@ -274,3 +274,21 @@ UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='f79f3c
 SELECT lane_id, json_array_length(images_json), branch_name, worktree_path FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-13 — ticket #266 (In Development lane, session ff5cd300)
+Isolated test-app copy (`<scratch>/userdata/project-tracker.sqlite`):
+```sql
+SELECT (SELECT count(*) FROM tickets WHERE coalesce(move_to_lane_id,'')<>''), (SELECT count(*) FROM tickets WHERE next_lane_rules_json LIKE '[{"rule":"",%'), (SELECT version FROM schema_meta);
+SELECT number, lane_id, next_lane_rules_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND next_lane_rules_json LIKE '[{"rule":"",%' AND id NOT IN (SELECT id FROM tickets WHERE agent_run_json LIKE '%"running"%') LIMIT 3;
+SELECT number FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND checklist_json LIKE '[{%' LIMIT 1;
+SELECT next_lane_rules_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=242;
+```
+Real DB:
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=266;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+SELECT lane_id FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
+PRAGMA integrity_check;
+```

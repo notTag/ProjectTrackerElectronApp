@@ -99,7 +99,6 @@ const RUNTIME_EXPORTS_BEFORE_SPLIT = [
   'MIN_LANE_WIDTH',
   'moveGatePasses',
   'moveRule',
-  'moveRulesList',
   'newAgentSessionId',
   'nextLaneTokenValues',
   'nextTicketNumber',

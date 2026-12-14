@@ -161,7 +161,7 @@ const anyModalOpen = computed(
         openLaneId.value ||
         ticketDraft.value ||
         laneDraftName.value !== null ||
-        autoRunConfirmLaneId.value ||
+        autoRunConfirmRequest.value ||
         ticketPendingDeletion.value ||
         lanePendingDeletion.value ||
         workflowsModalOpen.value ||
@@ -310,7 +310,7 @@ const closeModals = () => {
   ticketDraft.value = null
   laneDraftName.value = null
   workflowsModalOpen.value = false
-  autoRunConfirmLaneId.value = null
+  autoRunConfirmRequest.value = null
   ticketPendingDeletion.value = null
   lanePendingDeletionId.value = null
   workflowMoveRequest.value = null
@@ -490,8 +490,22 @@ const runnableCountByLaneId = computed(
 )
 const autoRunTicketCount = (lane: SwimLane) => runnableCountByLaneId.value.get(lane.id) ?? autoRunSplit(lane).runnable.length
 
-const autoRunConfirmLaneId = ref<string | null>(null)
-const autoRunConfirmLane = computed(() => laneColumns.value.find((lane) => lane.id === autoRunConfirmLaneId.value))
+const autoRunConfirmRequest = ref<{ laneId: string; ticketIds?: string[] } | null>(null)
+const autoRunConfirmLane = computed(() =>
+  laneColumns.value.find((lane) => lane.id === autoRunConfirmRequest.value?.laneId)
+)
+
+const autoRunConfirmSplit = (lane: SwimLane) => {
+  const ticketIds = autoRunConfirmRequest.value?.ticketIds
+  if (!ticketIds) return autoRunSplit(lane)
+  const requestedTickets = board.value.tickets.filter((ticket) => ticketIds.includes(ticket.id))
+  return splitRunnable(requestedTickets, lane.id)
+}
+
+const confirmAutoRunForTicket = (ticket: Ticket) => {
+  closeModals()
+  autoRunConfirmRequest.value = { laneId: ticket.laneId, ticketIds: [ticket.id] }
+}
 
 const rememberMachines = (lane: SwimLane, picks: AutoRunPicks) => {
   const startPicks = autoRunStartPicks(lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
@@ -510,12 +524,13 @@ const remoteHostLabel = (machineRef: string) => (isRemoteMachine(machineRef) ? m
 
 const confirmAutoRunLane = async (picks: AutoRunPicks) => {
   const lane = autoRunConfirmLane.value
-  autoRunConfirmLaneId.value = null
-  if (!lane) return
+  const split = lane && autoRunConfirmSplit(lane)
+  autoRunConfirmRequest.value = null
+  if (!lane || !split) return
   rememberMachines(lane, picks)
   const agent = findAgent(agents.value, picks.agentId)
   const useWorktrees = autoRunUsesWorktrees(lane)
-  const { runnable, skipped } = autoRunSplit(lane)
+  const { runnable, skipped } = split
   const skippedNotice = skippedRunsNotice(skipped, lane.name)
   if (runnable.length === 0) {
     if (skippedNotice) store.notice = skippedNotice
@@ -716,7 +731,7 @@ const launchTerminalAutoRun = async (
       :selected-ticket-ids="selectedTicketIds"
       @open-ticket="openTicketId = $event"
       @open-lane="openLaneId = $event"
-      @auto-run="autoRunConfirmLaneId = $event.id"
+      @auto-run="autoRunConfirmRequest = { laneId: $event.id }"
       @new-ticket="startTicketDraft"
       @new-lane="laneDraftName = ''"
       @toggle-selected="toggleTicketSelected"
@@ -771,6 +786,7 @@ const launchTerminalAutoRun = async (
     @step="openTicketId = $event"
     @delete="ticketPendingDeletion = $event"
     @clone="cloneTicket"
+    @auto-run="confirmAutoRunForTicket"
   />
 
   <ConfirmDeleteModal
@@ -788,8 +804,8 @@ const launchTerminalAutoRun = async (
   <AutoRunConfirmModal
     v-if="autoRunConfirmLane"
     :lane="autoRunConfirmLane"
-    :tickets="autoRunSplit(autoRunConfirmLane).runnable"
-    @close="autoRunConfirmLaneId = null"
+    :tickets="autoRunConfirmSplit(autoRunConfirmLane).runnable"
+    @close="autoRunConfirmRequest = null"
     @confirm="confirmAutoRunLane"
   />
 

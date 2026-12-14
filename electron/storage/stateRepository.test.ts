@@ -822,6 +822,22 @@ describe('row-level writes', () => {
     database.close()
   })
 
+  it('turns a ticket Next Lane into a single unconditional rule once on upgrade, leaving existing rules alone', () => {
+    const userDataPath = freshUserDataPath()
+    const { projectPath } = seededRepository(userDataPath)
+    const existingRules = [{ rule: 'it is a bug', laneId: 'idea' }]
+    const database = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+    database.prepare('UPDATE tickets SET next_lane_rules_json = ? WHERE id = ?').run(JSON.stringify(existingRules), 'ticket-a')
+    database.prepare("UPDATE tickets SET move_to_lane_id = 'prd' WHERE id = 'ticket-b'").run()
+    database.prepare('UPDATE schema_meta SET version = 10').run()
+    database.close()
+
+    const ticketsById = new Map(reopenedBoard(userDataPath, projectPath).tickets.map((ticket) => [ticket.id, ticket]))
+
+    expect(ticketsById.get('ticket-b')).toMatchObject({ moveToLaneId: undefined, nextLaneRules: [{ rule: '', laneId: 'prd' }] })
+    expect(ticketsById.get('ticket-a')).toMatchObject({ moveToLaneId: 'prd', nextLaneRules: existingRules })
+  })
+
   describe('renameWorkflow', () => {
     const opsBoard = (userDataPath: string) => {
       const { repository, projectPath } = seededRepository(userDataPath)
