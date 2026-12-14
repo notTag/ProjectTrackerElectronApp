@@ -23,7 +23,6 @@ import { useProjectsStore } from '@/stores/projects'
 type DraftAction = 'create' | 'clone'
 
 const props = defineProps<{ projectPath: string }>()
-const emit = defineEmits<{ close: [] }>()
 
 const store = useProjectsStore()
 const board = computed(() => store.board(props.projectPath))
@@ -210,7 +209,6 @@ const commitRename = async (workflow: WorkflowSummary) => {
 
 const select = async (workflowId: string) => {
   if (workflowId === active.value.id || agentsRunning.value) return
-  emit('close')
   await store.switchWorkflow(props.projectPath, workflowId)
 }
 
@@ -230,210 +228,205 @@ const submitDraft = async () => {
   const action = draftAction.value
   if (!action || draftProblem.value || agentsRunning.value) return
   const name = draftName.value.trim()
-  emit('close')
+  draftAction.value = null
   if (action === 'create') await store.createEmptyWorkflow(props.projectPath, name)
   else await store.cloneWorkflow(props.projectPath, name)
 }
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="emit('close')">
-    <section class="modal workflows-modal" role="dialog" aria-modal="true" aria-labelledby="workflows-modal-title">
-      <h2 id="workflows-modal-title">Workflows <InfoTip :text="WORKFLOWS_INFO" /></h2>
-      <ul ref="listRef" class="workflows-list" aria-label="Workflows">
-        <template v-for="workflow in workflows" :key="workflow.id">
-          <li class="workflow-row">
-            <form
-              v-if="renamingWorkflowId === workflow.id"
-              class="workflow-rename"
-              @submit.prevent="commitRename(workflow)"
-              @focusout="cancelRenameOnFocusLeave"
-              @keydown.escape.stop="cancelRename"
-            >
-              <input
-                ref="renameInputRef"
-                v-model="renameDraft"
-                :aria-label="`New name for ${workflow.name}`"
-                :aria-invalid="Boolean(renameProblem)"
-              />
-              <button
-                type="submit"
-                class="secondary workflow-row-button"
-                :aria-label="`Confirm rename ${workflow.name}`"
-                :title="renameProblem || `Rename ${workflow.name}`"
-                :disabled="Boolean(renameProblem)"
-              >
-                ✓
-              </button>
-            </form>
+  <section class="workflows-settings" aria-labelledby="workflows-settings-title">
+    <h2 id="workflows-settings-title">Workflows <InfoTip :text="WORKFLOWS_INFO" /></h2>
+    <ul ref="listRef" class="workflows-list" aria-label="Workflows">
+      <template v-for="workflow in workflows" :key="workflow.id">
+        <li class="workflow-row">
+          <form
+            v-if="renamingWorkflowId === workflow.id"
+            class="workflow-rename"
+            @submit.prevent="commitRename(workflow)"
+            @focusout="cancelRenameOnFocusLeave"
+            @keydown.escape.stop="cancelRename"
+          >
+            <input
+              ref="renameInputRef"
+              v-model="renameDraft"
+              :aria-label="`New name for ${workflow.name}`"
+              :aria-invalid="Boolean(renameProblem)"
+            />
             <button
-              v-else
-              type="button"
-              class="theme-option"
-              :class="{ selected: workflow.id === active.id }"
-              :aria-current="workflow.id === active.id"
-              :disabled="agentsRunning && workflow.id !== active.id"
-              :title="workflowTitle(workflow.id)"
-              @click="select(workflow.id)"
+              type="submit"
+              class="secondary workflow-row-button"
+              :aria-label="`Confirm rename ${workflow.name}`"
+              :title="renameProblem || `Rename ${workflow.name}`"
+              :disabled="Boolean(renameProblem)"
             >
-              <span class="theme-name">
-                {{ workflow.name }}
-                <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
-              </span>
-              <span v-if="ticketCountOf(workflow.id) > 0" class="workflow-ticket-count">{{ ticketCountOf(workflow.id) }}</span>
-              <span v-if="workflow.id === active.id" class="theme-check">✓</span>
+              ✓
             </button>
-            <template v-if="workflow.updatePending">
-              <button
-                v-if="pendingActionOf(workflow.id) === 'update'"
-                ref="updateConfirmRef"
-                type="button"
-                class="secondary danger workflow-row-button"
-                :aria-label="`Confirm get update for ${workflow.name}`"
-                :title="getUpdateTitle"
-                :disabled="agentsRunning"
-                @click="getUpdate(workflow)"
-                @blur="cancelRowConfirm"
-                @keydown.escape.stop="cancelRowConfirm"
-              >
-                ✓
-              </button>
-              <button
-                v-else
-                type="button"
-                class="secondary danger workflow-row-button"
-                :aria-label="`Get update for ${workflow.name}`"
-                :title="getUpdateTitle"
-                :disabled="agentsRunning"
-                @click="askToGetUpdate(workflow)"
-              >
-                Get update
-              </button>
-            </template>
-            <span v-if="workflow.id === board.defaultWorkflowId" class="full-auto-badge" title="The board opens on this workflow">
-              Default
+          </form>
+          <button
+            v-else
+            type="button"
+            class="theme-option"
+            :class="{ selected: workflow.id === active.id }"
+            :aria-current="workflow.id === active.id"
+            :disabled="agentsRunning && workflow.id !== active.id"
+            :title="workflowTitle(workflow.id)"
+            @click="select(workflow.id)"
+          >
+            <span class="theme-name">
+              {{ workflow.name }}
+              <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
             </span>
+            <span v-if="ticketCountOf(workflow.id) > 0" class="workflow-ticket-count">{{ ticketCountOf(workflow.id) }}</span>
+            <span v-if="workflow.id === active.id" class="theme-check">✓</span>
+          </button>
+          <template v-if="workflow.updatePending">
+            <button
+              v-if="pendingActionOf(workflow.id) === 'update'"
+              ref="updateConfirmRef"
+              type="button"
+              class="secondary danger workflow-row-button"
+              :aria-label="`Confirm get update for ${workflow.name}`"
+              :title="getUpdateTitle"
+              :disabled="agentsRunning"
+              @click="getUpdate(workflow)"
+              @blur="cancelRowConfirm"
+              @keydown.escape.stop="cancelRowConfirm"
+            >
+              ✓
+            </button>
             <button
               v-else
               type="button"
-              class="secondary workflow-row-button"
-              :aria-label="`Set ${workflow.name} as default`"
-              title="Open the board on this workflow"
-              @click="store.setDefaultWorkflow(projectPath, workflow.id)"
+              class="secondary danger workflow-row-button"
+              :aria-label="`Get update for ${workflow.name}`"
+              :title="getUpdateTitle"
+              :disabled="agentsRunning"
+              @click="askToGetUpdate(workflow)"
             >
-              Set as default
+              Get update
+            </button>
+          </template>
+          <span v-if="workflow.id === board.defaultWorkflowId" class="full-auto-badge" title="The board opens on this workflow">
+            Default
+          </span>
+          <button
+            v-else
+            type="button"
+            class="secondary workflow-row-button"
+            :aria-label="`Set ${workflow.name} as default`"
+            title="Open the board on this workflow"
+            @click="store.setDefaultWorkflow(projectPath, workflow.id)"
+          >
+            Set as default
+          </button>
+          <button
+            type="button"
+            class="secondary workflow-row-button"
+            :aria-label="`${publishLabel(workflow)} ${workflow.name}`"
+            :title="publishTitle(workflow)"
+            :disabled="Boolean(publishBlockedReason(workflow))"
+            @click="publish(workflow)"
+          >
+            {{ publishLabel(workflow) }}
+          </button>
+          <button
+            type="button"
+            class="secondary workflow-row-button"
+            :aria-label="`History of ${workflow.name}`"
+            :aria-expanded="historyWorkflowId === workflow.id && Boolean(workflow.storeEntryId)"
+            :title="historyTitle(workflow)"
+            :disabled="!workflow.storeEntryId"
+            @click="toggleHistory(workflow)"
+          >
+            History
+          </button>
+          <button
+            v-if="renamingWorkflowId !== workflow.id"
+            type="button"
+            class="secondary workflow-row-button"
+            :aria-label="`Rename ${workflow.name}`"
+            title="Rename this workflow"
+            @click="startRename(workflow)"
+          >
+            Rename
+          </button>
+          <template v-if="workflow.id !== DEFAULT_WORKFLOW_ID">
+            <button
+              v-if="pendingActionOf(workflow.id) === 'delete'"
+              ref="deleteConfirmRef"
+              type="button"
+              class="secondary danger workflow-row-button"
+              :aria-label="`Confirm delete ${workflow.name}`"
+              :title="deleteTitle(workflow)"
+              :disabled="agentsRunning"
+              @click="deleteWorkflow(workflow)"
+              @blur="cancelRowConfirm"
+              @keydown.escape.stop="cancelRowConfirm"
+            >
+              ✓
             </button>
             <button
+              v-else
               type="button"
-              class="secondary workflow-row-button"
-              :aria-label="`${publishLabel(workflow)} ${workflow.name}`"
-              :title="publishTitle(workflow)"
-              :disabled="Boolean(publishBlockedReason(workflow))"
-              @click="publish(workflow)"
+              class="secondary danger workflow-row-button"
+              :aria-label="`Delete ${workflow.name}`"
+              :title="deleteTitle(workflow)"
+              :disabled="agentsRunning"
+              @click="askToDelete(workflow)"
             >
-              {{ publishLabel(workflow) }}
+              Delete
             </button>
-            <button
-              type="button"
-              class="secondary workflow-row-button"
-              :aria-label="`History of ${workflow.name}`"
-              :aria-expanded="historyWorkflowId === workflow.id && Boolean(workflow.storeEntryId)"
-              :title="historyTitle(workflow)"
-              :disabled="!workflow.storeEntryId"
-              @click="toggleHistory(workflow)"
-            >
-              History
-            </button>
-            <button
-              v-if="renamingWorkflowId !== workflow.id"
-              type="button"
-              class="secondary workflow-row-button"
-              :aria-label="`Rename ${workflow.name}`"
-              title="Rename this workflow"
-              @click="startRename(workflow)"
-            >
-              Rename
-            </button>
-            <template v-if="workflow.id !== DEFAULT_WORKFLOW_ID">
-              <button
-                v-if="pendingActionOf(workflow.id) === 'delete'"
-                ref="deleteConfirmRef"
-                type="button"
-                class="secondary danger workflow-row-button"
-                :aria-label="`Confirm delete ${workflow.name}`"
-                :title="deleteTitle(workflow)"
-                :disabled="agentsRunning"
-                @click="deleteWorkflow(workflow)"
-                @blur="cancelRowConfirm"
-                @keydown.escape.stop="cancelRowConfirm"
-              >
-                ✓
-              </button>
-              <button
-                v-else
-                type="button"
-                class="secondary danger workflow-row-button"
-                :aria-label="`Delete ${workflow.name}`"
-                :title="deleteTitle(workflow)"
-                :disabled="agentsRunning"
-                @click="askToDelete(workflow)"
-              >
-                Delete
-              </button>
-            </template>
-          </li>
-          <li v-if="historyWorkflowId === workflow.id && workflow.storeEntryId" class="workflow-history-row">
-            <WorkflowHistoryList :project-path="projectPath" :workflow="workflow" :versions="historyVersions" />
-          </li>
-        </template>
-      </ul>
-      <form v-if="draftAction" class="workflow-create" @submit.prevent="submitDraft">
-        <input
-          ref="nameInputRef"
-          v-model="draftName"
-          :aria-label="draftAction === 'create' ? 'New workflow name' : 'Cloned workflow name'"
-          placeholder="Workflow name"
-          :aria-invalid="draftNameTaken"
-        />
-        <button type="submit" :disabled="Boolean(draftProblem) || agentsRunning" :title="agentsRunning ? actionTitle(draftAction) : draftProblem || actionTitle(draftAction)">
-          {{ draftAction === 'create' ? 'Create' : 'Clone' }}
-        </button>
-        <button type="button" class="secondary" @click="draftAction = null">Cancel</button>
-      </form>
-      <div v-else class="workflow-actions">
-        <button
-          type="button"
-          class="image-dropzone create-tile"
-          :disabled="agentsRunning"
-          :title="actionTitle('create')"
-          @click="startDraft('create')"
-        >
-          Create
-        </button>
-        <button
-          type="button"
-          class="image-dropzone create-tile"
-          :disabled="agentsRunning || !active.unsaved"
-          :title="saveTitle"
-          @click="saveActiveWorkflow"
-        >
-          Save
-        </button>
-        <button
-          type="button"
-          class="image-dropzone create-tile"
-          :disabled="agentsRunning"
-          :title="actionTitle('clone')"
-          @click="startDraft('clone')"
-        >
-          Clone
-        </button>
-      </div>
-      <WorkflowStoreSection :project-path="projectPath" />
-      <SwimlaneStoreSection :project-path="projectPath" />
-      <div class="modal-actions">
-        <button type="button" @click="emit('close')">Close</button>
-      </div>
-    </section>
-  </div>
+          </template>
+        </li>
+        <li v-if="historyWorkflowId === workflow.id && workflow.storeEntryId" class="workflow-history-row">
+          <WorkflowHistoryList :project-path="projectPath" :workflow="workflow" :versions="historyVersions" />
+        </li>
+      </template>
+    </ul>
+    <form v-if="draftAction" class="workflow-create" @submit.prevent="submitDraft">
+      <input
+        ref="nameInputRef"
+        v-model="draftName"
+        :aria-label="draftAction === 'create' ? 'New workflow name' : 'Cloned workflow name'"
+        placeholder="Workflow name"
+        :aria-invalid="draftNameTaken"
+      />
+      <button type="submit" :disabled="Boolean(draftProblem) || agentsRunning" :title="agentsRunning ? actionTitle(draftAction) : draftProblem || actionTitle(draftAction)">
+        {{ draftAction === 'create' ? 'Create' : 'Clone' }}
+      </button>
+      <button type="button" class="secondary" @click="draftAction = null">Cancel</button>
+    </form>
+    <div v-else class="workflow-actions">
+      <button
+        type="button"
+        class="image-dropzone create-tile"
+        :disabled="agentsRunning"
+        :title="actionTitle('create')"
+        @click="startDraft('create')"
+      >
+        Create
+      </button>
+      <button
+        type="button"
+        class="image-dropzone create-tile"
+        :disabled="agentsRunning || !active.unsaved"
+        :title="saveTitle"
+        @click="saveActiveWorkflow"
+      >
+        Save
+      </button>
+      <button
+        type="button"
+        class="image-dropzone create-tile"
+        :disabled="agentsRunning"
+        :title="actionTitle('clone')"
+        @click="startDraft('clone')"
+      >
+        Clone
+      </button>
+    </div>
+    <WorkflowStoreSection :project-path="projectPath" />
+    <SwimlaneStoreSection :project-path="projectPath" />
+  </section>
 </template>
