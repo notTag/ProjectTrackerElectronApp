@@ -249,4 +249,13 @@ describe('TicketModal sections', () => {
     expect(modal.text()).not.toContain('Move rules')
     expect(modal.findComponent({ name: 'NextLaneRulesTable' }).exists()).toBe(true)
   })
+
+  it('shows the resolved Next Lane with an arming checkbox that toggles moveOnComplete', async () => {
+    updateTicket.mockClear()
+    const routed = { ...ticketWith(false), nextLaneRules: [{ rule: '', laneId: 'qa' }], moveOnComplete: true } as Ticket
+    const armingBox = mountTicket(routed).get('.checkbox-label input[type="checkbox"]')
+    expect((armingBox.element as HTMLInputElement).checked).toBe(true)
+    await armingBox.setValue(false)
+    expect(updateTicket).toHaveBeenCalledWith('/project', 't1', { moveOnComplete: false })
+  })
 })

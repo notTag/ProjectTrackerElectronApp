@@ -272,6 +272,13 @@ describe('full auto', () => {
         expect(board.tickets[0]).toMatchObject({ laneId: 'dev', nextLaneRules: undefined })
       })
 
+      it('is spent when an agent-picked Next Lane sends the ticket elsewhere', () => {
+        const agentPicked = { ...alwaysToDev, moveToLaneId: 'empty' }
+        const { board, moves } = movesBetween(armed(agentPicked), completed(agentPicked))
+        expect(moves.map((move) => move.toLane.id)).toEqual(['empty'])
+        expect(board.tickets[0]).toMatchObject({ laneId: 'empty', nextLaneRules: undefined })
+      })
+
       it('keeps conditional rules after a move', () => {
         const conditional = { moveToLaneId: 'dev', nextLaneRules: [{ rule: 'it is a bug', laneId: 'empty' }] }
         const { board } = movesBetween(armed(conditional), completed(conditional))

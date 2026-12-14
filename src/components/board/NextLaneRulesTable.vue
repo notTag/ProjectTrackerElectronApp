@@ -3,32 +3,40 @@ import { computed, ref, watch } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
 import { meaningfulNextLaneRules, nextLaneRuleErrors, type NextLaneRule, type SwimLane } from '@/shared/projectTypes'
 
-const props = defineProps<{ rules: NextLaneRule[] | undefined; lanes: SwimLane[] }>()
+const props = defineProps<{ rules: NextLaneRule[] | undefined; lanes: SwimLane[]; requiresRuleText?: boolean }>()
 const emit = defineEmits<{ 'update:rules': [rules: NextLaneRule[] | undefined] }>()
 
 const placeholderRow = (): NextLaneRule => ({ rule: '', laneId: '' })
 
 const copyRows = (rules: NextLaneRule[] | undefined) => (rules ?? []).map((row) => ({ ...row }))
 const withPlaceholder = (rows: NextLaneRule[]) => (rows.length ? rows : [placeholderRow()])
+const sameRules = (left: NextLaneRule[] | undefined, right: NextLaneRule[] | undefined) =>
+  JSON.stringify(left ?? []) === JSON.stringify(right ?? [])
 
 const rows = ref(withPlaceholder(copyRows(props.rules)))
 watch(
   () => props.rules,
-  (rules) => {
+  (rules, previousRules) => {
+    if (sameRules(rules, previousRules)) return
     rows.value = withPlaceholder(copyRows(rules))
   }
 )
 
 const laneName = (laneId: string) => props.lanes.find((lane) => lane.id === laneId)?.name ?? laneId
-const rowErrors = computed(() => nextLaneRuleErrors(rows.value, laneName))
-
-const sameRules = (left: NextLaneRule[], right: NextLaneRule[]) => JSON.stringify(left) === JSON.stringify(right)
+const errorsOf = (candidateRows: NextLaneRule[]) =>
+  nextLaneRuleErrors(candidateRows, laneName, { requiresRuleText: props.requiresRuleText })
+const rowErrors = computed(() => errorsOf(rows.value))
+const ruleTip = computed(() =>
+  props.requiresRuleText
+    ? "Checked in order; the ticket goes to the first lane whose rule matches. No match → the lane's Next Lane."
+    : "Checked in order; the ticket goes to the first lane whose rule matches. One rule with no text = always go there. No match → the lane's Next Lane."
+)
 
 function saveRows(nextRows: NextLaneRule[]) {
   rows.value = withPlaceholder(copyRows(nextRows))
-  const hasErrors = nextLaneRuleErrors(rows.value, laneName).some(Boolean)
+  const hasErrors = errorsOf(rows.value).some(Boolean)
   const savedRules = meaningfulNextLaneRules(rows.value)
-  if (hasErrors || sameRules(savedRules, props.rules ?? [])) return
+  if (hasErrors || sameRules(savedRules, props.rules)) return
   emit('update:rules', savedRules.length ? copyRows(savedRules) : undefined)
 }
 function editRow(index: number, edit: Partial<NextLaneRule>) {
@@ -55,9 +63,7 @@ function addRow() {
   <div class="next-lane-rules">
     <p class="field-group-caption">
       Next Lane rules
-      <InfoTip
-        text="Checked in order; the ticket goes to the first lane whose rule matches. One rule with no text = always go there. No match → the lane's Next Lane."
-      />
+      <InfoTip :text="ruleTip" />
     </p>
     <div class="next-lane-rules-header" aria-hidden="true">
       <span>Rules</span>

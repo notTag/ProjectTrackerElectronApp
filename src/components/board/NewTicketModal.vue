@@ -85,8 +85,6 @@ const saveTicketDraft = () => {
   const description = draft.description.trim()
   const templateWasLeftUntouched = description === TICKET_DESCRIPTION_TEMPLATE.trim()
   const resolvedNextLaneId = draftNextLaneId.value
-  // Matching the lane default is stored as no override, so the ticket keeps
-  // inheriting if the lane's Next Lane changes later.
   const overridesLaneDefault = resolvedNextLaneId !== laneNextLaneId(draft.laneId)
   const completion = {
     nextLaneRules: overridesLaneDefault && resolvedNextLaneId ? [{ rule: '', laneId: resolvedNextLaneId }] : undefined,

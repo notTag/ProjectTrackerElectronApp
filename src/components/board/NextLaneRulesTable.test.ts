@@ -7,8 +7,8 @@ import NextLaneRulesTable from './NextLaneRulesTable.vue'
 const laneNamed = (id: string, name: string) => ({ id, name, agentPrompt: '', agentFilePath: '' }) as SwimLane
 const lanes = [laneNamed('dev', 'Dev'), laneNamed('qa', 'QA')]
 
-const mountTable = (rules?: NextLaneRule[]) =>
-  mount(NextLaneRulesTable, { props: { rules, lanes }, global: { stubs: { InfoTip: true } } })
+const mountTable = (rules?: NextLaneRule[], requiresRuleText = false) =>
+  mount(NextLaneRulesTable, { props: { rules, lanes, requiresRuleText }, global: { stubs: { InfoTip: true } } })
 
 const ruleFields = (table: ReturnType<typeof mountTable>) => table.findAll('.next-lane-rule textarea')
 const laneSelects = (table: ReturnType<typeof mountTable>) => table.findAll('.next-lane-rule select')
@@ -55,6 +55,24 @@ describe('NextLaneRulesTable', () => {
     await ruleFields(table)[0].trigger('change')
     expect(table.text()).toContain('Pick a Next Lane')
     expect(table.emitted('update:rules')).toBeUndefined()
+  })
+
+  it('needs rule text even on a single rule when the table requires it', async () => {
+    const table = mountTable(undefined, true)
+    await laneSelects(table)[0].setValue('dev')
+    expect(table.text()).toContain('Add a rule, or remove this row')
+    expect(table.emitted('update:rules')).toBeUndefined()
+  })
+
+  it('keeps an unsaved row when the same rules arrive again', async () => {
+    const stored = [{ rule: 'it is a bug', laneId: 'dev' }]
+    const table = mountTable(stored)
+    await table.get('.graph-rule-add').trigger('click')
+    await ruleFields(table)[1].setValue('it is urgent')
+    await ruleFields(table)[1].trigger('change')
+    await table.setProps({ rules: stored.map((row) => ({ ...row })) })
+    expect(ruleFields(table)).toHaveLength(2)
+    expect(table.text()).toContain('Pick a Next Lane')
   })
 
   it('saves valid rules and ignores the empty placeholder row', async () => {

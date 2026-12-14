@@ -27,6 +27,7 @@ import {
   type WorkflowSummary,
   checklistProgress,
   effectiveMachine,
+  effectiveNextLaneId,
   isRemoteMachine,
   findAgent,
   formatLabels,
@@ -404,6 +405,8 @@ const openTicketLaneMachineLabel = computed(() => {
   return `Lane default: ${machines.labelOf(laneMachine)}`
 })
 const openTicketRunBlocker = computed(() => machines.launchBlocker(projectPath.value, openTicketMachine.value))
+const openTicketNextLaneId = computed(() => effectiveNextLaneId(props.ticket, laneOfTicket(props.ticket)))
+
 const showsActionItems = computed(() => !hidesModalField('checklist') && Boolean(props.ticket.checklist?.length))
 
 // Watching the open ticket (not the card click) also covers opening from the
@@ -870,10 +873,19 @@ defineExpose({
           <template v-if="!hidesModalField('nextLane')">
             <p class="field-group-caption">When it's done</p>
             <NextLaneRulesTable
+              :key="ticket.id"
               :rules="ticket.nextLaneRules"
               :lanes="nextLaneOptionsFor(ticket.laneId)"
-              @update:rules="editTicket(ticket, { nextLaneRules: $event })"
+              @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
             />
+            <label v-if="openTicketNextLaneId" class="checkbox-label">
+              <input
+                type="checkbox"
+                :checked="Boolean(ticket.moveOnComplete)"
+                @change="editTicket(ticket, { moveOnComplete: ($event.target as HTMLInputElement).checked })"
+              />
+              Move to Next Lane: {{ laneName(openTicketNextLaneId) }}
+            </label>
           </template>
 
           <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">

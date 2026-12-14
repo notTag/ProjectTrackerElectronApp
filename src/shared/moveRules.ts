@@ -95,21 +95,14 @@ const withoutStaleConfirmations = (ticket: Ticket, previousTicket: Ticket | unde
   return { ...ticket, readyLaneId: undefined }
 }
 
-const nextLaneRulesAfterLanding = (ticket: Ticket, landedLaneId: string) =>
-  unconditionalNextLaneId(ticket.nextLaneRules) === landedLaneId ? undefined : ticket.nextLaneRules
+const nextLaneRulesAfterLanding = (ticket: Ticket) =>
+  unconditionalNextLaneId(ticket.nextLaneRules) ? undefined : ticket.nextLaneRules
 
 export interface CompletionMove {
   ticket: Ticket
   toLane: SwimLane
 }
 
-// Completed = the checklist gate just started passing, or the caller saw it
-// finish another way (a successful ▶ Run, passed in alsoCompletedIds). A
-// transition, not a state: a ticket already passing in previousBoard stays put. An unarmed
-// completion is stamped as readyLaneId for the card label instead, and cleared
-// once the gate stops passing. Every completed ticket with Next Lane armed is
-// disarmed, even when it is already in its target lane or that lane is gone,
-// so a later re-completion never moves it.
 export const completionMoves = (
   previousBoard: ProjectBoard,
   nextBoard: ProjectBoard,
@@ -145,13 +138,11 @@ export const completionMoves = (
     const movesLane = toLane !== undefined && toLane.id !== ticket.laneId
     const disarmed = { ...ticket, moveOnComplete: false, updatedAt: at }
     if (!movesLane) return disarmed
-    // The override and an unconditional rule are spent once they land: from here
-    // the ticket inherits its new lane's Next Lane instead of bouncing back.
     const moved = {
       ...disarmed,
       laneId: toLane.id,
       moveToLaneId: undefined,
-      nextLaneRules: nextLaneRulesAfterLanding(ticket, toLane.id),
+      nextLaneRules: nextLaneRulesAfterLanding(ticket),
       readyLaneId: undefined
     }
     moves.push({ ticket: moved, toLane })

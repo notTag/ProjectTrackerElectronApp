@@ -24,8 +24,12 @@ const { agents, autoRunDefaults, openInStore, projectPath } = useBoardContext()
 const machines = useMachinesStore()
 
 const startPicks = autoRunStartPicks(props.lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
-const agentId = ref(startPicks.agentId)
-const model = ref(startPicks.model)
+const [onlyTicket] = props.tickets.length === 1 ? props.tickets : []
+const isKnownAgent = (candidateId: string | undefined) => agents.value.some((agent) => agent.id === candidateId)
+const ticketAgentId = isKnownAgent(onlyTicket?.agentId) ? onlyTicket?.agentId : undefined
+const ticketKeepsStartAgent = !ticketAgentId || ticketAgentId === startPicks.agentId
+const agentId = ref(ticketAgentId ?? startPicks.agentId)
+const model = ref(onlyTicket?.model ?? (ticketKeepsStartAgent ? startPicks.model : ''))
 const orchestratorAgentId = ref(startPicks.orchestratorAgentId)
 const orchestratorModel = ref(startPicks.orchestratorModel)
 const terminalId = ref(startPicks.terminalId)

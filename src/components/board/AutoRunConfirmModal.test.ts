@@ -82,6 +82,16 @@ describe('AutoRunConfirmModal start picks', () => {
 
     expect(picks).toMatchObject({ agentId: 'claude-code', terminalId: 'warp' })
   })
+
+  it('starts on a lone ticket\'s own agent and model over the lane\'s', async () => {
+    boardDefaults.value = {}
+    const laneWithAgent = { ...lane, autoRunAgentId: 'claude-code' }
+    const codexTicket = { ...ticketWithoutMachine, agentId: 'codex', model: 'gpt-5' } as Ticket
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane: laneWithAgent, tickets: [codexTicket] } })
+    const picks = await emittedPicks(wrapper)
+
+    expect(picks).toMatchObject({ agentId: 'codex', model: 'gpt-5' })
+  })
 })
 
 describe('AutoRunConfirmModal machine pick', () => {

@@ -15,10 +15,6 @@ export const unconditionalNextLaneId = (rules: NextLaneRule[] | undefined): stri
   return hasNoCondition ? onlyRule.laneId || undefined : undefined
 }
 
-// A ticket's own Next Lane wins; without one it inherits its lane's. The modal
-// and completionMoves both resolve through here so what is shown is what moves.
-// An override naming the ticket's own lane is stale (it was dragged there by
-// hand), so it falls through to the lane's Next Lane instead of pinning it.
 export const effectiveNextLaneId = (
   ticket: Pick<Ticket, 'moveToLaneId' | 'laneId' | 'nextLaneRules'>,
   lane: SwimLane | undefined
@@ -47,15 +43,17 @@ export const meaningfulNextLaneRules = (rows: NextLaneRule[]): NextLaneRule[] =>
 
 export const nextLaneRuleErrors = (
   rows: NextLaneRule[],
-  laneName: (laneId: string) => string
+  laneName: (laneId: string) => string,
+  { requiresRuleText = false }: { requiresRuleText?: boolean } = {}
 ): (string | undefined)[] => {
   const hasSeveralRules = meaningfulNextLaneRules(rows).length > 1
+  const needsRuleText = requiresRuleText || hasSeveralRules
   const claimedLaneIds = new Set<string>()
   return rows.map((row) => {
     if (isPlaceholderRule(row)) return undefined
     if (!row.laneId) return 'Pick a Next Lane'
+    if (needsRuleText && row.rule.trim() === '') return 'Add a rule, or remove this row'
     if (!hasSeveralRules) return undefined
-    if (row.rule.trim() === '') return 'Add a rule, or remove this row'
     const laneAlreadyClaimed = claimedLaneIds.has(row.laneId)
     claimedLaneIds.add(row.laneId)
     return laneAlreadyClaimed ? `Another rule already goes to ${laneName(row.laneId)}` : undefined
