@@ -1268,3 +1268,16 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
 - Moved in-pr → in-dev after PR #301 merged
+### #267 Idea (session 3aa56d1c)
+- `SELECT * FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 267;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `PRAGMA table_info(tickets);`
+- `SELECT number, lane_id, substr(description,1,900), branch_name, worktree_path, labels_json, checklist_json FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 266;`
+- `SELECT number, substr(description,1,600), branch_name, worktree_path, labels_json FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id = 'prd' ORDER BY updated_at DESC LIMIT 1;`
+- `SELECT number, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (title LIKE '%jev%' OR description LIKE '%jev%' OR description LIKE '%grok%' OR title LIKE '%model%');`
+- `SELECT number, lane_id, substr(description,1,1200) FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (89,172);`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t267-desc.md') AS TEXT), branch_name = 't267-api-keys-settings', worktree_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t267', labels_json = '["ui","feature","settings"]', updated_at = '2026-12-14T02:49:41.000Z' WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path, labels_json FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- No lane move: 1 open question (Jev), stays idea
