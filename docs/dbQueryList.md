@@ -1289,3 +1289,18 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
   - `PRAGMA integrity_check;`
   - `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
   - Moved idea → prd (0 open questions)
+
+### #267 PRD (session cbf665c2)
+- `SELECT id, lane_id, title, length(description) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=267;`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.schema tickets`
+- `SELECT description, '---', branch_name, worktree_path, external_links_json FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `SELECT substr(description, -600), '|', external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=266;`
+- `SELECT images_json FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';`
+- `SELECT quote(images_json) FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `SELECT lane_id, quote(images_json) FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json = json_insert(COALESCE(images_json,'[]'),'$[#]','<attachments>/a2b40657-b3ee-4ff5-b48c-9db8da466d87/4ef90eed-5ccb-468e-8f85-03d25ddcb74a/PRD-t267-api-keys-settings.md'), lane_id = 'in-development', updated_at = '2026-12-14T23:42:02.000Z' WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, images_json, branch_name, worktree_path FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- Moved prd → in-development (0 open questions)
