@@ -1165,3 +1165,47 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - Pre-merge ownership re-check: `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=269;`
 - Post-merge move (in-pr → in-dev): `.backup '<scratchpad>/db-backup.sqlite'`, then `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='2bd4ca1c-219f-4627-a2af-135b94708338';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='2bd4ca1c-219f-4627-a2af-135b94708338';`
 - Test app (`bun run test-app --ticket 2bd4ca1c-…`) used its own isolated DB copy; no writes to the live DB
+
+### #270 Idea (session 6ee1a657)
+- `SELECT * FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `PRAGMA table_info(tickets);`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t270-desc.md') AS TEXT), branch_name = 't270-add-the-ticket', worktree_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t270', lane_id = 'prd', updated_at = '2026-12-14T02:49:16.000Z' WHERE id = '0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(description), branch_name, worktree_path FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- Moved idea → prd (0 open questions)
+
+### #270 Product Requirements Document (session a58c6ace)
+- `.schema tickets`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT id,lane_id,branch_name,worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=270;`
+- `SELECT description FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';` (x2)
+- `SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (264,266);`
+- `SELECT number, instr(description,'docs/prd'), substr(description, instr(description,'docs/prd')-60, 140) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (264,266);`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t270-desc.md') AS TEXT), lane_id = 'in-development', updated_at = '2026-12-14T02:51:55.000Z' WHERE id = '0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(description), branch_name, worktree_path, substr(description,-140) FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- Moved prd → in-development (no design, 0 open questions)
+
+### #270 In Development (session 3c8e6cba)
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 270;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id = 'in-pr', updated_at = '2026-12-14T02:58:04.000Z' WHERE id = '0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- Isolated test-app DB copy: title edits via the app UI (Done/Cancel check), copy deleted after
+- Moved in-development → in-pr (0 open questions)
+
+### #270 Merge Request Review (session f5a84236)
+- `SELECT agent_run_json, github_pr_url FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 270;` (failed: no such column)
+- `PRAGMA table_info(tickets);`
+- `SELECT agent_run_json FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 270;`
+- `SELECT pull_request_url, lane_id FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- Isolated test-app DB copy: title edits via the app UI (Done keeps, Cancel reverts), `SELECT title FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';` (x4, copy), copy deleted after
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/301', updated_at = '2026-12-14T03:01:51.000Z' WHERE id = '0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- `PRAGMA integrity_check;`
+- `SELECT pull_request_url FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`

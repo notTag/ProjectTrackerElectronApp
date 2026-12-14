@@ -210,12 +210,37 @@ describe('TicketModal run controls', () => {
     expect(mountTicket(ticketWith(false)).find('.agent-command').exists()).toBe(false)
   })
 
-  it('shows Cancel and Run, with no Done or Run in, when the ticket cannot resume', () => {
-    expect(footerLabels(ticketWith(false))).toEqual(['Cancel', '▶ Run'])
+  it('shows Cancel, Done and Run, with no Run in, when the ticket cannot resume', () => {
+    expect(footerLabels(ticketWith(false))).toEqual(['Cancel', 'Done', '▶ Run'])
   })
 
   it('puts Resume after Run when the ticket can resume', () => {
-    expect(footerLabels(resumableTicket)).toEqual(['Cancel', '▶ Run', '⏯ Resume'])
+    expect(footerLabels(resumableTicket)).toEqual(['Cancel', 'Done', '▶ Run', '⏯ Resume'])
+  })
+
+  it('closes on Done and keeps edits, sending no revert', async () => {
+    updateTicket.mockClear()
+    const modal = mountTicket(ticketWith(false))
+    await modal.get('.ticket-title-input').setValue('Edited')
+    await modal.get('.ticket-done').trigger('click')
+    expect(modal.emitted('close')).toHaveLength(1)
+    expect(updateTicket.mock.calls).toEqual([['/project', 't1', { title: 'Edited' }]])
+  })
+
+  it('closes on Done from the graph-view side panel', async () => {
+    const panel = shallowMount(TicketModal, { props: { ticket: ticketWith(false), boardView: 'graph', neighbours: NO_NEIGHBOURS } })
+    await panel.get('.ticket-done').trigger('click')
+    expect(panel.emitted('close')).toHaveLength(1)
+  })
+
+  it('keeps Done secondary and enabled while an agent runs', () => {
+    storeStub.agentRunning = { t1: true }
+    const modal = mountTicket(ticketWith(false))
+    delete storeStub.agentRunning
+    const done = modal.get('.ticket-done')
+    expect(modal.get('.modal-actions').text()).toContain('Running…')
+    expect(done.classes()).toContain('secondary')
+    expect(done.attributes('disabled')).toBeUndefined()
   })
 
   it('asks the board to open Auto Run for this ticket on Run', async () => {
