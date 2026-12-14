@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
 
 import {
   UI_DEMO_CONTROLS,
@@ -21,6 +21,14 @@ import InfoTip from './InfoTip.vue'
 import MachineSettings from './machines/MachineSettings.vue'
 
 type SidebarSection = { id: SettingsSection; icon: string; label: string }
+type PanelSize = { width: number; height: number }
+type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+type ResizeStart = { edge: ResizeEdge; pointerX: number; pointerY: number; left: number; top: number; width: number; height: number }
+
+const RESIZE_EDGES: ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+const PANEL_SIZE_STORAGE_KEY = 'ui-settings-panel-size'
+const MIN_PANEL_HEIGHT = 280
+const minPanelWidth = () => Math.min(480, window.innerWidth - 32)
 
 const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[] = [
   {
@@ -58,6 +66,7 @@ const activeSection = computed<SettingsSection>(() =>
 const panel = ref<HTMLElement | null>(null)
 // Component state, not module state: the panel opens centered every time (#145).
 const position = ref({ x: 0, y: 0 })
+const size = ref<PanelSize | null>(null)
 
 watch(
   uiDemoValues,
@@ -88,8 +97,76 @@ const centerInViewport = () => {
   position.value = clampIntoViewport(centeredX, centeredY)
 }
 
-const keepInViewport = () => {
+const clampSizeIntoViewport = ({ width, height }: PanelSize): PanelSize => ({
+  width: clampBetween(width, minPanelWidth(), window.innerWidth),
+  height: clampBetween(height, MIN_PANEL_HEIGHT, window.innerHeight)
+})
+
+const readStoredSize = (): PanelSize | null => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(PANEL_SIZE_STORAGE_KEY) ?? 'null')
+    const isUsableSize = Number.isFinite(stored?.width) && Number.isFinite(stored?.height)
+    return isUsableSize ? { width: stored.width, height: stored.height } : null
+  } catch {
+    return null
+  }
+}
+
+const storeSize = (panelSize: PanelSize) => {
+  try {
+    localStorage.setItem(PANEL_SIZE_STORAGE_KEY, JSON.stringify(panelSize))
+  } catch {}
+}
+
+const keepInViewport = async () => {
+  if (size.value) size.value = clampSizeIntoViewport(size.value)
+  await nextTick()
   position.value = clampIntoViewport(position.value.x, position.value.y)
+}
+
+let resizeStart: ResizeStart | null = null
+
+const startResize = (event: PointerEvent, edge: ResizeEdge) => {
+  const isPrimaryButton = event.button === 0
+  if (!isPrimaryButton || !panel.value) return
+  resizeStart = {
+    edge,
+    pointerX: event.clientX,
+    pointerY: event.clientY,
+    left: position.value.x,
+    top: position.value.y,
+    width: panel.value.offsetWidth,
+    height: panel.value.offsetHeight
+  }
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+}
+
+const resizeAxis = (start: number, length: number, delta: number, minLength: number, viewportLength: number, dragsStartEdge: boolean) => {
+  if (!dragsStartEdge) {
+    const nextLength = clampBetween(length + delta, minLength, viewportLength - start)
+    return { start, length: nextLength }
+  }
+  const end = start + length
+  const nextStart = clampBetween(start + delta, 0, end - minLength)
+  return { start: nextStart, length: end - nextStart }
+}
+
+const resize = (event: PointerEvent) => {
+  if (!resizeStart) return
+  const { edge } = resizeStart
+  const resizesHorizontally = edge.includes('e') || edge.includes('w')
+  const resizesVertically = edge.includes('n') || edge.includes('s')
+  const deltaX = resizesHorizontally ? event.clientX - resizeStart.pointerX : 0
+  const deltaY = resizesVertically ? event.clientY - resizeStart.pointerY : 0
+  const horizontal = resizeAxis(resizeStart.left, resizeStart.width, deltaX, minPanelWidth(), window.innerWidth, edge.includes('w'))
+  const vertical = resizeAxis(resizeStart.top, resizeStart.height, deltaY, MIN_PANEL_HEIGHT, window.innerHeight, edge.includes('n'))
+  position.value = { x: horizontal.start, y: vertical.start }
+  size.value = { width: horizontal.length, height: vertical.length }
+}
+
+const endResize = () => {
+  if (resizeStart && size.value) storeSize(size.value)
+  resizeStart = null
 }
 
 let dragOffset: { x: number; y: number } | null = null
@@ -132,9 +209,12 @@ const setChoice = (control: UiDemoControl, event: Event) => {
   uiDemoValues[control.key] = clampValue(control, (event.target as HTMLSelectElement).value)
 }
 
-onMounted(() => {
-  centerInViewport()
+onMounted(async () => {
   window.addEventListener('resize', keepInViewport)
+  const storedSize = readStoredSize()
+  if (storedSize) size.value = clampSizeIntoViewport(storedSize)
+  await nextTick()
+  centerInViewport()
 })
 
 onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
@@ -149,10 +229,23 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
     :style="{
       left: `${position.x}px`,
       top: `${position.y}px`,
+      width: size ? `${size.width}px` : undefined,
+      height: size ? `${size.height}px` : undefined,
       maxWidth: `calc(100vw - ${position.x}px)`,
       maxHeight: `calc(100vh - ${position.y}px)`
     }"
   >
+    <span
+      v-for="edge in RESIZE_EDGES"
+      :key="edge"
+      class="panel-resize-handle"
+      :class="`resize-${edge}`"
+      aria-hidden="true"
+      @pointerdown="startResize($event, edge)"
+      @pointermove="resize"
+      @pointerup="endResize"
+      @pointercancel="endResize"
+    />
     <header
       class="ui-demo-titlebar"
       @pointerdown="startDrag"
