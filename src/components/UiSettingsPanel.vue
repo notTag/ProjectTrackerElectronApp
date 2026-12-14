@@ -29,7 +29,8 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
     sections: [
       { id: 'display', icon: '👁', label: 'Display' },
       { id: 'metrics', icon: '📊', label: 'Metrics' },
-      { id: 'autoRun', icon: '▶', label: 'Auto-Run' }
+      { id: 'autoRun', icon: '▶', label: 'Auto-Run' },
+      { id: 'workflows', icon: '🔀', label: 'Workflows' }
     ]
   },
   {
@@ -48,7 +49,7 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
 ]
 
 const slots = useSlots()
-const hasBoard = computed(() => Boolean(slots.display || slots.metrics || slots.autoRun))
+const hasBoard = computed(() => Boolean(slots.display || slots.metrics || slots.autoRun || slots.workflows))
 const visibleGroups = computed(() => SECTION_GROUPS.filter((group) => hasBoard.value || group.id !== 'board'))
 const visibleSectionIds = computed(() => visibleGroups.value.flatMap((group) => group.sections.map((section) => section.id)))
 const activeSection = computed<SettingsSection>(() =>
@@ -196,6 +197,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         <slot v-if="activeSection === 'metrics'" name="metrics" />
         <slot v-else-if="activeSection === 'display'" name="display" />
         <slot v-else-if="activeSection === 'autoRun'" name="autoRun" />
+        <slot v-else-if="activeSection === 'workflows'" name="workflows" />
         <MachineSettings v-else-if="activeSection === 'machine'" />
         <ApiKeysSettings v-else-if="activeSection === 'apiKeys'" />
         <template v-else>
