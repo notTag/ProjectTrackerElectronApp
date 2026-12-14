@@ -1154,3 +1154,14 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `SELECT lane_id FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
 - Isolated test-app DB copy: title edits via the app UI (Done/Cancel check), copy deleted after
 - Moved in-development → in-pr (0 open questions)
+
+### #270 Merge Request Review (session f5a84236)
+- `SELECT agent_run_json, github_pr_url FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 270;` (failed: no such column)
+- `PRAGMA table_info(tickets);`
+- `SELECT agent_run_json FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 270;`
+- `SELECT pull_request_url, lane_id FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- Isolated test-app DB copy: title edits via the app UI (Done keeps, Cancel reverts), `SELECT title FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';` (x4, copy), copy deleted after
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/301', updated_at = '2026-12-14T03:01:51.000Z' WHERE id = '0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- `PRAGMA integrity_check;`
+- `SELECT pull_request_url FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
