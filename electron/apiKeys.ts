@@ -7,7 +7,10 @@ export const API_KEYS_FILE_NAME = 'api-keys.json'
 
 const ENV_VARIABLES: Record<ApiKeyProvider, string> = {
   anthropic: 'ANTHROPIC_API_KEY',
-  gemini: 'GEMINI_API_KEY'
+  gemini: 'GEMINI_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  xai: 'XAI_API_KEY',
+  jev: 'TYPESAFE_API_KEY'
 }
 
 export interface KeyCipher {
