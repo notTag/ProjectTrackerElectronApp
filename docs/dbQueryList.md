@@ -1144,3 +1144,7 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
 - Moved prd → in-development (0 open questions)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = replace(description, ', uncommitted until dev picks it up', ', committed 047f84e'), updated_at = '2026-12-14T02:51:50.000Z' WHERE id = '1480bdc7-3f0b-414a-b731-f0925815753c';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, instr(description,'committed 047f84e')>0 FROM tickets WHERE id='1480bdc7-3f0b-414a-b731-f0925815753c';`
