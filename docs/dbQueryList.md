@@ -1144,3 +1144,13 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, typeof(description), branch_name, worktree_path, substr(description,-140) FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
 - Moved prd → in-development (no design, 0 open questions)
+
+### #270 In Development (session 3c8e6cba)
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 270;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id = 'in-pr', updated_at = '2026-12-14T02:58:04.000Z' WHERE id = '0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
+- Isolated test-app DB copy: title edits via the app UI (Done/Cancel check), copy deleted after
+- Moved in-development → in-pr (0 open questions)
