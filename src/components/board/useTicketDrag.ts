@@ -52,12 +52,8 @@ export const useTicketDrag = ({
   }
 
   const showAtRestingSizeForDragImage = (card: HTMLElement) => {
-    card.style.transition = 'none'
-    card.style.transform = 'none'
-    setTimeout(() => {
-      card.style.removeProperty('transition')
-      card.style.removeProperty('transform')
-    })
+    card.classList.add('ticket-at-rest')
+    setTimeout(() => card.classList.remove('ticket-at-rest'))
   }
 
   const startTicketDrag = (event: DragEvent, ticketId: string) => {

@@ -1658,6 +1658,50 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - Moved in-pr → in-dev (In Dev Env) after PR #311 merged
 
+### #280 Idea (session 2572c914)
+- `SELECT * FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `SELECT lane_id FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t280-hovering-over-a', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t280', lane_id='prd', updated_at='<now>' WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4' AND lane_id='idea';`
+- `SELECT lane_id, branch_name, worktree_path, length(description) FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `PRAGMA integrity_check;`
+- Moved idea → prd (Product Requirements Document)
+
+### #280 Product Requirements Document (session 5c7b8074)
+- `SELECT lane_id, length(description), substr(description,1,300) FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `PRAGMA table_info(tickets);`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT branch_name, worktree_path, move_to_lane_id, move_on_complete FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4' AND lane_id='prd';`
+- `SELECT lane_id, branch_name, worktree_path FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `PRAGMA integrity_check;`
+- Moved prd → in-development (In Development); PRD already in description + `docs/prd/t280-ticket-hover-grow-container.md`
+
+### #280 In Development (session 5e0ab7e0)
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 280;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4' AND lane_id='in-development';`
+- `SELECT lane_id FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `PRAGMA integrity_check;`
+- Moved in-development → in-pr (Merge Request Review)
+
+### #280 Merge Request Review (session 46eb4ef6)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=280;`
+- `PRAGMA table_info(tickets);`
+- `SELECT id, pull_request_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=280;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/313', updated_at='<now>' WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `SELECT pull_request_url FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=280;` (pre-merge ownership re-check)
+- `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4' AND lane_id='in-pr';`
+- `SELECT lane_id FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `PRAGMA integrity_check;`
+- Moved in-pr → in-dev (In Dev Env) after PR #313 merged
+
 ### #279 Idea (session db6045a5)
 - `SELECT * FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
