@@ -1343,3 +1343,17 @@ UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='869fe9f5-b5b5-432
 SELECT lane_id FROM tickets WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-15 — ticket #273 PRD lane (session ba14a28e)
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT number, images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%prd%' ORDER BY updated_at DESC LIMIT 2;
+SELECT images_json, agent_run_json, worktree_path, branch_name, move_to_lane_id, full_auto FROM tickets WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_array('<attachments>/869fe9f5-b5b5-432f-a4a9-6675d60e76a7/23995b0d-fde5-47d8-8d46-59910df03a55/PRD-t273-go-to-agent-tab.md'), lane_id='in-development', updated_at='2026-12-15T02:05:37.000Z' WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7' AND lane_id='prd';
+SELECT lane_id, images_json, branch_name, worktree_path FROM tickets WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
+PRAGMA integrity_check;
+```
+- Attached PRD, moved prd → in-development (0 open questions)
