@@ -1461,3 +1461,13 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','273-clos
 - Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
 - Post-merge: `UPDATE tickets SET lane_id='<in-dev-env lane id>', updated_at='<now>' WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637' AND lane_id='in-pr';`
 - Post-merge: `PRAGMA integrity_check;`
+
+### #274 Idea lane (session fc3a1e72)
+- `SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=274;`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, description, labels_json, branch_name, worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (262,273);` (format reference)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t274-desc.md') AS TEXT), labels_json='["agents","feature","terminal"]', branch_name='t274-ticket-agents-orchestrator', worktree_path='<repo>/.worktrees/t274', updated_at='2026-12-15T07:47:22.000Z' WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e' AND lane_id='idea';`
+- `UPDATE tickets SET lane_id='prd', updated_at='2026-12-15T07:47:22.000Z' WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e' AND lane_id='idea';`
+- `SELECT lane_id, labels_json, branch_name, length(description) FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';`
+- `PRAGMA integrity_check;`
