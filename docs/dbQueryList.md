@@ -1667,3 +1667,14 @@ PRAGMA integrity_check;
 - `SELECT lane_id, branch_name, worktree_path, length(description) FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
 - `PRAGMA integrity_check;`
 - Moved idea → prd (Product Requirements Document)
+
+### #280 Product Requirements Document (session 5c7b8074)
+- `SELECT lane_id, length(description), substr(description,1,300) FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `PRAGMA table_info(tickets);`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT branch_name, worktree_path, move_to_lane_id, move_on_complete FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4' AND lane_id='prd';`
+- `SELECT lane_id, branch_name, worktree_path FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `PRAGMA integrity_check;`
+- Moved prd → in-development (In Development); PRD already in description + `docs/prd/t280-ticket-hover-grow-container.md`
