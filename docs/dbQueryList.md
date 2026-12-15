@@ -1604,3 +1604,11 @@ SELECT lane_id FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
 PRAGMA integrity_check;
 ```
 - Moved in-pr → in-dev (In Dev Env) after PR #308 merged
+
+### #276 Merge Request Review (session 3dcd91e6)
+- `SELECT agent_run_json, github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=276;` (failed: no such column)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=276;`
+- `PRAGMA table_info(tickets);`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT pull_request_url FROM tickets WHERE id='237195e3-226c-4e14-93dc-9f69f6527518';`
+- Scratch test DB (`pt-test-app-*` copy): `SELECT title, description FROM tickets WHERE id='c5b7d45b-6c91-4921-97e0-8cdaf59aa764';`
