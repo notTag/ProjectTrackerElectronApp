@@ -327,6 +327,7 @@ const TAB_FOCUS_MATCHES: Record<string, { appName: string; matchLines: string[] 
       'repeat with t in tabs of w',
       'if custom title of t is wantedTitle then',
       'set selected of t to true',
+      'set miniaturized of w to false',
       'set index of w to 1',
       'activate',
       'return "focused"',
@@ -338,7 +339,7 @@ const TAB_FOCUS_MATCHES: Record<string, { appName: string; matchLines: string[] 
     appName: 'Ghostty',
     matchLines: [
       'repeat with t in tabs of w',
-      'if name of t is wantedTitle then',
+      'if «class GTno» of t is wantedTitle then',
       'select tab t',
       'activate window w',
       'activate',
@@ -355,6 +356,7 @@ const TAB_FOCUS_MATCHES: Record<string, { appName: string; matchLines: string[] 
       'if name of s is wantedTitle then',
       'select t',
       'select s',
+      'set miniaturized of w to false',
       'set index of w to 1',
       'activate',
       'return "focused"',
@@ -364,6 +366,8 @@ const TAB_FOCUS_MATCHES: Record<string, { appName: string; matchLines: string[] 
     ]
   }
 }
+
+export const appRunningOsascriptArgs = (appName: string): string[] => ['-e', `application "${appName}" is running`]
 
 export const focusTabOsascriptArgs = (targetId: string, title: string): string[] | undefined => {
   if (!Object.hasOwn(TAB_FOCUS_MATCHES, targetId)) return undefined

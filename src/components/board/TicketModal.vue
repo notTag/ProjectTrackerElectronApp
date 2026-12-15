@@ -435,6 +435,8 @@ const resumeTicketAgent = (ticket: Ticket) => void store.resumeTicketAgent(proje
 const hasLiveAgentInLane = (ticket: Ticket) => runningAgentRuns([ticket]).length > 0
 
 const TAB_GONE_NOTICE = 'That tab is no longer open.'
+const TAB_GONE_OR_RENAMED_NOTICE = "Couldn't find that tab. It may be closed, or the agent renamed it."
+const tabMissNotice = (terminalId: string) => (terminalId === 'iterm2' ? TAB_GONE_OR_RENAMED_NOTICE : TAB_GONE_NOTICE)
 const goingToTab = ref(false)
 const goToTabError = ref<string | null>(null)
 const showsGoToTab = computed(() => projectTrackerApi.canFocusTerminalTab() && canGoToAgentTab(props.ticket))
@@ -450,7 +452,7 @@ const goToAgentTab = async ({ agentRun }: Ticket) => {
   goToTabError.value = null
   try {
     const focusResult = await projectTrackerApi.focusTerminalTab(agentRun.terminalId, agentRun.tabTitle)
-    if (focusResult !== 'focused') goToTabError.value = TAB_GONE_NOTICE
+    if (focusResult !== 'focused') goToTabError.value = tabMissNotice(agentRun.terminalId)
   } catch (error) {
     goToTabError.value = ipcErrorMessage(error)
   } finally {

@@ -353,9 +353,9 @@ describe('focusTabOsascriptArgs', () => {
   const scriptLinesOf = (args: string[]) => args.slice(0, args.indexOf('--')).filter((arg) => arg !== '-e')
 
   it.each([
-    ['terminal', 'Terminal', ['set selected of t to true', 'set index of w to 1']],
-    ['ghostty', 'Ghostty', ['select tab t', 'activate window w']],
-    ['iterm2', 'iTerm', ['select t', 'select s', 'set index of w to 1']]
+    ['terminal', 'Terminal', ['set selected of t to true', 'set miniaturized of w to false', 'set index of w to 1']],
+    ['ghostty', 'Ghostty', ['if «class GTno» of t is wantedTitle then', 'select tab t', 'activate window w']],
+    ['iterm2', 'iTerm', ['select t', 'select s', 'set miniaturized of w to false', 'set index of w to 1']]
   ])('focuses a %s tab by exact title without launching the app', (targetId, appName, focusVerbs) => {
     const args = focusTabOsascriptArgs(targetId, hostileTitle) ?? []
     const scriptLines = scriptLinesOf(args)

@@ -72,6 +72,7 @@ import {
   WARP_LAUNCH_CONFIG_PREFIX,
   WARP_TAB_CONFIG_PREFIX,
   WARP_WINDOW_COUNT_ARGS,
+  appRunningOsascriptArgs,
   focusTabOsascriptArgs,
   orchestratorTab,
   missingTitleMeansGone,
@@ -1162,6 +1163,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
       if (process.platform !== 'darwin') return 'unsupported'
       if (targetId === 'warp') {
+        const warpRunning = await run('osascript', appRunningOsascriptArgs('Warp'))
+        if (warpRunning !== 'true') return 'not-found'
         await run('open', ['-a', 'Warp'])
         return 'focused'
       }
