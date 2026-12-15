@@ -201,6 +201,9 @@ describe('Auto Run orchestrator', () => {
       const template = CURRENT_ORCHESTRATOR_DEFAULT_PROMPT
       expect(template).toContain('"{{lane_name}}" lane of project {{project_name}} (project id {{project_path}}).')
       expect(template).toContain('Match agent messages by ticket id, not #<N>')
+      expect(template).toContain("pgrep -a -f -- '--nam[e] {{orchestrator_name}}'")
+      expect(template).toContain('- Duplicate check: on start')
+      expect(template).not.toContain("You are this lane's only orchestrator")
       expect(template).toContain('still in the {{lane_id}} lane')
       expect(template).toContain('Loop:\n{{poll_step}}\n2.')
       expect(template).toContain('\n- {{ticket_state}}\n')
