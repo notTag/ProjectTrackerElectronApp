@@ -23,7 +23,9 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 - Narrow windows: every view fits from 960px to full screen with no page-level sideways scroll; only the board's lane strip scrolls horizontally, inside its own container. Title-strip and filter-bar labels never wrap. The title strip's name gives up space first: it shrinks with an ellipsis down to a 6rem floor. When the actions still don't fit, the lowest-priority ones move into a "⋯" overflow menu (measured live as the window resizes, no breakpoint), and move back once there's room. Board: Open In, ⌁ Open, Pull issues and + Swim lane move; Dashboard: Open In, Theme, Add and Dirs move. A long workflow name in the Workflow trigger cuts off with an ellipsis at 12rem, and the trigger's tooltip always starts with the full name. The board's filter bar drops controls to a second row instead of squeezing them. (`TitlebarOverflow.vue`, `.titlebar-title`, `.titlebar-actions`, `.board-filters` in `src/styles/`)
 - Modals, popovers and floating panels (filter and theme pickers, UI demo panel, page find, context menus) are clamped to the window and scroll inside it. The ticket graph's details panel shrinks between 280px and 340px and never squeezes the graph canvas under 320px.
 - Hardware acceleration is off. Some Apple Silicon GPUs scrambled the text in packaged builds.
-- Clicking the Dock icon reopens the window if every window was closed. On macOS, closing all windows doesn't quit the app.
+- ⌘⇧N / Ctrl+Shift+N (File → New Window) opens another window in the same process, from any window or with none open. It always lands on the Dashboard and sits 24px right and down from the focused window (else the newest one). Each window navigates on its own, so each can show a different project. Closing one window leaves the others running.
+- Each window gets its own `StateRepository` connection to the same DB file, closed with the window, so one window's saves reach the others as outside changes (1.8). Find-on-page, folder picker and save-report dialogs attach to the window that asked; agent runs, scan progress and page-gone watchers stay with the window that started them.
+- Clicking the Dock icon reopens a window if every window was closed. On macOS, closing all windows doesn't quit the app.
 - The Dock icon and the About panel icon come from `assets/app-icon.png`.
 
 ### 1.2 Application menu
@@ -31,7 +33,7 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 | Menu | Items |
 |------|-------|
 | Project Tracker | About, Services, Hide, Hide Others, Show All, Quit |
-| File | Back Up Database Now (reveals the new snapshot in Finder), Show Backups in Finder, Close |
+| File | New Window (⌘⇧N), Back Up Database Now (reveals the new snapshot in Finder), Show Backups in Finder, Close |
 | Edit | Undo, Redo, Cut, Copy, Paste, Select All |
 | View | Reload, Force Reload, Toggle DevTools, Reset Zoom, Zoom In, Zoom Out, Toggle Full Screen |
 | Window | Minimize, Zoom, Bring All to Front |
@@ -87,7 +89,7 @@ Overlay toasts in the top-right corner, just below the title strip, in both view
 
 `src/App.vue` and `electron/storage/stateRepository.ts`.
 
-- The main process checks SQLite every 10 seconds (`PRAGMA data_version`) for writes from other processes, such as a second app instance or the `sqlite3` CLI, and tells the window when it finds one.
+- The main process checks SQLite every 10 seconds (`PRAGMA data_version`) for writes from other connections, such as another app window, a second app instance or the `sqlite3` CLI, and tells each window whose connection didn't make the write.
 - The window also refreshes when it regains focus.
 - Both refreshes are skipped while an input, textarea, select or editable element has focus, so text you're typing is never replaced.
 - Focusing any field in the ticket modal triggers a refresh before you start typing.

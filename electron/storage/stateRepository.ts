@@ -293,8 +293,8 @@ export class StateRepository {
     })
   }
 
-  // The web server opens one repository per browser tab and closes it when the
-  // tab goes away; the desktop app keeps its one for the process lifetime.
+  // The web server opens one repository per browser tab and the desktop app one
+  // per window; each is closed when its tab or window goes away.
   close() {
     this.db.close()
   }
