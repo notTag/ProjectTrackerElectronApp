@@ -378,8 +378,8 @@ const TAB_FOCUS_MATCHES: Record<string, { appName: string; matchLines: string[] 
     matchLines: [
       'repeat with t in tabs of w',
       'if «class GTno» of t is wantedTitle then',
-      'select tab t',
-      'activate window w',
+      'set matchedTab to contents of t',
+      'focus (focused terminal of matchedTab)',
       'activate',
       'return "focused"',
       'end if',
