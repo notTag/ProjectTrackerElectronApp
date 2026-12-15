@@ -1657,3 +1657,13 @@ PRAGMA integrity_check;
 - `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1' AND lane_id='in-pr';`
 - `PRAGMA integrity_check;`
 - Moved in-pr → in-dev (In Dev Env) after PR #311 merged
+
+### #280 Idea (session 2572c914)
+- `SELECT * FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `SELECT lane_id FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), branch_name='t280-hovering-over-a', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t280', lane_id='prd', updated_at='<now>' WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4' AND lane_id='idea';`
+- `SELECT lane_id, branch_name, worktree_path, length(description) FROM tickets WHERE id='f3cbf9d4-939a-47c7-af57-0872d26d3bb4';`
+- `PRAGMA integrity_check;`
+- Moved idea → prd (Product Requirements Document)
