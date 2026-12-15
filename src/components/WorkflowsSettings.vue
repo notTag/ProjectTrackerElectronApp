@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
 import { formatDateTime } from '@/components/board/boardFormat'
 import InfoTip from '@/components/InfoTip.vue'
+import DefaultWorkflowStar from '@/components/DefaultWorkflowStar.vue'
 import { useRowConfirm } from '@/components/rowConfirm'
 import SwimlaneStoreSection from '@/components/SwimlaneStoreSection.vue'
 import WorkflowHistoryList from '@/components/WorkflowHistoryList.vue'
@@ -26,6 +27,9 @@ const props = defineProps<{ projectPath: string }>()
 
 const store = useProjectsStore()
 const board = computed(() => store.board(props.projectPath))
+const isDefaultWorkflow = (workflowId: string) => workflowId === board.value.defaultWorkflowId
+const toggleDefaultWorkflow = (workflowId: string) =>
+  store.setDefaultWorkflow(props.projectPath, isDefaultWorkflow(workflowId) ? null : workflowId)
 const workflows = computed(() => boardWorkflows(board.value))
 const active = computed(() => activeWorkflow(board.value))
 const runningItems = computed(() => store.boardRunningItems(props.projectPath))
@@ -240,6 +244,16 @@ const submitDraft = async () => {
     <ul ref="listRef" class="workflows-list" aria-label="Workflows">
       <template v-for="workflow in workflows" :key="workflow.id">
         <li class="workflow-row">
+          <button
+            type="button"
+            class="default-star-toggle"
+            :aria-pressed="isDefaultWorkflow(workflow.id)"
+            :aria-label="isDefaultWorkflow(workflow.id) ? `Clear default (${workflow.name})` : `Set ${workflow.name} as default`"
+            :title="isDefaultWorkflow(workflow.id) ? 'Stop opening the board on this workflow' : 'Open the board on this workflow'"
+            @click="toggleDefaultWorkflow(workflow.id)"
+          >
+            <DefaultWorkflowStar :filled="isDefaultWorkflow(workflow.id)" />
+          </button>
           <form
             v-if="renamingWorkflowId === workflow.id"
             class="workflow-rename"
@@ -307,26 +321,6 @@ const submitDraft = async () => {
               Get update
             </button>
           </template>
-          <button
-            v-if="workflow.id === board.defaultWorkflowId"
-            type="button"
-            class="full-auto-badge"
-            :aria-label="`Clear default (${workflow.name})`"
-            title="Stop opening the board on this workflow"
-            @click="store.setDefaultWorkflow(projectPath, null)"
-          >
-            Default
-          </button>
-          <button
-            v-else
-            type="button"
-            class="secondary workflow-row-button"
-            :aria-label="`Set ${workflow.name} as default`"
-            title="Open the board on this workflow"
-            @click="store.setDefaultWorkflow(projectPath, workflow.id)"
-          >
-            Set as default
-          </button>
           <button
             type="button"
             class="secondary workflow-row-button"
