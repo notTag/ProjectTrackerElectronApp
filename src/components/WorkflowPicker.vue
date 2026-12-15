@@ -98,10 +98,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
         :aria-checked="workflow.id === active.id"
         @click="select(workflow.id)"
       >
-        <span
-          class="theme-name"
-          :title="workflow.id === board.defaultWorkflowId ? 'The board opens on this workflow' : undefined"
-        >
+        <span class="theme-name">
           <DefaultWorkflowStar :filled="workflow.id === board.defaultWorkflowId" />
           {{ workflow.name }}
           <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />

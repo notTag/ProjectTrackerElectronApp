@@ -27,6 +27,9 @@ const props = defineProps<{ projectPath: string }>()
 
 const store = useProjectsStore()
 const board = computed(() => store.board(props.projectPath))
+const isDefaultWorkflow = (workflowId: string) => workflowId === board.value.defaultWorkflowId
+const toggleDefaultWorkflow = (workflowId: string) =>
+  store.setDefaultWorkflow(props.projectPath, isDefaultWorkflow(workflowId) ? null : workflowId)
 const workflows = computed(() => boardWorkflows(board.value))
 const active = computed(() => activeWorkflow(board.value))
 const runningItems = computed(() => store.boardRunningItems(props.projectPath))
@@ -242,26 +245,14 @@ const submitDraft = async () => {
       <template v-for="workflow in workflows" :key="workflow.id">
         <li class="workflow-row">
           <button
-            v-if="workflow.id === board.defaultWorkflowId"
             type="button"
             class="default-star-toggle"
-            aria-pressed="true"
-            :aria-label="`Clear default (${workflow.name})`"
-            title="Stop opening the board on this workflow"
-            @click="store.setDefaultWorkflow(projectPath, null)"
+            :aria-pressed="isDefaultWorkflow(workflow.id)"
+            :aria-label="isDefaultWorkflow(workflow.id) ? `Clear default (${workflow.name})` : `Set ${workflow.name} as default`"
+            :title="isDefaultWorkflow(workflow.id) ? 'Stop opening the board on this workflow' : 'Open the board on this workflow'"
+            @click="toggleDefaultWorkflow(workflow.id)"
           >
-            <DefaultWorkflowStar filled />
-          </button>
-          <button
-            v-else
-            type="button"
-            class="default-star-toggle"
-            aria-pressed="false"
-            :aria-label="`Set ${workflow.name} as default`"
-            title="Open the board on this workflow"
-            @click="store.setDefaultWorkflow(projectPath, workflow.id)"
-          >
-            <DefaultWorkflowStar :filled="false" />
+            <DefaultWorkflowStar :filled="isDefaultWorkflow(workflow.id)" />
           </button>
           <form
             v-if="renamingWorkflowId === workflow.id"

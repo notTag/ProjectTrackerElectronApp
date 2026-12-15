@@ -244,9 +244,12 @@ button.default-star-toggle:focus-visible {
   box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
-.theme-option.selected .full-auto-badge {
-  color: inherit;
-  box-shadow: inset 0 0 0 1px currentColor;
+.theme-option.selected .default-workflow-star {
+  stroke: currentColor;
+}
+
+.theme-option.selected .default-workflow-star.filled {
+  fill: currentColor;
 }
 
 .workflow-menu {
