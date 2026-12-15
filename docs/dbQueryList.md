@@ -1448,3 +1448,16 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','273-clos
 - `.backup '<scratchpad>/db-backup.sqlite'`
 - `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/306', updated_at='<now>' WHERE id='6c0db96b-8646-4942-9ab9-f72db5f9baef';`
 - `PRAGMA integrity_check;`
+
+### #271 Merge Request Review (session 94d5c592)
+- `SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=271;` (failed: no `pr_url` column)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=271;`
+- `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url FROM tickets WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637';` (already PR #304, no update)
+- Isolated test-app DB copy: `SELECT path, quote(default_workflow_id) FROM projects WHERE path LIKE '%test-board%' OR path LIKE '%electron-app';`
+- Isolated test-app DB copy: `SELECT quote(default_workflow_id) FROM projects WHERE path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';` ('default' → NULL after clicking the Default badge)
+- Pre-merge ownership re-read: `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=271;`
+- Post-merge: `.backup '<scratchpad>/db-backup.sqlite'`
+- Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- Post-merge: `UPDATE tickets SET lane_id='<in-dev-env lane id>', updated_at='<now>' WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637' AND lane_id='in-pr';`
+- Post-merge: `PRAGMA integrity_check;`
