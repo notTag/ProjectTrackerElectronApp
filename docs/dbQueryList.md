@@ -1472,3 +1472,16 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','273-clos
 - `PRAGMA integrity_check;`
 - `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1' AND lane_id='idea';`
 - `PRAGMA integrity_check;`
+
+### #275 PRD (session a9657506)
+- `SELECT id, lane_id, title, length(description) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=275;`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, substr(description, instr(description,'PRD')-80, 300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description LIKE '%docs/prd/%' ORDER BY updated_at DESC LIMIT 2;` (format reference)
+- `SELECT substr(description, instr(description,'docs/prd/')-60, 160) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;`
+- `SELECT substr(description, instr(description,'prd/')-200, 320) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;`
+- `SELECT substr(description,1,250) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd-append.md') AS TEXT), updated_at='<now>' WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
