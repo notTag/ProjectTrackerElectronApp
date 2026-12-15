@@ -161,6 +161,7 @@ const exitCodeOf = (error: unknown) => (error as { code?: unknown }).code
 const stderrOf = (error: unknown) => (error as { stderr?: string }).stderr?.trim() || String(error)
 
 export const sshRunner = (machine: SshMachine): MachineRunner => ({
+  machineKey: machine.sshArgs.join(' '),
   run: (args, { timeoutMs } = {}) => {
     const quotedArgs = args.map(shellQuote).join(' ')
     return remoteShell(machine, `GIT_TERMINAL_PROMPT=0 git ${quotedArgs}`, timeoutMs)
