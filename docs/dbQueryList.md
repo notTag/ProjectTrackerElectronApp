@@ -1328,3 +1328,18 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, quote(move_to_lane_id), updated_at FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
 - Moved prd → in-pr, cleared move_to_lane_id (user answer via orchestrator)
+
+## 2026-12-15 — ticket #273 (session 998b4423)
+```sql
+SELECT * FROM tickets WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, lane_id, substr(description,1,1800) d, labels_json, checklist_json, branch_name, worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' AND description<>'' ORDER BY updated_at DESC LIMIT 1;
+SELECT substr(description,1,400) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=270;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t273-desc.md') AS TEXT), labels_json='["ui","feature","agents"]', branch_name='t273-every-ticket-should', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t273', updated_at='2026-12-15T02:03:56.000Z' WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
+SELECT lane_id, typeof(description), length(description), labels_json, branch_name, worktree_path FROM tickets WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
+SELECT lane_id FROM tickets WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
+PRAGMA integrity_check;
+```
