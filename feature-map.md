@@ -348,7 +348,7 @@ From left to right:
 #### Ticket card
 
 - Draggable between lanes. Clicking a card opens the Ticket modal (3.8).
-- **Hover grow**: the card under the pointer grows 5% taller (`scaleY(1.05)`, 180ms, instant with reduced motion) and paints above its neighbours. Visual only, no layout shift: `.lane-body` has 6px block padding so the first and last card aren't clipped. Carried cards (`.ticket-carried`) and every card during a ticket drag (`.board-ticket-dragging`) don't grow, so drop-indicator rects stay true (`styles/board.css`, `BoardLanes.vue`).
+- **Hover grow**: the card under the pointer grows taller by the UI Settings "Ticket hover grow %" (default 5%, 0 = off; `scaleY(calc(1 + var(--ui-card-hover-grow) / 100))`, 180ms, instant with reduced motion) and paints above its neighbours. Visual only, no layout shift: `.lane-body` block padding is 1.2px per % (6px at 5%) so the first and last card aren't clipped. Carried cards (`.ticket-carried`) and every card during a ticket drag (`.board-ticket-dragging`) don't grow, so drop-indicator rects stay true (`styles/board.css`, `BoardLanes.vue`).
 - **Select checkbox** (title "Select (run / move)"): checked cards feed Auto Run's ticket set and bulk drag. Selection is in memory only and clears when you switch project.
 - **Bulk drag**: dragging a checked card moves every checked, visible ticket to the drop lane in one save, all with the same `updatedAt` (`carriedTicketIds` in `autoRun.ts`, `placeTicketsInLane` in `tickets.ts`, `dropTickets` in `stores/projects.ts`).
   - Dragging an unchecked card moves only that card.
@@ -401,6 +401,7 @@ From left to right:
   - Radius 0–24px: swimlanes, ticket cards, modals, buttons.
   - Opacity 0–100%: modals, swimlanes, ticket cards. Fades the background only, text stays solid.
   - Swimlane hover grow 0–25% (default 5, 0 = off): how much a hovered lane column widens.
+  - Ticket hover grow 0–25% (default 5, 0 = off): how much a hovered ticket card grows taller.
   - Card text justify (left / center / right) and card content align (top / middle / bottom).
 - Each knob writes one `--ui-*` CSS variable on `:root`; `src/styles/` falls back to the original values, so defaults look unchanged in every theme. Button and modal radius also reach the Dashboard, since those styles are shared.
 - **Reset** restores every default. Values and panel position are saved to `localStorage` key `project-tracker-ui-demo` (this machine only, not the DB) and applied before the app first paints. An ⓘ next to the title says this: changes save automatically, this machine only.
