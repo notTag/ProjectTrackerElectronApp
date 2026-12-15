@@ -1323,3 +1323,8 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `SELECT lane_id, move_to_lane_id, branch_name, worktree_path, pull_request_url, pull_request_state, images_json FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
 - `SELECT substr(description, -700) FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
 - No writes: PRD attachment file refreshed in place (images_json unchanged); ticket left in prd pending open question
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, quote(move_to_lane_id), updated_at FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- Moved prd → in-pr, cleared move_to_lane_id (user answer via orchestrator)
