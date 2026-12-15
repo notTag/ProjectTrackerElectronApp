@@ -164,6 +164,7 @@ contextBridge.exposeInMainWorld('projectTracker', {
   appStartedAt: () => invokePlain('app:started-at'),
   getDatabasePath: () => invokePlain('app:database-path'),
   terminalTabsAlive: (targetId: string, titles: string[]) => invokePlain('terminal:tabs-alive', { targetId, titles }),
+  focusTerminalTab: (targetId: string, title: string) => invokePlain('terminal:focus-tab', { targetId, title }),
   readProjectReadme: (projectPath: string) => invokePlain('project:read-readme', projectPath),
   readLaneMarkdownContext: (kind: string, projectPath: string, laneName: string, filePath: string) =>
     invokePlain('lane:read-markdown-context', { kind, projectPath, laneName, filePath }),

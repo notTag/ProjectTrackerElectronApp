@@ -24,6 +24,7 @@ import type {
   ScanProgress,
   ScanResult,
   SwimLane,
+  TabFocusResult,
   TabLiveness,
   TerminalTab,
   Ticket,
@@ -100,6 +101,7 @@ export const IPC_CHANNELS = [
   'app:started-at',
   'app:database-path',
   'terminal:tabs-alive',
+  'terminal:focus-tab',
   'metrics:get',
   'metrics:report',
   'project:fetch-github',
@@ -134,6 +136,7 @@ export interface ProjectTrackerBridge {
   stopFindInPage?(): Promise<void>
   onFindResult?(callback: (result: PageFindResult) => void): () => void
   setNativeTheme?(type: 'light' | 'dark'): Promise<void>
+  focusTerminalTab?(targetId: string, title: string): Promise<TabFocusResult>
   activeSpaceId?(): Promise<number | null>
   generateMetricsReport?(request: ReportRequest): Promise<ReportResult>
   detectedModels?(): Promise<ModelDetection>
