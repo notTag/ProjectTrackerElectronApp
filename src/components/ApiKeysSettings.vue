@@ -6,14 +6,21 @@ import { API_KEY_PROVIDERS, type ApiKeyProvider, type ApiKeyStatus } from '@/sha
 import { ipcErrorMessage } from '@/shared/ipcError'
 import { useModelsStore } from '@/stores/models'
 
+import ProviderIcon from './icons/ProviderIcon.vue'
+
 const PROVIDER_LABELS: Record<ApiKeyProvider, string> = {
   anthropic: 'Anthropic',
-  gemini: 'Google (Gemini)'
+  gemini: 'Google (Gemini)',
+  openai: 'OpenAI',
+  xai: 'xAI (Grok)',
+  jev: 'Jev (TypeSafe)'
 }
+
+const emptyDrafts = () => Object.fromEntries(API_KEY_PROVIDERS.map((provider) => [provider, ''])) as Record<ApiKeyProvider, string>
 
 const models = useModelsStore()
 const statuses = ref<ApiKeyStatus[]>([])
-const drafts = reactive<Record<ApiKeyProvider, string>>({ anthropic: '', gemini: '' })
+const drafts = reactive(emptyDrafts())
 const actionError = ref<string | null>(null)
 
 const statusText = (provider: ApiKeyProvider) => {
@@ -65,7 +72,10 @@ onMounted(() => runAction(() => projectTrackerApi.apiKeyStatuses()))
       @submit.prevent="saveKey(provider)"
     >
       <label>
-        {{ PROVIDER_LABELS[provider] }}
+        <span class="provider-name">
+          <ProviderIcon :provider="provider" />
+          {{ PROVIDER_LABELS[provider] }}
+        </span>
         <input
           v-model="drafts[provider]"
           type="password"
@@ -101,6 +111,12 @@ onMounted(() => runAction(() => projectTrackerApi.apiKeyStatuses()))
 .api-key-row label {
   display: grid;
   gap: 4px;
+}
+
+.provider-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .api-key-status {

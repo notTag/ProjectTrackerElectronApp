@@ -17,6 +17,7 @@ import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } 
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
 import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
 import { addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
+import { API_KEY_PROVIDERS } from '../src/shared/apiKeys.js'
 import { ATTACHMENT_EXTENSIONS } from '../src/shared/attachments.js'
 import { IPC_CHANNELS } from '../src/shared/bridgeApi.js'
 import { isWebUrl, type ModelDetection } from '../src/shared/projectTypes.js'
@@ -48,7 +49,7 @@ const apiKeys = createApiKeyStore(app.getPath('userData'), safeStorage)
 
 let modelDetection: Promise<ModelDetection> | undefined
 const refreshModelDetection = () => {
-  const keys = { anthropic: apiKeys.resolve('anthropic'), gemini: apiKeys.resolve('gemini') }
+  const keys = Object.fromEntries(API_KEY_PROVIDERS.map((provider) => [provider, apiKeys.resolve(provider)]))
   modelDetection = detectModels(app.getPath('home'), keys)
   return modelDetection
 }

@@ -40,12 +40,28 @@ describe('API key store', () => {
     const store = createApiKeyStore(userDataPath, reversingCipher(), { GEMINI_API_KEY: 'env-gemini' })
     store.set('anthropic', FAKE_KEY)
     const statuses = store.statuses()
-    expect(statuses).toEqual([
+    expect(statuses.slice(0, 2)).toEqual([
       { provider: 'anthropic', source: 'settings', last4: 'wxyz' },
       { provider: 'gemini', source: 'env', envVariable: 'GEMINI_API_KEY' }
     ])
+    expect(statuses.map((status) => status.provider)).toEqual(['anthropic', 'gemini', 'openai', 'xai', 'jev'])
     expect(JSON.stringify(statuses)).not.toContain(FAKE_KEY)
     expect(createApiKeyStore(userDataPath, reversingCipher(), {}).statuses()[1]).toEqual({ provider: 'gemini', source: null })
+  })
+
+  it('falls back to each new provider\'s environment variable', () => {
+    const environment = { OPENAI_API_KEY: 'env-openai', XAI_API_KEY: 'env-xai', TYPESAFE_API_KEY: 'env-jev' }
+    const store = createApiKeyStore(userDataPath, reversingCipher(), environment)
+    expect(store.resolve('openai')).toBe('env-openai')
+    expect(store.resolve('xai')).toBe('env-xai')
+    expect(store.resolve('jev')).toBe('env-jev')
+    expect(store.statuses().slice(2)).toEqual([
+      { provider: 'openai', source: 'env', envVariable: 'OPENAI_API_KEY' },
+      { provider: 'xai', source: 'env', envVariable: 'XAI_API_KEY' },
+      { provider: 'jev', source: 'env', envVariable: 'TYPESAFE_API_KEY' }
+    ])
+    store.set('jev', FAKE_KEY)
+    expect(store.resolve('jev')).toBe(FAKE_KEY)
   })
 
   it('stores only ciphertext on disk', () => {

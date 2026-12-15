@@ -1,4 +1,4 @@
-export const API_KEY_PROVIDERS = ['anthropic', 'gemini'] as const
+export const API_KEY_PROVIDERS = ['anthropic', 'gemini', 'openai', 'xai', 'jev'] as const
 
 export type ApiKeyProvider = (typeof API_KEY_PROVIDERS)[number]
 

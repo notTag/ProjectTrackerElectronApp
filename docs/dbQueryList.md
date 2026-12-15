@@ -1268,3 +1268,63 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='0302167c-73b4-47b5-a0fe-371866d47ce9';`
 - Moved in-pr → in-dev after PR #301 merged
+### #267 Idea (session 3aa56d1c)
+- `SELECT * FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 267;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `PRAGMA table_info(tickets);`
+- `SELECT number, lane_id, substr(description,1,900), branch_name, worktree_path, labels_json, checklist_json FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 266;`
+- `SELECT number, substr(description,1,600), branch_name, worktree_path, labels_json FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id = 'prd' ORDER BY updated_at DESC LIMIT 1;`
+- `SELECT number, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (title LIKE '%jev%' OR description LIKE '%jev%' OR description LIKE '%grok%' OR title LIKE '%model%');`
+- `SELECT number, lane_id, substr(description,1,1200) FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (89,172);`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t267-desc.md') AS TEXT), branch_name = 't267-api-keys-settings', worktree_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t267', labels_json = '["ui","feature","settings"]', updated_at = '2026-12-14T02:49:41.000Z' WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path, labels_json FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- No lane move: 1 open question (Jev), stays idea
+- Jev answered (jevai.net):
+  - `SELECT lane_id, updated_at FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+  - `SELECT description FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+  - `.backup '<scratchpad>/db-backup.sqlite'`
+  - `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t267-desc.md') AS TEXT), lane_id = 'prd', updated_at = '2026-12-14T23:39:54.000Z' WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+  - `PRAGMA integrity_check;`
+  - `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+  - Moved idea → prd (0 open questions)
+
+### #267 PRD (session cbf665c2)
+- `SELECT id, lane_id, title, length(description) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=267;`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.schema tickets`
+- `SELECT description, '---', branch_name, worktree_path, external_links_json FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `SELECT substr(description, -600), '|', external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=266;`
+- `SELECT images_json FROM tickets WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';`
+- `SELECT quote(images_json) FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `SELECT lane_id, quote(images_json) FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json = json_insert(COALESCE(images_json,'[]'),'$[#]','<attachments>/a2b40657-b3ee-4ff5-b48c-9db8da466d87/4ef90eed-5ccb-468e-8f85-03d25ddcb74a/PRD-t267-api-keys-settings.md'), lane_id = 'in-development', updated_at = '2026-12-14T23:42:02.000Z' WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, images_json, branch_name, worktree_path FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- Moved prd → in-development (0 open questions)
+
+### #267 In Development (session dd961259)
+- `bun run test-app --ticket a2b40657-b3ee-4ff5-b48c-9db8da466d87` — script's own `.backup` of live DB + `SELECT` of the ticket's `agent_run_json` spaceId; isolated copy only: scan-path `UPDATE` on `user_paths`
+- `SELECT id, lane_id, move_to_lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=267;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET move_to_lane_id = 'prd', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87' AND lane_id = 'in-development';`
+- `UPDATE tickets SET lane_id = 'prd', pull_request_url = '<pr-url>', pull_request_state = 'open', updated_at = '<now>' WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id = 'a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- Moved in-development → prd (Next Lane rule "always → prd"; 0 open questions)
+
+### #267 PRD re-entry (session 3e53835c)
+- `SELECT id, lane_id, title, length(description), updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=267;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT * FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('in-development','prd');`
+- `SELECT lane_id, move_to_lane_id, branch_name, worktree_path, pull_request_url, pull_request_state, images_json FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `SELECT substr(description, -700) FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- No writes: PRD attachment file refreshed in place (images_json unchanged); ticket left in prd pending open question
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, quote(move_to_lane_id), updated_at FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- Moved prd → in-pr, cleared move_to_lane_id (user answer via orchestrator)
