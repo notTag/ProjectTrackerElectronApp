@@ -1667,3 +1667,13 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, labels_json, branch_name, worktree_path, length(description) FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - Moved idea → prd (Product Requirements Document)
+
+### #279 Product Requirements Document (session 7a5cf309)
+- `SELECT id, lane_id, length(description), substr(description,1,300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=279;`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT name FROM pragma_table_info('tickets');`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, branch_name, worktree_path FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
+- Moved prd → in-development (In Development)
