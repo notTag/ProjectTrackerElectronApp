@@ -89,6 +89,30 @@ button.workflow-label:focus-visible {
   gap: 6px;
 }
 
+button.default-star-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  min-height: 0;
+  width: auto;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.default-star-toggle:hover .default-workflow-star {
+  stroke: var(--color-accent-yellow);
+}
+
+button.default-star-toggle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 .workflows-list .theme-option,
 .workflow-rename {
   flex: 1 1 160px;

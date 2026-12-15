@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import DefaultWorkflowStar from '@/components/DefaultWorkflowStar.vue'
 import { activeWorkflow, boardWorkflows, workflowBlockedTitle, workflowNameProblem } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -97,12 +98,13 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
         :aria-checked="workflow.id === active.id"
         @click="select(workflow.id)"
       >
-        <span class="theme-name">
+        <span
+          class="theme-name"
+          :title="workflow.id === board.defaultWorkflowId ? 'The board opens on this workflow' : undefined"
+        >
+          <DefaultWorkflowStar :filled="workflow.id === board.defaultWorkflowId" />
           {{ workflow.name }}
           <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
-          <span v-if="workflow.id === board.defaultWorkflowId" class="full-auto-badge" title="The board opens on this workflow">
-            Default
-          </span>
         </span>
         <span v-if="workflow.id === active.id" class="theme-check">✓</span>
       </button>
