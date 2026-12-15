@@ -1351,3 +1351,13 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='6c0db96b-8646-4942-9ab9-f72db5f9baef';`
 - `SELECT substr(description,-330) FROM tickets WHERE id='6c0db96b-8646-4942-9ab9-f72db5f9baef';`
 - Moved prd → in-development (0 open questions)
+
+### #272 In Development (session 3e752934)
+- `SELECT project_path, count(*) FROM tickets GROUP BY project_path ORDER BY 2 DESC LIMIT 4;` (isolated test-app DB copy)
+- `SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=272;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='6c0db96b-8646-4942-9ab9-f72db5f9baef' AND lane_id='in-development';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='6c0db96b-8646-4942-9ab9-f72db5f9baef';`
+- Moved in-development → in-pr (0 open questions)
