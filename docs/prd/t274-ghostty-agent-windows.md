@@ -47,6 +47,11 @@ each launch ends with `activate`, stealing focus from whatever the user is doing
   default blank window. Update the comment above `LAUNCH_WITHOUT_DEFAULT_WINDOW` that says `activate` then
   brings the window forward (no longer true for Ghostty). Tab-focus script (`TAB_FOCUS_MATCHES.ghostty`, #273)
   keeps its `activate` — focusing is its job.
+- **Implementation note (In Development).** Live test showed Ghostty raises itself a moment after any
+  `new window` / `new tab`, with or without `activate`. The script now records
+  `path to frontmost application` before the launch, waits (≤1s, Ghostty's own `frontmost`) for Ghostty to
+  come forward, and re-activates the recorded app after `end tell`. Verified: Finder stayed frontmost across a
+  new window, a tab into an existing window and a second role window.
 - **Lifetime.** Map lives in memory like #53; app restart → fresh windows.
 
 ## Tests

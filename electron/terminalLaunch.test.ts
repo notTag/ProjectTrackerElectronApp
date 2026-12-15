@@ -188,10 +188,10 @@ describe('Ghostty window reuse', () => {
 
   it('returns the window id so the next launch can reuse it', () => {
     const lines = scriptLines(ghosttyOsascriptArgs('/tmp/project', tabs('claude one')))
-    const returnIndex = lines.indexOf('return id of targetWindow')
-    expect(returnIndex).toBeGreaterThan(lines.lastIndexOf('end repeat'))
-    expect(lines[returnIndex - 1]).toBe('try')
-    expect(lines[returnIndex + 2]).toBe('return ""')
+    const readIdIndex = lines.indexOf('set targetWindowId to id of targetWindow')
+    expect(lines[readIdIndex - 2]).toBe('set targetWindowId to ""')
+    expect(lines[readIdIndex - 1]).toBe('try')
+    expect(lines.at(-2)).toBe('return targetWindowId')
   })
 })
 
@@ -218,8 +218,7 @@ describe('single-ticket launches', () => {
 
   it.each([
     ['Terminal', terminalOsascriptArgs, 'set newTab to do script (item 1 of argv)'],
-    ['iTerm2', itermOsascriptArgs, 'set targetWindow to (create window with default profile)'],
-    ['Ghostty', ghosttyOsascriptArgs, 'set targetWindow to new window with configuration surfaceConfig']
+    ['iTerm2', itermOsascriptArgs, 'set targetWindow to (create window with default profile)']
   ])('%s launches without a default window and activates only after making its own', (_name, build, makesWindow) => {
     const lines = scriptLines(build('/tmp/project', singleTab))
     const tellIndex = lines.findIndex((line) => line.startsWith('tell application'))
@@ -228,6 +227,16 @@ describe('single-ticket launches', () => {
     expect(makesWindowIndex).toBeGreaterThan(tellIndex)
     expect(lines.indexOf('activate')).toBeGreaterThan(makesWindowIndex)
     expect(lines.filter((line) => line === 'activate')).toHaveLength(1)
+  })
+
+  it('Ghostty launches without a default window and hands the focus back (#274)', () => {
+    const lines = scriptLines(ghosttyOsascriptArgs('/tmp/project', singleTab, 'window-42'))
+    const tellIndex = lines.indexOf('tell application "Ghostty"')
+    expect(lines[tellIndex + 1]).toBe('launch')
+    const handFocusBackIndex = lines.indexOf('tell application previousFrontmostApp to activate')
+    expect(lines[1]).toBe('set previousFrontmostApp to (path to frontmost application as text)')
+    expect(handFocusBackIndex).toBeGreaterThan(lines.lastIndexOf('end tell'))
+    expect(lines.filter((line) => /\bactivate\b/.test(line))).toEqual(['tell application previousFrontmostApp to activate'])
   })
 })
 
