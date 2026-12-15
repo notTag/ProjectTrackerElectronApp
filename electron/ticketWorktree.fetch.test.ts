@@ -78,6 +78,16 @@ describe('freshMainRef fetch', () => {
     expect(fetchCount()).toBe(2)
   })
 
+  it('retries a prune that found packed-refs locked', async () => {
+    const { runner, fetchCount } = fakeRunner([
+      async () => {
+        throw gitFailure("error: Unable to create '/repo/.git/packed-refs.lock': File exists.")
+      }
+    ])
+    await expect(freshMainRef('/repo-packed-refs', runner)).resolves.toBe('origin/main')
+    expect(fetchCount()).toBe(2)
+  })
+
   it('gives up after three ref-lock failures', async () => {
     const lockRace = async () => {
       throw gitFailure(LOCK_RACE_STDERR)

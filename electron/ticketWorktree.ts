@@ -88,7 +88,7 @@ export const repositoryRootOf = async (projectPath: string, runner = localRunner
 
 const LOCAL_DEFAULT_BRANCH = 'main'
 
-const REF_LOCK_RACE_MARKERS = ['cannot lock ref', 'unable to update local ref']
+const REF_LOCK_RACE_MARKERS = ['cannot lock ref', 'unable to update local ref', ".lock': File exists"]
 const FETCH_RETRY_DELAYS_MS = [250, 750]
 const fetchQueues = new Map<string, Promise<void>>()
 
@@ -123,13 +123,6 @@ const fetchOrigin = async (repositoryRoot: string, runner: MachineRunner) => {
   }
 }
 
-// New ticket branches start from the remote's default branch as of right now,
-// never from whatever the main checkout happens to have checked out. Every Auto
-// Run fetches, and arrivals in the same lane run concurrently, so fetches of one
-// repository on one machine queue behind each other: git aborts a fetch whose
-// remote-tracking ref another writer moved mid-update ("cannot lock ref"), and
-// agents pushing from worktrees still race it, hence the retry. A project with
-// no origin has nothing to fetch, so its local main is the freshest main there is.
 export const freshMainRef = async (repositoryRoot: string, runner = localRunner): Promise<string> => {
   const git = gitOn(runner)
   const gitSucceeds = gitSucceedsOn(runner)
