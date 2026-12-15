@@ -501,7 +501,11 @@ button.workflow-label:focus-visible {
   z-index: 1;
 }
 
-.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried):hover::before {
+.ticket-at-rest::before {
+  transition: none;
+}
+
+.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried, .ticket-at-rest):hover::before {
   top: calc(var(--ui-card-hover-grow, 5) * -0.5%);
   bottom: calc(var(--ui-card-hover-grow, 5) * -0.5%);
 }
