@@ -1489,3 +1489,12 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','273-clos
 - `SELECT lane_id FROM tickets WHERE id='903d44a8-4d2b-4abb-84de-e26ee0316bfc';`
 - `PRAGMA integrity_check;`
 - Moved prd → in-development (0 open questions)
+
+### #277 In Development (session 30a1a544)
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 277;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='903d44a8-4d2b-4abb-84de-e26ee0316bfc' AND lane_id='in-development'; SELECT changes();`
+- `SELECT lane_id FROM tickets WHERE id='903d44a8-4d2b-4abb-84de-e26ee0316bfc';`
+- `PRAGMA integrity_check;`
+- Moved in-development → in-pr (0 open questions)
