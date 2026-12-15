@@ -1338,3 +1338,9 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `SELECT * FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='in-pr';`
 - `SELECT next_lane_rules_json, move_rules, move_rules_passed_lane_id, ready_lane_id FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
 - No writes: PR #303 merged 2026-12-15T01:03:04Z; ticket rule `[{"rule":"always","laneId":"prd"}]` bounced it in-pr → prd. Left in prd pending user answer
+- `SELECT quote(next_lane_rules_json), quote(move_to_lane_id), count(*) FROM tickets GROUP BY 1,2 ORDER BY 3 DESC LIMIT 6;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-dev', next_lane_rules_json=NULL, move_to_lane_id=NULL, updated_at='<now>' WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, quote(next_lane_rules_json), quote(move_to_lane_id), updated_at FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- Moved prd → in-dev, cleared ticket Next Lane rule (user answer)
