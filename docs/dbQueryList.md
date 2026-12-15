@@ -1686,3 +1686,13 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - Moved in-development → in-pr (Merge Request Review)
+
+### #279 Merge Request Review (session 42530bed)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=279;`
+- `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
+- Isolated test-app copy only: `UPDATE tickets SET agent_run_json=NULL WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND agent_run_json LIKE '%"status":"running"%';` (unlocks the workflow picker for the screenshot)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/312', updated_at='<now>' WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
+- `PRAGMA integrity_check;`
+- `SELECT pull_request_url, lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
