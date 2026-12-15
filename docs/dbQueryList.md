@@ -1671,3 +1671,13 @@ COMMIT;
 - `SELECT lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`
 - `PRAGMA integrity_check;`
 - Moved idea → prd (Product Requirements Document)
+
+### #278 Product Requirements Document (session 41214b75)
+- `PRAGMA table_info(tickets);`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT lane_id, branch_name, worktree_path, external_links_json, substr(description,-400) FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-development', updated_at='2026-12-15T19:49:23.000Z' WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819' AND lane_id='prd';`
+- `SELECT lane_id FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`
+- `PRAGMA integrity_check;`
+- PRD already present from Idea lane; no design needed. Moved prd → in-development (In Development)
