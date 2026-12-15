@@ -17,11 +17,11 @@ const PROVIDER_PATHS: Record<ApiKeyProvider, string> = {
   jev: LETTER_J
 }
 
-withDefaults(defineProps<{ provider: ApiKeyProvider; size?: number | string }>(), { size: 16 })
+defineProps<{ provider: ApiKeyProvider }>()
 </script>
 
 <template>
-  <svg :width="size" :height="size" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
     <path :d="PROVIDER_PATHS[provider]" />
   </svg>
 </template>

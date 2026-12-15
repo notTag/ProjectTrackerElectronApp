@@ -146,21 +146,9 @@ const listGeminiModels = async (apiKey?: string) => {
   return geminiModelIds(await fetchJson(GEMINI_MODELS_URL, { 'x-goog-api-key': apiKey }))
 }
 
-const bearer = (apiKey: string) => ({ Authorization: `Bearer ${apiKey}` })
-
-const listOpenaiModels = async (apiKey?: string) => {
+const listBearerModels = async (url: string, parseModelIds: (body: unknown) => string[], apiKey?: string) => {
   if (!apiKey) return []
-  return openaiModelIds(await fetchJson(OPENAI_MODELS_URL, bearer(apiKey)))
-}
-
-const listXaiModels = async (apiKey?: string) => {
-  if (!apiKey) return []
-  return xaiModelIds(await fetchJson(XAI_MODELS_URL, bearer(apiKey)))
-}
-
-const listJevModels = async (apiKey?: string) => {
-  if (!apiKey) return []
-  return jevModelIds(await fetchJson(JEV_MODELS_URL, bearer(apiKey)))
+  return parseModelIds(await fetchJson(url, { Authorization: `Bearer ${apiKey}` }))
 }
 
 export const detectModels = async (homeDirectory: string, keys: DetectionKeys): Promise<ModelDetection> => {
@@ -169,9 +157,9 @@ export const detectModels = async (homeDirectory: string, keys: DetectionKeys): 
     orNothing(listOpencodeModels(homeDirectory)),
     orNothing(listAnthropicModels(keys.anthropic)),
     orNothing(listGeminiModels(keys.gemini)),
-    orNothing(listOpenaiModels(keys.openai)),
-    orNothing(listXaiModels(keys.xai)),
-    orNothing(listJevModels(keys.jev))
+    orNothing(listBearerModels(OPENAI_MODELS_URL, openaiModelIds, keys.openai)),
+    orNothing(listBearerModels(XAI_MODELS_URL, xaiModelIds, keys.xai)),
+    orNothing(listBearerModels(JEV_MODELS_URL, jevModelIds, keys.jev))
   ])
   const models = modelsByAgent({ codex, opencode, anthropic, gemini, openai, xai, jev })
   return { models, fetchedAt: new Date().toISOString() }
