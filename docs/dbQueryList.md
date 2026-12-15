@@ -1328,3 +1328,13 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, quote(move_to_lane_id), updated_at FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
 - Moved prd → in-pr, cleared move_to_lane_id (user answer via orchestrator)
+
+### #271 Idea (session 6a725bd9)
+- `SELECT * FROM tickets WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, labels_json, branch_name, worktree_path, substr(description,1,600) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id IN ('prd','in-development') AND description<>'' ORDER BY updated_at DESC LIMIT 1;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = CAST(readfile('<scratchpad>/t271-description.md') AS TEXT), labels_json = '["ui","settings","cleanup"]', branch_name = 't271-settings-workflow-default', worktree_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t271', lane_id = 'prd', updated_at = '<now>' WHERE id = 'c5a5b49e-2f13-43cc-a219-b208d3cd4637' AND lane_id = 'idea';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, labels_json, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637';`
+- Moved idea → prd (0 open questions)
