@@ -8,6 +8,7 @@ import {
   type BoardFilterControl,
   type SwimLane
 } from '@/shared/projectTypes'
+import DefaultWorkflowStar from '@/components/DefaultWorkflowStar.vue'
 import { useBoardContext } from './boardContext'
 
 const props = defineProps<{
@@ -27,6 +28,7 @@ const { board, laneColumns, projectPath, laneIsHidden, toggleLaneVisibility, sho
   useBoardContext()
 
 const activeWorkflowSummary = computed(() => activeWorkflow(board.value))
+const activeWorkflowIsDefault = computed(() => activeWorkflowSummary.value.id === board.value.defaultWorkflowId)
 const activeWorkflowTicketTotal = computed(() => activeWorkflowTickets(board.value).length)
 const filterQueryInput = ref<HTMLInputElement | null>(null)
 const laneFilterMenuOpen = ref(false)
@@ -107,6 +109,7 @@ defineExpose({
 <template>
   <section class="board-filters">
     <button type="button" class="workflow-label" title="Browse, switch and create workflows" @click="emit('openWorkflows')">
+      <DefaultWorkflowStar :filled="activeWorkflowIsDefault" />
       {{ activeWorkflowSummary.name }}
       <span v-if="activeWorkflowSummary.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
     </button>

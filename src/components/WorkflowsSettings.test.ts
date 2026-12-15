@@ -124,16 +124,33 @@ describe('WorkflowsSettings rename', () => {
 })
 
 describe('WorkflowsSettings default workflow', () => {
-  it('badges the default row and offers Set as default on the others', () => {
+  it('stars the default row solid and every other row hollow', () => {
     const { settings } = mountSettings(releaseFlow.id)
 
-    expect(settings.find('[aria-label="Set dev flow as default"]').exists()).toBe(true)
-    expect(settings.find('[aria-label="Set Release Flow as default"]').exists()).toBe(false)
-    const badges = settings.findAll('.full-auto-badge')
-    expect(badges.map((badge) => badge.text())).toEqual(['Default'])
+    const defaultToggle = settings.get('[aria-label="Clear default (Release Flow)"]')
+    const otherToggle = settings.get('[aria-label="Set dev flow as default"]')
+    expect(defaultToggle.attributes('aria-pressed')).toBe('true')
+    expect(otherToggle.attributes('aria-pressed')).toBe('false')
+    expect(settings.findAll('.default-workflow-star.filled')).toHaveLength(1)
+    expect(defaultToggle.find('.default-workflow-star.filled').exists()).toBe(true)
+    expect(otherToggle.find('.default-workflow-star.filled').exists()).toBe(false)
   })
 
-  it('sets the clicked workflow as the default', async () => {
+  it('shows no Default badge or Set as default button', () => {
+    const { settings } = mountSettings(releaseFlow.id)
+
+    expect(settings.find('.full-auto-badge').exists()).toBe(false)
+    expect(settings.text()).not.toContain('Set as default')
+  })
+
+  it('stars every row hollow when no default is set', () => {
+    const { settings } = mountSettings()
+
+    expect(settings.findAll('.default-workflow-star')).toHaveLength(2)
+    expect(settings.findAll('.default-workflow-star.filled')).toHaveLength(0)
+  })
+
+  it('sets the default when a hollow star is clicked', async () => {
     const { settings, setDefaultWorkflow } = mountSettings()
 
     await settings.get('[aria-label="Set Release Flow as default"]').trigger('click')
@@ -141,7 +158,7 @@ describe('WorkflowsSettings default workflow', () => {
     expect(setDefaultWorkflow).toHaveBeenCalledWith(projectPath, releaseFlow.id)
   })
 
-  it('clears the default when its Default badge is clicked', async () => {
+  it('clears the default when its solid star is clicked', async () => {
     const { settings, setDefaultWorkflow } = mountSettings(releaseFlow.id)
 
     await settings.get('[aria-label="Clear default (Release Flow)"]').trigger('click')
