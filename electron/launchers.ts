@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 
 import { ghosttyOsascriptArgs, itermOsascriptArgs, terminalOsascriptArgs } from './terminalLaunch.js'
+import { readActiveSpaceId } from './spaces.js'
+import { isOrchestratorTabTitle } from '../src/shared/orchestrator.js'
 import type { TerminalTab } from '../src/shared/projectTypes.js'
 
 // Hand a folder to a macOS app via Launch Services. Resolves on a successful
@@ -36,19 +38,46 @@ export const openTerminalWithCommands = (projectPath: string, tabs: TerminalTab[
 export const openItermWithCommands = (projectPath: string, tabs: TerminalTab[]) =>
   run('osascript', itermOsascriptArgs(projectPath, tabs))
 
-// #53: in memory only, so an app restart starts a fresh window.
-let ghosttyWindowId = ''
-let ghosttyLaunchQueue: Promise<unknown> = Promise.resolve()
+type GhosttyWindowRole = 'ticket' | 'orchestrator'
 
+export const ghosttyWindowKey = (projectPath: string, spaceId: number | null, role: GhosttyWindowRole) =>
+  `${projectPath}|${spaceId ?? 'none'}|${role}`
+
+const tabsByRole = (tabs: TerminalTab[]): [GhosttyWindowRole, TerminalTab[]][] => [
+  ['ticket', tabs.filter((tab) => !isOrchestratorTabTitle(tab.title))],
+  ['orchestrator', tabs.filter((tab) => isOrchestratorTabTitle(tab.title))]
+]
+
+type GhosttyLauncherDependencies = {
+  runOsascript: (args: string[]) => Promise<string>
+  readActiveSpaceId: () => Promise<number | null>
+}
+
+// #53: window ids live in memory only, so an app restart starts fresh windows.
 // Launches run one at a time so two back-to-back handoffs can't both miss the
 // stored id and open two windows. A failed launch still rejects to its caller
 // but doesn't stall the queue.
 // ponytail: one global queue. Launches are rare and each takes about 1s, so serializing them costs nothing.
-export const openGhosttyWithCommands = (projectPath: string, tabs: TerminalTab[]) => {
-  const launch = ghosttyLaunchQueue.then(async () => {
-    const args = ghosttyOsascriptArgs(projectPath, tabs, ghosttyWindowId)
-    ghosttyWindowId = await run('osascript', args)
-  })
-  ghosttyLaunchQueue = launch.catch(() => undefined)
-  return launch
+export const createGhosttyLauncher = ({ runOsascript, readActiveSpaceId }: GhosttyLauncherDependencies) => {
+  const windowIdByKey = new Map<string, string>()
+  let launchQueue: Promise<unknown> = Promise.resolve()
+
+  return (projectPath: string, tabs: TerminalTab[]) => {
+    const launch = launchQueue.then(async () => {
+      const spaceId = await readActiveSpaceId()
+      for (const [role, roleTabs] of tabsByRole(tabs)) {
+        if (roleTabs.length === 0) continue
+        const key = ghosttyWindowKey(projectPath, spaceId, role)
+        const args = ghosttyOsascriptArgs(projectPath, roleTabs, windowIdByKey.get(key))
+        windowIdByKey.set(key, await runOsascript(args))
+      }
+    })
+    launchQueue = launch.catch(() => undefined)
+    return launch
+  }
 }
+
+export const openGhosttyWithCommands = createGhosttyLauncher({
+  runOsascript: (args) => run('osascript', args),
+  readActiveSpaceId
+})

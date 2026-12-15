@@ -30,6 +30,9 @@ export const steppedOrchestratorPoll = (lane: SwimLane, step: -1 | 1): Partial<S
 
 const ORCHESTRATOR_TAB_TITLE_PREFIX = 'AUTORUN-ORCHESTRATOR-'
 
+export const isOrchestratorTabTitle = (title: string | undefined): boolean =>
+  title?.startsWith(ORCHESTRATOR_TAB_TITLE_PREFIX) ?? false
+
 // main drops titles over 200 UTF-16 units; 100 code points stays under that
 // even when every one is a surrogate pair.
 const ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS = 100
