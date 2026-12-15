@@ -1558,3 +1558,13 @@ PRAGMA integrity_check;
 - Pre-merge: `SELECT agent_run_json FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 277;`
 - Post-merge: `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='903d44a8-4d2b-4abb-84de-e26ee0316bfc' AND lane_id='in-pr'; SELECT changes();`
 - Post-merge: `PRAGMA integrity_check;`
+
+### #274 Post-merge (session cfe12367)
+```sql
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=274;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='2026-12-15T08:04:07.000Z' WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e' AND lane_id='in-pr';
+SELECT lane_id FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
+PRAGMA integrity_check;
+```
+- Moved in-pr → in-dev (In Dev Env) after PR #308 merged
