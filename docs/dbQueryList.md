@@ -1471,3 +1471,17 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','273-clos
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='237195e3-226c-4e14-93dc-9f69f6527518';`
 - Moved idea → prd (0 open questions)
+
+### #276 PRD lane (session ef0b65f0)
+- `SELECT number, length(prd), substr(prd,1,80), prd_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;` (failed: no such column)
+- `PRAGMA table_info(tickets);`
+- `SELECT lane_id, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;`
+- `SELECT lane_id, external_links_json, length(description), full_auto FROM tickets WHERE id='237195e3-226c-4e14-93dc-9f69f6527518';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT images_json FROM tickets WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';`
+- `SELECT images_json FROM tickets WHERE id='237195e3-226c-4e14-93dc-9f69f6527518';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=json_array('<attachments>/237195e3-226c-4e14-93dc-9f69f6527518/3c9113a1-7f4d-4d99-a753-b1cf6d40fd3c/PRD-t276-multiple-instances.md'), lane_id='in-development', updated_at='2026-12-15T07:48:28.000Z' WHERE id='237195e3-226c-4e14-93dc-9f69f6527518' AND lane_id='prd';`
+- `SELECT lane_id, images_json, branch_name, worktree_path FROM tickets WHERE id='237195e3-226c-4e14-93dc-9f69f6527518';`
+- `PRAGMA integrity_check;`
+- Attached PRD, moved prd → in-development (0 open questions)
