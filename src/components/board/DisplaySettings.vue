@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { reactive } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
 import {
-  activeWorkflow,
-  boardWorkflows,
-  workflowBlockedTitle,
   BOARD_FILTER_CONTROLS,
   toggleCardField,
   toggleFilterControl,
@@ -20,9 +17,6 @@ import { useBoardContext } from './boardContext'
 const emit = defineEmits<{ filterControlHidden: [control: BoardFilterControl] }>()
 
 const {
-  store,
-  projectPath,
-  board,
   laneColumns,
   preferences,
   savePreferences,
@@ -31,23 +25,6 @@ const {
   showsFilterControl,
   laneTicketTotal
 } = useBoardContext()
-
-const workflows = computed(() => boardWorkflows(board.value))
-const activeWorkflowId = computed(() => activeWorkflow(board.value).id)
-const runningItems = computed(() => store.boardRunningItems(projectPath.value))
-const agentsRunning = computed(() => runningItems.value.length > 0)
-const workflowSelectTitle = computed(() =>
-  agentsRunning.value ? workflowBlockedTitle('Switching workflows', runningItems.value) : 'Switch swim lane workflow'
-)
-
-const switchWorkflowTo = async (select: HTMLSelectElement) => {
-  const pickedWorkflowId = select.value
-  select.value = activeWorkflowId.value
-  await store.switchWorkflow(projectPath.value, pickedWorkflowId)
-}
-
-const setDefaultWorkflowTo = (select: HTMLSelectElement) =>
-  store.setDefaultWorkflow(projectPath.value, select.value || null)
 
 // A hidden control can't be undone from the filter bar, so its filter is cleared with it.
 const toggleFilterControlOnBoard = (control: BoardFilterControl) => {
@@ -94,33 +71,6 @@ const toggleLaneFieldOnBoard = (field: LaneModalField) => savePreferences(toggle
 </script>
 
 <template>
-  <label class="display-workflow">
-    <span class="eyebrow">Workflow</span>
-    <select
-      :value="activeWorkflowId"
-      :disabled="agentsRunning"
-      :title="workflowSelectTitle"
-      @change="switchWorkflowTo($event.target as HTMLSelectElement)"
-    >
-      <option v-for="workflow in workflows" :key="workflow.id" :value="workflow.id">
-        {{ workflow.name }}{{ workflow.unsaved ? ' •' : '' }}
-      </option>
-    </select>
-  </label>
-  <label class="display-workflow">
-    <span class="eyebrow">Default workflow</span>
-    <select
-      :value="board.defaultWorkflowId ?? ''"
-      title="The workflow this board opens on"
-      @change="setDefaultWorkflowTo($event.target as HTMLSelectElement)"
-    >
-      <option value="">None</option>
-      <option v-for="workflow in workflows" :key="workflow.id" :value="workflow.id">{{ workflow.name }}</option>
-    </select>
-  </label>
-
-  <hr />
-
   <details class="modal-section" :open="sectionsOpen.dashboard" @toggle="rememberSectionOpen('dashboard', $event)">
     <summary class="eyebrow">
       Ticket Dashboard
