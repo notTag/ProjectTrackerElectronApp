@@ -44,6 +44,7 @@ import {
 import { firstCommitDay, metricWindows, prCounts, pullRequestTimestamps, runningAgentsByProject } from './metrics.js'
 import { createProject } from './newProject.js'
 import { openProjectIn } from './openIn.js'
+import { TERMINAL_TARGETS } from '../src/shared/openInTargets.js'
 import {
   defaultConfigHostLister,
   readMachineSettings,
@@ -71,6 +72,7 @@ import {
   WARP_LAUNCH_CONFIG_PREFIX,
   WARP_TAB_CONFIG_PREFIX,
   WARP_WINDOW_COUNT_ARGS,
+  focusTabOsascriptArgs,
   orchestratorTab,
   missingTitleMeansGone,
   tabLiveness,
@@ -119,6 +121,7 @@ import {
   type AgentRetryEvent,
   type AutoRunTicketLaunch,
   type GithubPullRequest,
+  type TabFocusResult,
   type TerminalTab,
   type SwimLane,
   type TicketWritePatch,
@@ -1149,6 +1152,23 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const listing = await run('osascript', listArgs).catch(() => undefined)
       const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
       return tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
+    },
+
+    'terminal:focus-tab': async (payload): Promise<TabFocusResult> => {
+      const { targetId, title } = (payload ?? {}) as { targetId?: unknown; title?: unknown }
+      const isTerminalTarget = TERMINAL_TARGETS.some((target) => target.id === targetId)
+      if (!isTerminalTarget || typeof targetId !== 'string' || typeof title !== 'string') {
+        throw new Error('Invalid tab focus.')
+      }
+      if (process.platform !== 'darwin') return 'unsupported'
+      if (targetId === 'warp') {
+        await run('open', ['-a', 'Warp'])
+        return 'focused'
+      }
+      const focusArgs = focusTabOsascriptArgs(targetId, title)
+      if (!focusArgs) return 'unsupported'
+      const focusResult = await run('osascript', focusArgs)
+      return focusResult === 'focused' ? 'focused' : 'not-found'
     },
 
     // Computed live on every call: nothing is cached or stored, so an open of the

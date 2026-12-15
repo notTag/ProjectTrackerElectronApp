@@ -329,6 +329,12 @@ export const projectTrackerApi = {
   terminalTabsAlive(targetId: string, titles: string[]) {
     return bridge().terminalTabsAlive(targetId, titles)
   },
+  canFocusTerminalTab(): boolean {
+    return Boolean(window.projectTracker?.focusTerminalTab)
+  },
+  focusTerminalTab(targetId: string, title: string) {
+    return bridge().focusTerminalTab!(targetId, title)
+  },
 
   readProjectReadme(path: string) {
     return bridge().readProjectReadme(path)
