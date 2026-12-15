@@ -1338,3 +1338,13 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, labels_json, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637';`
 - Moved idea → prd (0 open questions)
+
+### #271 PRD (session e1ea0eef)
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT images_json FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `SELECT lane_id, move_to_lane_id, images_json FROM tickets WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json = json_insert(images_json, '$[#]', '<attachments>/c5a5b49e-2f13-43cc-a219-b208d3cd4637/e55fa7a1-7709-4a7f-9dfe-756941e7164c/PRD-t271-settings-workflow-default.md'), lane_id='in-development', updated_at='<now>' WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, branch_name, worktree_path, images_json FROM tickets WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637';`
+- PRD attached; moved prd → in-development (0 open questions)
