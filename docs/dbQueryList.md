@@ -1599,3 +1599,17 @@ SELECT lane_id FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
 PRAGMA integrity_check;
 ```
 - Moved in-pr → in-dev (In Dev Env) after PR #308 merged
+
+### #275 Merge Request Review (session e6075e0c)
+- `SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=275;` (ownership check, start)
+- `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url, pull_request_state FROM tickets WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/311', updated_at='<now>' WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1';`
+- `PRAGMA integrity_check;`
+- `SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=275;` (ownership check, pre-merge)
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1' AND lane_id='in-pr';`
+- `PRAGMA integrity_check;`
+- Moved in-pr → in-dev (In Dev Env) after PR #311 merged
