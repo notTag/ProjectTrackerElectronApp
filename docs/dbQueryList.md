@@ -1348,3 +1348,12 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, branch_name, worktree_path, images_json FROM tickets WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637';`
 - PRD attached; moved prd → in-development (0 open questions)
+
+### #271 In Development (session 77bfb5e6)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 271;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637' AND lane_id='in-development';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, updated_at FROM tickets WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637';`
+- Moved in-development → in-pr; PR #304 (0 open questions)
