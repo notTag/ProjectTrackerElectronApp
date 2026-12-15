@@ -27,10 +27,11 @@ const devServerUrl = process.env.VITE_DEV_SERVER_URL
 const bundledPagePath = path.join(app.getAppPath(), 'out/renderer/index.html')
 const appPageUrl = devServerUrl ?? pathToFileURL(bundledPagePath).href
 
-let mainWindow: BrowserWindow | null = null
 // Runs recorded as running before this moment belong to a process that is gone.
 const APP_STARTED_AT = new Date().toISOString()
 let stateRepository: StateRepository
+const windowRepositories = new Map<Electron.WebContents, StateRepository>()
+const NEW_WINDOW_OFFSET = 24
 
 app.setName(APP_NAME)
 
@@ -71,8 +72,30 @@ const getIconPath = () => path.join(app.getAppPath(), 'assets/app-icon.png')
 const assertTrustedSender = (event: Electron.IpcMainInvokeEvent) =>
   assertTrustedSenderUrl(event.senderFrame?.url, appPageUrl)
 
+const cascadedPosition = () => {
+  const anchorWindow = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().at(-1)
+  if (!anchorWindow) return {}
+  const [x, y] = anchorWindow.getPosition()
+  return { x: x + NEW_WINDOW_OFFSET, y: y + NEW_WINDOW_OFFSET }
+}
+
+const repositoryOf = (sender: Electron.WebContents) => {
+  const repository = windowRepositories.get(sender)
+  if (!repository) throw new Error('No repository for this window.')
+  return repository
+}
+
+const windowOf = ({ repository }: CallContext) => {
+  for (const [webContents, windowRepository] of windowRepositories) {
+    if (windowRepository === repository) return BrowserWindow.fromWebContents(webContents)
+  }
+  return null
+}
+
 const createWindow = async () => {
-  mainWindow = new BrowserWindow({
+  const repository = new StateRepository(app.getPath('userData'))
+  const window = new BrowserWindow({
+    ...cascadedPosition(),
     width: 1280,
     height: 840,
     minWidth: 960,
@@ -93,25 +116,31 @@ const createWindow = async () => {
       backgroundThrottling: !testInstance
     }
   })
-  if (testInstance) void showOnOriginSpace(mainWindow, originSpaceIdFrom(process.env), screen)
+  const { webContents } = window
+  windowRepositories.set(webContents, repository)
+  window.on('closed', () => {
+    windowRepositories.get(webContents)?.close()
+    windowRepositories.delete(webContents)
+  })
+  if (testInstance) void showOnOriginSpace(window, originSpaceIdFrom(process.env), screen)
 
-  mainWindow.webContents.on('found-in-page', (_event, result) => {
-    mainWindow?.webContents.send('page-find:result', { activeMatchOrdinal: result.activeMatchOrdinal, matches: result.matches, finalUpdate: result.finalUpdate })
+  webContents.on('found-in-page', (_event, result) => {
+    webContents.send('page-find:result', { activeMatchOrdinal: result.activeMatchOrdinal, matches: result.matches, finalUpdate: result.finalUpdate })
   })
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  webContents.setWindowOpenHandler(({ url }) => {
     if (isWebUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
 
-  mainWindow.webContents.on('will-navigate', (event, url) => {
+  webContents.on('will-navigate', (event, url) => {
     if (isAppPageUrl(url, appPageUrl)) return
 
     event.preventDefault()
     if (isWebUrl(url)) void shell.openExternal(url)
   })
 
-  await mainWindow.loadURL(appPageUrl)
+  await window.loadURL(appPageUrl)
 }
 
 // The menu is built before the repository exists, so both handlers guard it.
@@ -160,6 +189,8 @@ const configureApplicationMenu = () => {
       {
         label: 'File',
         submenu: [
+          { label: 'New Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => void createWindow() },
+          { type: 'separator' },
           { label: 'Back Up Database Now', click: backUpDatabaseNow },
           { label: 'Show Backups in Finder', click: showBackupsInFinder },
           { type: 'separator' },
@@ -270,24 +301,26 @@ const registerIpc = () => {
     attachmentsRoot,
     startedAt: APP_STARTED_AT,
     databasePath,
-    pickDirectory: async () => {
+    pickDirectory: async (caller) => {
       const options = {
         title: 'Choose a project folder',
         properties: ['openDirectory', 'createDirectory']
       } satisfies Electron.OpenDialogOptions
-      const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+      const owner = windowOf(caller)
+      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
       if (result.canceled || result.filePaths.length === 0) return null
       return result.filePaths[0]
     },
     writeClipboard: (text) => clipboard.writeText(text),
     openPath: (folderPath) => shell.openPath(folderPath),
-    pickSavePath: async (defaultName, format) => {
+    pickSavePath: async (defaultName, format, caller) => {
       const options = {
         title: 'Save report',
         defaultPath: path.join(app.getPath('downloads'), defaultName),
         filters: [{ name: format.toUpperCase(), extensions: [format] }]
       } satisfies Electron.SaveDialogOptions
-      const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+      const owner = windowOf(caller)
+      const result = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
       return result.canceled || !result.filePath ? null : result.filePath
     },
     renderPdf: async (html) => {
@@ -320,7 +353,7 @@ const registerIpc = () => {
         if (!sender.isDestroyed()) sender.send(channel, message)
       }
       const context: CallContext = {
-        repository: stateRepository,
+        repository: repositoryOf(sender),
         onAgentRetry: (notice) => sendIfOpen('ticket:agent-retry', notice),
         onScanProgress: (progress) => sendIfOpen('projects:scan-progress', progress),
         onPageGone: (listener) => watchPageGone(sender, listener)
@@ -361,10 +394,8 @@ app.whenReady().then(async () => {
   await createWindow()
 
   setInterval(() => {
-    const window = mainWindow
-    const windowIsOpen = window !== null && !window.isDestroyed()
-    if (windowIsOpen && stateRepository.hasExternalChanges()) {
-      window.webContents.send('project-state:external-change')
+    for (const [webContents, repository] of windowRepositories) {
+      if (!webContents.isDestroyed() && repository.hasExternalChanges()) webContents.send('project-state:external-change')
     }
   }, EXTERNAL_CHANGE_POLL_MS)
 

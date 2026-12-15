@@ -157,7 +157,7 @@ export interface HandlerDependencies {
   startedAt: string
   databasePath: string
   // Absolute path of the chosen folder, or null when the user cancels.
-  pickDirectory: () => Promise<string | null>
+  pickDirectory: (caller: CallContext) => Promise<string | null>
   writeClipboard: (text: string) => void | Promise<void>
   // Opens a file or folder in its default app: Open In on non-mac, and ticket
   // images. Resolves to an error message, empty on success (shell.openPath's shape).
@@ -165,14 +165,12 @@ export interface HandlerDependencies {
   trashItem: TrashItem
   listSshConfigHosts?: ConfigHostLister
   commandRunners?: Record<string, TerminalCommandRunner>
-  pickSavePath?: (defaultName: string, format: ReportFormat) => Promise<string | null>
+  pickSavePath?: (defaultName: string, format: ReportFormat, caller: CallContext) => Promise<string | null>
   renderPdf?: (html: string) => Promise<Uint8Array>
 }
 
 type TerminalCommandRunner = (projectPath: string, tabs: TerminalTab[]) => Promise<unknown>
 
-// Per call: which repository (the desktop app has one, the web server one per
-// browser tab), where pushes for the caller go, and when the caller's page goes away.
 export interface CallContext {
   repository: StateRepository
   onAgentRetry: (notice: AgentRetryEvent) => void
@@ -510,8 +508,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   const COMMAND_RUNNERS = dependencies.commandRunners ?? platformCommandRunners
 
   const { attachmentsRoot } = dependencies
-  // ponytail: one scan app-wide (every web tab included), per-caller controllers if parallel scans ever matter
-  let activeScan: AbortController | null = null
+  const activeScans = new Map<StateRepository, AbortController>()
 
   return {
     'project-state:get': async (_payload, { repository }) => {
@@ -865,7 +862,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(repository.updateProject(normalizePath(projectPath), patch))
     },
 
-    'projects:scan': async (payload, { onScanProgress, onPageGone }) => {
+    'projects:scan': async (payload, { repository, onScanProgress, onPageGone }) => {
       const candidate = (payload ?? {}) as {
         scanDirectories?: unknown
         hiddenPaths?: unknown
@@ -879,14 +876,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         throw new Error('Invalid scan payload.')
       }
 
-      if (activeScan) throw new Error('A scan is already running.')
+      if (activeScans.has(repository)) throw new Error('A scan is already running.')
 
       const scan = new AbortController()
-      activeScan = scan
+      activeScans.set(repository, scan)
       // A cancelled walk can still be finishing an fs call after a newer scan starts;
       // its progress must not show up in the newer scan.
       const sendProgress = (progress: ScanProgress) => {
-        if (activeScan === scan) onScanProgress(progress)
+        if (activeScans.get(repository) === scan) onScanProgress(progress)
       }
       // A reload or window close drops the renderer's scanning state and its Cancel button, so a hung
       // scan would otherwise block every later scan until restart.
@@ -900,17 +897,17 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         )
         return toPlainJson(result)
       } finally {
-        activeScan = null
+        activeScans.delete(repository)
         stopWatchingPage()
       }
     },
 
-    'projects:scan-cancel': () => {
-      activeScan?.abort()
+    'projects:scan-cancel': (_payload, { repository }) => {
+      activeScans.get(repository)?.abort()
     },
 
-    'dialog:pick-scan-directory': async () => {
-      const picked = await dependencies.pickDirectory()
+    'dialog:pick-scan-directory': async (_payload, caller) => {
+      const picked = await dependencies.pickDirectory(caller)
       return picked === null ? null : normalizePath(picked)
     },
 
@@ -1206,7 +1203,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }))
     },
 
-    'metrics:report': async (payload, { repository }): Promise<ReportResult> => {
+    'metrics:report': async (payload, caller): Promise<ReportResult> => {
+      const { repository } = caller
       const request = parseReportRequest(payload)
       const projectPath = normalizePath(request.projectPath)
       const completedWork = repository.completedWorkOf(projectPath)
@@ -1215,7 +1213,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       if (!pickSavePath || !renderPdf) throw new Error('Reports can only be saved from the desktop app.')
 
       const defaultName = reportFileName(completedWork.name, request.format, request.start, request.end)
-      const savePath = await pickSavePath(defaultName, request.format)
+      const savePath = await pickSavePath(defaultName, request.format, caller)
       if (!savePath) return { cancelled: true }
 
       const today = localDay(new Date())

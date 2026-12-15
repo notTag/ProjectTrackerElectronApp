@@ -129,6 +129,31 @@ describe('StateRepository', () => {
     userDataPath = freshUserDataPath()
   })
 
+  it('keeps a write from another window when this window saves its stale state', () => {
+    const { repository: windowA, projectPath } = seededRepository(userDataPath)
+    const windowB = new StateRepository(userDataPath)
+    const stateA = windowA.getState()
+    const stateB = windowB.getState()
+
+    const ticketsOf = (state: ProjectTrackerState) => state.boards![projectPath].tickets
+    const movedTicket = (state: ProjectTrackerState) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-a' ? { ...ticket, laneId: 'prd' } : ticket))
+    const retitledTicket = (state: ProjectTrackerState) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-b' ? { ...ticket, title: 'B renamed' } : ticket))
+    const withTickets = (state: ProjectTrackerState, tickets: ReturnType<typeof ticketsOf>) => ({
+      ...state,
+      boards: { ...state.boards, [projectPath]: { ...state.boards![projectPath], tickets } }
+    })
+
+    windowA.saveState(withTickets(stateA, movedTicket(stateA)))
+    expect(windowB.hasExternalChanges()).toBe(true)
+    windowB.saveState(withTickets(stateB, retitledTicket(stateB)))
+
+    const reloadedTickets = ticketsOf(new StateRepository(userDataPath).getState())
+    expect(reloadedTickets.find((ticket) => ticket.id === 'ticket-a')?.laneId).toBe('prd')
+    expect(reloadedTickets.find((ticket) => ticket.id === 'ticket-b')?.title).toBe('B renamed')
+    windowA.close()
+    windowB.close()
+  })
+
   it('round-trips a board through the normalized tables', () => {
     const repository = new StateRepository(userDataPath)
     const saved = repository.saveState(stateWithBoard())
