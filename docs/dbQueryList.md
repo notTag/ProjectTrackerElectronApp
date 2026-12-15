@@ -1485,3 +1485,15 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','273-clos
 - `SELECT lane_id, images_json, branch_name, worktree_path FROM tickets WHERE id='237195e3-226c-4e14-93dc-9f69f6527518';`
 - `PRAGMA integrity_check;`
 - Attached PRD, moved prd → in-development (0 open questions)
+
+### #276 In Development (session e34230c1)
+- Scratch test DB (`pt-test-app-*` copy): `SELECT kind, path FROM user_paths WHERE path LIKE '%t276%';`
+- Scratch test DB: `SELECT kind, path FROM project_paths WHERE path LIKE '%t276%';`
+- Scratch test DB: `SELECT 'pp', kind, path FROM project_paths WHERE path LIKE '%t276%'; SELECT 'up', kind, path FROM user_paths WHERE path LIKE '%t276%';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 276;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `UPDATE tickets SET lane_id = 'in-pr', pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/310', pull_request_state = 'open', branch_name = 't276-multiple-instances', updated_at = '2026-12-15T16:11:35.000Z' WHERE id = '237195e3-226c-4e14-93dc-9f69f6527518';`
+- `SELECT lane_id, pull_request_url, pull_request_state FROM tickets WHERE id = '237195e3-226c-4e14-93dc-9f69f6527518';`
+- `PRAGMA integrity_check;`
+- Moved in-development → in-pr (0 open questions)
