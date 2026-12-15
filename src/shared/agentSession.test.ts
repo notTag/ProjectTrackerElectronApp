@@ -7,6 +7,7 @@ import {
   agentRunBadge,
   agentShellCommand,
   buildAutoRunLaunch,
+  canGoToAgentTab,
   canResume,
   hasUnseenAgentResult,
   isUuid,
@@ -78,6 +79,23 @@ describe('agentResumeCommand', () => {
 
   it('refuses an agent without resumeArgs', () => {
     expect(() => agentResumeCommand(CODEX, { sessionId: SESSION_ID, cwd: '/tmp' }, 'go')).toThrow('cannot resume a session')
+  })
+})
+
+describe('canGoToAgentTab', () => {
+  const localTabRun = { mode: 'terminal', terminalId: 'ghostty', tabTitle: '273-Idea · 998b4423' } as const
+
+  it('offers the tab of a local terminal run, running or ended', () => {
+    expect(canGoToAgentTab(ticketWithRun({ ...localTabRun, status: 'running' }))).toBe(true)
+    expect(canGoToAgentTab(ticketWithRun({ ...localTabRun, status: 'succeeded' }))).toBe(true)
+  })
+
+  it('hides it for headless, remote-host, titleless or unknown-terminal runs, and tickets with no run', () => {
+    expect(canGoToAgentTab(ticketWithRun({ ...localTabRun, mode: 'headless' }))).toBe(false)
+    expect(canGoToAgentTab(ticketWithRun({ ...localTabRun, host: 'mini' }))).toBe(false)
+    expect(canGoToAgentTab(ticketWithRun({ ...localTabRun, tabTitle: '' }))).toBe(false)
+    expect(canGoToAgentTab(ticketWithRun({ ...localTabRun, terminalId: 'vscode' }))).toBe(false)
+    expect(canGoToAgentTab({ ...ticketWithRun(), agentRun: undefined })).toBe(false)
   })
 })
 

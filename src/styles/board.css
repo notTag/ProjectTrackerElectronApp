@@ -421,7 +421,7 @@ button.workflow-label:focus-visible {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-block: 6px;
+  padding-block: calc(var(--ui-card-hover-grow, 5) * 1.2px);
 }
 
 .lane-heading {
@@ -489,7 +489,7 @@ button.workflow-label:focus-visible {
 .board:not(.board-ticket-dragging) .ticket:not(.ticket-carried):hover {
   position: relative;
   z-index: 1;
-  transform: scaleY(1.05);
+  transform: scaleY(calc(1 + var(--ui-card-hover-grow, 5) / 100));
 }
 
 .ticket > :not(.ticket-select) {

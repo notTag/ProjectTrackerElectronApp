@@ -2,6 +2,7 @@ import type { ProjectTrackerState } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
 import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
 import { isFullAuto } from './moveRules.js'
+import { TERMINAL_TARGETS } from './openInTargets.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
 // prompt as its last argument and runs in the project directory; `headlessArgs`
@@ -639,6 +640,12 @@ export const canResume = (ticket: Ticket, agent: Agent): boolean => {
   const unfinishedStatuses: (AgentRunStatus | undefined)[] = ['interrupted', 'failed', 'blocked']
   const endedUnfinished = unfinishedStatuses.includes(run.status)
   return endedUnfinished && isUuid(run.sessionId) && agentSupportsResume(agent)
+}
+
+export const canGoToAgentTab = (ticket: Ticket): boolean => {
+  const run = ticket.agentRun
+  if (!run || run.mode !== 'terminal' || run.host || !run.tabTitle) return false
+  return TERMINAL_TARGETS.some((target) => target.id === run.terminalId)
 }
 
 export const isAppWrittenAgentCopy = (content: string, lane: Pick<SwimLane, 'agentPrompt'>): boolean => {

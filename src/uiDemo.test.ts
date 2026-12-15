@@ -25,6 +25,17 @@ describe('uiDemo', () => {
     expect(toCssValue(hoverGrow, 10)).toBe('10')
   })
 
+  it('clamps ticket hover grow to a 0-25 unitless integer, default 5, right after lane hover grow', () => {
+    const cardHoverGrow = control('cardHoverGrow')
+    expect(cardHoverGrow.cssVar).toBe('--ui-card-hover-grow')
+    expect(clampValue(cardHoverGrow, undefined)).toBe(5)
+    expect(clampValue(cardHoverGrow, 40)).toBe(25)
+    expect(clampValue(cardHoverGrow, -3)).toBe(0)
+    expect(toCssValue(cardHoverGrow, 0)).toBe('0')
+    const keys = UI_DEMO_CONTROLS.map((candidate) => candidate.key)
+    expect(keys.indexOf('cardHoverGrow')).toBe(keys.indexOf('laneHoverGrow') + 1)
+  })
+
   it('rejects choices outside the allowed set', () => {
     const textAlign = control('cardTextAlign')
     expect(clampValue(textAlign, 'center')).toBe('center')
@@ -52,6 +63,7 @@ describe('uiDemo', () => {
       laneAlpha: 100,
       cardAlpha: 100,
       laneHoverGrow: 5,
+      cardHoverGrow: 5,
       cardTextAlign: 'left',
       cardAlignItems: 'start'
     })

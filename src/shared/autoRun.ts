@@ -155,6 +155,7 @@ export const autoRunStartPicks = (
 export const STALE_RUN_MS = 45 * 60 * 1000
 
 export type TabLiveness = 'alive' | 'gone' | 'unknown'
+export type TabFocusResult = 'focused' | 'not-found' | 'unsupported'
 
 // Sent by main when a headless run hit a transient failure and is about to retry.
 export interface AgentRetryEvent {
