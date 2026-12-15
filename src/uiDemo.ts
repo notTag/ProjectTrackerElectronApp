@@ -68,6 +68,16 @@ export const UI_DEMO_CONTROLS: UiDemoControl[] = [
     unit: ''
   },
   {
+    kind: 'range',
+    key: 'cardHoverGrow',
+    label: 'Ticket hover grow %',
+    cssVar: '--ui-card-hover-grow',
+    min: 0,
+    max: 25,
+    defaultValue: 5,
+    unit: ''
+  },
+  {
     kind: 'choice',
     key: 'cardTextAlign',
     label: 'Card text justify',

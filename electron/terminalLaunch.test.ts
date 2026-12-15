@@ -6,6 +6,7 @@ import {
   orchestratorTab,
   tabLiveness,
   missingTitleMeansGone,
+  focusTabOsascriptArgs,
   tabTitlesOsascriptArgs,
   terminalOsascriptArgs,
   warpLaunchConfigYaml,
@@ -344,5 +345,32 @@ describe('tab liveness', () => {
   it('matches whole titles, and says unknown when there is no listing', () => {
     expect(tabLiveness(['#7 Add the thing', '#8 Other'], ['#7 Add the thing', '#7 Add'])).toEqual(['alive', 'gone'])
     expect(tabLiveness(undefined, ['#7 Add the thing'])).toEqual(['unknown'])
+  })
+})
+
+describe('focusTabOsascriptArgs', () => {
+  const hostileTitle = `273 "quoted" \\ it's 🚀 · end tell`
+  const scriptLinesOf = (args: string[]) => args.slice(0, args.indexOf('--')).filter((arg) => arg !== '-e')
+
+  it.each([
+    ['terminal', 'Terminal', ['set selected of t to true', 'set miniaturized of w to false', 'set index of w to 1']],
+    ['ghostty', 'Ghostty', ['if «class GTno» of t is wantedTitle then', 'select tab t', 'activate window w']],
+    ['iterm2', 'iTerm', ['select t', 'select s', 'set miniaturized of w to false', 'set index of w to 1']]
+  ])('focuses a %s tab by exact title without launching the app', (targetId, appName, focusVerbs) => {
+    const args = focusTabOsascriptArgs(targetId, hostileTitle) ?? []
+    const scriptLines = scriptLinesOf(args)
+    expect(scriptLines[1]).toBe(`if application "${appName}" is not running then return "not-found"`)
+    expect(scriptLines).toEqual(expect.arrayContaining([...focusVerbs, 'activate', 'considering case', 'set wantedTitle to item 1 of argv']))
+    expect(args.slice(args.indexOf('--') + 1)).toEqual([hostileTitle])
+  })
+
+  it('keeps the title out of the script text', () => {
+    const scriptText = scriptLinesOf(focusTabOsascriptArgs('ghostty', hostileTitle) ?? []).join('\n')
+    expect(scriptText).not.toContain('quoted')
+  })
+
+  it('has no script for Warp or an unknown id', () => {
+    expect(focusTabOsascriptArgs('warp', 't')).toBeUndefined()
+    expect(focusTabOsascriptArgs('constructor', 't')).toBeUndefined()
   })
 })

@@ -18,6 +18,7 @@ import {
   addExternalLink,
   agentForTicket,
   boardWorkflows,
+  canGoToAgentTab,
   canResume,
   isTicketOnActiveWorkflow,
   workflowLanes,
@@ -433,6 +434,32 @@ const resumeTicketAgent = (ticket: Ticket) => void store.resumeTicketAgent(proje
 
 const hasLiveAgentInLane = (ticket: Ticket) => runningAgentRuns([ticket]).length > 0
 
+const TAB_GONE_NOTICE = 'That tab is no longer open.'
+const TAB_GONE_OR_RENAMED_NOTICE = "Couldn't find that tab. It may be closed, or the agent renamed it."
+const tabMissNotice = (terminalId: string) => (terminalId === 'iterm2' ? TAB_GONE_OR_RENAMED_NOTICE : TAB_GONE_NOTICE)
+const goingToTab = ref(false)
+const goToTabError = ref<string | null>(null)
+const showsGoToTab = computed(() => projectTrackerApi.canFocusTerminalTab() && canGoToAgentTab(props.ticket))
+const goToTabTooltip = computed(() =>
+  props.ticket.agentRun?.terminalId === 'warp'
+    ? "Open Warp — Warp can't focus a specific tab"
+    : "Bring this ticket's agent tab to the front"
+)
+
+const goToAgentTab = async ({ agentRun }: Ticket) => {
+  if (!agentRun?.terminalId || !agentRun.tabTitle) return
+  goingToTab.value = true
+  goToTabError.value = null
+  try {
+    const focusResult = await projectTrackerApi.focusTerminalTab(agentRun.terminalId, agentRun.tabTitle)
+    if (focusResult !== 'focused') goToTabError.value = tabMissNotice(agentRun.terminalId)
+  } catch (error) {
+    goToTabError.value = ipcErrorMessage(error)
+  } finally {
+    goingToTab.value = false
+  }
+}
+
 const WORKFLOW_MOVE_BLOCK_LABELS: Record<NonNullable<WorkflowMoveBlock>, string> = {
   holdsTicketLane: 'Already in this workflow',
   hasNoLanes: 'Has no lanes'
@@ -450,6 +477,7 @@ const ticketAgentRunning = computed(() => isAgentRunningOn(store.agentRunning, p
 const workflowMove = ref<WorkflowSummary | null>(null)
 watch(() => props.ticket.id, () => {
   workflowMove.value = null
+  goToTabError.value = null
 })
 
 const showsStepZones = computed(() => props.boardView !== 'graph')
@@ -936,7 +964,17 @@ defineExpose({
         >
           ⏯ Resume
         </button>
+        <button
+          v-if="showsGoToTab"
+          class="secondary"
+          :disabled="goingToTab"
+          :title="goToTabTooltip"
+          @click="goToAgentTab(ticket)"
+        >
+          ↗ Go to tab
+        </button>
       </div>
+      <p v-if="goToTabError" class="field-hint field-error go-to-tab-error" role="status">{{ goToTabError }}</p>
     </section>
     <ModalStepZone
       v-if="showsStepZones"

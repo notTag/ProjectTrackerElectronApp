@@ -320,6 +320,75 @@ export const tabTitlesOsascriptArgs = (targetId: string): string[] | undefined =
   return scriptLines.flatMap((line) => ['-e', line])
 }
 
+const TAB_FOCUS_MATCHES: Record<string, { appName: string; matchLines: string[] }> = {
+  terminal: {
+    appName: 'Terminal',
+    matchLines: [
+      'repeat with t in tabs of w',
+      'if custom title of t is wantedTitle then',
+      'set selected of t to true',
+      'set miniaturized of w to false',
+      'set index of w to 1',
+      'activate',
+      'return "focused"',
+      'end if',
+      'end repeat'
+    ]
+  },
+  ghostty: {
+    appName: 'Ghostty',
+    matchLines: [
+      'repeat with t in tabs of w',
+      'if «class GTno» of t is wantedTitle then',
+      'select tab t',
+      'activate window w',
+      'activate',
+      'return "focused"',
+      'end if',
+      'end repeat'
+    ]
+  },
+  iterm2: {
+    appName: 'iTerm',
+    matchLines: [
+      'repeat with t in tabs of w',
+      'repeat with s in sessions of t',
+      'if name of s is wantedTitle then',
+      'select t',
+      'select s',
+      'set miniaturized of w to false',
+      'set index of w to 1',
+      'activate',
+      'return "focused"',
+      'end if',
+      'end repeat',
+      'end repeat'
+    ]
+  }
+}
+
+export const appRunningOsascriptArgs = (appName: string): string[] => ['-e', `application "${appName}" is running`]
+
+export const focusTabOsascriptArgs = (targetId: string, title: string): string[] | undefined => {
+  if (!Object.hasOwn(TAB_FOCUS_MATCHES, targetId)) return undefined
+  const { appName, matchLines } = TAB_FOCUS_MATCHES[targetId]
+  const scriptLines = [
+    'on run argv',
+    `if application "${appName}" is not running then return "not-found"`,
+    'set wantedTitle to item 1 of argv',
+    `tell application "${appName}"`,
+    'considering case',
+    'repeat with w in windows',
+    ...matchLines,
+    'end repeat',
+    'end considering',
+    'end tell',
+    'return "not-found"',
+    'end run'
+  ]
+  return osascriptArgs(scriptLines, [title])
+}
+
 // No listing (unsupported terminal, osascript error) → nobody can say.
 export const tabLiveness = (
   openTitles: string[] | undefined,
