@@ -1487,3 +1487,14 @@ SELECT lane_id, images_json, branch_name, worktree_path FROM tickets WHERE id='4
 PRAGMA integrity_check;
 ```
 - Attached PRD, moved prd → in-development (0 open questions)
+
+### #274 In Development lane (session b5a2ece1)
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=274;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='2026-12-15T07:55:13.000Z' WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e' AND lane_id='in-development';
+SELECT lane_id FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
+PRAGMA integrity_check;
+```
+- Moved in-development → in-pr (Merge Request Review), PR #308
