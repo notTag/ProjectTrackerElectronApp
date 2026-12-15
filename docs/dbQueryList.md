@@ -1677,3 +1677,12 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, branch_name, worktree_path FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - Moved prd → in-development (In Development)
+
+### #279 In Development (session f1714cd9)
+- `SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=279;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f' AND lane_id='in-development';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
+- Moved in-development → in-pr (Merge Request Review)
