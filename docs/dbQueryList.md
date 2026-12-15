@@ -1696,3 +1696,9 @@ PRAGMA integrity_check;
 - `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/312', updated_at='<now>' WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - `PRAGMA integrity_check;`
 - `SELECT pull_request_url, lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f' AND lane_id='in-pr';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
+- Moved in-pr → in-dev (In Dev Env) after PR #312 merged
