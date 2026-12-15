@@ -1368,3 +1368,13 @@ SELECT lane_id, pull_request_url FROM tickets WHERE id='869fe9f5-b5b5-432f-a4a9-
 PRAGMA integrity_check;
 ```
 - Moved in-development → in-pr
+
+## 2026-12-15 — ticket #273 Merge Request Review lane (session 36147193)
+```sql
+SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;  -- failed: no such column
+SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;
+PRAGMA table_info(tickets);
+SELECT pull_request_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;
+-- isolated test-app DB copy only
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','273-closed-tab · 00000000'), updated_at='<now>' WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
+```
