@@ -85,7 +85,15 @@ const repositoryOf = (sender: Electron.WebContents) => {
   return repository
 }
 
+const windowOf = ({ repository }: CallContext) => {
+  for (const [webContents, windowRepository] of windowRepositories) {
+    if (windowRepository === repository) return BrowserWindow.fromWebContents(webContents)
+  }
+  return null
+}
+
 const createWindow = async () => {
+  const repository = new StateRepository(app.getPath('userData'))
   const window = new BrowserWindow({
     ...cascadedPosition(),
     width: 1280,
@@ -109,7 +117,7 @@ const createWindow = async () => {
     }
   })
   const { webContents } = window
-  windowRepositories.set(webContents, new StateRepository(app.getPath('userData')))
+  windowRepositories.set(webContents, repository)
   window.on('closed', () => {
     windowRepositories.get(webContents)?.close()
     windowRepositories.delete(webContents)
@@ -293,25 +301,25 @@ const registerIpc = () => {
     attachmentsRoot,
     startedAt: APP_STARTED_AT,
     databasePath,
-    pickDirectory: async () => {
+    pickDirectory: async (caller) => {
       const options = {
         title: 'Choose a project folder',
         properties: ['openDirectory', 'createDirectory']
       } satisfies Electron.OpenDialogOptions
-      const owner = BrowserWindow.getFocusedWindow()
+      const owner = windowOf(caller)
       const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
       if (result.canceled || result.filePaths.length === 0) return null
       return result.filePaths[0]
     },
     writeClipboard: (text) => clipboard.writeText(text),
     openPath: (folderPath) => shell.openPath(folderPath),
-    pickSavePath: async (defaultName, format) => {
+    pickSavePath: async (defaultName, format, caller) => {
       const options = {
         title: 'Save report',
         defaultPath: path.join(app.getPath('downloads'), defaultName),
         filters: [{ name: format.toUpperCase(), extensions: [format] }]
       } satisfies Electron.SaveDialogOptions
-      const owner = BrowserWindow.getFocusedWindow()
+      const owner = windowOf(caller)
       const result = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
       return result.canceled || !result.filePath ? null : result.filePath
     },

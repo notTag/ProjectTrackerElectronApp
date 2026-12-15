@@ -750,7 +750,7 @@ describe('metrics:report', () => {
     const savePath = reportFile('csv')
     const { report, sourcePath, pickSavePath } = setUpReport(savePath)
     await expect(report({ projectPath: sourcePath, format: 'csv', start: '2026-06-09' })).resolves.toEqual({ path: savePath })
-    expect(pickSavePath).toHaveBeenCalledWith('Source-report-2026-06-09_all.csv', 'csv')
+    expect(pickSavePath).toHaveBeenCalledWith('Source-report-2026-06-09_all.csv', 'csv', expect.anything())
     expect(readFileSync(savePath, 'utf8')).toBe('Day,Items,Summary\n')
   })
 
@@ -760,5 +760,35 @@ describe('metrics:report', () => {
     await report({ projectPath: sourcePath, format: 'pdf' })
     expect(renderPdf).toHaveBeenCalledWith(expect.stringContaining('Source — Completed work report'))
     expect(readFileSync(savePath, 'utf8')).toContain('<!DOCTYPE html>')
+  })
+})
+
+describe('projects:scan per caller (#276)', () => {
+  it('runs one scan per window, and a cancel from one window leaves the other scan running', async () => {
+    const { repository: repositoryA, scanDirectory } = setUp()
+    const { repository: repositoryB } = setUp()
+    const handlers = createIpcHandlers({
+      homeDirectory: tmpdir(),
+      attachmentsRoot: tmpdir(),
+      startedAt: new Date().toISOString(),
+      databasePath: path.join(tmpdir(), 'unused.sqlite'),
+      pickDirectory: async () => null,
+      writeClipboard: () => undefined,
+      openPath: async () => '',
+      trashItem: async () => undefined
+    })
+    const windowContext = (repository: StateRepository) =>
+      ({ repository, onScanProgress: () => undefined, onPageGone: () => () => undefined }) as unknown as CallContext
+    const windowA = windowContext(repositoryA)
+    const windowB = windowContext(repositoryB)
+    const scanPayload = { scanDirectories: [scanDirectory], hiddenPaths: [], thirdPartyPaths: [] }
+
+    const scanInA = handlers['projects:scan'](scanPayload, windowA) as Promise<unknown>
+    const scanInB = handlers['projects:scan'](scanPayload, windowB) as Promise<unknown>
+    const scanInBCancelled = expect(scanInB).rejects.toThrow('aborted')
+    handlers['projects:scan-cancel'](undefined, windowB)
+
+    await expect(scanInA).resolves.toBeTruthy()
+    await scanInBCancelled
   })
 })
