@@ -233,10 +233,19 @@ describe('single-ticket launches', () => {
     const lines = scriptLines(ghosttyOsascriptArgs('/tmp/project', singleTab, 'window-42'))
     const tellIndex = lines.indexOf('tell application "Ghostty"')
     expect(lines[tellIndex + 1]).toBe('launch')
-    const handFocusBackIndex = lines.indexOf('tell application previousFrontmostApp to activate')
+    const handFocusBack = 'if application "Ghostty" is frontmost then tell application previousFrontmostApp to activate'
     expect(lines[1]).toBe('set previousFrontmostApp to (path to frontmost application as text)')
-    expect(handFocusBackIndex).toBeGreaterThan(lines.lastIndexOf('end tell'))
-    expect(lines.filter((line) => /\bactivate\b/.test(line))).toEqual(['tell application previousFrontmostApp to activate'])
+    expect(lines.indexOf(handFocusBack)).toBeGreaterThan(lines.lastIndexOf('end tell'))
+    expect(lines.filter((line) => /\bactivate\b/.test(line))).toEqual(['activate window previousWindow', handFocusBack])
+  })
+
+  it('Ghostty puts the user back on their own tab when it was already frontmost (#274)', () => {
+    const lines = scriptLines(ghosttyOsascriptArgs('/tmp/project', singleTab))
+    const rememberIndex = lines.indexOf('set previousTab to selected tab of previousWindow')
+    const lastNewTabIndex = lines.lastIndexOf('set newTab to new tab in targetWindow with configuration surfaceConfig')
+    expect(rememberIndex).toBeGreaterThan(-1)
+    expect(rememberIndex).toBeLessThan(lastNewTabIndex)
+    expect(lines.indexOf('select tab previousTab')).toBeGreaterThan(lastNewTabIndex)
   })
 })
 

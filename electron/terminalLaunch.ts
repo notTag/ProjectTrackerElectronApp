@@ -227,7 +227,34 @@ const waitForGhosttyToRaiseItself = [
   'delay 0.05',
   'end repeat'
 ]
-const handFocusBack = ['try', 'tell application previousFrontmostApp to activate', 'end try']
+const rememberUsersGhosttyTab = [
+  'set ghosttyWasFrontmost to frontmost',
+  'set previousWindow to missing value',
+  'set previousTab to missing value',
+  'if ghosttyWasFrontmost then',
+  'try',
+  'set previousWindow to front window',
+  'set previousTab to selected tab of previousWindow',
+  'end try',
+  'end if'
+]
+const restoreFocus = [
+  'if ghosttyWasFrontmost then',
+  'try',
+  'activate window previousWindow',
+  'select tab previousTab',
+  'end try',
+  'else',
+  ...waitForGhosttyToRaiseItself,
+  'end if'
+]
+const handFocusBackIfGhosttyTookIt = [
+  'if not ghosttyWasFrontmost then',
+  'try',
+  'if application "Ghostty" is frontmost then tell application previousFrontmostApp to activate',
+  'end try',
+  'end if'
+]
 
 // Ghostty 1.3+ scripting: `initial input` is typed into the tab's own shell
 // rather than replacing it (as `command` would). argv item 1 is the directory, item 2 the id of a
@@ -247,6 +274,7 @@ export const ghosttyOsascriptArgs = (projectPath: string, tabs: TerminalTab[], r
       'set previousFrontmostApp to (path to frontmost application as text)',
       'tell application "Ghostty"',
       LAUNCH_WITHOUT_DEFAULT_WINDOW,
+      ...rememberUsersGhosttyTab,
       'set surfaceConfig to new surface configuration',
       'set initial working directory of surfaceConfig to (item 1 of argv)',
       'set targetWindow to missing value',
@@ -270,14 +298,13 @@ export const ghosttyOsascriptArgs = (projectPath: string, tabs: TerminalTab[], r
       'set tabTitle to item (2 * i + 2) of argv',
       ...setTitleIfGiven('set «class GTno» of newTab to tabTitle'),
       'end repeat',
-      ...waitForGhosttyToRaiseItself,
-      // The tabs are already running by now, so a missing id must not fail the launch.
+      ...restoreFocus,
       'set targetWindowId to ""',
       'try',
       'set targetWindowId to id of targetWindow',
       'end try',
       'end tell',
-      ...handFocusBack,
+      ...handFocusBackIfGhosttyTookIt,
       'return targetWindowId',
       'end run'
     ],

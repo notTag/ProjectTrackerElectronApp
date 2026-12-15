@@ -1498,3 +1498,14 @@ SELECT lane_id FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
 PRAGMA integrity_check;
 ```
 - Moved in-development → in-pr (Merge Request Review), PR #308
+
+### #274 Merge Request Review lane (session cfe12367)
+```sql
+SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=274;
+PRAGMA table_info(tickets);
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT pull_request_url FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/308', updated_at='2026-12-15T08:00:00.000Z' WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
+PRAGMA integrity_check;
+```
