@@ -1328,3 +1328,13 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, quote(move_to_lane_id), updated_at FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
 - Moved prd → in-pr, cleared move_to_lane_id (user answer via orchestrator)
+
+### #267 PRD re-entry after merge (session ba6b5f2c)
+- `SELECT id, lane_id, updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=267;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `PRAGMA table_info(tickets);` · `PRAGMA table_info(ticket_lane_visits);` · `PRAGMA table_info(swim_lanes);`
+- `SELECT * FROM ticket_lane_visits WHERE ticket_id='a2b40657-b3ee-4ff5-b48c-9db8da466d87' ORDER BY rowid DESC LIMIT 10;`
+- `SELECT pull_request_state, pull_request_merged_at, full_auto, move_to_lane_id, move_on_complete, worktree_path, description FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- `SELECT * FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='in-pr';`
+- `SELECT next_lane_rules_json, move_rules, move_rules_passed_lane_id, ready_lane_id FROM tickets WHERE id='a2b40657-b3ee-4ff5-b48c-9db8da466d87';`
+- No writes: PR #303 merged 2026-12-15T01:03:04Z; ticket rule `[{"rule":"always","laneId":"prd"}]` bounced it in-pr → prd. Left in prd pending user answer
