@@ -148,8 +148,8 @@ const titleAfterShellStartup = (tabListName: string, ...setTitleStatements: stri
 // A terminal that is not running opens its own blank window when started by
 // `activate` (or by any command sent to it), because those launch it with an
 // open-application event. `launch` starts it without one, so the script makes
-// the only window; `activate` then brings that window forward. Already running
-// → `launch` does nothing.
+// the only window; Terminal and iTerm2 then `activate` it forward, while
+// Ghostty hands the focus back. Already running → `launch` does nothing.
 // ponytail: a terminal's own session restore (Warp, Ghostty's
 // window-save-state) still reopens last session's windows; that follows the
 // user's setting in that terminal.
@@ -220,6 +220,42 @@ export const itermOsascriptArgs = (projectPath: string, tabs: TerminalTab[]): st
     commandTitlePairs(projectPath, tabs)
   )
 
+const GHOSTTY_RAISE_POLLS = 20
+const waitForGhosttyToRaiseItself = [
+  `repeat ${GHOSTTY_RAISE_POLLS} times`,
+  'if frontmost then exit repeat',
+  'delay 0.05',
+  'end repeat'
+]
+const rememberUsersGhosttyTab = [
+  'set ghosttyWasFrontmost to frontmost',
+  'set previousWindow to missing value',
+  'set previousTab to missing value',
+  'if ghosttyWasFrontmost then',
+  'try',
+  'set previousWindow to front window',
+  'set previousTab to selected tab of previousWindow',
+  'end try',
+  'end if'
+]
+const restoreFocus = [
+  'if ghosttyWasFrontmost then',
+  'try',
+  'activate window previousWindow',
+  'select tab previousTab',
+  'end try',
+  'else',
+  ...waitForGhosttyToRaiseItself,
+  'end if'
+]
+const handFocusBackIfGhosttyTookIt = [
+  'if not ghosttyWasFrontmost then',
+  'try',
+  'if application "Ghostty" is frontmost then tell application previousFrontmostApp to activate',
+  'end try',
+  'end if'
+]
+
 // Ghostty 1.3+ scripting: `initial input` is typed into the tab's own shell
 // rather than replacing it (as `command` would). argv item 1 is the directory, item 2 the id of a
 // window to add tabs to ('' = none), then [command, title] pairs; the commands
@@ -235,8 +271,10 @@ export const ghosttyOsascriptArgs = (projectPath: string, tabs: TerminalTab[], r
   osascriptArgs(
     [
       'on run argv',
+      'set previousFrontmostApp to (path to frontmost application as text)',
       'tell application "Ghostty"',
       LAUNCH_WITHOUT_DEFAULT_WINDOW,
+      ...rememberUsersGhosttyTab,
       'set surfaceConfig to new surface configuration',
       'set initial working directory of surfaceConfig to (item 1 of argv)',
       'set targetWindow to missing value',
@@ -260,14 +298,14 @@ export const ghosttyOsascriptArgs = (projectPath: string, tabs: TerminalTab[], r
       'set tabTitle to item (2 * i + 2) of argv',
       ...setTitleIfGiven('set «class GTno» of newTab to tabTitle'),
       'end repeat',
-      'activate',
-      // The tabs are already running by now, so a missing id must not fail the launch.
+      ...restoreFocus,
+      'set targetWindowId to ""',
       'try',
-      'return id of targetWindow',
-      'on error',
-      'return ""',
+      'set targetWindowId to id of targetWindow',
       'end try',
       'end tell',
+      ...handFocusBackIfGhosttyTookIt,
+      'return targetWindowId',
       'end run'
     ],
     [projectPath, reuseWindowId, ...tabs.flatMap((tab) => [commandThenCleanExit(tab), tab.title ?? ''])]

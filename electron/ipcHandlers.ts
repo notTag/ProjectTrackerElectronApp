@@ -495,8 +495,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
 
   // Only the terminals can run a ticket's command; the editors in the allowlist
   // have no shell to run it in and keep the clipboard hand-off. Warp adds its
-  // tabs to the focused Warp window, or opens one when none is; Ghostty to the
-  // window the app last opened while it is still open; Terminal and iTerm2 open
+  // tabs to the focused Warp window, or opens one when none is; Ghostty to one
+  // window per project, Space and role (ticket agents or orchestrators) while
+  // that window is still open; Terminal and iTerm2 open
   // one new window per launch with a tab per command.
   const MAC_COMMAND_RUNNERS: Record<string, TerminalCommandRunner> = {
     warp: openWarpWithCommands,
