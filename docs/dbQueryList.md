@@ -1361,3 +1361,11 @@ SELECT next_lane_rules_json FROM tickets WHERE id='t266-review-test';
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='6c0db96b-8646-4942-9ab9-f72db5f9baef';`
 - Moved in-development → in-pr (0 open questions)
+
+### #272 Merge Request Review (session 4c8554b2)
+- `SELECT agent_run_json, lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=272;`
+- `SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%link%' OR name LIKE '%url%';`
+- `SELECT pull_request_url FROM tickets WHERE id='6c0db96b-8646-4942-9ab9-f72db5f9baef';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/306', updated_at='<now>' WHERE id='6c0db96b-8646-4942-9ab9-f72db5f9baef';`
+- `PRAGMA integrity_check;`
