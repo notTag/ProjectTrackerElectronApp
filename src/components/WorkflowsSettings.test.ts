@@ -140,4 +140,12 @@ describe('WorkflowsSettings default workflow', () => {
 
     expect(setDefaultWorkflow).toHaveBeenCalledWith(projectPath, releaseFlow.id)
   })
+
+  it('clears the default when its Default badge is clicked', async () => {
+    const { settings, setDefaultWorkflow } = mountSettings(releaseFlow.id)
+
+    await settings.get('[aria-label="Clear default (Release Flow)"]').trigger('click')
+
+    expect(setDefaultWorkflow).toHaveBeenCalledWith(projectPath, null)
+  })
 })

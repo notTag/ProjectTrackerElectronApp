@@ -6,9 +6,6 @@ import DisplaySettings from './DisplaySettings.vue'
 
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
-    store: { boardRunningItems: () => [], switchWorkflow: vi.fn(), setDefaultWorkflow: vi.fn() },
-    projectPath: computed(() => '/project'),
-    board: computed(() => ({ lanes: [], tickets: [], workflows: [] })),
     laneColumns: computed(() => []),
     preferences: computed(() => ({ cardFields: [], hiddenLaneModalFields: [], hiddenFilterControls: [] })),
     savePreferences: vi.fn(),
@@ -29,7 +26,7 @@ describe('DisplaySettings sections', () => {
     const wrapper = mount(DisplaySettings)
 
     expect(openStates(wrapper)).toEqual([false, false, false, false])
-    expect(wrapper.findAll('select')).toHaveLength(2)
+    expect(wrapper.findAll('select')).toHaveLength(0)
   })
 
   it('restores each section from its own stored state', () => {

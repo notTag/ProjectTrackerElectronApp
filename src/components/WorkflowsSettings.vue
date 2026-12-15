@@ -307,9 +307,16 @@ const submitDraft = async () => {
               Get update
             </button>
           </template>
-          <span v-if="workflow.id === board.defaultWorkflowId" class="full-auto-badge" title="The board opens on this workflow">
+          <button
+            v-if="workflow.id === board.defaultWorkflowId"
+            type="button"
+            class="full-auto-badge"
+            :aria-label="`Clear default (${workflow.name})`"
+            title="Stop opening the board on this workflow"
+            @click="store.setDefaultWorkflow(projectPath, null)"
+          >
             Default
-          </span>
+          </button>
           <button
             v-else
             type="button"
