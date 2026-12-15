@@ -1471,3 +1471,19 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','273-clos
 - `UPDATE tickets SET lane_id='prd', updated_at='2026-12-15T07:47:22.000Z' WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e' AND lane_id='idea';`
 - `SELECT lane_id, labels_json, branch_name, length(description) FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';`
 - `PRAGMA integrity_check;`
+
+### #274 PRD lane (session 99c72c3a)
+```sql
+PRAGMA table_info(tickets);
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY updated_at DESC LIMIT 2;
+SELECT lane_id, external_links_json FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
+SELECT external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;
+SELECT images_json FROM tickets WHERE id='869fe9f5-b5b5-432f-a4a9-6675d60e76a7';
+SELECT images_json, agent_run_json IS NOT NULL, worktree_path, branch_name FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_array('<attachments>/4003c788-8ccd-4ad8-8f77-2de2c2de865e/197a0d8c-14e5-4448-849f-2a766e55b660/PRD-t274-ghostty-agent-windows.md'), lane_id='in-development', updated_at='2026-12-15T07:48:50.000Z' WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e' AND lane_id='prd';
+SELECT lane_id, images_json, branch_name, worktree_path FROM tickets WHERE id='4003c788-8ccd-4ad8-8f77-2de2c2de865e';
+PRAGMA integrity_check;
+```
+- Attached PRD, moved prd → in-development (0 open questions)
