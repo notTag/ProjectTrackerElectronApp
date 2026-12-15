@@ -171,7 +171,6 @@ export interface HandlerDependencies {
 
 type TerminalCommandRunner = (projectPath: string, tabs: TerminalTab[]) => Promise<unknown>
 
-// Per call: which repository (one per desktop window or browser tab), where pushes for the caller go, and when the caller's page goes away.
 export interface CallContext {
   repository: StateRepository
   onAgentRetry: (notice: AgentRetryEvent) => void
