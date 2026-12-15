@@ -1461,3 +1461,14 @@ UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','273-clos
 - Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
 - Post-merge: `UPDATE tickets SET lane_id='<in-dev-env lane id>', updated_at='<now>' WHERE id='c5a5b49e-2f13-43cc-a219-b208d3cd4637' AND lane_id='in-pr';`
 - Post-merge: `PRAGMA integrity_check;`
+
+### #275 Idea (session 6d88b75a)
+- `SELECT * FROM tickets WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, substr(description,1,1500), branch_name, worktree_path, labels_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;` (format reference)
+- `SELECT substr(description,1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=273;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t275-desc.md') AS TEXT), branch_name='t275-bug-go-to', worktree_path='<repo>/.worktrees/t275', labels_json='["bug","agents","ui"]', updated_at='<now>' WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1' AND lane_id='idea';`
+- `PRAGMA integrity_check;`
+- `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='3094b061-bd4b-4dc0-a6a6-676779b093c1' AND lane_id='idea';`
+- `PRAGMA integrity_check;`
