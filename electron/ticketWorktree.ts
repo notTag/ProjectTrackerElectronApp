@@ -10,6 +10,7 @@
 import { execFile } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import type { TicketWorktreeRequest } from '../src/shared/projectTypes.js'
 
@@ -31,6 +32,7 @@ export const CLONE_TIMEOUT_MS = 10 * 60 * 1000
 export type MachineRunOptions = { timeoutMs?: number }
 
 export type MachineRunner = {
+  machineKey?: string
   run: (args: string[], options?: MachineRunOptions) => Promise<string>
   pathExists: (filePath: string) => boolean | Promise<boolean>
   readText: (filePath: string) => string | Promise<string>
@@ -86,10 +88,48 @@ export const repositoryRootOf = async (projectPath: string, runner = localRunner
 
 const LOCAL_DEFAULT_BRANCH = 'main'
 
+const REF_LOCK_RACE_MARKERS = ['cannot lock ref', 'unable to update local ref']
+const FETCH_RETRY_DELAYS_MS = [250, 750]
+const fetchQueues = new Map<string, Promise<void>>()
+
+const isRefLockRace = (message: string) => REF_LOCK_RACE_MARKERS.some((marker) => message.includes(marker))
+
+const runInQueue = <T>(queueKey: string, task: () => Promise<T>): Promise<T> => {
+  const previousTail = fetchQueues.get(queueKey) ?? Promise.resolve()
+  const result = previousTail.then(task)
+  const tail = result.then(
+    () => {},
+    () => {}
+  )
+  fetchQueues.set(queueKey, tail)
+  void tail.then(() => {
+    if (fetchQueues.get(queueKey) === tail) fetchQueues.delete(queueKey)
+  })
+  return result
+}
+
+const fetchOrigin = async (repositoryRoot: string, runner: MachineRunner) => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await gitOn(runner)(repositoryRoot, ['fetch', '--quiet', '--prune', 'origin'])
+      return
+    } catch (error) {
+      const message = gitErrorMessage(error)
+      const retryDelayMs = FETCH_RETRY_DELAYS_MS[attempt]
+      const canRetry = isRefLockRace(message) && retryDelayMs !== undefined
+      if (!canRetry) throw new Error(`Could not fetch origin — ${message}`)
+      await sleep(retryDelayMs)
+    }
+  }
+}
+
 // New ticket branches start from the remote's default branch as of right now,
-// never from whatever the main checkout happens to have checked out. Fetched
-// once per Auto Run, not once per ticket. A project with no origin has nothing
-// to fetch, so its local main is the freshest main there is.
+// never from whatever the main checkout happens to have checked out. Every Auto
+// Run fetches, and arrivals in the same lane run concurrently, so fetches of one
+// repository on one machine queue behind each other: git aborts a fetch whose
+// remote-tracking ref another writer moved mid-update ("cannot lock ref"), and
+// agents pushing from worktrees still race it, hence the retry. A project with
+// no origin has nothing to fetch, so its local main is the freshest main there is.
 export const freshMainRef = async (repositoryRoot: string, runner = localRunner): Promise<string> => {
   const git = gitOn(runner)
   const gitSucceeds = gitSucceedsOn(runner)
@@ -100,11 +140,8 @@ export const freshMainRef = async (repositoryRoot: string, runner = localRunner)
     return LOCAL_DEFAULT_BRANCH
   }
 
-  try {
-    await git(repositoryRoot, ['fetch', '--quiet', '--prune', 'origin'])
-  } catch (error) {
-    throw new Error(`Could not fetch origin — ${gitErrorMessage(error)}`)
-  }
+  const fetchQueueKey = `${runner.machineKey ?? 'local'}:${repositoryRoot}`
+  await runInQueue(fetchQueueKey, () => fetchOrigin(repositoryRoot, runner))
   // origin/HEAD names the remote's default branch, but only once a clone or
   // `git remote set-head` has recorded it; origin/main covers repos where it hasn't.
   const remoteDefault = await git(repositoryRoot, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')
