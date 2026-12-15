@@ -372,7 +372,7 @@ describe('focusTabOsascriptArgs', () => {
 
   it.each([
     ['terminal', 'Terminal', ['set selected of t to true', 'set miniaturized of w to false', 'set index of w to 1']],
-    ['ghostty', 'Ghostty', ['if «class GTno» of t is wantedTitle then', 'select tab t', 'activate window w']],
+    ['ghostty', 'Ghostty', ['if «class GTno» of t is wantedTitle then', 'focus (focused terminal of matchedTab)']],
     ['iterm2', 'iTerm', ['select t', 'select s', 'set miniaturized of w to false', 'set index of w to 1']]
   ])('focuses a %s tab by exact title without launching the app', (targetId, appName, focusVerbs) => {
     const args = focusTabOsascriptArgs(targetId, hostileTitle) ?? []
@@ -380,6 +380,17 @@ describe('focusTabOsascriptArgs', () => {
     expect(scriptLines[1]).toBe(`if application "${appName}" is not running then return "not-found"`)
     expect(scriptLines).toEqual(expect.arrayContaining([...focusVerbs, 'activate', 'considering case', 'set wantedTitle to item 1 of argv']))
     expect(args.slice(args.indexOf('--') + 1)).toEqual([hostileTitle])
+  })
+
+  it('focuses the Ghostty tab through an id reference that survives window reordering, then activates the app', () => {
+    const scriptLines = scriptLinesOf(focusTabOsascriptArgs('ghostty', hostileTitle) ?? [])
+    const dereferenceIndex = scriptLines.indexOf('set matchedTab to contents of t')
+    const focusIndex = scriptLines.indexOf('focus (focused terminal of matchedTab)')
+    const activateIndex = scriptLines.indexOf('activate')
+    expect(dereferenceIndex).toBeGreaterThan(-1)
+    expect(focusIndex).toBeGreaterThan(dereferenceIndex)
+    expect(activateIndex).toBeGreaterThan(focusIndex)
+    expect(scriptLines.some((line) => /\b(select tab|activate window)\b/.test(line))).toBe(false)
   })
 
   it('keeps the title out of the script text', () => {
