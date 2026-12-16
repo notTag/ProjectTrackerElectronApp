@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
-import { selectedSettingsSection } from '@/uiDemo'
+import { UI_DEMO_CONTROLS, defaultUiDemoValues, selectedSettingsSection, uiDemoValues } from '@/uiDemo'
 import UiSettingsPanel from './UiSettingsPanel.vue'
 
 const mountPanel = (slots: Record<string, string> = {}) =>
@@ -9,6 +9,9 @@ const mountPanel = (slots: Record<string, string> = {}) =>
 
 const groupHeadings = (wrapper: ReturnType<typeof mountPanel>) =>
   wrapper.findAll('.settings-sidebar-group-heading').map((heading) => heading.text())
+
+const controlLabels = (wrapper: ReturnType<typeof mountPanel>) =>
+  wrapper.findAll('.ui-demo-row > span').map((label) => label.text())
 
 const selectedItem = (wrapper: ReturnType<typeof mountPanel>) => wrapper.find('.settings-sidebar-item.selected').text()
 
@@ -23,8 +26,32 @@ describe('UiSettingsPanel', () => {
 
     expect(groupHeadings(wrapper)).toEqual(['UI Settings', 'App Settings'])
     expect(selectedItem(wrapper)).toContain('UI Settings')
-    expect(wrapper.find('.ui-demo-row').exists()).toBe(true)
+    expect(controlLabels(wrapper)).toEqual(['Modal radius', 'Button radius', 'Modal opacity %'])
     expect(selectedSettingsSection.value).toBe('display')
+  })
+
+  it('preserves board values when resetting the dashboard and resets everything on the board', async () => {
+    selectedSettingsSection.value = 'ui'
+    const slots = { display: '<p>display</p>' }
+    const board = mountPanel(slots)
+    expect(controlLabels(board)).toEqual(UI_DEMO_CONTROLS.map((control) => control.label))
+    await board.get('[aria-label="Swimlane radius value"]').setValue('15')
+    await board.get('[aria-label="Button radius value"]').setValue('12')
+    board.unmount()
+
+    const dashboard = mountPanel()
+    expect(uiDemoValues.buttonRadius).toBe(12)
+    await dashboard.get('.ui-demo-body button.secondary').trigger('click')
+    const stored = JSON.parse(localStorage.getItem('project-tracker-ui-demo') ?? '{}')
+    expect(stored.values).toEqual({ ...defaultUiDemoValues(), laneRadius: 15 })
+    dashboard.unmount()
+
+    const reopened = mountPanel(slots)
+    expect(uiDemoValues.laneRadius).toBe(15)
+    await reopened.get('.ui-demo-body button.secondary').trigger('click')
+    expect(uiDemoValues).toEqual(defaultUiDemoValues())
+    reopened.unmount()
+    localStorage.clear()
   })
 
   it('shows all three groups and the board selection when board slots are passed', () => {

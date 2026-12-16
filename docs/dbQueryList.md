@@ -1681,3 +1681,15 @@ COMMIT;
 - `SELECT lane_id FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`
 - `PRAGMA integrity_check;`
 - PRD already present from Idea lane; no design needed. Moved prd → in-development (In Development)
+
+### #278 In Development — dashboard settings
+
+Live database reads from the workflow evaluations and ticket handoff, followed by the guarded move to Merge Request Review.
+
+```sql
+SELECT id, name, agent_prompt, agent_file_path FROM swim_lanes WHERE project_path = ? AND trim(agent_prompt) != '';
+SELECT count(*) AS stray FROM tickets WHERE number = ? OR project_path LIKE ?;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id, branch_name, worktree_path FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';
+UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819' AND lane_id='in-development' AND branch_name='t278-the-settings-on' RETURNING number, lane_id;
+```
