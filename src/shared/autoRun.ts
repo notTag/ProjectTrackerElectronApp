@@ -153,6 +153,7 @@ export const autoRunStartPicks = (
 // Long enough for a real terminal run to be well under way; past it, a tab
 // nobody can see is presumed gone.
 export const STALE_RUN_MS = 45 * 60 * 1000
+export const HERMES_EXIT_GRACE_MS = 60 * 1000
 
 export type TabLiveness = 'alive' | 'gone' | 'unknown'
 export type TabFocusResult = 'focused' | 'not-found' | 'unsupported'
@@ -208,11 +209,12 @@ const runIsOver = (
   const run = ticket.agentRun as TicketAgentRun
   const startedAt = Date.parse(run.startedAt ?? run.at)
   const startedBeforeApp = startedAt < appStartedAt
-  const isStale = now - startedAt > STALE_RUN_MS
+  const age = now - startedAt
+  const isStale = age > STALE_RUN_MS
   if (run.mode !== 'terminal') return startedBeforeApp
   const liveness = livenessByTicketId[ticket.id] ?? 'unknown'
   if (liveness === 'alive') return false
-  if (liveness === 'gone') return startedBeforeApp || isStale
+  if (liveness === 'gone') return startedBeforeApp || isStale || (run.agentId === 'hermes' && age > HERMES_EXIT_GRACE_MS)
   return isStale
 }
 
