@@ -2428,3 +2428,10 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=292;`, `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
 - `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET move_to_lane_id='in-pr', lane_id='in-pr', updated_at='<now>' WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638' AND lane_id='in-development';`, `SELECT changes();` — In Development → Merge Request Review
 - `PRAGMA integrity_check;`, `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638';`
+
+### #292 Merge Request Review (session cfc536dc)
+- Ownership: `SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=292;`
+- `SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%url%';`
+- `SELECT pull_request_url, pull_request_state FROM tickets WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638';`
+- `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/328', updated_at='<now>' WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638';`, `SELECT changes();`, `PRAGMA integrity_check;`
+- Isolated test-app copy only: `SELECT project_path, number, lane_id, title FROM tickets WHERE project_path LIKE '%pt-test-app%' OR title LIKE '%test%' ORDER BY updated_at DESC LIMIT 5;`, `SELECT id, name, coalesce(length(current_agent_orchestrator_prompt),0) FROM swim_lanes WHERE project_path LIKE '%pt-test-app%';`, `UPDATE swim_lanes SET current_agent_orchestrator_prompt='Watch {{tickets}} ({{ticket_numbers}}).' WHERE id='af61e99e-30c1-407c-a215-d9b479ab84f9';` — token-less saved prompt for the launch test
