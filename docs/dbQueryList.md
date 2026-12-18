@@ -1759,3 +1759,19 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e';`
 - Moved idea → prd (Product Requirements Document)
+
+### #289 Product Requirements Document (session 3da4db31)
+- `SELECT lane_id, move_to_lane_id, length(description), substr(description,1,200) FROM tickets WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e';`
+- `PRAGMA table_info(tickets);`
+- `SELECT number, external_links_json, substr(description, instr(description,'docs/prd')-60, 160) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description LIKE '%docs/prd/%' ORDER BY updated_at DESC LIMIT 2;` (PRD link format reference)
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT description FROM tickets WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t289-desc.md') AS TEXT), updated_at='<now>' WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e' AND lane_id='prd';` (appends `PRD: docs/prd/t289-context-menu-closes-on-resize.md`)
+- `UPDATE tickets SET move_to_lane_id='in-development', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e';`
+- `UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e';`
+- Moved prd → in-development (In Development)
