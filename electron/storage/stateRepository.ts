@@ -35,6 +35,7 @@ import {
   type LaneStoreLink,
   type LaneStoreVersion,
   type LaneWritePatch,
+  type LaneMarkdownKind,
   type ProjectWritePatch,
   type User,
   type WorkflowLane,
@@ -106,6 +107,18 @@ export interface WorkflowPromptFiles {
   read: (lanes: SwimLane[]) => PromptsByLaneId
   write: (lanes: SwimLane[], prompts: PromptsByLaneId, replacedLanes: SwimLane[]) => void
 }
+
+export interface CopiedPromptPaths {
+  agentFilePath: string
+  orchestratorFilePath: string
+}
+
+export type CopyLanePrompts = (lanes: SwimLane[], workflowName: string) => Record<string, CopiedPromptPaths>
+
+const noPromptCopies: CopyLanePrompts = () => ({})
+
+const withCopiedPromptPaths = (row: Row, copied: CopiedPromptPaths | undefined): Row =>
+  copied ? { ...row, agent_file_path: copied.agentFilePath, orchestrator_file_path: copied.orchestratorFilePath } : row
 
 export interface CompletedWork {
   name: string
@@ -684,16 +697,13 @@ export class StateRepository {
     return this.getState()
   }
 
-  createEmptyWorkflow(projectPath: string, name: string, saveFirst = false): ProjectTrackerState {
+  createEmptyWorkflow(projectPath: string, name: string): ProjectTrackerState {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
-      const activeId = this.ensureActiveWorkflow(projectPath)
+      this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowNameFree(projectPath, trimmedName)
-      if (saveFirst) this.snapshotLanesInto(projectPath, activeId)
-      const workflowId = randomUUID()
       const noStatusOnlyJson = this.unassignedLaneRowJson(projectPath)
-      this.insertWorkflowRow(projectPath, workflowId, trimmedName, noStatusOnlyJson)
-      this.replaceLiveLanes(projectPath, workflowId, noStatusOnlyJson)
+      this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, noStatusOnlyJson)
     })
     return this.getState()
   }
@@ -706,15 +716,22 @@ export class StateRepository {
     return this.getState()
   }
 
-  cloneWorkflow(projectPath: string, name: string): ProjectTrackerState {
+  cloneWorkflow(projectPath: string, name: string, copyPrompts: CopyLanePrompts = noPromptCopies): ProjectTrackerState {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowNameFree(projectPath, trimmedName)
-      const workflowId = randomUUID()
-      this.insertWorkflowRow(projectPath, workflowId, trimmedName, this.laneRowsJson(projectPath))
-      this.run('UPDATE projects SET active_workflow_id = ? WHERE path = ?', [workflowId, projectPath])
+      const laneRows = this.select('SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position, id', [projectPath])
+      const copiedPaths = copyPrompts(laneRows.map(laneFromRow), trimmedName)
+      const clonedRows = laneRows.map((row) => withCopiedPromptPaths(row, copiedPaths[String(row.id)]))
+      this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, JSON.stringify(clonedRows))
     })
+    return this.getState()
+  }
+
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): ProjectTrackerState {
+    const column = kind === 'agent' ? 'global_agent_rules_json' : 'global_orchestrator_rules_json'
+    this.run(`UPDATE projects SET ${column} = ? WHERE path = ?`, [JSON.stringify(rules), projectPath])
     return this.getState()
   }
 
@@ -1994,6 +2011,16 @@ export class StateRepository {
       [this.userId]
     )
     for (const row of defaultRows) boardFor(String(row.path)).defaultWorkflowId = String(row.default_workflow_id)
+    const globalRuleRows = this.select(
+      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json FROM projects
+       WHERE (global_agent_rules_json IS NOT NULL OR global_orchestrator_rules_json IS NOT NULL) AND path IN (${visibleProjects})`,
+      [this.userId]
+    )
+    for (const row of globalRuleRows) {
+      const board = boardFor(String(row.path))
+      board.globalAgentRules = parseJson<string[]>(row.global_agent_rules_json, [])
+      board.globalOrchestratorRules = parseJson<string[]>(row.global_orchestrator_rules_json, [])
+    }
 
     return boards
   }
@@ -2114,10 +2141,10 @@ export class StateRepository {
       `INSERT INTO tickets (
          project_path, lane_id, assignee_id, number, title, description, created_at, updated_at,
          branch_name, labels_json, checklist_json, agent_run_json, external_id, external_url,
-         worktree_path, pull_request_url, pull_request_state, pull_request_merged_at, full_auto, external_links_json, move_to_lane_id, move_on_complete, version,
+         worktree_path, pull_request_url, pull_request_state, pull_request_merged_at, full_auto, external_links_json, move_to_lane_id, version,
          agent_id, model, images_json, move_rules, move_rules_passed_lane_id, ready_lane_id,
          lane_position, lane_position_lane_id, machine, next_lane_rules_json, id
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [...ticketValues(projectPath, ticket), ticket.id]
     )
   }
@@ -2129,7 +2156,7 @@ export class StateRepository {
          project_path = ?, lane_id = ?, assignee_id = ?, number = ?, title = ?, description = ?,
          created_at = ?, updated_at = ?, branch_name = ?, labels_json = ?, checklist_json = ?,
          agent_run_json = ?, external_id = ?, external_url = ?, worktree_path = ?, pull_request_url = ?,
-         pull_request_state = ?, pull_request_merged_at = ?, full_auto = ?, external_links_json = ?, move_to_lane_id = ?, move_on_complete = ?,
+         pull_request_state = ?, pull_request_merged_at = ?, full_auto = ?, external_links_json = ?, move_to_lane_id = ?,
          version = ?, agent_id = ?, model = ?, images_json = ?, move_rules = ?,
          move_rules_passed_lane_id = ?, ready_lane_id = ?, lane_position = ?, lane_position_lane_id = ?, machine = ?,
          next_lane_rules_json = ?

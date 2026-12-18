@@ -301,6 +301,7 @@ const registerIpc = () => {
     attachmentsRoot,
     startedAt: APP_STARTED_AT,
     databasePath,
+    tabExitMarkerDirectory: path.join(app.getPath('userData'), 'tab-exits'),
     pickDirectory: async (caller) => {
       const options = {
         title: 'Choose a project folder',
@@ -310,6 +311,16 @@ const registerIpc = () => {
       const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
       if (result.canceled || result.filePaths.length === 0) return null
       return result.filePaths[0]
+    },
+    keepCallerWindowInFront: async (caller, launch) => {
+      const callerWindow = windowOf(caller)
+      const pinnedWindow = callerWindow?.isFocused() ? callerWindow : null
+      pinnedWindow?.setAlwaysOnTop(true)
+      try {
+        return await launch()
+      } finally {
+        if (pinnedWindow && !pinnedWindow.isDestroyed()) pinnedWindow.setAlwaysOnTop(false)
+      }
     },
     writeClipboard: (text) => clipboard.writeText(text),
     openPath: (folderPath) => shell.openPath(folderPath),

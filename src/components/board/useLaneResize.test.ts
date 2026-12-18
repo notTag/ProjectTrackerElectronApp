@@ -5,7 +5,7 @@ import { uiDemoValues } from '@/uiDemo'
 import type { BoardPreferences, SwimLane } from '@/shared/projectTypes'
 
 const pointer = (clientX: number) =>
-  ({ clientX, pointerId: 1, currentTarget: { setPointerCapture: () => {} } }) as unknown as PointerEvent
+  ({ clientX, button: 0, pointerId: 1, currentTarget: { setPointerCapture: () => {} } }) as unknown as PointerEvent
 
 describe('useLaneResize', () => {
   it('keeps the grown edge under the pointer and saves the un-grown width before releasing it', async () => {

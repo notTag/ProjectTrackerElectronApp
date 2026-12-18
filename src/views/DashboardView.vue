@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import DOMPurify from 'dompurify'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { moveFocusWithArrow } from '@/arrowNavigation'
 
 import CardMetrics from '@/components/CardMetrics.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
@@ -177,11 +178,11 @@ const isSortDirectionActive = computed(() => sortDirection.value !== 'desc')
 
 onMounted(() => {
   void store.load()
-  window.addEventListener('keydown', handleEscapeKey)
+  window.addEventListener('keydown', handleDashboardKeydown)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleEscapeKey)
+  window.removeEventListener('keydown', handleDashboardKeydown)
 })
 
 const setMetricFilter = (metric: Exclude<MetricFilter, null>) => {
@@ -223,8 +224,21 @@ const clearMetricFilter = () => {
   activeMetric.value = null
 }
 
-const handleEscapeKey = (event: KeyboardEvent) => {
-  if (event.key !== 'Escape' || newProjectOpen.value) return
+const projectCards = () => [...document.querySelectorAll<HTMLElement>('.project-list .project-card')]
+
+const toggleProjectFromKeyboard = (event: KeyboardEvent, project: ProjectRecord) => {
+  const activatesCard = event.key === 'Enter' || event.key === ' '
+  const card = event.currentTarget
+  if (!activatesCard || event.target !== card || !(card instanceof HTMLElement)) return
+  event.preventDefault()
+  toggleProject(project)
+  void nextTick(() => card.focus({ preventScroll: true }))
+}
+
+const handleDashboardKeydown = (event: KeyboardEvent) => {
+  if (newProjectOpen.value) return
+  if (!uiDemoPanelOpen.value && !directoryPendingRemoval.value) moveFocusWithArrow(event, projectCards(), 'grid')
+  if (event.key !== 'Escape') return
   if (directoryPendingRemoval.value) {
     directoryPendingRemoval.value = null
     event.preventDefault()
@@ -549,7 +563,10 @@ const renderMarkdown = (markdown: string | null) => {
         :key="project.path"
         class="project-card"
         :class="{ expanded: expandedProjectPath === project.path }"
+        tabindex="0"
+        :aria-expanded="expandedProjectPath === project.path"
         @click="toggleProject(project)"
+        @keydown="toggleProjectFromKeyboard($event, project)"
       >
         <div class="project-heading">
           <div>

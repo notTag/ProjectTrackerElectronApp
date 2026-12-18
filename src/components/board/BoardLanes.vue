@@ -16,6 +16,8 @@ import {
 } from '@/shared/projectTypes'
 import { autoRunStartsHeadless } from '@/shared/autoRun'
 import { useBoardContext } from './boardContext'
+import { isContextMenuKey, keyboardMenuPoint, laneMenuPoint } from './contextMenuTrigger'
+import type { MenuPoint } from './useFloatingMenu'
 import { useLaneDrag } from './useLaneDrag'
 import { useLaneResize } from './useLaneResize'
 import { useTicketDrag } from './useTicketDrag'
@@ -35,7 +37,8 @@ const emit = defineEmits<{
   newTicket: [laneId: string]
   newLane: []
   toggleSelected: [ticketId: string]
-  ticketMenu: [point: { x: number; y: number }, ticketId: string]
+  ticketMenu: [point: MenuPoint, ticketId: string]
+  laneMenu: [point: MenuPoint, laneId: string]
 }>()
 
 const {
@@ -135,6 +138,20 @@ const {
   dropTickets: (ticketIds, laneId, anchor) => store.dropTickets(projectPath.value, ticketIds, laneId, anchor)
 })
 
+const openLaneMenu = (laneId: string, event: MouseEvent) => {
+  const point = laneMenuPoint(event)
+  if (!point) return
+  event.preventDefault()
+  emit('laneMenu', point, laneId)
+}
+
+const handleHeadingKey = (lane: SwimLane, event: KeyboardEvent) => {
+  const fromHeadingItself = event.target === event.currentTarget
+  if (!fromHeadingItself || !isContextMenuKey(event)) return void moveLaneByKeyboard(lane, event)
+  event.preventDefault()
+  emit('laneMenu', keyboardMenuPoint(event.currentTarget as Element), lane.id)
+}
+
 const autoRunTooltip = (lane: SwimLane) => {
   const agentName = autoRunAgent(lane).name
   const ticketCount = props.autoRunTicketCount(lane)
@@ -217,6 +234,7 @@ defineExpose({
         @dragleave="leaveTicketDrop(lane.id, $event)"
         @drop.prevent="dropOnLane(lane.id, $event)"
         @dblclick.self="emit('newTicket', lane.id)"
+        @contextmenu="openLaneMenu(lane.id, $event)"
       >
         <div
           v-if="ticketDrop?.laneId === lane.id"
@@ -235,7 +253,7 @@ defineExpose({
           @pointerup="endLaneDrag"
           @pointercancel="cancelLaneDrag"
           @lostpointercapture="cancelLaneDrag"
-          @keydown="moveLaneByKeyboard(lane, $event)"
+          @keydown="handleHeadingKey(lane, $event)"
         >
           <h2 @mouseenter="titleOnlyWhenTruncated($event, lane.name)">{{ lane.name }}</h2>
           <span class="lane-count">{{ ticketsInLane(lane.id).length }}</span>

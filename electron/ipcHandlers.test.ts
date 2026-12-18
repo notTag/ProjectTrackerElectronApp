@@ -56,6 +56,7 @@ const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
     attachmentsRoot: path.join(root, 'attachments'),
     startedAt: new Date().toISOString(),
     databasePath: path.join(root, 'project-tracker.sqlite'),
+    tabExitMarkerDirectory: path.join(root, 'tab-exits'),
     pickDirectory: async () => null,
     writeClipboard: () => undefined,
     openPath: async () => '',
@@ -71,6 +72,9 @@ const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
 const laneFile = (projectPath: string, fileName: string) =>
   path.join(projectPath, 'SwimlaneAgentPrompt', 'In-Review', fileName)
 
+const reviewFlowCopy = (projectPath: string, fileName: string) =>
+  path.join(projectPath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow', fileName)
+
 describe('workflow-store:* handlers (#204)', () => {
   type State = ReturnType<StateRepository['getState']>
 
@@ -79,7 +83,7 @@ describe('workflow-store:* handlers (#204)', () => {
     writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
     writeFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), '# Review orchestrator', 'utf8')
     const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' }) as State
-    const workflowId = cloned.boards?.[sourcePath].activeWorkflowId ?? ''
+    const workflowId = reviewFlowOf(cloned, sourcePath)?.id ?? ''
     call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const [entry] = call('workflow-store:list') as { id: string; laneCount: number }[]
     return { entry, workflowId }
@@ -141,7 +145,7 @@ describe('workflow-store:* handlers (#204)', () => {
     const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
     await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })
 
-    writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
+    writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
     await new Promise((resolve) => setTimeout(resolve, 2))
     call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const loaded = (await call('project-state:get')) as State
@@ -150,7 +154,7 @@ describe('workflow-store:* handlers (#204)', () => {
     expect(reviewFlowOf(loaded, targetPath)?.updatePending).toBe(false)
 
     writeFileSync(laneFile(targetPath, 'AgentPrompt.md'), '# Target edit', 'utf8')
-    writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent v3', 'utf8')
+    writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v3', 'utf8')
     await new Promise((resolve) => setTimeout(resolve, 2))
     call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const kept = (await call('project-state:get')) as State
@@ -166,7 +170,7 @@ describe('workflow-store:* handlers (#204)', () => {
   it('lists history, restores an old version and copies one to a board (#205)', async () => {
     const { call, sourcePath, targetPath } = setUp()
     const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
-    writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
+    writeFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), '# Review agent v2', 'utf8')
     await new Promise((resolve) => setTimeout(resolve, 2))
     call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const history = call('workflow-store:history', { entryId: entry.id }) as { id: string; versionNumber: number }[]
@@ -175,7 +179,7 @@ describe('workflow-store:* handlers (#204)', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 2))
     await call('workflow-store:restore', { projectPath: sourcePath, workflowId, versionId: firstVersion.id })
-    expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+    expect(readFileSync(reviewFlowCopy(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
     expect(call('workflow-store:history', { entryId: entry.id })).toHaveLength(3)
 
     const copied = (await call('workflow-store:add', {
@@ -281,7 +285,7 @@ describe('publishing real prompt files (#242)', () => {
 
   const cloneWorkflow = (call: ReturnType<typeof setUp>['call'], sourcePath: string) => {
     const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'PRD Flow' }) as State
-    return cloned.boards?.[sourcePath].activeWorkflowId ?? ''
+    return cloned.boards?.[sourcePath].workflows?.find((workflow) => workflow.name === 'PRD Flow')?.id ?? ''
   }
 
   const targetPrompt = (targetPath: string, fileName: string) =>
@@ -326,8 +330,9 @@ describe('publishing real prompt files (#242)', () => {
 
   it('refuses to publish a prompt file outside the scan directories', () => {
     const outsideFile = path.join(tmpdir(), 'outside-scan-AgentPrompt.md')
-    const { call, sourcePath } = setUp([{ ...devLane, agentFilePath: outsideFile }])
-    const workflowId = cloneWorkflow(call, sourcePath)
+    const { call, repository, sourcePath } = setUp([{ ...devLane, agentFilePath: outsideFile }])
+    repository.saveActiveWorkflow(sourcePath)
+    const workflowId = repository.getState().boards?.[sourcePath].activeWorkflowId ?? ''
 
     expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId })).toThrow(
       `Can't publish "Development": its Agent markdown file is outside the scan directories (${outsideFile}).`
@@ -352,9 +357,9 @@ describe('publishing real prompt files (#242)', () => {
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('refuses to publish an unreadable prompt file', () => {
     const { call, sourcePath } = setUpPrdBoard()
-    const orchestratorFile = path.join(sourcePath, prdLane.orchestratorFilePath ?? '')
-    chmodSync(orchestratorFile, 0)
     const workflowId = cloneWorkflow(call, sourcePath)
+    const orchestratorFile = path.join(sourcePath, 'SwimlaneAgentPrompt', 'Product-Requirements-Document-PRD-Flow', 'AgentOrchestratorPrompt.md')
+    chmodSync(orchestratorFile, 0)
 
     expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId })).toThrow(
       `Can't publish "${prdLane.name}": couldn't read ${orchestratorFile} (EACCES).`
@@ -703,6 +708,56 @@ describe('orchestrator machine payload (#165)', () => {
   })
 })
 
+describe('Auto Run keeps the window in front of Ghostty (#290)', () => {
+  const setUpLaunch = () => {
+    const { repository, sourcePath } = setUp()
+    const launchOrder: string[] = []
+    const recordLaunch = (runnerId: string) => async () => {
+      launchOrder.push(`${runnerId} launched`)
+    }
+    const keepCallerWindowInFront = vi.fn(async <T,>(_caller: CallContext, launch: () => Promise<T>) => {
+      launchOrder.push('window pinned')
+      const launched = await launch()
+      launchOrder.push('window unpinned')
+      return launched
+    })
+    const handlers = createIpcHandlers({
+      homeDirectory: tmpdir(),
+      attachmentsRoot: tmpdir(),
+      startedAt: new Date().toISOString(),
+      databasePath: '',
+      tabExitMarkerDirectory: path.join(tmpdir(), 'pt-ipc-test-tab-exits'),
+      pickDirectory: async () => null,
+      writeClipboard: () => undefined,
+      openPath: async () => '',
+      trashItem: async () => undefined,
+      commandRunners: { ghostty: recordLaunch('ghostty'), iterm2: recordLaunch('iterm2') },
+      keepCallerWindowInFront
+    })
+    const caller = { repository } as unknown as CallContext
+    const autoRunIn = (targetId: string) =>
+      handlers['lane:auto-run'](
+        { projectPath: sourcePath, targetId, tickets: [{ number: 1, branchName: 't1-x', command: 'claude', title: '1-Idea' }] },
+        caller
+      )
+    return { autoRunIn, launchOrder, keepCallerWindowInFront, caller }
+  }
+
+  it('pins the calling window for the whole Ghostty launch', async () => {
+    const { autoRunIn, launchOrder, keepCallerWindowInFront, caller } = setUpLaunch()
+    await autoRunIn('ghostty')
+    expect(launchOrder).toEqual(['window pinned', 'ghostty launched', 'window unpinned'])
+    expect(keepCallerWindowInFront).toHaveBeenCalledWith(caller, expect.any(Function))
+  })
+
+  it('leaves the window alone for a terminal that is meant to come forward', async () => {
+    const { autoRunIn, launchOrder, keepCallerWindowInFront } = setUpLaunch()
+    await autoRunIn('iterm2')
+    expect(launchOrder).toEqual(['iterm2 launched'])
+    expect(keepCallerWindowInFront).not.toHaveBeenCalled()
+  })
+})
+
 describe('metrics:report', () => {
   const setUpReport = (savePath: string | null) => {
     const { repository, sourcePath } = setUp()
@@ -713,6 +768,7 @@ describe('metrics:report', () => {
       attachmentsRoot: tmpdir(),
       startedAt: new Date().toISOString(),
       databasePath: '',
+      tabExitMarkerDirectory: path.join(tmpdir(), 'pt-ipc-test-tab-exits'),
       pickDirectory: async () => null,
       writeClipboard: () => undefined,
       openPath: async () => '',
@@ -772,6 +828,7 @@ describe('projects:scan per caller (#276)', () => {
       attachmentsRoot: tmpdir(),
       startedAt: new Date().toISOString(),
       databasePath: path.join(tmpdir(), 'unused.sqlite'),
+      tabExitMarkerDirectory: path.join(tmpdir(), 'pt-ipc-test-tab-exits'),
       pickDirectory: async () => null,
       writeClipboard: () => undefined,
       openPath: async () => '',
@@ -790,5 +847,111 @@ describe('projects:scan per caller (#276)', () => {
 
     await expect(scanInA).resolves.toBeTruthy()
     await scanInBCancelled
+  })
+})
+
+describe('workflow:clone prompt copies (#295)', () => {
+  type State = ReturnType<StateRepository['getState']>
+
+  const setUpReviewPrompts = () => {
+    const board = setUp()
+    mkdirSync(path.dirname(laneFile(board.sourcePath, 'AgentPrompt.md')), { recursive: true })
+    writeFileSync(laneFile(board.sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
+    writeFileSync(laneFile(board.sourcePath, 'AgentOrchestratorPrompt.md'), '# Review orchestrator', 'utf8')
+    return board
+  }
+
+  const cloneLane = async (call: ReturnType<typeof setUp>['call'], sourcePath: string, name: string) => {
+    const cloned = call('workflow:clone', { projectPath: sourcePath, name }) as State
+    const workflowId = cloned.boards?.[sourcePath].workflows?.find((workflow) => workflow.name === name)?.id
+    const activated = (await call('workflow:activate', { projectPath: sourcePath, workflowId })) as State
+    return activated.boards?.[sourcePath].lanes.find((lane) => lane.id === reviewLane.id)
+  }
+
+  it('gives the clone its own copy of each prompt file, with the same text', async () => {
+    const { call, sourcePath } = setUpReviewPrompts()
+
+    const clonedLane = await cloneLane(call, sourcePath, 'Review Flow')
+
+    const agentCopy = reviewFlowCopy(sourcePath, 'AgentPrompt.md')
+    const orchestratorCopy = reviewFlowCopy(sourcePath, 'AgentOrchestratorPrompt.md')
+    expect(clonedLane).toMatchObject({ agentFilePath: agentCopy, orchestratorFilePath: orchestratorCopy })
+    const readContext = (kind: string, filePath: string) =>
+      call('lane:read-markdown-context', { kind, projectPath: sourcePath, laneName: reviewLane.name, filePath })
+    expect(readContext('agent', agentCopy)).toMatchObject({ content: '# Review agent' })
+    expect(readContext('orchestrator', orchestratorCopy)).toMatchObject({ content: '# Review orchestrator' })
+
+    writeFileSync(agentCopy, '# Edited in the clone', 'utf8')
+    expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+    writeFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), '# Edited in the source', 'utf8')
+    expect(readFileSync(orchestratorCopy, 'utf8')).toBe('# Review orchestrator')
+  })
+
+  it('suffixes the copy folder when the name is taken and copies only the files that exist', async () => {
+    const { call, sourcePath } = setUp()
+    mkdirSync(path.dirname(laneFile(sourcePath, 'AgentPrompt.md')), { recursive: true })
+    writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
+    mkdirSync(path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow'))
+
+    const clonedLane = await cloneLane(call, sourcePath, 'Review Flow')
+
+    const copyFolder = path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow-2')
+    expect(clonedLane?.agentFilePath).toBe(path.join(copyFolder, 'AgentPrompt.md'))
+    expect(readFileSync(path.join(copyFolder, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+    expect(existsSync(path.join(copyFolder, 'AgentOrchestratorPrompt.md'))).toBe(false)
+  })
+
+  it('creates no folder for a lane without prompt files', async () => {
+    const { call, sourcePath } = setUp()
+
+    const clonedLane = await cloneLane(call, sourcePath, 'Review Flow')
+
+    expect(clonedLane?.agentFilePath).toBe('')
+    expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt'))).toBe(false)
+  })
+
+  it('keeps the source prompt folder when the cloned lane is deleted', async () => {
+    const { call, sourcePath } = setUpReviewPrompts()
+    await cloneLane(call, sourcePath, 'Review Flow')
+
+    const status = call('lane:prompt-folder-status', { projectPath: sourcePath, laneId: reviewLane.id })
+
+    expect(status).toMatchObject({ folder: 'SwimlaneAgentPrompt/In-Review/', sharedWith: { kind: 'workflow' } })
+  })
+
+  it('leaves no workflow and no copied folder when the clone fails', () => {
+    const { call, repository, sourcePath } = setUpReviewPrompts()
+    const workflowNames = () => repository.getState().boards?.[sourcePath].workflows?.map((workflow) => workflow.name)
+    const namesBefore = workflowNames()
+    vi.spyOn(repository, 'cloneWorkflow').mockImplementationOnce((projectPath, name, copyPrompts) => {
+      copyPrompts?.(repository.getState().boards?.[projectPath].lanes ?? [], name)
+      throw new Error('insert failed')
+    })
+
+    expect(() => call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })).toThrow('insert failed')
+
+    expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow'))).toBe(false)
+    expect(workflowNames()).toEqual(namesBefore)
+    expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+  })
+
+  it('refuses the clone when a prompt file is outside the scan directories', () => {
+    const outsideLane = { ...reviewLane, agentFilePath: '/outside-scan/AgentPrompt.md' }
+    const { call, repository, sourcePath } = setUp([outsideLane])
+    const workflowNames = () => repository.getState().boards?.[sourcePath].workflows?.map((workflow) => workflow.name)
+    const namesBefore = workflowNames()
+
+    expect(() => call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })).toThrow(`Can't clone "${reviewLane.name}"`)
+
+    expect(workflowNames()).toEqual(namesBefore)
+  })
+
+  it('copies nothing when the name is already taken', () => {
+    const { call, sourcePath } = setUpReviewPrompts()
+    call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })
+
+    expect(() => call('workflow:clone', { projectPath: sourcePath, name: 'review flow' })).toThrow('already exists')
+
+    expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow-2'))).toBe(false)
   })
 })

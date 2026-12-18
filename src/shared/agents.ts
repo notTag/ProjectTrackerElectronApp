@@ -1,7 +1,7 @@
 import type { ProjectTrackerState } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
 import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
-import { isFullAuto } from './moveRules.js'
+import { isFullAuto, withGlobalRules } from './moveRules.js'
 import { TERMINAL_TARGETS } from './openInTargets.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
@@ -20,6 +20,8 @@ export interface Agent {
   command: string
   headlessArgs: string[]
   promptArgs?: string[]
+  ticketPromptArgs?: string[]
+  autoApprovePromptArgs?: string[]
   headlessPromptArgs?: string[]
   modelArgs?: string[]
   providerArgs?: string[]
@@ -102,6 +104,8 @@ const HERMES_AGENT: Agent = {
   headlessArgs: [],
   headlessPromptArgs: ['-z'],
   promptArgs: ['chat', '-q'],
+  ticketPromptArgs: ['chat', '--oneshot', '-q'],
+  autoApprovePromptArgs: ['chat', '--yolo', '--oneshot', '-q'],
   modelArgs: ['-m'],
   providerArgs: ['--provider'],
   models: ['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5-5', 'openai-codex/gpt-6.3-astra', 'gemini/gemini-4-neon']
@@ -181,6 +185,7 @@ export interface TicketPromptContext {
   sessionId?: string
   tabTitle?: string
   lanes?: SwimLane[]
+  globalAgentRules?: string[]
   agentFileContext?: LaneMarkdownContext
   remoteHost?: string
   orchestratorHost?: string
@@ -431,7 +436,8 @@ export const filledMarkdownContext = <Key extends string>(
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
   const nextLaneId = effectiveNextLaneId(ticket, lane)
   const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
-  const lanePrompt = fillTokens(lane.agentPrompt.trim(), NEXT_LANE_TOKENS, nextLaneValues)
+  const promptWithGlobalRules = withGlobalRules(context.globalAgentRules, lane.agentPrompt)
+  const lanePrompt = fillTokens(promptWithGlobalRules, NEXT_LANE_TOKENS, nextLaneValues)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
   const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues)
@@ -516,10 +522,11 @@ export const ticketShellCommand = (
   agent: Agent = DEFAULT_AGENT,
   context: TicketPromptContext = {},
   model?: string,
-  sessionId?: string
+  sessionId?: string,
+  autoApprove?: boolean
 ): string => {
   const prompt = ticketAgentPrompt(ticket, lane, context)
-  return agentShellCommand(agent, prompt, { model, sessionName: ticketSessionName(ticket, lane), sessionId })
+  return agentShellCommand(agent, prompt, { model, sessionName: ticketSessionName(ticket, lane), sessionId, ticketRun: true, autoApprove })
 }
 
 // Control characters become spaces: a title fed through a terminal escape could
@@ -604,9 +611,24 @@ interface AgentLaunchOptions {
   model?: string
   sessionName?: string
   sessionId?: string
+  ticketRun?: boolean
+  autoApprove?: boolean
 }
 
-export const agentShellCommand = (agent: Agent, prompt: string, { model, sessionName, sessionId }: AgentLaunchOptions = {}): string => {
+export const canAutoApprove = (agent: Agent): boolean => Boolean(agent.autoApprovePromptArgs)
+
+const launchPromptArgs = (agent: Agent, { ticketRun = false, autoApprove = false }: AgentLaunchOptions): string[] => {
+  const autoApprovePromptArgs = autoApprove ? agent.autoApprovePromptArgs : undefined
+  const ticketPromptArgs = ticketRun ? agent.ticketPromptArgs : undefined
+  return autoApprovePromptArgs ?? ticketPromptArgs ?? agent.promptArgs ?? []
+}
+
+export const agentShellCommand = (
+  agent: Agent,
+  prompt: string,
+  launchOptions: AgentLaunchOptions = {}
+): string => {
+  const { model, sessionName, sessionId } = launchOptions
   const modelWords = agentModelWords(agent, model, shellQuote)
   const nameWords = agentSessionNameWords(agent, sessionName, shellQuote)
   const sessionWords = agentSessionWords(agent, sessionId)
@@ -615,7 +637,7 @@ export const agentShellCommand = (agent: Agent, prompt: string, { model, session
     ...modelWords,
     ...nameWords,
     ...sessionWords,
-    ...(agent.promptArgs ?? []),
+    ...launchPromptArgs(agent, launchOptions),
     shellQuote(guardAgainstOptionParsing(prompt))
   ]
   return commandWords.join(' ')

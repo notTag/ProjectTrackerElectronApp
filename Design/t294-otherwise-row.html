@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<!-- #294 Design 1: lane settings without the Next Lane select; rules table ends in a fixed Otherwise row (Solarized Light tokens from DESIGN.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#294 Otherwise row</title>
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; height: 1000px; font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; color: var(--color-text); background: var(--color-surface); position: relative; overflow: hidden; }
+  .strip { height: 48px; background: var(--color-header-bg); border-bottom: 1px solid var(--color-border); }
+  .lanes { display: flex; gap: 12px; padding: 16px; }
+  .lane { width: 260px; height: 900px; background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 8px; padding: 12px; font-weight: 600; }
+  .backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.42); display: grid; place-items: center; }
+  .modal { width: 560px; background: var(--color-surface-raised); border-radius: 8px; padding: 24px; box-shadow: 0 24px 80px rgba(0,0,0,.25); }
+  .head { display: flex; justify-content: space-between; align-items: center; }
+  .eyebrow { font-size: .78rem; font-weight: 700; letter-spacing: .05em; color: var(--color-text-muted); }
+  .icons { display: flex; gap: 8px; }
+  .icons span { width: 40px; height: 40px; border-radius: 8px; background: var(--color-accent); color: var(--color-text-on-accent); display: grid; place-items: center; font-size: 18px; }
+  input, select, textarea { font: inherit; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: 8px 10px; }
+  .name { width: 100%; margin: 14px 0 6px; font-size: 1.15rem; font-weight: 600; }
+  .section { margin: 12px 0 4px; font-size: .78rem; font-weight: 700; letter-spacing: .05em; color: var(--color-text-muted); }
+  label.field { display: block; margin: 8px 0 4px; font-size: .85rem; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row2 select, .full { width: 100%; }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; font-size: .85rem; }
+  .check .tip { margin-left: auto; color: var(--color-text-muted); }
+  .caption { margin: 16px 0 0; font-size: .78rem; font-weight: 600; color: var(--color-text-muted); }
+  .rules-header { display: flex; gap: 6px; padding-right: 36px; font-size: 12px; color: var(--color-text-muted); margin-top: 4px; }
+  .rules-header span { flex: 1; }
+  .rule { display: flex; gap: 6px; align-items: flex-start; padding-top: 6px; }
+  .rule textarea, .rule select, .rule .otherwise { flex: 1; min-width: 0; }
+  .rule textarea { resize: none; height: 38px; }
+  .del { width: 30px; flex-shrink: 0; height: 38px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-raised); display: grid; place-items: center; }
+  .slot { width: 30px; flex-shrink: 0; }
+  .add { margin-top: 8px; font: inherit; font-size: .85rem; color: var(--color-text); background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 8px; padding: 4px 10px; justify-self: start; }
+  .fallback { margin-top: 10px; border-top: 1px solid var(--color-border); }
+  .otherwise { height: 38px; display: flex; align-items: center; padding: 0 10px; font-style: italic; color: var(--color-text-muted); }
+  .hint { margin: 6px 0 0; font-size: 12px; color: var(--color-text-muted); }
+  .footer { display: flex; justify-content: flex-end; align-items: center; gap: 24px; margin-top: 20px; font-size: 1rem; }
+  .primary { background: var(--color-accent); color: var(--color-text-on-accent); border-radius: 8px; height: 40px; padding: 0 16px; display: grid; place-items: center; }
+  .callout { outline: 2px dashed var(--color-accent); outline-offset: 6px; border-radius: 8px; }
+</style>
+</head>
+<body>
+  <div class="strip"></div>
+  <div class="lanes"><div class="lane">Idea</div><div class="lane">Product Requirements Document</div><div class="lane">Design</div><div class="lane">In Development</div></div>
+  <div class="backdrop">
+    <div class="modal">
+      <div class="head"><span class="eyebrow">SWIM LANE</span><div class="icons"><span>⊘</span><span>⤢</span></div></div>
+      <input class="name" value="Product Requirements Document">
+      <div class="section">› AGENT</div>
+      <div class="section">› ORCHESTRATOR</div>
+      <div class="section">⌄ AUTO RUN</div>
+      <div class="row2">
+        <div><label class="field">Agent</label><select><option>Claude Code</option></select></div>
+        <div><label class="field">Shell</label><select><option>Warp</option></select></div>
+      </div>
+      <label class="field">Model</label><select class="full"><option>CLI default</option></select>
+      <div class="check"><input type="checkbox" checked> Worktree and branch per ticket</div>
+      <div class="check"><input type="checkbox"> Full auto: start the next lane's agent when this lane's agent moves a ticket on <span class="tip">ⓘ</span></div>
+
+      <div class="callout">
+        <p class="caption">Next Lane rules ⓘ</p>
+        <div class="rules-header"><span>Rules</span><span>Next Lane</span></div>
+        <div class="rule"><textarea>it changes visible UI</textarea><select><option>Design</option></select><span class="del">×</span></div>
+        <div class="rule"><textarea>backend-only, no UI change</textarea><select><option>In Development</option></select><span class="del">×</span></div>
+        <button class="add">+ Add rule</button>
+        <div class="rule fallback"><span class="otherwise">Otherwise</span><select aria-label="Otherwise, Next Lane"><option>Design</option></select><span class="slot"></span></div>
+        <p class="hint">Checked in order; the ticket goes to the first lane whose rule matches. No match → the Otherwise lane.</p>
+      </div>
+
+      <div class="check"><input type="checkbox"> Agent sets semantic version</div>
+      <div class="check"><input type="checkbox"> Counts as closed: tickets entering this lane count as closed in Metrics</div>
+      <div class="footer"><span>Delete lane</span><span>Save to Store</span><span class="primary">Done</span></div>
+    </div>
+  </div>
+</body>
+</html>
