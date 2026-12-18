@@ -1746,3 +1746,16 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - Moved in-pr → in-dev (In Dev Env) after PR #312 merged
+
+### #287 Idea (session f3056134)
+- `SELECT * FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t287-desc.md') AS TEXT), branch_name='t287-full-auto-swimlane', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t287', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='idea';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- Moved idea → prd (Product Requirements Document)
