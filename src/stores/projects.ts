@@ -118,6 +118,12 @@ const parkOffViewMoves = (projectPath: string, moves: OffViewMove[]) => {
   if (newMoves.length > 0) parkedOffViewMoves.set(projectPath, [...parked, ...newMoves])
 }
 
+const parkOffViewMovesBetween = (before: ProjectTrackerState, after: ProjectTrackerState) => {
+  for (const projectPath of Object.keys(after.boards ?? {})) {
+    parkOffViewMoves(projectPath, offViewMoves(getBoard(before, projectPath), getBoard(after, projectPath)))
+  }
+}
+
 const resumeParkedHandoffs = (state: ProjectTrackerState): ProjectHandoffs[] =>
   [...parkedOffViewMoves].flatMap(([projectPath, parked]) => {
     const { handoffs, stillParked } = resumeOffViewMoves(getBoard(state, projectPath), parked)
@@ -133,13 +139,12 @@ const handoffsBetween = (before: ProjectTrackerState, after: ProjectTrackerState
   // lanes; that is not a move, so it must not start Full auto lanes.
   const sameWorkflow = (projectPath: string) =>
     before.boards?.[projectPath]?.activeWorkflowId === after.boards?.[projectPath]?.activeWorkflowId
+  parkOffViewMovesBetween(before, after)
   const projectPaths = Object.keys(after.boards ?? {}).filter(sameWorkflow)
-  const perProject = projectPaths.map((projectPath) => {
-    const beforeBoard = getBoard(before, projectPath)
-    const afterBoard = getBoard(after, projectPath)
-    parkOffViewMoves(projectPath, offViewMoves(beforeBoard, afterBoard))
-    return { projectPath, handoffs: fullAutoHandoffs(beforeBoard, afterBoard) }
-  })
+  const perProject = projectPaths.map((projectPath) => ({
+    projectPath,
+    handoffs: fullAutoHandoffs(getBoard(before, projectPath), getBoard(after, projectPath))
+  }))
   return perProject.filter((entry) => entry.handoffs.length > 0)
 }
 
@@ -487,6 +492,8 @@ export const useProjectsStore = defineStore('projects', {
       const pending = this.pendingWorkflowChange
       this.pendingWorkflowChange = null
       if (!pending || choice === 'cancel') return false
+      const saveBlocked = choice === 'save' && this.boardAgentsRunning(pending.projectPath)
+      if (saveBlocked) return false
       return pending.apply(choice === 'save')
     },
 
@@ -648,7 +655,9 @@ export const useProjectsStore = defineStore('projects', {
           .catch(() => undefined)
           .then(async () => {
             try {
-              this.state = await send()
+              const writtenState = await send()
+              parkOffViewMovesBetween(this.state, writtenState)
+              this.state = writtenState
             } catch (error) {
               await this.reloadAfterFailedWrite()
               throw error

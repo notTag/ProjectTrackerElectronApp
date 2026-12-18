@@ -82,6 +82,32 @@ describe('full auto handoff', () => {
     expect(launches[0].command).toContain('Build it.')
   })
 
+  it('hands off a hidden ticket whose move first shows up in the workflow switch result', async () => {
+    const onWorkflow = (activeWorkflowId: string, ticketLaneId: string): ProjectTrackerState => {
+      const state = stateWithTicketIn(ticketLaneId)
+      const developmentBoard = getBoard(state, PROJECT_PATH)
+      const developmentLanes = developmentBoard.lanes.map(({ id, name }) => ({ id, name }))
+      const hotfixLane = { id: 'hotfix', name: 'Hotfix', agentPrompt: '', agentFilePath: '' }
+      const workflows = [
+        { id: 'default', name: 'Development', lanes: developmentLanes, unsaved: false },
+        { id: 'hotfix', name: 'Hotfix', lanes: [{ id: hotfixLane.id, name: hotfixLane.name }], unsaved: false }
+      ]
+      const lanes = activeWorkflowId === 'default' ? developmentBoard.lanes : [hotfixLane]
+      const board = { ...developmentBoard, lanes, workflows, activeWorkflowId }
+      return { ...state, boards: { [PROJECT_PATH]: board } }
+    }
+    const store = useProjectsStore()
+    store.state = onWorkflow('hotfix', 'prd')
+
+    const switchedBack = onWorkflow('default', 'dev')
+    api.workflowSummaries.mockResolvedValue(getBoard(store.state, PROJECT_PATH).workflows)
+    api.activateWorkflow.mockResolvedValue(switchedBack)
+    await store.switchWorkflow(PROJECT_PATH, 'default')
+    await flushLaunches()
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+  })
+
   it("opens the destination lane's orchestrator, with its additional context, for the handed-off tickets", async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('prd')
