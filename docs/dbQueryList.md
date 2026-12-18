@@ -2210,6 +2210,14 @@ UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','no
 - `UPDATE tickets SET lane_id = 'in-pr', pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/329', pull_request_state = 'open', updated_at = '<now>' WHERE id = '04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id = 'in-development';` — In Development → Merge Request Review (in-pr)
 - `PRAGMA integrity_check;`, `SELECT lane_id, pull_request_state FROM tickets WHERE id = '04bfef25-1cae-45cf-8412-883c1b8ffeef';`
 
+### #293 Merge Request Review (session 9e4bb5be)
+- `SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=293;` — failed, no `pr_url` column
+- Ownership: `SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=293;`, `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';` — PR link already set
+- Isolated test-app DB copy (not the live DB): `UPDATE tickets SET lane_id='prd', pull_request_url='https://github.com/o/r/pull/9', pull_request_state='open', updated_at='<now>' WHERE id='<test ticket id>'; SELECT changes();` — agent write to a ticket hidden by a workflow switch
+- Pre-merge ownership: same `json_extract` SELECT as above
+- Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`, `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='in-pr';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';` — Merge Request Review → In Dev Env
+
 ### #291 Idea (session 7ec7bf6d)
 - `PRAGMA table_info(tickets);`
 - `SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=291;`
