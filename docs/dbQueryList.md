@@ -1746,3 +1746,13 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - Moved in-pr → in-dev (In Dev Env) after PR #312 merged
+
+### #286 Idea (session 97adece7)
+- `PRAGMA table_info(tickets);`
+- `SELECT * FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t286-desc.md') AS TEXT), branch_name='t286-swimlane-agent-rules', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t286', labels_json='["feature","agents"]', lane_id='prd', updated_at='<now>' WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb' AND lane_id='idea';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, branch_name, worktree_path, labels_json, typeof(description), length(description) FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
+- Moved idea → prd (Product Requirements Document)
