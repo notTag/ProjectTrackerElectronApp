@@ -2202,3 +2202,10 @@ UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','no
 - `UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';`
 - `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
 - Stitch generate_screen_from_text timed out, then a retry reported success but saved no screen. Mockups were built as HTML from DESIGN.md tokens and rendered with headless Chrome. Moved Design → in-development (In Development)
+
+### #293 In Development (session 93a1b187)
+- Isolated test-app DB copy (`bun run test-app`, scratch userData — not the live DB): `UPDATE tickets SET lane_id = 'prd', agent_run_json = '{"at":"<now>","laneId":"idea","output":"done","status":"succeeded","succeeded":true}', pull_request_url = 'https://github.com/o/r/pull/9', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<test ticket id>';`, `SELECT lane_id, pull_request_state FROM tickets WHERE id = '<test ticket id>';` — simulated an agent writing to a ticket hidden by a workflow switch
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 293;`, `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id = 'in-pr', pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/329', pull_request_state = 'open', updated_at = '<now>' WHERE id = '04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id = 'in-development';` — In Development → Merge Request Review (in-pr)
+- `PRAGMA integrity_check;`, `SELECT lane_id, pull_request_state FROM tickets WHERE id = '04bfef25-1cae-45cf-8412-883c1b8ffeef';`
