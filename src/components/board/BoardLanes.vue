@@ -69,7 +69,11 @@ const columnTopId = (laneId: string) => columnTopIdByLaneId.value.get(laneId) ??
 
 const titleOnlyWhenTruncated = (event: MouseEvent, fullName: string) => {
   const heading = event.currentTarget as HTMLElement
-  const isTruncated = heading.scrollWidth > heading.clientWidth
+  const nameRange = document.createRange()
+  nameRange.selectNodeContents(heading)
+  const nameWidth = nameRange.getBoundingClientRect().width
+  const headingWidth = heading.getBoundingClientRect().width
+  const isTruncated = nameWidth > headingWidth
   if (isTruncated) heading.title = fullName
   else heading.removeAttribute('title')
 }
