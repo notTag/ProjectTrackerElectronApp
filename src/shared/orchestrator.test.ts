@@ -236,6 +236,8 @@ describe('Auto Run orchestrator', () => {
       const headlessPrompt = buildHeadlessOrchestratorLaunch(tokenless, entries, { agent: DEFAULT_AGENT }, context('ghostty', 'Ghostty'), 'local').prompt
       expect(terminalPrompt.startsWith(projectIdentity)).toBe(true)
       expect(headlessPrompt.startsWith(projectIdentity)).toBe(true)
+      const unnamedPrompt = orchestratorPrompt(tokenless, entries, { ...context('ghostty', 'Ghostty'), projectName: '' })
+      expect(unnamedPrompt.startsWith("Project: /Users/me/Code/it's-mine\n")).toBe(true)
     })
 
     it('fills the project path and the local ticket query', () => {

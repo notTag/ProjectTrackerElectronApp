@@ -461,7 +461,7 @@ const orchestratorPromptParts = (
     databasePath,
     machine: placementFacts(context.placement, context.terminalLabel),
     projectPath: context.projectPath,
-    projectName: context.projectName ?? context.projectPath,
+    projectName: context.projectName || context.projectPath,
     ticketState: ticketStateSection(lane.id, context.projectPath, databasePath, context.placement),
     laneInstructions: laneInstructionsSection(lane.orchestratorPrompt),
     ...nextLaneTokenValues(lane.nextLaneId, context.lanes)
