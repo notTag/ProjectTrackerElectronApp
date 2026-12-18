@@ -2190,3 +2190,15 @@ UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','no
 - `.backup '<scratchpad>/db-backup.sqlite'`
 - `UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd-line.txt') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='prd';` — PRD + branch note attached, Next Lane = Design, Product Requirements Document → Design
 - `PRAGMA integrity_check;`, `SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-150) FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+
+### #293 Design (session cfaaee1a)
+- `SELECT number, substr(images_json,1,300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design%' ORDER BY updated_at DESC LIMIT 1;`, `SELECT lane_id, quote(substr(images_json,1,200)) FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+- `SELECT number, images_json FROM tickets WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';` (attachment path format)
+- `SELECT lane_id, move_to_lane_id, quote(images_json) FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`, `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';` (Design 1, Design 2)
+- `PRAGMA integrity_check;`, `SELECT typeof(images_json), images_json FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';`
+- `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+- Stitch generate_screen_from_text timed out, then a retry reported success but saved no screen. Mockups were built as HTML from DESIGN.md tokens and rendered with headless Chrome. Moved Design → in-development (In Development)
