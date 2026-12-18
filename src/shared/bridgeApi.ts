@@ -64,6 +64,7 @@ export const IPC_CHANNELS = [
   'workflow:clone',
   'workflow:delete',
   'workflow:setDefault',
+  'project:set-global-rules',
   'workflow:rename',
   'workflow:summaries',
   'lane-store:list',
@@ -168,7 +169,7 @@ export interface ProjectTrackerBridge {
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
   activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState>
-  createEmptyWorkflow(projectPath: string, name: string, saveFirst: boolean): Promise<ProjectTrackerState>
+  createEmptyWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
   saveWorkflow(projectPath: string): Promise<ProjectTrackerState>
   cloneWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
   workflowSummaries(projectPath: string): Promise<WorkflowSummary[]>
@@ -187,6 +188,7 @@ export interface ProjectTrackerBridge {
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<ProjectTrackerState>
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<ProjectTrackerState>
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState>
   addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>

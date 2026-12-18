@@ -482,6 +482,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.writeWorkflow(projectPath, () => projectTrackerApi.setDefaultWorkflow(projectPath, workflowId))
     },
 
+    async setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.setGlobalRules(projectPath, kind, rules))
+    },
+
     async openOnDefaultWorkflow(projectPath: string) {
       this.markBoardOpened(projectPath)
       const defaultId = this.state.boards?.[projectPath]?.defaultWorkflowId
@@ -503,13 +507,17 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async createEmptyWorkflow(projectPath: string, name: string) {
-      return this.requestWorkflowChange(projectPath, (saveFirst) =>
-        this.writeWorkflow(projectPath, () => projectTrackerApi.createEmptyWorkflow(projectPath, name, saveFirst))
-      )
+      return this.addWorkflow(projectPath, `Created “${name}”`, () => projectTrackerApi.createEmptyWorkflow(projectPath, name))
     },
 
     async cloneWorkflow(projectPath: string, name: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.cloneWorkflow(projectPath, name))
+      return this.addWorkflow(projectPath, `Cloned “${name}”`, () => projectTrackerApi.cloneWorkflow(projectPath, name))
+    },
+
+    async addWorkflow(projectPath: string, doneMessage: string, send: () => Promise<ProjectTrackerState>) {
+      const added = await this.writeWorkflow(projectPath, send)
+      if (added) this.notice = `${doneMessage}. Board stays on ${activeWorkflow(this.board(projectPath)).name}.`
+      return added
     },
 
     async saveWorkflow(projectPath: string) {
@@ -800,8 +808,11 @@ export const useProjectsStore = defineStore('projects', {
 
     promptContextFor(ticket: Ticket, projectPath: string) {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
-      const lanes = boardLanesWithUnassigned(this.board(projectPath))
-      return { assigneeName: assignee?.name, projectPath, projectName: this.projectName(projectPath), lanes, databasePath: this.databasePath }
+      const board = this.board(projectPath)
+      const lanes = boardLanesWithUnassigned(board)
+      const globalAgentRules = board.globalAgentRules
+      const projectName = this.projectName(projectPath)
+      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, databasePath: this.databasePath }
     },
 
     projectName(projectPath: string): string {

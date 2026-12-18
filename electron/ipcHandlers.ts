@@ -165,6 +165,7 @@ export interface HandlerDependencies {
   trashItem: TrashItem
   listSshConfigHosts?: ConfigHostLister
   commandRunners?: Record<string, TerminalCommandRunner>
+  keepCallerWindowInFront?: <T>(caller: CallContext, launch: () => Promise<T>) => Promise<T>
   pickSavePath?: (defaultName: string, format: ReportFormat, caller: CallContext) => Promise<string | null>
   renderPdf?: (html: string) => Promise<Uint8Array>
 }
@@ -506,6 +507,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
   }
   const platformCommandRunners = process.platform === 'darwin' ? MAC_COMMAND_RUNNERS : {}
   const COMMAND_RUNNERS = dependencies.commandRunners ?? platformCommandRunners
+  const RUNNERS_THAT_HAND_FOCUS_BACK = new Set(['ghostty'])
+  const launchInFrontOf = <T>(caller: CallContext, targetId: string, launch: () => Promise<T>) => {
+    const keepInFront = dependencies.keepCallerWindowInFront
+    if (!keepInFront || !RUNNERS_THAT_HAND_FOCUS_BACK.has(targetId)) return launch()
+    return keepInFront(caller, launch)
+  }
 
   const { attachmentsRoot } = dependencies
   const activeScans = new Map<StateRepository, AbortController>()
@@ -679,9 +686,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'workflow:createEmpty': (payload, { repository }) => {
-      const { projectPath, name, saveFirst } = (payload ?? {}) as { projectPath?: unknown; name?: unknown; saveFirst?: unknown }
+      const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow create payload.')
-      return toPlainJson(repository.createEmptyWorkflow(normalizePath(projectPath), name, saveFirst === true))
+      return toPlainJson(repository.createEmptyWorkflow(normalizePath(projectPath), name))
     },
 
     'workflow:save': (payload, { repository }) => {
@@ -709,6 +716,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const isValidWorkflowId = workflowId === null || typeof workflowId === 'string'
       if (typeof projectPath !== 'string' || !isValidWorkflowId) throw new Error('Invalid default workflow payload.')
       return toPlainJson(repository.setDefaultWorkflow(normalizePath(projectPath), workflowId))
+    },
+
+    'project:set-global-rules': (payload, { repository }) => {
+      const { projectPath, kind, rules } = (payload ?? {}) as { projectPath?: unknown; kind?: unknown; rules?: unknown }
+      const isRuleKind = kind === 'agent' || kind === 'orchestrator'
+      const isRuleList = Array.isArray(rules) && rules.every((rule) => typeof rule === 'string')
+      if (typeof projectPath !== 'string' || !isRuleKind || !isRuleList) throw new Error('Invalid global rules payload.')
+      return toPlainJson(repository.setGlobalRules(normalizePath(projectPath), kind, rules))
     },
 
     'workflow:rename': (payload, { repository }) => {
@@ -938,7 +953,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // Commands come from the renderer, same trust as project:open-in: each one
     // carries its prompt single-quoted by ticketShellCommand. The target is
     // resolved against the runner table, so only a known terminal is launched.
-    'lane:auto-run': async (payload, { repository }) => {
+    'lane:auto-run': async (payload, caller) => {
+      const { repository } = caller
       const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
@@ -959,7 +975,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       // hasOwn, not a bare index: 'constructor' would otherwise resolve to Object.
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
-      if (!runCommands) throw new Error(`Auto Run cannot use terminal: ${targetId}`)
+      if (!runCommands || typeof targetId !== 'string') throw new Error(`Auto Run cannot use terminal: ${targetId}`)
       const normalized = assertScannedProjectPath(repository, projectPath)
       const prefersWorktrees = useWorktrees === true
       const remotePathByMachine = (remotePaths ?? {}) as Record<string, unknown>
@@ -1021,7 +1037,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         const orchestratorRoot = ownOrchestratorRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
         return [remoteTab(orchestratorLaunch, orchestratorRemoteRun.machine, orchestratorRoot)]
       }
-      await runCommands(normalized, [...ticketTabs, ...orchestratorTabs()])
+      const allTabs = [...ticketTabs, ...orchestratorTabs()]
+      await launchInFrontOf(caller, targetId, () => runCommands(normalized, allTabs))
       return { runDirectories }
     },
 

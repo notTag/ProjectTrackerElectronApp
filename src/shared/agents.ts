@@ -1,7 +1,7 @@
 import type { ProjectTrackerState } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
 import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
-import { isFullAuto } from './moveRules.js'
+import { isFullAuto, withGlobalRules } from './moveRules.js'
 import { TERMINAL_TARGETS } from './openInTargets.js'
 
 // A coding agent a ticket can be handed to. `command` is the CLI that takes the
@@ -181,6 +181,7 @@ export interface TicketPromptContext {
   sessionId?: string
   tabTitle?: string
   lanes?: SwimLane[]
+  globalAgentRules?: string[]
   agentFileContext?: LaneMarkdownContext
   remoteHost?: string
   orchestratorHost?: string
@@ -431,7 +432,8 @@ export const filledMarkdownContext = <Key extends string>(
 export const ticketAgentPrompt = (ticket: Ticket, lane: SwimLane, context: TicketPromptContext = {}): string => {
   const nextLaneId = effectiveNextLaneId(ticket, lane)
   const nextLaneValues = nextLaneTokenValues(nextLaneId, context.lanes)
-  const lanePrompt = fillTokens(lane.agentPrompt.trim(), NEXT_LANE_TOKENS, nextLaneValues)
+  const promptWithGlobalRules = withGlobalRules(context.globalAgentRules, lane.agentPrompt)
+  const lanePrompt = fillTokens(promptWithGlobalRules, NEXT_LANE_TOKENS, nextLaneValues)
   const agentFileContext = context.agentFileContext
   const isOldAgentCopy = agentFileContext !== undefined && isAppWrittenAgentCopy(agentFileContext.content, lane)
   const filledAgentFileContext = filledMarkdownContext(agentFileContext, NEXT_LANE_TOKENS, nextLaneValues)

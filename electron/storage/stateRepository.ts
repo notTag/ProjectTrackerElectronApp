@@ -35,6 +35,7 @@ import {
   type LaneStoreLink,
   type LaneStoreVersion,
   type LaneWritePatch,
+  type LaneMarkdownKind,
   type ProjectWritePatch,
   type User,
   type WorkflowLane,
@@ -684,16 +685,13 @@ export class StateRepository {
     return this.getState()
   }
 
-  createEmptyWorkflow(projectPath: string, name: string, saveFirst = false): ProjectTrackerState {
+  createEmptyWorkflow(projectPath: string, name: string): ProjectTrackerState {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
-      const activeId = this.ensureActiveWorkflow(projectPath)
+      this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowNameFree(projectPath, trimmedName)
-      if (saveFirst) this.snapshotLanesInto(projectPath, activeId)
-      const workflowId = randomUUID()
       const noStatusOnlyJson = this.unassignedLaneRowJson(projectPath)
-      this.insertWorkflowRow(projectPath, workflowId, trimmedName, noStatusOnlyJson)
-      this.replaceLiveLanes(projectPath, workflowId, noStatusOnlyJson)
+      this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, noStatusOnlyJson)
     })
     return this.getState()
   }
@@ -711,10 +709,14 @@ export class StateRepository {
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowNameFree(projectPath, trimmedName)
-      const workflowId = randomUUID()
-      this.insertWorkflowRow(projectPath, workflowId, trimmedName, this.laneRowsJson(projectPath))
-      this.run('UPDATE projects SET active_workflow_id = ? WHERE path = ?', [workflowId, projectPath])
+      this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, this.laneRowsJson(projectPath))
     })
+    return this.getState()
+  }
+
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): ProjectTrackerState {
+    const column = kind === 'agent' ? 'global_agent_rules_json' : 'global_orchestrator_rules_json'
+    this.run(`UPDATE projects SET ${column} = ? WHERE path = ?`, [JSON.stringify(rules), projectPath])
     return this.getState()
   }
 
@@ -1994,6 +1996,16 @@ export class StateRepository {
       [this.userId]
     )
     for (const row of defaultRows) boardFor(String(row.path)).defaultWorkflowId = String(row.default_workflow_id)
+    const globalRuleRows = this.select(
+      `SELECT path, global_agent_rules_json, global_orchestrator_rules_json FROM projects
+       WHERE (global_agent_rules_json IS NOT NULL OR global_orchestrator_rules_json IS NOT NULL) AND path IN (${visibleProjects})`,
+      [this.userId]
+    )
+    for (const row of globalRuleRows) {
+      const board = boardFor(String(row.path))
+      board.globalAgentRules = parseJson<string[]>(row.global_agent_rules_json, [])
+      board.globalOrchestratorRules = parseJson<string[]>(row.global_orchestrator_rules_json, [])
+    }
 
     return boards
   }

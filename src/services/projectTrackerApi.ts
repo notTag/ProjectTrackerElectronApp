@@ -106,8 +106,8 @@ export const projectTrackerApi = {
     return bridge().activateWorkflow(projectPath, workflowId, saveFirst)
   },
 
-  createEmptyWorkflow(projectPath: string, name: string, saveFirst: boolean): Promise<ProjectTrackerState> {
-    return bridge().createEmptyWorkflow(projectPath, name, saveFirst)
+  createEmptyWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState> {
+    return bridge().createEmptyWorkflow(projectPath, name)
   },
 
   saveWorkflow(projectPath: string): Promise<ProjectTrackerState> {
@@ -184,6 +184,10 @@ export const projectTrackerApi = {
 
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<ProjectTrackerState> {
     return bridge().setDefaultWorkflow(projectPath, workflowId)
+  },
+
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<ProjectTrackerState> {
+    return bridge().setGlobalRules(projectPath, kind, rules)
   },
 
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState> {

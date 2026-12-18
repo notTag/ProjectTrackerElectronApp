@@ -5,6 +5,7 @@ import type {
   AutoRunTicketLaunch,
   BackgroundAgentLaunch,
   TicketWorktreeRequest,
+  LaneMarkdownKind,
   LaneWritePatch,
   ProjectTrackerState,
   ProjectWritePatch,
@@ -70,8 +71,8 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('lane:trash-prompt-folder', { projectPath, laneName }),
   activateWorkflow: (projectPath: string, workflowId: string, saveFirst: boolean) =>
     invokePlain('workflow:activate', { projectPath, workflowId, saveFirst }),
-  createEmptyWorkflow: (projectPath: string, name: string, saveFirst: boolean) =>
-    invokePlain('workflow:createEmpty', { projectPath, name, saveFirst }),
+  createEmptyWorkflow: (projectPath: string, name: string) =>
+    invokePlain('workflow:createEmpty', { projectPath, name }),
   saveWorkflow: (projectPath: string) => invokePlain('workflow:save', { projectPath }),
   cloneWorkflow: (projectPath: string, name: string) => invokePlain('workflow:clone', { projectPath, name }),
   workflowSummaries: (projectPath: string) => invokePlain('workflow:summaries', { projectPath }),
@@ -98,6 +99,8 @@ contextBridge.exposeInMainWorld('projectTracker', {
   deleteWorkflow: (projectPath: string, workflowId: string) => invokePlain('workflow:delete', { projectPath, workflowId }),
   setDefaultWorkflow: (projectPath: string, workflowId: string | null) =>
     invokePlain('workflow:setDefault', { projectPath, workflowId }),
+  setGlobalRules: (projectPath: string, kind: LaneMarkdownKind, rules: string[]) =>
+    invokePlain('project:set-global-rules', { projectPath, kind, rules }),
   renameWorkflow: (projectPath: string, workflowId: string, name: string) =>
     invokePlain('workflow:rename', { projectPath, workflowId, name }),
   updateProject: (path: string, patch: ProjectWritePatch) => invokePlain('project:update', { path, patch }),
