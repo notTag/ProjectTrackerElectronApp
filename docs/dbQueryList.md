@@ -1798,3 +1798,18 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';`
 - Moved Design → in-development (In Development)
+
+### #285 In Development (session 522b00e8)
+- `bun run test-app`: `.backup` of the live DB into a scratch copy (read-only on the live DB); its own scan-dir and ticket SELECT/UPDATEs ran on the scratch copy only
+- Scratch copy (isolated app run): `SELECT path, active_workflow_id FROM projects WHERE path LIKE '%electron-app' OR path LIKE '%syzr%' OR path LIKE '%test-board%';`
+- Scratch copy: `SELECT name, origin_project_path FROM workflow_store;`
+- Scratch copy: `SELECT path FROM projects WHERE path LIKE '%pt-test-app%';`, then `SELECT path, active_workflow_id …` for the throwaway boards
+- Scratch copy: `SELECT count(*) FROM swim_lanes WHERE project_path='<test-board>';`, `SELECT active_workflow_id FROM projects WHERE path='<test-board>';`, `SELECT name FROM workflows WHERE project_path='<test-board>';`, `SELECT lane_id FROM tickets WHERE project_path='<test-board>';`
+- Scratch copy: `SELECT name, origin_project_path, updated_at FROM workflow_store;`
+- `SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=285;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7' AND lane_id='in-development';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';`
+- Moved in-development (In Development) → in-pr (Merge Request Review)

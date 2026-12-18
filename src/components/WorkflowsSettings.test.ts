@@ -166,3 +166,64 @@ describe('WorkflowsSettings default workflow', () => {
     expect(setDefaultWorkflow).toHaveBeenCalledWith(projectPath, null)
   })
 })
+
+describe('WorkflowsSettings create and clone while agents run', () => {
+  const mountWithAgents = (runningItems: string[]) => {
+    const mounted = mountSettings()
+    const store = useProjectsStore()
+    vi.spyOn(store, 'boardRunningItems').mockReturnValue(runningItems)
+    const addHotfix = async () => {
+      const board = store.board(projectPath)
+      const workflows = [...(board.workflows ?? []), workflowSummary('hotfix', 'Hotfix')]
+      store.state = { ...store.state, boards: { [projectPath]: { ...board, workflows } } }
+      return true
+    }
+    const cloneWorkflow = vi.spyOn(store, 'cloneWorkflow').mockImplementation(addHotfix as never)
+    const createEmptyWorkflow = vi.spyOn(store, 'createEmptyWorkflow').mockImplementation(addHotfix as never)
+    return { ...mounted, cloneWorkflow, createEmptyWorkflow }
+  }
+  const mountWithAgentsRunning = () => mountWithAgents(['#7 Add the thing'])
+
+  const addHotfixVia = async (settings: ReturnType<typeof mountSettings>['settings'], label: string) => {
+    await tileNamed(settings, label).trigger('click')
+    await settings.get('form.workflow-create input').setValue('Hotfix')
+    await settings.get('form.workflow-create').trigger('submit')
+    await vi.waitFor(() => expect(settings.find('.new-workflow').exists()).toBe(true))
+  }
+
+  const tileNamed = (settings: ReturnType<typeof mountSettings>['settings'], label: string) =>
+    settings.findAll('.create-tile').find((tile) => tile.text() === label)!
+
+  it.each([
+    ['Create', 'Make a new workflow with no lanes, without switching to it'],
+    ['Clone', 'Copy the current lanes into a new workflow, without switching to it']
+  ])('keeps %s enabled with its plain title', async (label, title) => {
+    const { settings } = mountWithAgentsRunning()
+    await settings.vm.$nextTick()
+    const tile = tileNamed(settings, label)
+    expect(tile.attributes('disabled')).toBeUndefined()
+    expect(tile.attributes('title')).toBe(title)
+  })
+
+  it.each([
+    ['Clone', 'cloneWorkflow'],
+    ['Create', 'createEmptyWorkflow']
+  ] as const)('%s adds the workflow, then marks its row with a hint to switch later', async (label, action) => {
+    const mounted = mountWithAgentsRunning()
+    const { settings } = mounted
+    await addHotfixVia(settings, label)
+
+    expect(mounted[action]).toHaveBeenCalledWith(projectPath, 'Hotfix')
+    const newRow = settings.get('.new-workflow')
+    expect(newRow.text()).toContain('Hotfix')
+    expect(newRow.find('.new-workflow-pill').text()).toBe('New')
+    expect(settings.get('.new-workflow-hint').text()).toBe('Created. Switch to it once agents finish.')
+  })
+
+  it('focuses the new row without a hint once agents are idle, so Enter switches to it', async () => {
+    const { settings } = mountWithAgents([])
+    await addHotfixVia(settings, 'Clone')
+    expect(document.activeElement).toBe(settings.get('.new-workflow').element)
+    expect(settings.find('.new-workflow-hint').exists()).toBe(false)
+  })
+})

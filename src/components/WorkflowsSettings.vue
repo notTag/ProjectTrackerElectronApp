@@ -35,15 +35,13 @@ const active = computed(() => activeWorkflow(board.value))
 const runningItems = computed(() => store.boardRunningItems(props.projectPath))
 const agentsRunning = computed(() => runningItems.value.length > 0)
 
-const ACTION_NAMES = { create: 'Create', clone: 'Clone' } as const
-
 const WORKFLOWS_INFO =
   'A workflow is a named set of swimlanes (with their agent prompts) for this board. Switch between them to change how tickets flow. ' +
   'Publish shares a workflow with every project. Any project that has it can Republish its edits, and the others pick them up the next time they open it.'
 
 const ACTION_TITLES: Record<DraftAction, string> = {
-  create: 'Make a new workflow with no lanes',
-  clone: 'Copy the current lanes into a new workflow'
+  create: 'Make a new workflow with no lanes, without switching to it',
+  clone: 'Copy the current lanes into a new workflow, without switching to it'
 }
 
 const listRef = ref<HTMLUListElement | null>(null)
@@ -55,8 +53,8 @@ const draftName = ref('')
 const draftProblem = computed(() => workflowNameProblem(draftName.value, workflows.value))
 const draftNameTaken = computed(() => Boolean(draftName.value.trim()) && Boolean(draftProblem.value))
 
-const actionTitle = (action: DraftAction) =>
-  agentsRunning.value ? workflowBlockedTitle(ACTION_NAMES[action], runningItems.value) : ACTION_TITLES[action]
+const newWorkflowId = ref<string | null>(null)
+const isNewWorkflow = (workflowId: string) => workflowId === newWorkflowId.value
 
 const saveTitle = computed(() => {
   if (agentsRunning.value) return workflowBlockedTitle('Save', runningItems.value)
@@ -230,11 +228,17 @@ const saveActiveWorkflow = async () => {
 
 const submitDraft = async () => {
   const action = draftAction.value
-  if (!action || draftProblem.value || agentsRunning.value) return
+  if (!action || draftProblem.value) return
   const name = draftName.value.trim()
   draftAction.value = null
-  if (action === 'create') await store.createEmptyWorkflow(props.projectPath, name)
-  else await store.cloneWorkflow(props.projectPath, name)
+  const added =
+    action === 'create'
+      ? await store.createEmptyWorkflow(props.projectPath, name)
+      : await store.cloneWorkflow(props.projectPath, name)
+  if (!added) return
+  newWorkflowId.value = workflows.value.find((workflow) => workflow.name === name)?.id ?? null
+  await nextTick()
+  listRef.value?.querySelector<HTMLButtonElement>('.new-workflow')?.focus()
 }
 </script>
 
@@ -281,7 +285,7 @@ const submitDraft = async () => {
             v-else
             type="button"
             class="theme-option"
-            :class="{ selected: workflow.id === active.id }"
+            :class="{ selected: workflow.id === active.id, 'new-workflow': isNewWorkflow(workflow.id) }"
             :aria-current="workflow.id === active.id"
             :disabled="agentsRunning && workflow.id !== active.id"
             :title="workflowTitle(workflow.id)"
@@ -290,6 +294,7 @@ const submitDraft = async () => {
             <span class="theme-name">
               {{ workflow.name }}
               <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
+              <span v-if="isNewWorkflow(workflow.id)" class="new-workflow-pill">New</span>
             </span>
             <span v-if="ticketCountOf(workflow.id) > 0" class="workflow-ticket-count">{{ ticketCountOf(workflow.id) }}</span>
             <span v-if="workflow.id === active.id" class="theme-check">✓</span>
@@ -380,6 +385,9 @@ const submitDraft = async () => {
             </button>
           </template>
         </li>
+        <li v-if="isNewWorkflow(workflow.id) && agentsRunning" class="new-workflow-hint">
+          Created. Switch to it once agents finish.
+        </li>
         <li v-if="historyWorkflowId === workflow.id && workflow.storeEntryId" class="workflow-history-row">
           <WorkflowHistoryList :project-path="projectPath" :workflow="workflow" :versions="historyVersions" />
         </li>
@@ -393,7 +401,7 @@ const submitDraft = async () => {
         placeholder="Workflow name"
         :aria-invalid="draftNameTaken"
       />
-      <button type="submit" :disabled="Boolean(draftProblem) || agentsRunning" :title="agentsRunning ? actionTitle(draftAction) : draftProblem || actionTitle(draftAction)">
+      <button type="submit" :disabled="Boolean(draftProblem)" :title="draftProblem || ACTION_TITLES[draftAction]">
         {{ draftAction === 'create' ? 'Create' : 'Clone' }}
       </button>
       <button type="button" class="secondary" @click="draftAction = null">Cancel</button>
@@ -402,8 +410,7 @@ const submitDraft = async () => {
       <button
         type="button"
         class="image-dropzone create-tile"
-        :disabled="agentsRunning"
-        :title="actionTitle('create')"
+        :title="ACTION_TITLES.create"
         @click="startDraft('create')"
       >
         Create
@@ -420,8 +427,7 @@ const submitDraft = async () => {
       <button
         type="button"
         class="image-dropzone create-tile"
-        :disabled="agentsRunning"
-        :title="actionTitle('clone')"
+        :title="ACTION_TITLES.clone"
         @click="startDraft('clone')"
       >
         Clone

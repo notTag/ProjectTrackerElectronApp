@@ -106,8 +106,8 @@ export const projectTrackerApi = {
     return bridge().activateWorkflow(projectPath, workflowId, saveFirst)
   },
 
-  createEmptyWorkflow(projectPath: string, name: string, saveFirst: boolean): Promise<ProjectTrackerState> {
-    return bridge().createEmptyWorkflow(projectPath, name, saveFirst)
+  createEmptyWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState> {
+    return bridge().createEmptyWorkflow(projectPath, name)
   },
 
   saveWorkflow(projectPath: string): Promise<ProjectTrackerState> {
