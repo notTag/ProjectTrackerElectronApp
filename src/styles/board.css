@@ -432,7 +432,8 @@ button.default-star-toggle:focus-visible {
 }
 
 .lane:hover,
-.ticket:hover::before {
+.ticket:hover::before,
+.ticket:focus-visible::before {
   border-color: var(--color-accent);
 }
 
@@ -524,15 +525,19 @@ button.default-star-toggle:focus-visible {
   transition: border-color 120ms ease, top 180ms ease, bottom 180ms ease;
 }
 
-.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried):hover {
+.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried):is(:hover, :focus-visible) {
   z-index: 1;
+}
+
+.ticket:focus-visible {
+  outline: none;
 }
 
 .ticket-at-rest::before {
   transition: none;
 }
 
-.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried, .ticket-at-rest):hover::before {
+.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried, .ticket-at-rest):is(:hover, :focus-visible)::before {
   top: calc(var(--ui-card-hover-grow, 5) * -0.5%);
   bottom: calc(var(--ui-card-hover-grow, 5) * -0.5%);
 }
