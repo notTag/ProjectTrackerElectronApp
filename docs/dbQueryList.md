@@ -2037,3 +2037,11 @@ SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects
 SELECT lane_id, branch_name, worktree_path FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';
 UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819' AND lane_id='in-development' AND branch_name='t278-the-settings-on' RETURNING number, lane_id;
 ```
+
+### #278 Merge Request Review (session e7fa9ddb)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=278;` (start + pre-merge ownership check)
+- `PRAGMA table_info(tickets);`
+- `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/320', updated_at='<now>' WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`, `SELECT pull_request_url, lane_id FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`, `PRAGMA integrity_check;`
+- Isolated test-app DB copy (`bun run test-app`): read-only via UI
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- Post-merge: `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819' AND lane_id='in-pr';`, `SELECT lane_id FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`, `PRAGMA integrity_check;` — Merge Request Review → In Dev Env after PR #320 merged
