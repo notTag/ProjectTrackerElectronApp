@@ -2531,3 +2531,12 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["ui","board"]', branch_name='t297-remove-the-tooltip', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t297', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id='idea'; UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id='idea'; COMMIT;`
 - `PRAGMA integrity_check;` · `SELECT lane_id, branch_name, worktree_path, labels_json, length(description) FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';`
 - Moved idea (Idea) → prd (Product Requirements Document)
+
+### #297 — Product Requirements Document (session 16bc6442)
+- `SELECT lane_id, move_to_lane_id, length(description) FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';` (failed: typo'd column, no effect)
+- `PRAGMA table_info(tickets);`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `SELECT description FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';`
+- `BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id='prd'; UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id='prd'; COMMIT;`
+- `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id, branch_name, worktree_path FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';`
+- Moved prd (Product Requirements Document) → Design (Next Lane rule 1: UI element)
