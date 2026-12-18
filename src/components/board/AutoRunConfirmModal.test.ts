@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
-import { launchOnMachine, type AutoRunPicks, type BoardAutoRunDefaults } from '@/shared/autoRun'
+import { launchOnMachine, type AutoRunChoice, type BoardAutoRunDefaults } from '@/shared/autoRun'
 import { effectiveMachine, type AutoRunLaunchEntry, type SwimLane, type Ticket } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 import AutoRunConfirmModal from './AutoRunConfirmModal.vue'
@@ -25,7 +25,8 @@ vi.mock('./boardContext', () => ({
         backgroundStopArgs: ['stop'],
         backgroundListArgs: ['agents', '--json']
       },
-      { id: 'codex', name: 'Codex', command: 'codex' }
+      { id: 'codex', name: 'Codex', command: 'codex' },
+      { id: 'hermes', name: 'Hermes', command: 'hermes', autoApprovePromptArgs: ['chat', '--yolo', '-q'] }
     ]),
     autoRunDefaults: boardDefaults,
     openInStore: { selectedId: 'ghostty' },
@@ -58,7 +59,7 @@ const launchEntryFor = (ticket: Ticket): AutoRunLaunchEntry => ({
 
 const emittedPicks = async (wrapper: ReturnType<typeof mountWithRemoteMachine>) => {
   await wrapper.findAll('button').find((button) => button.text() === 'Run')!.trigger('click')
-  const [[picks]] = wrapper.emitted('confirm') as [[AutoRunPicks]]
+  const [[picks]] = wrapper.emitted('confirm') as [[AutoRunChoice]]
   return picks
 }
 
@@ -109,7 +110,7 @@ describe('AutoRunConfirmModal machine pick', () => {
     expect(wrapper.text()).toContain('#2 runs on Local')
     await wrapper.findAll('button').find((button) => button.text() === 'Run')!.trigger('click')
 
-    const [[picks]] = wrapper.emitted('confirm') as [[AutoRunPicks]]
+    const [[picks]] = wrapper.emitted('confirm') as [[AutoRunChoice]]
     expect(picks.machine).toBe(REMOTE_MACHINE)
     const machineOfRun = (ticket: Ticket) => effectiveMachine(ticket, { autoRunHost: picks.machine })
     const launchedMachines = [ticketWithoutMachine, ticketForcedLocal].map(
@@ -146,5 +147,44 @@ describe('AutoRunConfirmModal machine pick', () => {
     const picks = await emittedPicks(wrapper)
 
     expect(picks).toMatchObject({ terminalId: 'headless', orchestratorAgentId: 'claude-code', orchestratorMachine: REMOTE_MACHINE })
+  })
+})
+
+describe('AutoRunConfirmModal auto-approve', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    boardDefaults.value = { agentId: 'hermes', terminalId: 'ghostty' }
+  })
+
+  const autoApproveBox = (wrapper: ReturnType<typeof mountWithRemoteMachine>) =>
+    wrapper.findAll('label').find((label) => label.text().includes('--yolo'))
+
+  it('leaves auto-approve off unless the user ticks it', async () => {
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane, tickets: [ticketWithoutMachine] } })
+
+    expect(autoApproveBox(wrapper)).toBeDefined()
+    expect((await emittedPicks(wrapper)).autoApprove).toBe(false)
+  })
+
+  it('passes auto-approve on when ticked', async () => {
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane, tickets: [ticketWithoutMachine] } })
+    await autoApproveBox(wrapper)!.find('input').setValue(true)
+
+    expect((await emittedPicks(wrapper)).autoApprove).toBe(true)
+  })
+
+  it('hides the option for agents without it and for headless runs', async () => {
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane, tickets: [ticketWithoutMachine] } })
+    const agentSelect = wrapper.find('select')
+    await agentSelect.setValue('codex')
+    expect(autoApproveBox(wrapper)).toBeUndefined()
+
+    await agentSelect.setValue('hermes')
+    const shellLabel = wrapper.findAll('label').find((label) => label.text().startsWith('Each opens in its own'))!
+    await autoApproveBox(wrapper)!.find('input').setValue(true)
+    await shellLabel.find('select').setValue('headless')
+
+    expect(autoApproveBox(wrapper)).toBeUndefined()
+    expect((await emittedPicks(wrapper)).autoApprove).toBe(false)
   })
 })

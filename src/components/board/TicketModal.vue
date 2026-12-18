@@ -29,6 +29,7 @@ import {
   checklistProgress,
   effectiveMachine,
   effectiveNextLaneId,
+  isFullAuto,
   isRemoteMachine,
   findAgent,
   formatLabels,
@@ -407,6 +408,7 @@ const openTicketLaneMachineLabel = computed(() => {
 })
 const openTicketRunBlocker = computed(() => machines.launchBlocker(projectPath.value, openTicketMachine.value))
 const openTicketNextLaneId = computed(() => effectiveNextLaneId(props.ticket, laneOfTicket(props.ticket)))
+const openTicketIsFullAuto = computed(() => isFullAuto(props.ticket, laneOfTicket(props.ticket)))
 
 const showsActionItems = computed(() => !hidesModalField('checklist') && Boolean(props.ticket.checklist?.length))
 
@@ -906,14 +908,15 @@ defineExpose({
               :lanes="nextLaneOptionsFor(ticket.laneId)"
               @update:rules="editTicket(ticket, { nextLaneRules: $event, moveToLaneId: undefined })"
             />
-            <label v-if="openTicketNextLaneId" class="checkbox-label">
-              <input
-                type="checkbox"
-                :checked="Boolean(ticket.moveOnComplete)"
-                @change="editTicket(ticket, { moveOnComplete: ($event.target as HTMLInputElement).checked })"
-              />
-              Move to Next Lane: {{ laneName(openTicketNextLaneId) }}
-            </label>
+            <p v-if="openTicketNextLaneId" class="field-hint next-lane-hint">
+              <template v-if="openTicketIsFullAuto">
+                Full auto is on: moves to <b>{{ laneName(openTicketNextLaneId) }}</b> when the checklist completes.
+              </template>
+              <template v-else>
+                Full auto is off: when the checklist completes, the ticket stays here and shows ready →
+                {{ laneName(openTicketNextLaneId) }}.
+              </template>
+            </p>
           </template>
 
           <div v-if="ticket.agentRun && !hidesModalField('lastAgentRun')" class="ticket-agent-run">

@@ -276,12 +276,36 @@ describe('TicketModal sections', () => {
     expect(modal.findComponent({ name: 'NextLaneRulesTable' }).exists()).toBe(true)
   })
 
-  it('shows the resolved Next Lane with an arming checkbox that toggles moveOnComplete', async () => {
-    updateTicket.mockClear()
-    const routed = { ...ticketWith(false), nextLaneRules: [{ rule: '', laneId: 'qa' }], moveOnComplete: true } as Ticket
-    const armingBox = mountTicket(routed).get('.checkbox-label input[type="checkbox"]')
-    expect((armingBox.element as HTMLInputElement).checked).toBe(true)
-    await armingBox.setValue(false)
-    expect(updateTicket).toHaveBeenCalledWith('/project', 't1', { moveOnComplete: false })
+  describe('When it\'s done hint', () => {
+    const routedWith = (fullAuto: boolean) =>
+      ({ ...ticketWith(fullAuto), nextLaneRules: [{ rule: '', laneId: 'qa' }] }) as Ticket
+    const hintOf = (ticket: Ticket) => mountTicket(ticket).find('.next-lane-hint')
+
+    it('has no Move to Next Lane checkbox', () => {
+      const modal = mountTicket(routedWith(false))
+      expect(modal.text()).not.toContain('Move to Next Lane')
+      expect(modal.find('.checkbox-label input[type="checkbox"]').exists()).toBe(false)
+    })
+
+    it('says the ticket moves when the ticket\'s Full auto is on', () => {
+      expect(hintOf(routedWith(true)).text()).toMatch(/^Full auto is on: moves to Build when the checklist completes\.$/)
+    })
+
+    it('says the ticket moves when the lane\'s Full auto is on', () => {
+      Object.assign(buildLane, { fullAuto: true })
+      try {
+        expect(hintOf(routedWith(false)).text()).toMatch(/^Full auto is on/)
+      } finally {
+        Object.assign(buildLane, { fullAuto: undefined })
+      }
+    })
+
+    it('says the ticket stays and shows ready when Full auto is off', () => {
+      expect(hintOf(routedWith(false)).text()).toMatch(/^Full auto is off: .* stays here and shows ready → Build\.$/)
+    })
+
+    it('is absent without a Next Lane', () => {
+      expect(hintOf(ticketWith(true)).exists()).toBe(false)
+    })
   })
 })

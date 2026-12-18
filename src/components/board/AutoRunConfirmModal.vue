@@ -6,6 +6,7 @@ import RemotePathField from '@/components/machines/RemotePathField.vue'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import {
   autoRunUsesWorktrees,
+  canAutoApprove,
   canRunInBackground,
   effectiveMachine,
   findAgent,
@@ -13,12 +14,12 @@ import {
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
-import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunPicks } from '@/shared/autoRun'
+import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice } from '@/shared/autoRun'
 import { useMachinesStore } from '@/stores/machines'
 import { useBoardContext } from './boardContext'
 
 const props = defineProps<{ lane: SwimLane; tickets: Ticket[] }>()
-const emit = defineEmits<{ close: []; confirm: [picks: AutoRunPicks] }>()
+const emit = defineEmits<{ close: []; confirm: [choice: AutoRunChoice] }>()
 
 const { agents, autoRunDefaults, openInStore, projectPath } = useBoardContext()
 const machines = useMachinesStore()
@@ -34,6 +35,8 @@ const orchestratorAgentId = ref(startPicks.orchestratorAgentId)
 const orchestratorModel = ref(startPicks.orchestratorModel)
 const terminalId = ref(startPicks.terminalId)
 const isHeadless = computed(() => terminalId.value === HEADLESS_AUTO_RUN_ID)
+const autoApprove = ref(false)
+const offersAutoApprove = computed(() => !isHeadless.value && canAutoApprove(findAgent(agents.value, agentId.value)))
 const ticketCount = computed(() => props.tickets.length)
 const runTitle = computed(() =>
   ticketCount.value === 1 ? 'Run 1 ticket agent' : `Run ${ticketCount.value} ticket agents, one per ticket`
@@ -92,7 +95,8 @@ const confirm = () =>
     orchestratorModel: orchestratorModel.value,
     terminalId: terminalId.value,
     machine: laneMachine.value,
-    orchestratorMachine: orchestratorMachine.value
+    orchestratorMachine: orchestratorMachine.value,
+    autoApprove: offersAutoApprove.value && autoApprove.value
   })
 </script>
 
@@ -134,6 +138,10 @@ const confirm = () =>
             </span>
           </label>
           <p class="field-hint">{{ placementHint }}</p>
+          <label v-if="offersAutoApprove" class="checkbox-label">
+            <input v-model="autoApprove" type="checkbox" />
+            Run with --yolo: approve every command without asking
+          </label>
         </section>
         <section class="auto-run-column">
           <p class="eyebrow">Orchestrator</p>

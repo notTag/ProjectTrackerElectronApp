@@ -638,7 +638,7 @@ export const useProjectsStore = defineStore('projects', {
       laneId: string,
       title: string,
       description = '',
-      completion: { nextLaneRules?: NextLaneRule[]; moveOnComplete?: boolean } = {}
+      completion: { nextLaneRules?: NextLaneRule[] } = {}
     ): Promise<string | null> {
       const ticketId = crypto.randomUUID()
       // Built inside the mutate callback so the ticket number is derived from the

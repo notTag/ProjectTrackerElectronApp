@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!-- #296 Design 1: ticket modal "When it's done" without the Move to Next Lane checkbox; a state-aware hint ties the section to the header Full auto toggle (Solarized Light tokens from DESIGN.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#296 When it's done</title>
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --ready-green: #22C55E;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; height: 1060px; font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; color: var(--color-text); background: var(--color-surface); position: relative; overflow: hidden; }
+  .strip { height: 48px; background: var(--color-header-bg); border-bottom: 1px solid var(--color-border); }
+  .lanes { display: flex; gap: 12px; padding: 16px; }
+  .lane { width: 240px; height: 960px; border: 1px dashed var(--color-border); border-radius: 8px; padding: 12px; font-weight: 600; }
+  .backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.42); }
+  .modal { position: absolute; left: 60px; top: 40px; width: 720px; background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; padding: 22px 24px; }
+  .head { display: flex; align-items: center; gap: 8px; }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--color-text-muted); text-transform: uppercase; margin-right: auto; }
+  .pill { font: inherit; font-size: 12px; border: 1px solid var(--color-accent); border-radius: 999px; padding: 3px 10px; background: var(--color-accent); color: var(--color-text-on-accent); }
+  .pill.off { background: var(--color-surface-raised); color: var(--color-text); border-color: var(--color-border); }
+  .icon { width: 32px; height: 32px; border-radius: 8px; background: var(--color-accent); color: #fff; display: grid; place-items: center; font-size: 13px; }
+  .title { width: 100%; margin-top: 14px; font: inherit; font-size: 18px; font-weight: 600; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); }
+  .section { margin-top: 10px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--color-text-muted); }
+  .caption { margin: 14px 0 4px; font-size: .78rem; font-weight: 600; color: var(--color-text-muted); }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label.field { display: block; font-size: 12px; color: var(--color-text-muted); margin-bottom: 3px; }
+  select, textarea { width: 100%; font: inherit; font-size: 14px; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; height: 36px; padding: 0 8px; }
+  .rules-header { display: flex; gap: 6px; padding-right: 36px; font-size: 12px; color: var(--color-text-muted); }
+  .rules-header span { flex: 1; }
+  .rule { display: flex; gap: 6px; padding-top: 6px; }
+  .rule textarea, .rule select, .rule .otherwise { flex: 1; min-width: 0; }
+  .rule textarea { resize: none; padding-top: 7px; }
+  .del { width: 30px; flex-shrink: 0; height: 36px; border: 1px solid var(--color-border); border-radius: 8px; display: grid; place-items: center; }
+  .slot { width: 30px; flex-shrink: 0; }
+  .add { margin-top: 8px; font: inherit; font-size: .85rem; color: var(--color-text); background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 8px; padding: 3px 10px; }
+  .otherwise { height: 36px; display: flex; align-items: center; padding: 0 10px; font-style: italic; color: var(--color-text-muted); }
+  .hint { margin: 8px 0 0; font-size: 12px; color: var(--color-text-muted); }
+  .hint b { color: var(--color-text); font-weight: 600; }
+  .ready { display: inline-block; font-size: 11px; font-weight: 600; color: var(--ready-green); border: 1px solid var(--ready-green); border-radius: 999px; padding: 0 6px; }
+  .removed { margin-top: 8px; font-size: 12px; color: #B58900; text-decoration: line-through; opacity: .8; }
+  pre { margin: 0; height: 74px; overflow: hidden; font: 12px/1.5 ui-monospace, SFMono-Regular, monospace; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: 8px; }
+  .run { display: flex; gap: 18px; align-items: center; margin-top: 10px; }
+  .primary { background: var(--color-accent); color: var(--color-text-on-accent); border-radius: 8px; height: 36px; padding: 0 14px; display: grid; place-items: center; }
+  .footer { display: flex; align-items: center; gap: 22px; margin-top: 18px; }
+  .footer .trash { margin-right: auto; }
+  .callout { outline: 2px dashed var(--color-accent); outline-offset: 6px; border-radius: 8px; }
+  .side { position: absolute; left: 820px; top: 40px; width: 420px; display: grid; gap: 16px; }
+  .panel { background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; padding: 16px 18px; }
+  .panel h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }
+  .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  .notes { font-size: 13px; margin: 0; padding-left: 18px; }
+  .notes li { margin: 3px 0; }
+</style>
+</head>
+<body>
+  <div class="strip"></div>
+  <div class="lanes"><div class="lane">Design</div><div class="lane">In Development</div><div class="lane">Merge Request</div><div class="lane">Done</div><div class="lane">Archive</div></div>
+  <div class="backdrop"></div>
+
+  <div class="modal">
+    <div class="head">
+      <span class="eyebrow">#296 · Created 12/17/2026 · Updated 12/17/2026, 11:24 PM</span>
+      <button class="pill">Full auto: On</button>
+      <span class="icon">⊘</span><span class="icon">⤢</span><span class="icon">⧉</span>
+    </div>
+    <input class="title" value="Remove &quot;Move To Next Lane&quot; checkbox and label.">
+    <div class="section">› DETAILS</div>
+    <div class="section">› GIT</div>
+    <div class="section">› LINKS &amp; IMAGES</div>
+    <div class="section">› CHECKLIST 2/3</div>
+    <div class="section">⌄ AGENT COMPLETION</div>
+
+    <p class="caption">Who runs it</p>
+    <div class="row3">
+      <div><label class="field">Agent</label><select><option>Claude Code</option></select></div>
+      <div><label class="field">Model</label><select><option>CLI default</option></select></div>
+    </div>
+
+    <div class="callout">
+      <p class="caption">When it's done</p>
+      <p class="caption" style="margin-top:2px">Next Lane rules ⓘ</p>
+      <div class="rules-header"><span>Rules</span><span>Next Lane</span></div>
+      <div class="rule"><textarea>it changes visible UI</textarea><select><option>Design</option></select><span class="del">×</span></div>
+      <button class="add">+ Add rule</button>
+      <div class="rule"><span class="otherwise">Otherwise</span><select><option>In Development</option></select><span class="slot"></span></div>
+      <p class="hint">Full auto is on: moves to <b>In Development</b> when the checklist completes.</p>
+    </div>
+
+    <p class="caption">Run ⓘ</p>
+    <pre>claude --name '296-Design' 'Ticket #296: Remove "Move To Next Lane" checkbox and label.
+Status: Design
+Labels: ui, cleanup
+Branch: t296-remove-move-to</pre>
+    <div class="run"><span class="primary">▶ Run</span><span>⌁ Run in Warp</span></div>
+    <div class="footer"><span class="trash">🗑</span><span>Cancel</span><span class="primary">Done</span></div>
+  </div>
+
+  <div class="side">
+    <div class="panel">
+      <h3>Full auto off — same section</h3>
+      <div class="head"><span class="eyebrow">#296</span><button class="pill off">Full auto: Off</button></div>
+      <p class="hint">Full auto is off: when the checklist completes, the ticket stays here and shows <span class="ready">ready → In Development</span></p>
+      <div class="card"><b>#296</b> Remove "Move To Next Lane"… <br><span class="ready">ready → In Development</span></div>
+    </div>
+    <div class="panel">
+      <h3>Removed</h3>
+      <div class="removed">☐ Move to Next Lane: In Development</div>
+    </div>
+    <div class="panel">
+      <h3>Spec</h3>
+      <ul class="notes">
+        <li>Checkbox + label gone in every lane.</li>
+        <li>One <code>field-hint</code> after the rules table, in the checkbox's slot, only when a Next Lane resolves (same <code>v-if</code>).</li>
+        <li>Hint text follows <code>isFullAuto(ticket, lane)</code>; names the lane so the destination stays visible.</li>
+        <li>Off text uses the existing ready badge wording; no new colors, no new control.</li>
+        <li>No Next Lane → no hint; section ends at the rules table.</li>
+        <li>Full auto toggle in the header is unchanged.</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>

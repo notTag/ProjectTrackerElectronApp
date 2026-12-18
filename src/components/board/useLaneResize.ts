@@ -21,6 +21,7 @@ export const useLaneResize = ({ preferences, savePreferences, columnTopId }: Lan
   }
 
   const startLaneResize = (lane: SwimLane, event: PointerEvent) => {
+    if (event.button !== 0) return
     const startWidth = laneWidth(lane.id)
     laneResize.value = { laneId: columnTopId(lane.id), startX: event.clientX, startWidth, width: startWidth }
     ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
