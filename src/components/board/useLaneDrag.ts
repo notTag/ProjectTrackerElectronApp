@@ -201,7 +201,7 @@ export const useLaneDrag = ({
 
   const laneKeyShortcuts = (laneId: string, column: SwimLane[]) => {
     if (!laneCanMove(laneId)) return undefined
-    const columnKeys = 'Alt+ArrowLeft Alt+ArrowRight'
+    const columnKeys = 'Alt+ArrowLeft Alt+ArrowRight Shift+F10'
     return column.length > 1 ? `${columnKeys} Alt+ArrowUp Alt+ArrowDown` : columnKeys
   }
 
