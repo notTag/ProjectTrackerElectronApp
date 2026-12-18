@@ -1756,3 +1756,16 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, branch_name, worktree_path, labels_json, typeof(description), length(description) FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
 - Moved idea → prd (Product Requirements Document)
+
+### #286 Product Requirements Document (session bdbb0735)
+- `PRAGMA table_info(tickets);`
+- `SELECT lane_id, move_to_lane_id, length(description), substr(description,1,300) FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
+- `SELECT description FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
+- `SELECT name FROM pragma_table_info('swim_lanes');`
+- `SELECT name FROM pragma_table_info('projects');`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `BEGIN; UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb' AND lane_id='prd'; UPDATE tickets SET description=CAST(readfile('docs/prd/t286-swimlane-agent-rules.md') AS TEXT), lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb' AND lane_id='prd'; COMMIT;`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
+- Moved prd → 85cbe823-60ff-4ab2-9268-6e025800da00 (Design); PRD in description + `docs/prd/t286-swimlane-agent-rules.md`
