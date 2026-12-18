@@ -1759,3 +1759,18 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
 - Moved idea → prd (Product Requirements Document)
+
+### #287 Product Requirements Document (session 7268d8e9)
+- `SELECT id, lane_id, title, move_to_lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `SELECT number, substr(external_links_json,1,300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY updated_at DESC LIMIT 2;`
+- `SELECT external_links_json FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `SELECT substr(description, length(description)-400) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=280;`
+- `SELECT description FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t287-desc.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- Moved prd → Design (85cbe823-60ff-4ab2-9268-6e025800da00)
