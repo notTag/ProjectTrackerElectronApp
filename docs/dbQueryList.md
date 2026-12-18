@@ -2001,3 +2001,9 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - Isolated test-app DB copy: `SELECT path, active_workflow_id FROM projects WHERE path LIKE '%test-board%' OR path LIKE '%pt-test-app%';`, `SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%pt-test-app%';`, `SELECT project_path,name FROM workflows WHERE project_path LIKE '%pt-test-app%';`, `SELECT path FROM projects WHERE path LIKE '%test-board%';`, `SELECT p.active_workflow_id, (SELECT group_concat(name) FROM workflows w WHERE w.project_path=p.path) FROM projects p WHERE path='<test-board>';`
 - Post-merge: `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7' AND lane_id='in-pr';`, `SELECT lane_id FROM tickets WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';`, `PRAGMA integrity_check;` — Merge Request Review → In Dev Env after PR #319 merged
+
+### #284 Merge Request Review (session 4443a277)
+- `SELECT agent_run_json, github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=284;` (failed: no such column)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=284;` (ownership check)
+- `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url FROM tickets WHERE id='e77b8255-e008-41e9-b842-aacb19603054';` (already set to PR #315)
