@@ -2322,3 +2322,21 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `PRAGMA integrity_check;`, `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';`
 - Stitch generation (project 11619235795664756494) timed out with no screen; Design 1 = HTML mock (`Design/t296-when-its-done.html`)
 - Moved Design → In Development
+
+### #296 In Development (session dfb711f9)
+- Isolated test-app copy (`bun run test-app --ticket 56c24dc1-…`), deleted after the run:
+  - `PRAGMA table_info(swim_lanes);`
+  - `SELECT id, name, full_auto, next_lane_id, length(agent_prompt) FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+  - `SELECT id, auto_run_json, auto_run_terminal_id, closes_ticket, waits_for_pull_request_merge FROM swim_lanes WHERE project_path='<path>' AND id IN ('in-dev','in-production');`
+  - `BEGIN; INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, checklist_json, full_auto) VALUES ('t296-on', '<path>', 'in-dev', 9901, 'T296 FA on', '', '<now>', '<now>', '[{"text":"a","done":false}]', 1), ('t296-off', '<path>', 'in-dev', 9902, 'T296 FA off', '', '<now>', '<now>', '[{"text":"a","done":false}]', 0); COMMIT;`
+  - `UPDATE swim_lanes SET agent_prompt = '', agent_file_path = '' WHERE project_path = '<path>' AND id = 'in-production';` -- no agent handoff from the test move
+  - `SELECT id, lane_id, full_auto, move_on_complete FROM tickets WHERE id LIKE 't296-%';`
+  - `SELECT id, lane_id, full_auto, ready_lane_id, checklist_json FROM tickets WHERE id LIKE 't296-%';` -- on: in-production, full_auto 1; off: in-dev, ready_lane_id in-dev
+  - `SELECT full_auto FROM swim_lanes WHERE project_path='<path>' AND id='in-dev';`
+- Live DB:
+  - `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 296;`
+  - `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+  - `.backup '<scratchpad>/db-backup.sqlite'`
+  - `UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '56c24dc1-5187-46d7-a4d3-548c7a939b41' AND lane_id = 'in-development';`
+  - `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id = '56c24dc1-5187-46d7-a4d3-548c7a939b41';`
+- Moved In Development → Merge Request Review

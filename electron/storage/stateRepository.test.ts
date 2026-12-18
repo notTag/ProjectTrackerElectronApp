@@ -89,7 +89,6 @@ const stateWithBoard = (): ProjectTrackerState => {
             externalLinks: ['https://figma.com/f', 'https://slack.com/t'],
             images: ['/data/attachments/t/a.png'],
             moveToLaneId: 'prd',
-            moveOnComplete: true,
             version: '1.4.0-rc.1',
             agentId: 'codex',
             model: 'gpt-5'
@@ -221,9 +220,7 @@ describe('StateRepository', () => {
     expect(board?.tickets[0].assigneeId).toBeUndefined()
     expect(board?.tickets[1].agentRun?.succeeded).toBe(true)
     expect(board?.tickets[0].moveToLaneId).toBe('prd')
-    expect(board?.tickets[0].moveOnComplete).toBe(true)
     expect(board?.tickets[1].moveToLaneId).toBeUndefined()
-    expect(board?.tickets[1].moveOnComplete).toBe(false)
   })
 
   it('adds ticket columns missing from a database created before they existed', () => {
@@ -244,15 +241,13 @@ describe('StateRepository', () => {
     migratedTicket.pullRequestUrl = 'https://github.com/o/r/pull/8'
     migratedTicket.pullRequestState = 'open'
     migratedTicket.pullRequestMergedAt = undefined
-    expect(migratedTicket.moveOnComplete).toBe(false)
     migratedTicket.moveToLaneId = 'prd'
-    migratedTicket.moveOnComplete = true
     repository.saveState(state)
 
     const reopenedTicket = reopenedBoard(userDataPath, projectPath).tickets[0]
     expect(reopenedTicket.worktreePath).toBe('/code/app-a')
     expect(reopenedTicket.pullRequestUrl).toBe('https://github.com/o/r/pull/8')
-    expect(reopenedTicket).toMatchObject({ moveToLaneId: 'prd', moveOnComplete: true })
+    expect(reopenedTicket).toMatchObject({ moveToLaneId: 'prd' })
     expect(reopenedTicket.pullRequestState).toBe('open')
     expect(reopenedTicket.pullRequestMergedAt).toBeUndefined()
   })
