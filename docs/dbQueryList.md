@@ -2450,3 +2450,16 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
   - `PRAGMA integrity_check;`, `SELECT pull_request_url, lane_id FROM tickets WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';`
 - Pre-merge ownership: `SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=296;`
 - Post-merge: `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='in-dev';`, `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41' AND lane_id='in-pr';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';` — Merge Request Review → In Dev Env after PR #327 merged
+
+### #281 In Development (session 7a52899b)
+- Isolated test-app copy (`bun run test-app --ticket 8274c946-…`), deleted after the run:
+  - test-app launch: `SELECT 'run=' || coalesce(json_extract(agent_run_json, '$.spaceId'), '') FROM tickets WHERE id = '8274c946-46c2-4e4f-a3b8-83c487203cd4';` (live DB, read-only) + its `.backup` into scratch
+  - App writes via the UI store (copy only): `addTicket` ×2, `updateTicket` agentRun running ×4, kill → agentRun interrupted ×2
+  - `SELECT number, json_extract(agent_run_json, '$.status') FROM tickets WHERE project_path LIKE '%pt-test-app-yhuNpI%';`
+- Live DB:
+  - `SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=281;`
+  - `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+  - `.backup '<scratchpad>/db-backup.sqlite'`
+  - `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4' AND lane_id='in-development';`
+  - `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- Moved In Development → Merge Request Review
