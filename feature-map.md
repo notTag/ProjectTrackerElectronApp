@@ -209,6 +209,7 @@ The list is a grid of cards. When a card in the right-hand column is expanded, i
   - **GitHub outage** (any HTTP 5xx): "GitHub is having trouble right now (HTTP <status>). Try again in a while." Manual actions show it; background pulls on board open stay silent and retry on the next board open, and the board PR refresh stops at the first 5xx.
   - **Offline**: every local feature keeps working. An "Offline Mode" badge shows in the header bar while the network is down. Manual GitHub actions say "Offline Mode"; background pulls on board open (issues, PR states) stay silent and retry on the next board open.
 - Clicking anywhere else on the card expands or collapses it. Escape collapses it.
+- Keyboard: cards are focusable (Tab); arrow keys move focus spatially through the grid (an arrow with nothing focused lands on the first card); Enter/Space expands or collapses the focused card. A keyboard-focused card shows the hover look.
 
 #### Expanded card, Details tab
 
@@ -343,7 +344,7 @@ From left to right:
 - You can drop a ticket on any lane to move it there, at the drop spot. A line between cards shows where it will land.
 - **Lane order**: dragged tickets keep their slot (`lane_position`, valid only in `lane_position_lane_id`), across reload and restart. Every other move (modal lane picker, Next Lane, move rules, GitHub import, agents writing `lane_id`, new tickets) lands at the bottom; unplaced tickets sort by number, so upgraded boards look unchanged (`compareLaneOrder`, `placeTicketsInLane`, `clearStaleLanePositions` in `tickets.ts`; trigger `tickets_lane_position_on_move` in `schema.ts`). A reorder within a lane doesn't stamp `updatedAt`.
   - Filtered lane: the drop lands next to the visible neighbour; hidden tickets keep their order.
-  - Keyboard: focus a card (Tab), Alt+ArrowUp/Down moves it one visible slot; Enter/Space opens it.
+  - Keyboard: focus a card (Tab), Alt+ArrowUp/Down moves it one visible slot; Enter/Space opens it. Plain arrows move focus: Up/Down to the previous/next card in the lane (no wrap), Left/Right to the vertically nearest card in the closest lane that has cards; an arrow with nothing focused lands on the first card. A keyboard-focused card shows the hover look. Arrows are left alone while typing, in modals, the context menu, the Find bar, or on a lane heading.
 - **Long lanes are virtualized**: a lane over 50 cards mounts only the cards within one screen of its viewport, with spacers for the rest (estimated height, replaced by measured heights). The header count still shows every matching ticket. A card mid-drag stays mounted. Find on page with a query mounts every card so native find sees them (`LaneCardList.vue`, `src/shared/cardWindow.ts`).
 - Tickets are grouped by lane once per change (`groupTicketsByLane` in `tickets.ts`); cards, counts, badges and the graph all read that map. Ticket-only writes patch the one row in place, so unchanged cards don't re-render (`TicketCard.vue`).
 
