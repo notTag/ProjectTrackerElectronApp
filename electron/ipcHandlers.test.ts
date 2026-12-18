@@ -703,6 +703,55 @@ describe('orchestrator machine payload (#165)', () => {
   })
 })
 
+describe('Auto Run keeps the window in front of Ghostty (#290)', () => {
+  const setUpLaunch = () => {
+    const { repository, sourcePath } = setUp()
+    const launchOrder: string[] = []
+    const recordLaunch = (runnerId: string) => async () => {
+      launchOrder.push(`${runnerId} launched`)
+    }
+    const keepCallerWindowInFront = vi.fn(async <T,>(_caller: CallContext, launch: () => Promise<T>) => {
+      launchOrder.push('window pinned')
+      const launched = await launch()
+      launchOrder.push('window unpinned')
+      return launched
+    })
+    const handlers = createIpcHandlers({
+      homeDirectory: tmpdir(),
+      attachmentsRoot: tmpdir(),
+      startedAt: new Date().toISOString(),
+      databasePath: '',
+      pickDirectory: async () => null,
+      writeClipboard: () => undefined,
+      openPath: async () => '',
+      trashItem: async () => undefined,
+      commandRunners: { ghostty: recordLaunch('ghostty'), iterm2: recordLaunch('iterm2') },
+      keepCallerWindowInFront
+    })
+    const caller = { repository } as unknown as CallContext
+    const autoRunIn = (targetId: string) =>
+      handlers['lane:auto-run'](
+        { projectPath: sourcePath, targetId, tickets: [{ number: 1, branchName: 't1-x', command: 'claude', title: '1-Idea' }] },
+        caller
+      )
+    return { autoRunIn, launchOrder, keepCallerWindowInFront, caller }
+  }
+
+  it('pins the calling window for the whole Ghostty launch', async () => {
+    const { autoRunIn, launchOrder, keepCallerWindowInFront, caller } = setUpLaunch()
+    await autoRunIn('ghostty')
+    expect(launchOrder).toEqual(['window pinned', 'ghostty launched', 'window unpinned'])
+    expect(keepCallerWindowInFront).toHaveBeenCalledWith(caller, expect.any(Function))
+  })
+
+  it('leaves the window alone for a terminal that is meant to come forward', async () => {
+    const { autoRunIn, launchOrder, keepCallerWindowInFront } = setUpLaunch()
+    await autoRunIn('iterm2')
+    expect(launchOrder).toEqual(['iterm2 launched'])
+    expect(keepCallerWindowInFront).not.toHaveBeenCalled()
+  })
+})
+
 describe('metrics:report', () => {
   const setUpReport = (savePath: string | null) => {
     const { repository, sourcePath } = setUp()
