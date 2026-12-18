@@ -2520,3 +2520,14 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `SELECT pull_request_url FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';` (already set — no write)
 - `bun run test-app --ticket e8d7d9d4-9778-47c2-a286-f0af36153527` — isolated `.backup` copy, read-only on the live DB
 - Post-merge: `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527' AND lane_id='in-pr';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';` — Merge Request Review → In Dev Env after PR #323 merged
+
+### #297 — Idea (session 13bdf6e0)
+- `SELECT * FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, labels_json, substr(description,1,900) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' AND description<>'' ORDER BY updated_at DESC LIMIT 1;`
+- `SELECT DISTINCT labels_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND labels_json<>'' LIMIT 8;`
+- `SELECT number, labels_json, branch_name, worktree_path, substr(description,1,1200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=288;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["ui","board"]', branch_name='t297-remove-the-tooltip', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t297', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id='idea'; UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id='idea'; COMMIT;`
+- `PRAGMA integrity_check;` · `SELECT lane_id, branch_name, worktree_path, labels_json, length(description) FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';`
+- Moved idea (Idea) → prd (Product Requirements Document)
