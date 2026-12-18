@@ -2215,3 +2215,10 @@ UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','no
 - `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593';`
 - Test app (`bun run test-app`) ran on an isolated DB copy; no writes to the real DB from the app run
 - Moved in-development (In Development) → in-pr (Merge Request Review)
+
+### #291 Merge Request Review (session f30f6fc8)
+- Ownership: `SELECT agent_run_json, github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=291;` — failed, no `github_pr_url` column
+- `SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=291;`, `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url, pull_request_state FROM tickets WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593';`
+- `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/325', updated_at='<now>' WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593';`, `PRAGMA integrity_check;`
+- Test app (isolated copy only): `SELECT DISTINCT project_path FROM swim_lanes WHERE id IN ('prd') OR project_path LIKE '%test-board%';`, `SELECT DISTINCT project_path FROM tickets WHERE project_path LIKE '%test-board%' LIMIT 3;`, `SELECT l.id, l.name, (SELECT count(*) FROM tickets t WHERE t.project_path=l.project_path AND t.lane_id=l.id) FROM swim_lanes l WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`, `DELETE FROM swim_lanes WHERE project_path='<test-board>' AND id='prd';` (0 rows), `DELETE FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';` — lane vanishing while its menu is open

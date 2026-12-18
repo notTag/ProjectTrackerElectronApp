@@ -201,6 +201,14 @@ const openLaneMenu = (position: MenuPoint, laneId: string) => {
 
 const laneMenuTarget = computed(() => visibleLanes.value.find((lane) => lane.id === laneMenu.value?.laneId) ?? null)
 
+watch(laneMenuTarget, (lane) => {
+  if (!lane) laneMenu.value = null
+})
+
+const dismissLaneMenu = () => {
+  laneMenu.value = null
+}
+
 const focusLaneHeading = async (laneId: string) => {
   await nextTick()
   if (contextMenuOpen()) return
@@ -802,7 +810,7 @@ const launchTerminalAutoRun = async (
     :position="laneMenu.position"
     @new-ticket="pickLaneMenuItem(startTicketDraft)"
     @open-settings="pickLaneMenuItem((laneId) => (openLaneId = laneId))"
-    @close="closeLaneMenu"
+    @close="dismissLaneMenu"
   />
 
   <WorkflowMoveDialog
