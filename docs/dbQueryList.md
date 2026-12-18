@@ -1773,3 +1773,19 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-160) FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
 - Moved prd (Product Requirements Document) → 85cbe823… (Design)
+
+### #281 Design (session a119718b)
+- `.tables`
+- `SELECT sql FROM sqlite_master WHERE name LIKE '%attach%' OR name LIKE '%image%' OR name='tickets';`
+- `SELECT number, substr(images_json,1,600) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json IS NOT NULL AND images_json!='[]' ORDER BY updated_at DESC LIMIT 3;`
+- `SELECT lane_id, images_json FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- `SELECT lane_id, move_to_lane_id, images_json FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- `SELECT id, name, position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at='<now>' WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';` (attaches "Design 1.png", Stitch screen `5e53456b3fe64412af00dbb4e089cce6`)
+- `PRAGMA integrity_check;`
+- `SELECT typeof(images_json), images_json FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- `UPDATE tickets SET move_to_lane_id='in-development', lane_id='in-development', updated_at='<now>' WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- Moved 85cbe823… (Design) → in-development (In Development)
