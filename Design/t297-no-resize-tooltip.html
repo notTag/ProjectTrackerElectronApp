@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!-- #297 Design 1: hovering a lane's resize handle shows only the col-resize cursor; the native "Drag to resize <lane>" tooltip is gone (Solarized Light tokens from DESIGN.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#297 No resize tooltip</title>
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --removed: #B58900;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; height: 760px; font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; color: var(--color-text); background: var(--color-surface); position: relative; overflow: hidden; }
+  .strip { height: 48px; background: var(--color-header-bg); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; padding: 0 16px; font-weight: 600; }
+  .frames { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 20px 24px 0; }
+  .frame h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }
+  .frame h3.before { color: var(--removed); }
+  .board { position: relative; display: flex; gap: 12px; padding: 12px; height: 420px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; }
+  .lane { position: relative; width: 180px; flex-shrink: 0; background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 8px; padding: 10px; }
+  .lane-head { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+  .count { margin-left: auto; font-size: 11px; font-weight: 600; border: 1px solid var(--color-border); border-radius: 999px; padding: 0 6px; color: var(--color-text-muted); }
+  .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: 7px 9px; margin-bottom: 8px; font-size: 12px; }
+  .card b { color: var(--color-text); }
+  .chip { display: inline-block; font-size: 10px; border: 1px solid var(--color-border); border-radius: 999px; padding: 0 6px; margin-top: 4px; color: var(--color-text-muted); }
+  .handle-zone { position: absolute; top: 0; right: -6px; width: 12px; height: 100%; outline: 1px dashed var(--color-accent); outline-offset: -1px; opacity: .55; }
+  .cursor { position: absolute; top: 150px; right: -14px; width: 28px; height: 28px; }
+  .tooltip { position: absolute; top: 182px; left: 180px; white-space: nowrap; font: 12px -apple-system, system-ui, sans-serif; color: #222; background: #F4F4F4; border: 1px solid #BDBDBD; border-radius: 4px; padding: 2px 7px; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
+  .strike { position: absolute; top: 191px; left: 172px; width: 172px; height: 2px; background: var(--removed); transform: rotate(-6deg); }
+  .panel { margin: 20px 24px 0; background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; padding: 14px 18px; }
+  .panel h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }
+  .notes { font-size: 13px; margin: 0; padding-left: 18px; columns: 2; column-gap: 32px; }
+  .notes li { margin: 3px 0; break-inside: avoid; }
+  code { font: 12px ui-monospace, SFMono-Regular, monospace; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+  <div class="strip">acme-web · Board</div>
+
+  <svg width="0" height="0" style="position:absolute">
+    <symbol id="col-resize" viewBox="0 0 28 28">
+      <rect x="12.5" y="4" width="3" height="20" fill="#000" stroke="#fff" stroke-width="1"/>
+      <path d="M3 14 L9 9 V12 H12 V16 H9 V19 Z" fill="#000" stroke="#fff" stroke-width="1"/>
+      <path d="M25 14 L19 9 V12 H16 V16 H19 V19 Z" fill="#000" stroke="#fff" stroke-width="1"/>
+    </symbol>
+  </svg>
+
+  <div class="frames">
+    <div class="frame">
+      <h3 class="before">Before — hover shows native tooltip</h3>
+      <div class="board">
+        <div class="lane">
+          <div class="lane-head">Product Requirements… <span class="count">2</span></div>
+          <div class="card"><b>#301</b> Export board as CSV<br><span class="chip">board</span></div>
+          <div class="card"><b>#299</b> Lane color presets<br><span class="chip">ui</span></div>
+        </div>
+        <div class="lane">
+          <div class="lane-head">Design <span class="count">1</span></div>
+          <div class="card"><b>#297</b> Remove the tooltip "Drag to resize…"<br><span class="chip">ui</span> <span class="chip">board</span></div>
+          <div class="handle-zone"></div>
+          <svg class="cursor"><use href="#col-resize"/></svg>
+        </div>
+        <div class="lane">
+          <div class="lane-head">In Development <span class="count">1</span></div>
+          <div class="card"><b>#288</b> Hovering swimlane titles<br><span class="chip">ui</span></div>
+        </div>
+        <div class="tooltip" style="left:378px">Drag to resize Design</div>
+        <div class="strike" style="left:370px"></div>
+      </div>
+    </div>
+
+    <div class="frame">
+      <h3>After — hover shows col-resize cursor only</h3>
+      <div class="board">
+        <div class="lane">
+          <div class="lane-head">Product Requirements… <span class="count">2</span></div>
+          <div class="card"><b>#301</b> Export board as CSV<br><span class="chip">board</span></div>
+          <div class="card"><b>#299</b> Lane color presets<br><span class="chip">ui</span></div>
+        </div>
+        <div class="lane">
+          <div class="lane-head">Design <span class="count">1</span></div>
+          <div class="card"><b>#297</b> Remove the tooltip "Drag to resize…"<br><span class="chip">ui</span> <span class="chip">board</span></div>
+          <div class="handle-zone"></div>
+          <svg class="cursor"><use href="#col-resize"/></svg>
+        </div>
+        <div class="lane">
+          <div class="lane-head">In Development <span class="count">1</span></div>
+          <div class="card"><b>#288</b> Hovering swimlane titles<br><span class="chip">ui</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>Spec</h3>
+    <ul class="notes">
+      <li>No tooltip on any lane resize handle hover.</li>
+      <li>Dashed box = the 12px hit zone (<code>right: -6px</code>), shown here only; not rendered in the app.</li>
+      <li>Cursor stays <code>col-resize</code>; accent stripe still appears only while dragging (<code>:active</code>).</li>
+      <li><code>:title</code> → <code>:aria-label="`Resize ${lane.name}`"</code>: screen readers still announce "Resize Design, separator".</li>
+      <li>No new styles, colors or controls.</li>
+      <li>Unchanged: truncated lane-title tooltips (#288), modal edge "Drag to resize" titles.</li>
+    </ul>
+  </div>
+</body>
+</html>
