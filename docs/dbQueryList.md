@@ -1778,3 +1778,11 @@ PRAGMA integrity_check;
 - `SELECT images_json IS NULL, lane_id FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
 - `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
 - No writes: Stitch generation failed (2 timeouts, no screen), nothing attached, ticket left in Design
+
+### #286 Design, self-designed (session b3bd20ef)
+- `SELECT lane_id, images_json FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), lane_id='in-development', updated_at='<now>' WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, typeof(images_json), images_json FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
+- Attached Design 1; moved Design → in-development (In Development)
