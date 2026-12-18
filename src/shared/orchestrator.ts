@@ -1,6 +1,6 @@
 import type { SwimLane } from './tickets.js'
 import { type ProjectBoard, getUnassignedLane } from './board.js'
-import { laneHasAgentWork, promptRules, rulesToPrompt } from './moveRules.js'
+import { laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
 import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
@@ -165,6 +165,7 @@ export interface OrchestratorPromptContext {
   databasePath?: string
   placement?: MachinePlacement
   appDefaultPrompt: string
+  globalRules?: string[]
 }
 
 const THIS_MAC = 'this Mac'
@@ -216,7 +217,8 @@ export const orchestratorPromptContext = (
   terminalId: terminal.id,
   terminalLabel: terminal.label,
   databasePath,
-  appDefaultPrompt
+  appDefaultPrompt,
+  globalRules: board.globalOrchestratorRules
 })
 
 // Warp tabs exit with their agent (`; exit`, warpTabConfigToml), so ending the
@@ -546,7 +548,8 @@ export const orchestratorPrompt = (
   context: OrchestratorPromptContext
 ): string => {
   const parts = orchestratorPromptParts(lane, entries, context)
-  const prompt = filledSavedPrompt(laneOrchestratorPrompt(lane, context.appDefaultPrompt), parts, context)
+  const savedPrompt = withGlobalRules(context.globalRules, laneOrchestratorPrompt(lane, context.appDefaultPrompt))
+  const prompt = filledSavedPrompt(savedPrompt, parts, context)
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
   return withAdditionalContext(prompt, filledOrchestratorFileContext)
 }

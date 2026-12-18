@@ -482,6 +482,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.writeWorkflow(projectPath, () => projectTrackerApi.setDefaultWorkflow(projectPath, workflowId))
     },
 
+    async setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.setGlobalRules(projectPath, kind, rules))
+    },
+
     async openOnDefaultWorkflow(projectPath: string) {
       this.markBoardOpened(projectPath)
       const defaultId = this.state.boards?.[projectPath]?.defaultWorkflowId
@@ -804,8 +808,11 @@ export const useProjectsStore = defineStore('projects', {
 
     promptContextFor(ticket: Ticket, projectPath: string) {
       const assignee = this.state.users.find((user) => user.id === ticket.assigneeId)
-      const lanes = boardLanesWithUnassigned(this.board(projectPath))
-      return { assigneeName: assignee?.name, projectPath, projectName: this.projectName(projectPath), lanes, databasePath: this.databasePath }
+      const board = this.board(projectPath)
+      const lanes = boardLanesWithUnassigned(board)
+      const globalAgentRules = board.globalAgentRules
+      const projectName = this.projectName(projectPath)
+      return { assigneeName: assignee?.name, projectPath, projectName, lanes, globalAgentRules, databasePath: this.databasePath }
     },
 
     projectName(projectPath: string): string {

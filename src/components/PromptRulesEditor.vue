@@ -1,11 +1,28 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { moveRule, promptRules, rulesToPrompt } from '@/shared/projectTypes'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { makeRuleGlobal, makeRuleLaneOnly, moveRule, promptRules, rulesToPrompt, type ScopedRules } from '@/shared/projectTypes'
+import GlobeIcon from '@/components/icons/GlobeIcon.vue'
 
-const props = defineProps<{ prompt: string; label: string }>()
-const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string] }>()
+type RuleGroup = 'global' | 'lane'
+interface RuleRow {
+  group: RuleGroup
+  groupIndex: number
+  text: string
+}
 
-const rules = computed(() => promptRules(props.prompt))
+const props = withDefaults(defineProps<{ prompt: string; label: string; globalRules?: string[] }>(), {
+  globalRules: () => []
+})
+const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; saveGlobal: [rules: string[]] }>()
+
+const laneRules = computed(() => promptRules(props.prompt))
+const savedGlobalRules = ref([...props.globalRules])
+watch(() => JSON.stringify(props.globalRules), () => { savedGlobalRules.value = [...props.globalRules] })
+const rulesOf = (group: RuleGroup) => (group === 'global' ? savedGlobalRules.value : laneRules.value)
+const rowsOf = (group: RuleGroup): RuleRow[] => rulesOf(group).map((text, groupIndex) => ({ group, groupIndex, text }))
+const rows = computed(() => [...rowsOf('global'), ...rowsOf('lane')])
+const showsGroupLabels = computed(() => savedGlobalRules.value.length > 0)
+
 const isAddingRule = ref(false)
 const draggingIndex = ref<number | null>(null)
 const dropTargetIndex = ref<number | null>(null)
@@ -16,39 +33,70 @@ const vFocusWhen = {
   }
 }
 
-function promptFromRules(nextRules: string[]) {
-  const keptRules = nextRules.map(rule => rule.trim()).filter(Boolean)
-  return rulesToPrompt(keptRules)
+const keptRules = (rules: string[]) => rules.map(rule => rule.trim()).filter(Boolean)
+const promptFromRules = (rules: string[]) => rulesToPrompt(keptRules(rules))
+
+const unsavedGlobalEdit = ref<{ groupIndex: number; text: string } | null>(null)
+function saveGlobalRules(rules: string[]) {
+  unsavedGlobalEdit.value = null
+  const nextGlobalRules = keptRules(rules)
+  savedGlobalRules.value = nextGlobalRules
+  emit('saveGlobal', nextGlobalRules)
 }
-function saveRules(nextRules: string[]) {
-  emit('save', promptFromRules(nextRules))
+function saveGroup(group: RuleGroup, rules: string[]) {
+  if (group === 'global') saveGlobalRules(rules)
+  else emit('save', promptFromRules(rules))
 }
-function rulesWithEdit(index: number, text: string) {
-  const editedRules = [...rules.value]
-  editedRules[index] = text
+function saveScopedRules({ globalRules, laneRules }: ScopedRules) {
+  saveGroup('global', globalRules)
+  saveGroup('lane', laneRules)
+}
+function rulesWithEdit(row: RuleRow, text: string) {
+  const editedRules = [...rulesOf(row.group)]
+  editedRules[row.groupIndex] = text
   return editedRules
 }
-function editRule(index: number, text: string) {
-  saveRules(rulesWithEdit(index, text))
+function editRule(row: RuleRow, text: string) {
+  saveGroup(row.group, rulesWithEdit(row, text))
 }
-function draftRuleEdit(index: number, text: string) {
-  emit('draft', promptFromRules(rulesWithEdit(index, text)))
+function draftRuleEdit(row: RuleRow, text: string) {
+  if (row.group === 'global') unsavedGlobalEdit.value = { groupIndex: row.groupIndex, text }
+  else emit('draft', promptFromRules(rulesWithEdit(row, text)))
 }
+onBeforeUnmount(() => {
+  const edit = unsavedGlobalEdit.value
+  if (!edit || savedGlobalRules.value[edit.groupIndex] === edit.text) return
+  const editedRules = [...savedGlobalRules.value]
+  editedRules[edit.groupIndex] = edit.text
+  saveGlobalRules(editedRules)
+})
 function draftNewRule(text: string) {
-  emit('draft', promptFromRules([...rules.value, text]))
+  emit('draft', promptFromRules([...laneRules.value, text]))
 }
-function deleteRule(index: number) {
-  const remainingRules = rules.value.filter((_, ruleIndex) => ruleIndex !== index)
-  saveRules(remainingRules)
+function deleteRule(row: RuleRow) {
+  const remainingRules = rulesOf(row.group).filter((_, ruleIndex) => ruleIndex !== row.groupIndex)
+  saveGroup(row.group, remainingRules)
 }
 function addRule(text: string) {
   isAddingRule.value = false
-  if (text.trim()) saveRules([...rules.value, text])
+  if (text.trim()) saveGroup('lane', [...laneRules.value, text])
 }
+function toggleGlobal(row: RuleRow) {
+  const scopedRules = { globalRules: savedGlobalRules.value, laneRules: laneRules.value }
+  const toggle = row.group === 'global' ? makeRuleLaneOnly : makeRuleGlobal
+  saveScopedRules(toggle(scopedRules, row.groupIndex))
+}
+const globeLabel = (row: RuleRow, index: number) =>
+  row.group === 'global' ? `Make rule ${index + 1} lane-only` : `Make rule ${index + 1} global`
+const globeTitle = (row: RuleRow) => (row.group === 'global' ? 'Global: applies to every lane' : 'Apply to every lane')
+
+const sharesGroup = (fromIndex: number, toIndex: number) => rows.value[fromIndex]?.group === rows.value[toIndex]?.group
 
 function reorderRule(fromIndex: number, toIndex: number) {
-  if (fromIndex === toIndex) return
-  saveRules(moveRule(rules.value, fromIndex, toIndex))
+  if (fromIndex === toIndex || !sharesGroup(fromIndex, toIndex)) return
+  const fromRow = rows.value[fromIndex]
+  const toRow = rows.value[toIndex]
+  saveGroup(fromRow.group, moveRule(rulesOf(fromRow.group), fromRow.groupIndex, toRow.groupIndex))
 }
 function startRuleDrag(index: number, event: DragEvent) {
   draggingIndex.value = index
@@ -62,7 +110,8 @@ function endRuleDrag() {
   dropTargetIndex.value = null
 }
 function dragOverRule(index: number, event: DragEvent) {
-  if (draggingIndex.value === null) return
+  const fromIndex = draggingIndex.value
+  if (fromIndex === null || !sharesGroup(fromIndex, index)) return
   event.preventDefault()
   dropTargetIndex.value = index
 }
@@ -84,8 +133,8 @@ function moveRuleByKey(index: number, event: KeyboardEvent) {
   if (!step) return
   event.preventDefault()
   const targetIndex = index + step
-  const isSameText = rules.value[targetIndex] === rules.value[index]
-  if (targetIndex < 0 || targetIndex >= rules.value.length || isSameText) return
+  const isSameText = rows.value[targetIndex]?.text === rows.value[index].text
+  if (!sharesGroup(index, targetIndex) || isSameText) return
   handleIndexToFocus.value = targetIndex
   reorderRule(index, targetIndex)
 }
@@ -99,38 +148,51 @@ function commitOnEnter(event: KeyboardEvent) {
 
 <template>
   <div class="prompt-rules">
-    <div
-      v-for="(rule, index) in rules"
-      :key="`${index}:${rule}`"
-      class="graph-rule"
-      :class="dropIndicatorClass(index)"
-      @dragover="dragOverRule(index, $event)"
-      @dragleave="dropTargetIndex = null"
-      @drop="dropRule(index, $event)"
-    >
-      <button
-        v-focus-when="handleIndexToFocus === index"
-        type="button"
-        class="secondary graph-rule-handle"
-        draggable="true"
-        :aria-label="`Reorder rule ${index + 1}`"
-        title="Drag or use arrow keys to reorder"
-        @dragstart="startRuleDrag(index, $event)"
-        @dragend="endRuleDrag"
-        @keydown="moveRuleByKey(index, $event)"
-        @focus="handleIndexToFocus = null"
-      >☰</button>
-      <textarea
-        rows="1"
-        :value="rule"
-        :aria-label="`${label} rule ${index + 1}`"
-        @keydown="commitOnEnter"
-        @input="draftRuleEdit(index, ($event.target as HTMLTextAreaElement).value)"
-        @change="editRule(index, ($event.target as HTMLTextAreaElement).value)"
-      />
-      <button type="button" class="secondary graph-rule-delete" :aria-label="`Delete rule ${index + 1}`" title="Delete rule" @click="deleteRule(index)">×</button>
-    </div>
-    <p v-if="!rules.length && !isAddingRule">No rules yet</p>
+    <template v-for="(row, index) in rows" :key="`${row.group}:${row.groupIndex}:${row.text}`">
+      <p v-if="showsGroupLabels && row.groupIndex === 0" class="rule-group-label">
+        {{ row.group === 'global' ? 'Global · all lanes' : 'This lane' }}
+      </p>
+      <div
+        class="graph-rule"
+        :class="dropIndicatorClass(index)"
+        @dragover="dragOverRule(index, $event)"
+        @dragleave="dropTargetIndex = null"
+        @drop="dropRule(index, $event)"
+      >
+        <button
+          v-focus-when="handleIndexToFocus === index"
+          type="button"
+          class="secondary graph-rule-handle"
+          draggable="true"
+          :aria-label="`Reorder rule ${index + 1}`"
+          title="Drag or use arrow keys to reorder"
+          @dragstart="startRuleDrag(index, $event)"
+          @dragend="endRuleDrag"
+          @keydown="moveRuleByKey(index, $event)"
+          @focus="handleIndexToFocus = null"
+        >☰</button>
+        <textarea
+          rows="1"
+          :value="row.text"
+          :aria-label="`${label} rule ${index + 1}`"
+          @keydown="commitOnEnter"
+          @input="draftRuleEdit(row, ($event.target as HTMLTextAreaElement).value)"
+          @change="editRule(row, ($event.target as HTMLTextAreaElement).value)"
+        />
+        <div class="graph-rule-controls">
+          <button type="button" class="secondary graph-rule-delete" :aria-label="`Delete rule ${index + 1}`" title="Delete rule" @click="deleteRule(row)">×</button>
+          <button
+            type="button"
+            class="secondary graph-rule-globe"
+            :aria-pressed="row.group === 'global'"
+            :aria-label="globeLabel(row, index)"
+            :title="globeTitle(row)"
+            @click="toggleGlobal(row)"
+          ><GlobeIcon /></button>
+        </div>
+      </div>
+    </template>
+    <p v-if="!rows.length && !isAddingRule">No rules yet</p>
     <div v-if="isAddingRule" class="graph-rule">
       <textarea
         v-focus-when="true"

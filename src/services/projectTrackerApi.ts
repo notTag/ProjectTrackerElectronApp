@@ -186,6 +186,10 @@ export const projectTrackerApi = {
     return bridge().setDefaultWorkflow(projectPath, workflowId)
   },
 
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<ProjectTrackerState> {
+    return bridge().setGlobalRules(projectPath, kind, rules)
+  },
+
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState> {
     return bridge().renameWorkflow(projectPath, workflowId, name)
   },

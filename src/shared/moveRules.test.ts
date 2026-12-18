@@ -16,8 +16,11 @@ import {
   fullAutoHandoffs,
   isFullAuto,
   isReadyToMove,
+  makeRuleGlobal,
+  makeRuleLaneOnly,
   moveRule,
   promptRules,
+  withGlobalRules,
   rulesEditRewritesPrompt,
   rulesToPrompt
 } from './moveRules'
@@ -467,5 +470,30 @@ describe('rulesEditRewritesPrompt', () => {
     expect(rulesEditRewritesPrompt('## Heading\n- rule')).toBe(true)
     expect(rulesEditRewritesPrompt('- one\n\n- two')).toBe(true)
     expect(rulesEditRewritesPrompt('Just a paragraph.')).toBe(true)
+  })
+})
+
+describe('global rules', () => {
+  const scoped = { globalRules: ['Log DB queries.'], laneRules: ['Write a PRD.', 'Attach it.'] }
+
+  it('moves a lane rule to the end of the board list when made global', () => {
+    expect(makeRuleGlobal(scoped, 1)).toEqual({ globalRules: ['Log DB queries.', 'Attach it.'], laneRules: ['Write a PRD.'] })
+  })
+
+  it('moves a global rule to the top of this lane when made lane-only', () => {
+    expect(makeRuleLaneOnly(scoped, 0)).toEqual({ globalRules: [], laneRules: ['Log DB queries.', 'Write a PRD.', 'Attach it.'] })
+  })
+
+  it('puts globals ahead of the lane prompt and leaves a prose prompt untouched', () => {
+    expect(withGlobalRules(['Log DB queries.'], 'Write a PRD.\nKeep it short.')).toBe('- Log DB queries.\nWrite a PRD.\nKeep it short.')
+    expect(withGlobalRules(undefined, '  Write a PRD.  ')).toBe('Write a PRD.')
+    expect(withGlobalRules(['Log DB queries.'], '')).toBe('- Log DB queries.')
+  })
+
+  it('gives every lane, including one added later, the same agent globals', () => {
+    const ticket: Ticket = { id: 't', number: 1, laneId: 'new', title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+    const newLane: SwimLane = { id: 'new', name: 'New', agentPrompt: '', agentFilePath: '' }
+    const prompt = ticketAgentPrompt(ticket, newLane, { globalAgentRules: ['Log DB queries.'] })
+    expect(prompt.split('\n')).toContain('- Log DB queries.')
   })
 })

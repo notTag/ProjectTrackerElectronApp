@@ -105,6 +105,8 @@ export interface ProjectBoard {
   workflows?: WorkflowSummary[]
   activeWorkflowId?: string
   defaultWorkflowId?: string
+  globalAgentRules?: string[]
+  globalOrchestratorRules?: string[]
   laneStoreLinks?: Record<string, LaneStoreLink>
 }
 
