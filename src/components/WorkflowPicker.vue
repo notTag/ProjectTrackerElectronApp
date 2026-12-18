@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import DefaultWorkflowStar from '@/components/DefaultWorkflowStar.vue'
-import { activeWorkflow, boardWorkflows, workflowBlockedTitle, workflowNameProblem } from '@/shared/projectTypes'
+import { activeWorkflow, boardWorkflows, workflowNameProblem } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 
 const props = defineProps<{ projectPath: string }>()
@@ -11,7 +11,6 @@ const store = useProjectsStore()
 const board = computed(() => store.board(props.projectPath))
 const workflows = computed(() => boardWorkflows(board.value))
 const active = computed(() => activeWorkflow(board.value))
-const agentsRunning = computed(() => store.boardAgentsRunning(props.projectPath))
 
 const open = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
@@ -23,12 +22,7 @@ const trimmedDraftName = computed(() => draftName.value?.trim() ?? '')
 const draftProblem = computed(() => workflowNameProblem(trimmedDraftName.value, workflows.value))
 const draftNameTaken = computed(() => Boolean(trimmedDraftName.value) && Boolean(draftProblem.value))
 
-const triggerAction = computed(() =>
-  agentsRunning.value
-    ? workflowBlockedTitle('Switching workflows', store.boardRunningItems(props.projectPath))
-    : 'Switch swim lane workflow'
-)
-const triggerTitle = computed(() => `Workflow: ${active.value.name}\n${triggerAction.value}`)
+const triggerTitle = computed(() => `Workflow: ${active.value.name}\nSwitch swim lane workflow`)
 
 const close = () => {
   open.value = false
@@ -63,11 +57,6 @@ const closeOnOutsideClick = (event: PointerEvent) => {
   close()
 }
 
-// The open list stays clickable after the trigger disables, so shut it too.
-watch(agentsRunning, (running) => {
-  if (running) close()
-})
-
 onMounted(() => window.addEventListener('pointerdown', closeOnOutsideClick))
 onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideClick))
 </script>
@@ -77,7 +66,6 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', closeOnOutsideCl
     <button
       class="filter-trigger"
       :class="{ active: open }"
-      :disabled="agentsRunning"
       :title="triggerTitle"
       aria-haspopup="true"
       :aria-expanded="open"

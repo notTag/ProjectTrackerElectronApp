@@ -23,6 +23,9 @@ import {
   type LaneDropAnchor,
   completionMoves,
   fullAutoHandoffs,
+  offViewMoves,
+  resumeOffViewMoves,
+  type OffViewMove,
   addScanDirectory,
   addTicketToBoard,
   cloneTicketOnBoard,
@@ -54,6 +57,7 @@ import {
   type LaneStoreVersion,
   type WorkflowStoreEntry,
   type ScanProgress,
+  type PublishMode,
   type SwimLane,
   type Ticket,
   UNASSIGNED_LANE_ID,
@@ -103,6 +107,30 @@ export interface ProjectHandoffs {
   handoffs: FullAutoHandoff[]
 }
 
+const parkedOffViewMoves = new Map<string, OffViewMove[]>()
+
+const offViewMoveKey = (move: OffViewMove) => `${move.ticketId}:${move.fromLaneId}:${move.toLaneId}`
+
+const parkOffViewMoves = (projectPath: string, moves: OffViewMove[]) => {
+  const parked = parkedOffViewMoves.get(projectPath) ?? []
+  const parkedKeys = new Set(parked.map(offViewMoveKey))
+  const newMoves = moves.filter((move) => !parkedKeys.has(offViewMoveKey(move)))
+  if (newMoves.length > 0) parkedOffViewMoves.set(projectPath, [...parked, ...newMoves])
+}
+
+const parkOffViewMovesBetween = (before: ProjectTrackerState, after: ProjectTrackerState) => {
+  for (const projectPath of Object.keys(after.boards ?? {})) {
+    parkOffViewMoves(projectPath, offViewMoves(getBoard(before, projectPath), getBoard(after, projectPath)))
+  }
+}
+
+const resumeParkedHandoffs = (state: ProjectTrackerState): ProjectHandoffs[] =>
+  [...parkedOffViewMoves].flatMap(([projectPath, parked]) => {
+    const { handoffs, stillParked } = resumeOffViewMoves(getBoard(state, projectPath), parked)
+    parkedOffViewMoves.set(projectPath, stillParked)
+    return handoffs.length > 0 ? [{ projectPath, handoffs }] : []
+  })
+
 // A ticket whose lane differs between what this window last held (or just
 // wrote) and a fresh read was moved by someone else: an agent writing to the
 // DB. Moves made in this window are already in `before`, so they never count.
@@ -111,6 +139,7 @@ const handoffsBetween = (before: ProjectTrackerState, after: ProjectTrackerState
   // lanes; that is not a move, so it must not start Full auto lanes.
   const sameWorkflow = (projectPath: string) =>
     before.boards?.[projectPath]?.activeWorkflowId === after.boards?.[projectPath]?.activeWorkflowId
+  parkOffViewMovesBetween(before, after)
   const projectPaths = Object.keys(after.boards ?? {}).filter(sameWorkflow)
   const perProject = projectPaths.map((projectPath) => ({
     projectPath,
@@ -463,6 +492,8 @@ export const useProjectsStore = defineStore('projects', {
       const pending = this.pendingWorkflowChange
       this.pendingWorkflowChange = null
       if (!pending || choice === 'cancel') return false
+      const saveBlocked = choice === 'save' && this.boardAgentsRunning(pending.projectPath)
+      if (saveBlocked) return false
       return pending.apply(choice === 'save')
     },
 
@@ -572,8 +603,10 @@ export const useProjectsStore = defineStore('projects', {
       this.workflowStoreEntries = await projectTrackerApi.listWorkflowStore()
     },
 
-    async publishWorkflow(projectPath: string, workflowId: string) {
-      const published = await this.writeWorkflow(projectPath, () => projectTrackerApi.publishWorkflow(projectPath, workflowId))
+    async publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode = 'overwrite') {
+      const published = await this.writeWorkflow(projectPath, () =>
+        projectTrackerApi.publishWorkflow(projectPath, workflowId, mode)
+      )
       await this.loadWorkflowStore()
       return published
     },
@@ -622,7 +655,9 @@ export const useProjectsStore = defineStore('projects', {
           .catch(() => undefined)
           .then(async () => {
             try {
-              this.state = await send()
+              const writtenState = await send()
+              parkOffViewMovesBetween(this.state, writtenState)
+              this.state = writtenState
             } catch (error) {
               await this.reloadAfterFailedWrite()
               throw error
@@ -803,7 +838,8 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]): Promise<void> {
-      return agentRuns.startFullAutoHandoffs(this, projectHandoffs)
+      const resumedHandoffs = resumeParkedHandoffs(this.state)
+      return agentRuns.startFullAutoHandoffs(this, [...projectHandoffs, ...resumedHandoffs])
     },
 
     promptContextFor(ticket: Ticket, projectPath: string) {

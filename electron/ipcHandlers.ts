@@ -140,6 +140,7 @@ import {
   type ScanProgress,
   type LaneMarkdownKind,
   type WorkflowAction,
+  isPublishMode,
   laneFolderName,
   workflowBlockedTitle
 } from '../src/shared/projectTypes.js'
@@ -894,10 +895,16 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     'workflow-store:list': (_payload, { repository }) => toPlainJson(repository.listWorkflowStore()),
 
     'workflow-store:publish': (payload, { repository }) => {
-      const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
-      if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow publish payload.')
+      const { projectPath, workflowId, mode = 'overwrite' } = (payload ?? {}) as {
+        projectPath?: unknown
+        workflowId?: unknown
+        mode?: unknown
+      }
+      const validPayload = typeof projectPath === 'string' && typeof workflowId === 'string' && isPublishMode(mode)
+      if (!validPayload) throw new Error('Invalid workflow publish payload.')
       const normalized = assertScannedProjectPath(repository, projectPath)
-      return toPlainJson(repository.publishWorkflow(normalized, workflowId, publishPromptFiles(repository, normalized)))
+      const promptFiles = publishPromptFiles(repository, normalized)
+      return toPlainJson(repository.publishWorkflow(normalized, workflowId, promptFiles, mode))
     },
 
     'workflow-store:delete': (payload, { repository }) => {

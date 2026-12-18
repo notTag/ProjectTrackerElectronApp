@@ -97,3 +97,23 @@ describe('openOnDefaultWorkflow', () => {
     expect(api.activateWorkflow).not.toHaveBeenCalled()
   })
 })
+
+describe('resolveWorkflowChange', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('refuses Save and switch while agents run, but still allows Discard and switch', async () => {
+    const store = useProjectsStore()
+    vi.spyOn(store, 'boardAgentsRunning').mockReturnValue(true)
+    const apply = vi.fn().mockResolvedValue(true)
+
+    store.pendingWorkflowChange = { projectPath: PROJECT_PATH, workflowName: 'default', apply }
+    expect(await store.resolveWorkflowChange('save')).toBe(false)
+    expect(apply).not.toHaveBeenCalled()
+
+    store.pendingWorkflowChange = { projectPath: PROJECT_PATH, workflowName: 'default', apply }
+    await store.resolveWorkflowChange('discard')
+    expect(apply).toHaveBeenCalledWith(false)
+  })
+})

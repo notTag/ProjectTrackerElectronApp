@@ -27,6 +27,7 @@ import type {
   TabFocusResult,
   TabLiveness,
   TerminalTab,
+  PublishMode,
   Ticket,
   TicketWritePatch,
   WorkflowStoreEntry,
@@ -180,7 +181,7 @@ export interface ProjectTrackerBridge {
   restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<ProjectTrackerState>
   getLaneUpdate(projectPath: string, laneId: string): Promise<ProjectTrackerState>
   listWorkflowStore(): Promise<WorkflowStoreEntry[]>
-  publishWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
+  publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode): Promise<ProjectTrackerState>
   deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState>
   addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
   listWorkflowStoreHistory(entryId: string): Promise<WorkflowStoreVersion[]>

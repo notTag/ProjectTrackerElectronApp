@@ -2175,6 +2175,49 @@ UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','no
 - Pre-merge ownership: `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=287;`
 - Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`, `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='in-pr';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';` — Merge Request Review → In Dev Env after PR #322 merged
 
+### #293 Idea (session d7cae994)
+- `SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=293;`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t293-description.md') AS TEXT), branch_name='t293-workflow-modal-follow', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t293', lane_id='prd', updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='idea';` — filled details, Idea → Product Requirements Document
+- `PRAGMA integrity_check;`, `SELECT lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+
+### #293 Product Requirements Document (session 4753cd5a)
+- `SELECT id, lane_id, move_to_lane_id, length(description) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=293;`, `PRAGMA table_info(tickets);`
+- `SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY number DESC LIMIT 2;`, `SELECT external_links_json FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, substr(description, instr(description,'docs/prd')-80, 200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (287,290);`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/prd-line.txt') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='prd';` — PRD + branch note attached, Next Lane = Design, Product Requirements Document → Design
+- `PRAGMA integrity_check;`, `SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-150) FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+
+### #293 Design (session cfaaee1a)
+- `SELECT number, substr(images_json,1,300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design%' ORDER BY updated_at DESC LIMIT 1;`, `SELECT lane_id, quote(substr(images_json,1,200)) FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+- `SELECT number, images_json FROM tickets WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';` (attachment path format)
+- `SELECT lane_id, move_to_lane_id, quote(images_json) FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`, `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';` (Design 1, Design 2)
+- `PRAGMA integrity_check;`, `SELECT typeof(images_json), images_json FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';`
+- `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+- Stitch generate_screen_from_text timed out, then a retry reported success but saved no screen. Mockups were built as HTML from DESIGN.md tokens and rendered with headless Chrome. Moved Design → in-development (In Development)
+
+### #293 In Development (session 93a1b187)
+- Isolated test-app DB copy (`bun run test-app`, scratch userData — not the live DB): `UPDATE tickets SET lane_id = 'prd', agent_run_json = '{"at":"<now>","laneId":"idea","output":"done","status":"succeeded","succeeded":true}', pull_request_url = 'https://github.com/o/r/pull/9', pull_request_state = 'open', updated_at = '<now>' WHERE id = '<test ticket id>';`, `SELECT lane_id, pull_request_state FROM tickets WHERE id = '<test ticket id>';` — simulated an agent writing to a ticket hidden by a workflow switch
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 293;`, `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id = 'in-pr', pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/329', pull_request_state = 'open', updated_at = '<now>' WHERE id = '04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id = 'in-development';` — In Development → Merge Request Review (in-pr)
+- `PRAGMA integrity_check;`, `SELECT lane_id, pull_request_state FROM tickets WHERE id = '04bfef25-1cae-45cf-8412-883c1b8ffeef';`
+
+### #293 Merge Request Review (session 9e4bb5be)
+- `SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=293;` — failed, no `pr_url` column
+- Ownership: `SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=293;`, `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';` — PR link already set
+- Isolated test-app DB copy (not the live DB): `UPDATE tickets SET lane_id='prd', pull_request_url='https://github.com/o/r/pull/9', pull_request_state='open', updated_at='<now>' WHERE id='<test ticket id>'; SELECT changes();` — agent write to a ticket hidden by a workflow switch
+- Pre-merge ownership: same `json_extract` SELECT as above
+- Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`, `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef' AND lane_id='in-pr';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='04bfef25-1cae-45cf-8412-883c1b8ffeef';` — Merge Request Review → In Dev Env
+
 ### #291 Idea (session 7ec7bf6d)
 - `PRAGMA table_info(tickets);`
 - `SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=291;`
