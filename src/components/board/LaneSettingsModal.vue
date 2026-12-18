@@ -75,7 +75,7 @@ const orchestratorPromptTip =
   `\n\n${orchestratorPromptTokenHelp()}`
 const markdownFileTip = 'Additional context, added after the prompt at launch. It does not replace the prompt. .md or .txt.'
 const LANE_FULL_AUTO_EXPLANATION =
-  "Full auto: start the next lane's agent when this lane's agent moves a ticket on. Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane sets where a ticket moves when its checklist is done."
+  "Full auto: start the next lane's agent when this lane's agent moves a ticket on. Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane rules (and their Otherwise lane) set where a ticket moves when its checklist is done."
 
 const contextFileError = (filePath: string | undefined) =>
   isContextFilePath(filePath ?? '') ? '' : 'Must end in .md or .txt, or it is skipped at launch.'
@@ -659,36 +659,17 @@ defineExpose({
             />
             Worktree and branch per ticket
           </label>
-          <label v-if="showsLaneField('nextLane', lane.id)">
-            Next Lane
-            <select
-              :value="lane.nextLaneId ?? ''"
-              @change="editLane(lane, { nextLaneId: ($event.target as HTMLSelectElement).value || undefined })"
-            >
-              <option value="">None</option>
-              <option v-if="lane.id !== UNASSIGNED_LANE_ID" :value="UNASSIGNED_LANE_ID">
-                {{ UNASSIGNED_LANE_NAME }}
-              </option>
-              <option
-                v-for="candidateLane in board.lanes.filter((candidate) => candidate.id !== lane.id)"
-                :key="candidateLane.id"
-                :value="candidateLane.id"
-              >
-                {{ candidateLane.name }}
-              </option>
-            </select>
-            <span class="field-hint">Where this lane's tickets go on completion unless a ticket sets its own.</span>
-          </label>
-          <template v-if="showsLaneField('nextLane', lane.id)">
-            <hr />
-            <NextLaneRulesTable
-              :key="lane.id"
-              requires-rule-text
-              :rules="lane.nextLaneRules"
-              :lanes="nextLaneOptionsFor(lane.id)"
-              @update:rules="editLane(lane, { nextLaneRules: $event })"
-            />
-          </template>
+          <NextLaneRulesTable
+            v-if="showsLaneField('nextLane', lane.id)"
+            :key="lane.id"
+            requires-rule-text
+            has-otherwise
+            :rules="lane.nextLaneRules"
+            :lanes="nextLaneOptionsFor(lane.id)"
+            :otherwise-lane-id="lane.nextLaneId"
+            @update:rules="editLane(lane, { nextLaneRules: $event })"
+            @update:otherwise-lane-id="editLane(lane, { nextLaneId: $event })"
+          />
           <template v-if="showsLaneField('agentSetsVersion', lane.id)">
             <label class="checkbox-label">
               <input
