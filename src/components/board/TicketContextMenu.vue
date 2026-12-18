@@ -151,7 +151,7 @@ const closeOnOutsidePointer = (event: PointerEvent) => {
   if (!isInsideMenu(event.target)) emit('close')
 }
 
-const closeOnOutsideScroll = (event: Event) => {
+const closeOnOutsideWheel = (event: WheelEvent) => {
   if (!isInsideMenu(event.target)) emit('close')
 }
 
@@ -161,14 +161,14 @@ onMounted(() => {
   placeInViewport()
   focusFirstItem('root')
   window.addEventListener('pointerdown', closeOnOutsidePointer, true)
-  window.addEventListener('scroll', closeOnOutsideScroll, true)
+  window.addEventListener('wheel', closeOnOutsideWheel, { capture: true, passive: true })
   window.addEventListener('resize', close)
   window.addEventListener('dragstart', close, true)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', closeOnOutsidePointer, true)
-  window.removeEventListener('scroll', closeOnOutsideScroll, true)
+  window.removeEventListener('wheel', closeOnOutsideWheel, true)
   window.removeEventListener('resize', close)
   window.removeEventListener('dragstart', close, true)
 })
