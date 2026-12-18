@@ -1746,3 +1746,19 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - Moved in-pr → in-dev (In Dev Env) after PR #312 merged
+
+### #282 Idea (session 8048c279)
+- `PRAGMA table_info(tickets);`
+- `SELECT * FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, labels_json, substr(description,1,1800) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id IN ('prd','85cbe823-60ff-4ab2-9268-6e025800da00') ORDER BY updated_at DESC LIMIT 1;`
+- `SELECT number, lane_id, labels_json, branch_name, worktree_path, description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=280;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["feature","board","dashboard","accessibility"]', branch_name='t282-enable-arrow-keys', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t282', updated_at='<now>' WHERE id='a8041736-c06f-475e-bf93-cc585f497157' AND lane_id='idea';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, labels_json, branch_name, worktree_path, typeof(description) FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='a8041736-c06f-475e-bf93-cc585f497157' AND lane_id='idea';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';`
+- Moved idea → prd (Product Requirements Document)
