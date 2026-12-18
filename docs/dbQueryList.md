@@ -2311,3 +2311,12 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434' AND lane_id='prd'; UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434' AND lane_id='prd'; COMMIT;`
 - `PRAGMA integrity_check;`, `SELECT lane_id, move_to_lane_id, typeof(description), instr(description,'PRD: docs/prd/t295') FROM tickets WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434';`
 - Moved Product Requirements Document → In Development (Next Lane rule 2: no UI/UX component)
+
+### #295 In Development (session 4a8e076e)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 295;`
+- `SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = 'cdf02aa8-f59a-4327-b14d-5aba39653434' AND lane_id = 'in-development';`
+- `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id = 'cdf02aa8-f59a-4327-b14d-5aba39653434';`
+- Moved In Development → Merge Request Review
+- Isolated test app (`bun run test-app`): only its scratch DB copy, via the app's own handlers (scan, lane:create, workflow:clone, workflow:activate)
