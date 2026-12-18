@@ -208,7 +208,7 @@ describe('WorkflowsSettings create and clone while agents run', () => {
   it.each([
     ['Clone', 'cloneWorkflow'],
     ['Create', 'createEmptyWorkflow']
-  ] as const)('%s adds the workflow, then marks its row with a hint to switch later', async (label, action) => {
+  ] as const)('%s adds the workflow and focuses its new row, no switch-later hint', async (label, action) => {
     const mounted = mountWithAgentsRunning()
     const { settings } = mounted
     await addHotfixVia(settings, label)
@@ -217,15 +217,75 @@ describe('WorkflowsSettings create and clone while agents run', () => {
     const newRow = settings.get('.new-workflow')
     expect(newRow.text()).toContain('Hotfix')
     expect(newRow.find('.new-workflow-pill').text()).toBe('New')
-    const hint = settings.get('.new-workflow-hint')
-    expect(hint.text()).toBe('Created. Switch to it once agents finish.')
-    expect(document.activeElement).toBe(hint.element)
+    expect(document.activeElement).toBe(newRow.element)
+    expect(settings.text()).not.toContain('Switch to it once agents finish')
   })
 
-  it('focuses the new row without a hint once agents are idle, so Enter switches to it', async () => {
-    const { settings } = mountWithAgents([])
-    await addHotfixVia(settings, 'Clone')
-    expect(document.activeElement).toBe(settings.get('.new-workflow').element)
-    expect(settings.find('.new-workflow-hint').exists()).toBe(false)
+  it('keeps Switch enabled and switches while agents run', async () => {
+    const { settings } = mountWithAgentsRunning()
+    const store = useProjectsStore()
+    const switchWorkflow = vi.spyOn(store, 'switchWorkflow').mockResolvedValue(true)
+    const releaseRow = settings.findAll('.theme-option').find((row) => row.text().includes('Release Flow'))!
+
+    expect(releaseRow.attributes('disabled')).toBeUndefined()
+    expect(releaseRow.attributes('title')).toBe('Switch to this workflow')
+    await releaseRow.trigger('click')
+    expect(switchWorkflow).toHaveBeenCalledWith(projectPath, releaseFlow.id)
+  })
+})
+
+describe('WorkflowsSettings republish choice', () => {
+  const mountWithReleasePublished = async () => {
+    const mounted = mountSettings()
+    const store = useProjectsStore()
+    const board = store.board(projectPath)
+    const linkedRelease = { ...releaseFlow, storeEntryId: 'entry-1', publishedAt: '2026-12-01T00:00:00.000Z' }
+    store.state = { ...store.state, boards: { [projectPath]: { ...board, workflows: [devFlow, linkedRelease] } } }
+    const publishWorkflow = vi.spyOn(store, 'publishWorkflow').mockResolvedValue(true)
+    await mounted.settings.vm.$nextTick()
+    return { ...mounted, publishWorkflow }
+  }
+
+  const dialogOf = () => document.querySelector<HTMLElement>('.republish-choice')
+
+  const optionNamed = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('.republish-option')].find((option) =>
+      option.textContent?.includes(label)
+    )!
+
+  it('publishes an unlinked workflow without asking', async () => {
+    const { settings, publishWorkflow } = await mountWithReleasePublished()
+    await settings.get('button[aria-label="Publish dev flow"]').trigger('click')
+    expect(dialogOf()).toBeNull()
+    expect(publishWorkflow).toHaveBeenCalledWith(projectPath, devFlow.id, 'overwrite')
+  })
+
+  it.each([
+    ['Overwrite existing workflow?', 'overwrite'],
+    ['Publish as a new workflow', 'new']
+  ] as const)('Republish → "%s" publishes with mode %s', async (label, mode) => {
+    const { settings, publishWorkflow } = await mountWithReleasePublished()
+    await settings.get('button[aria-label="Republish Release Flow"]').trigger('click')
+    expect(publishWorkflow).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(optionNamed('Overwrite existing workflow?'))
+
+    optionNamed(label).click()
+    await vi.waitFor(() => expect(publishWorkflow).toHaveBeenCalledWith(projectPath, releaseFlow.id, mode))
+    expect(dialogOf()).toBeNull()
+  })
+
+  it('Esc closes the dialog without publishing or reaching the settings panel', async () => {
+    const { settings, publishWorkflow } = await mountWithReleasePublished()
+    const settingsPanelEscapes = vi.fn()
+    document.addEventListener('keydown', settingsPanelEscapes)
+    await settings.get('button[aria-label="Republish Release Flow"]').trigger('click')
+
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settings.vm.$nextTick()
+    document.removeEventListener('keydown', settingsPanelEscapes)
+
+    expect(settingsPanelEscapes).not.toHaveBeenCalled()
+    expect(dialogOf()).toBeNull()
+    expect(publishWorkflow).not.toHaveBeenCalled()
   })
 })

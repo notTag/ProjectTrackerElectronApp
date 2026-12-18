@@ -2451,6 +2451,54 @@ describe('workflow store (#204)', () => {
     ])
   })
 
+  const linkedFromOtherBoard = (userDataPath: string) => {
+    const boards = sharedBoards(userDataPath)
+    const { repository, sourcePath, otherPath, releaseId, sourceFiles, otherFiles } = boards
+    repository.publishWorkflow(sourcePath, releaseId, sourceFiles)
+    const [originalEntry] = storeRows(userDataPath)
+    const added = repository.addWorkflowFromStore(otherPath, String(originalEntry.id), otherFiles)
+    const otherReleaseId = summaryOf(added, otherPath, 'Release Flow')?.id ?? ''
+    return { ...boards, originalEntry, otherReleaseId }
+  }
+
+  it('Republish → Overwrite from another board updates the shared entry in place', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, otherReleaseId, otherFiles, originalEntry } = linkedFromOtherBoard(userDataPath)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T00:00:00.000Z'))
+    repository.renameWorkflow(otherPath, otherReleaseId, 'Release Flow v2')
+
+    const overwritten = repository.publishWorkflow(otherPath, otherReleaseId, otherFiles, 'overwrite')
+
+    const rows = storeRows(userDataPath)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      id: originalEntry.id,
+      origin_project_path: sourcePath,
+      name: 'Release Flow v2',
+      updated_at: '2026-12-05T00:00:00.000Z'
+    })
+    expect(repository.listWorkflowStoreHistory(String(originalEntry.id))).toHaveLength(2)
+    expect(summaryOf(overwritten, otherPath, 'Release Flow v2')?.storeEntryId).toBe(originalEntry.id)
+  })
+
+  it('Republish → Publish as new adds a separate entry from this board and relinks only it', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, sourcePath, otherPath, otherReleaseId, otherFiles, originalEntry } = linkedFromOtherBoard(userDataPath)
+
+    const publishedAsNew = repository.publishWorkflow(otherPath, otherReleaseId, otherFiles, 'new')
+
+    const rows = storeRows(userDataPath)
+    expect(rows).toHaveLength(2)
+    expect(rows.find((row) => row.id === originalEntry.id)).toEqual(originalEntry)
+    const newEntry = rows.find((row) => row.id !== originalEntry.id)!
+    expect(newEntry).toMatchObject({ workflow_id: otherReleaseId, origin_project_path: otherPath, name: 'Release Flow' })
+    expect(repository.listWorkflowStoreHistory(String(newEntry.id))).toHaveLength(1)
+    expect(repository.listWorkflowStoreHistory(String(originalEntry.id))).toHaveLength(1)
+    expect(summaryOf(publishedAsNew, otherPath, 'Release Flow')?.storeEntryId).toBe(newEntry.id)
+    expect(summaryOf(publishedAsNew, sourcePath, 'Release Flow')?.storeEntryId).toBe(originalEntry.id)
+  })
+
   it('keeps the store entry when its board workflow is deleted, so it can be added again', () => {
     const userDataPath = freshUserDataPath()
     const { repository, sourcePath, releaseId, sourceFiles } = sharedBoards(userDataPath)
@@ -3087,5 +3135,38 @@ describe('app default orchestrator prompt (#225)', () => {
 
     const idea = swapped.boards![projectPath].lanes.find((lane) => lane.id === 'idea')
     expect(idea?.currentAgentOrchestratorPrompt).toBe('Custom {{tickets}} {{ticket_numbers}}')
+  })
+})
+
+describe('switching workflows while agents run (#293)', () => {
+  it('keeps agent writes to a ticket on the workflow the board is not showing', () => {
+    const userDataPath = freshUserDataPath()
+    const state = stateWithBoard()
+    const projectPath = state.snapshot.projects[0].path
+    new StateRepository(userDataPath).saveState(state)
+    const repository = new StateRepository(userDataPath)
+    const runningRun = { at: '2026-12-01T00:00:00.000Z', laneId: 'idea', output: '', status: 'running' as const }
+    repository.updateTicket('ticket-a', { agentRun: runningRun })
+
+    const onHotfix = createAndSwitch(repository, projectPath, 'Hotfix')
+    expect(onHotfix.boards?.[projectPath].lanes.map((lane) => lane.id)).toEqual([])
+    const finishedRun = { ...runningRun, output: 'done', status: 'succeeded' as const, succeeded: true }
+    repository.updateTicket('ticket-a', {
+      laneId: 'prd',
+      agentRun: finishedRun,
+      pullRequestUrl: 'https://github.com/o/r/pull/9',
+      pullRequestState: 'open'
+    })
+
+    const backOnDefault = repository.activateWorkflow(projectPath, 'default')
+
+    const board = backOnDefault.boards?.[projectPath]
+    expect(board?.lanes.map((lane) => lane.id)).toEqual(['idea', 'prd'])
+    expect(board?.tickets.find((ticket) => ticket.id === 'ticket-a')).toMatchObject({
+      laneId: 'prd',
+      agentRun: finishedRun,
+      pullRequestUrl: 'https://github.com/o/r/pull/9',
+      pullRequestState: 'open'
+    })
   })
 })

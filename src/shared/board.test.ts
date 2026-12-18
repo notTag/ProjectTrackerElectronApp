@@ -597,8 +597,8 @@ describe('workflowBlockedTitle', () => {
 
   it('lists the first five running items and counts the rest', () => {
     const runningItems = ['#1 A', '#2 B', '#3 C', '#4 D', '#5 E', '#6 F']
-    expect(workflowBlockedTitle('Switching workflows', runningItems)).toBe(
-      `Switching workflows is unavailable while agents are running on this board: #1 A, #2 B, #3 C, #4 D, #5 E, and 1 more. ${reason}`
+    expect(workflowBlockedTitle('Deleting a workflow', runningItems)).toBe(
+      `Deleting a workflow is unavailable while agents are running on this board: #1 A, #2 B, #3 C, #4 D, #5 E, and 1 more. ${reason}`
     )
   })
 })

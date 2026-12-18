@@ -103,6 +103,42 @@ export const fullAutoHandoffs = (previousBoard: ProjectBoard, nextBoard: Project
   return handoffs
 }
 
+export interface OffViewMove {
+  ticketId: string
+  fromLaneId: string
+  toLaneId: string
+}
+
+const isLaneLive = (board: ProjectBoard, laneId: string) => boardLaneById(board, laneId) !== undefined
+
+export const offViewMoves = (previousBoard: ProjectBoard, nextBoard: ProjectBoard): OffViewMove[] => {
+  const previousLaneIdByTicketId = new Map(previousBoard.tickets.map((ticket) => [ticket.id, ticket.laneId]))
+  return nextBoard.tickets.flatMap((ticket) => {
+    const fromLaneId = previousLaneIdByTicketId.get(ticket.id)
+    if (fromLaneId === undefined || fromLaneId === ticket.laneId) return []
+    if (ticket.laneId === UNASSIGNED_LANE_ID) return []
+    const bothLanesLive = isLaneLive(previousBoard, fromLaneId) && isLaneLive(nextBoard, ticket.laneId)
+    return bothLanesLive ? [] : [{ ticketId: ticket.id, fromLaneId, toLaneId: ticket.laneId }]
+  })
+}
+
+export const resumeOffViewMoves = (
+  board: ProjectBoard,
+  parkedMoves: OffViewMove[]
+): { handoffs: FullAutoHandoff[]; stillParked: OffViewMove[] } => {
+  const handoffs: FullAutoHandoff[] = []
+  const stillParked: OffViewMove[] = []
+  for (const move of parkedMoves) {
+    const ticket = board.tickets.find((candidate) => candidate.id === move.ticketId)
+    if (ticket?.laneId !== move.toLaneId) continue
+    const fromLane = boardLaneById(board, move.fromLaneId)
+    const toLane = boardLaneById(board, move.toLaneId)
+    if (!fromLane || !toLane) stillParked.push(move)
+    else if (isFullAuto(ticket, fromLane) && laneMayHaveAgentWork(toLane)) handoffs.push({ ticket, fromLane, toLane })
+  }
+  return { handoffs, stillParked }
+}
+
 export const moveGatePasses = (ticket: Ticket | undefined): boolean => {
   const checklist = ticket?.checklist ?? []
   return checklist.length > 0 && checklist.every((item) => item.done)

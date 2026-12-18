@@ -48,6 +48,40 @@ describe('full auto handoff', () => {
     expect(store.notice).toBe('Full auto: #7 → In Development')
   })
 
+  it('holds a hidden ticket handoff until its workflow is active again, then launches it', async () => {
+    const onWorkflow = (activeWorkflowId: string, ticketLaneId: string): ProjectTrackerState => {
+      const state = stateWithTicketIn(ticketLaneId)
+      const developmentBoard = getBoard(state, PROJECT_PATH)
+      const developmentLanes = developmentBoard.lanes.map(({ id, name }) => ({ id, name }))
+      const hotfixLane = { id: 'hotfix', name: 'Hotfix', agentPrompt: '', agentFilePath: '' }
+      const workflows = [
+        { id: 'default', name: 'Development', lanes: developmentLanes, unsaved: false },
+        { id: 'hotfix', name: 'Hotfix', lanes: [{ id: hotfixLane.id, name: hotfixLane.name }], unsaved: false }
+      ]
+      const lanes = activeWorkflowId === 'default' ? developmentBoard.lanes : [hotfixLane]
+      const board = { ...developmentBoard, lanes, workflows, activeWorkflowId }
+      return { ...state, boards: { [PROJECT_PATH]: board } }
+    }
+    const store = useProjectsStore()
+    store.state = onWorkflow('hotfix', 'prd')
+    api.refreshProjectState.mockResolvedValue(onWorkflow('hotfix', 'dev'))
+
+    await store.refresh()
+    await flushLaunches()
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].laneId).toBe('dev')
+
+    const switchedBack = onWorkflow('default', 'dev')
+    api.workflowSummaries.mockResolvedValue(getBoard(switchedBack, PROJECT_PATH).workflows)
+    api.activateWorkflow.mockResolvedValue(switchedBack)
+    await store.switchWorkflow(PROJECT_PATH, 'default')
+    await flushLaunches()
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    const [, , launches] = api.autoRunLane.mock.calls[0]
+    expect(launches[0].command).toContain('Build it.')
+  })
+
   it("opens the destination lane's orchestrator, with its additional context, for the handed-off tickets", async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('prd')

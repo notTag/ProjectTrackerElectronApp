@@ -805,9 +805,3 @@ button.default-star-toggle:focus-visible {
   font-size: 0.75em;
   font-weight: 600;
 }
-
-.new-workflow-hint {
-  padding-left: 40px;
-  color: var(--color-text-muted);
-  font-size: 0.85em;
-}

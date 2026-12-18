@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
 import { formatDateTime } from '@/components/board/boardFormat'
 import InfoTip from '@/components/InfoTip.vue'
+import RepublishChoiceDialog from '@/components/RepublishChoiceDialog.vue'
 import DefaultWorkflowStar from '@/components/DefaultWorkflowStar.vue'
 import { useRowConfirm } from '@/components/rowConfirm'
 import SwimlaneStoreSection from '@/components/SwimlaneStoreSection.vue'
@@ -16,6 +17,7 @@ import {
   workflowBlockedTitle,
   workflowNameProblem,
   workflowTicketCount,
+  type PublishMode,
   type WorkflowStoreVersion,
   type WorkflowSummary
 } from '@/shared/projectTypes'
@@ -64,7 +66,6 @@ const saveTitle = computed(() => {
 
 const workflowTitle = (workflowId: string) => {
   if (workflowId === active.value.id) return 'Active workflow'
-  if (agentsRunning.value) return workflowBlockedTitle('Switching workflows', runningItems.value)
   return 'Switch to this workflow'
 }
 
@@ -91,9 +92,23 @@ const publishTitle = (workflow: WorkflowSummary) => {
   return `Published ${formatDateTime(workflow.publishedAt)}. Publish again to update the store copy.`
 }
 
+const republishingWorkflow = ref<WorkflowSummary | null>(null)
+
+const sendPublish = async (workflow: WorkflowSummary, mode: PublishMode) => {
+  if (publishBlockedReason(workflow)) return
+  await store.publishWorkflow(props.projectPath, workflow.id, mode)
+}
+
 const publish = async (workflow: WorkflowSummary) => {
   if (publishBlockedReason(workflow)) return
-  await store.publishWorkflow(props.projectPath, workflow.id)
+  if (workflow.storeEntryId) republishingWorkflow.value = workflow
+  else await sendPublish(workflow, 'overwrite')
+}
+
+const chooseRepublish = async (mode: PublishMode) => {
+  const workflow = republishingWorkflow.value
+  republishingWorkflow.value = null
+  if (workflow) await sendPublish(workflow, mode)
 }
 
 const getUpdateTitle = computed(() =>
@@ -210,7 +225,7 @@ const commitRename = async (workflow: WorkflowSummary) => {
 }
 
 const select = async (workflowId: string) => {
-  if (workflowId === active.value.id || agentsRunning.value) return
+  if (workflowId === active.value.id) return
   await store.switchWorkflow(props.projectPath, workflowId)
 }
 
@@ -238,8 +253,7 @@ const submitDraft = async () => {
   if (!added) return
   newWorkflowId.value = workflows.value.find((workflow) => workflow.name === name)?.id ?? null
   await nextTick()
-  const newWorkflowFocusTarget = agentsRunning.value ? '.new-workflow-hint' : '.new-workflow'
-  listRef.value?.querySelector<HTMLElement>(newWorkflowFocusTarget)?.focus()
+  listRef.value?.querySelector<HTMLElement>('.new-workflow')?.focus()
 }
 </script>
 
@@ -288,7 +302,6 @@ const submitDraft = async () => {
             class="theme-option"
             :class="{ selected: workflow.id === active.id, 'new-workflow': isNewWorkflow(workflow.id) }"
             :aria-current="workflow.id === active.id"
-            :disabled="agentsRunning && workflow.id !== active.id"
             :title="workflowTitle(workflow.id)"
             @click="select(workflow.id)"
           >
@@ -386,9 +399,6 @@ const submitDraft = async () => {
             </button>
           </template>
         </li>
-        <li v-if="isNewWorkflow(workflow.id) && agentsRunning" class="new-workflow-hint" tabindex="-1">
-          Created. Switch to it once agents finish.
-        </li>
         <li v-if="historyWorkflowId === workflow.id && workflow.storeEntryId" class="workflow-history-row">
           <WorkflowHistoryList :project-path="projectPath" :workflow="workflow" :versions="historyVersions" />
         </li>
@@ -436,5 +446,11 @@ const submitDraft = async () => {
     </div>
     <WorkflowStoreSection :project-path="projectPath" />
     <SwimlaneStoreSection :project-path="projectPath" />
+    <RepublishChoiceDialog
+      v-if="republishingWorkflow"
+      :workflow-name="republishingWorkflow.name"
+      @choose="chooseRepublish"
+      @cancel="republishingWorkflow = null"
+    />
   </section>
 </template>
