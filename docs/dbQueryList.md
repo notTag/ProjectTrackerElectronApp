@@ -2196,3 +2196,13 @@ UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','no
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, move_to_lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593';`
 - Moved prd → 85cbe823-60ff-4ab2-9268-6e025800da00 (Design); PRD in description + `docs/prd/t291-lane-context-menu.md`
+
+### #291 Design (session eb85f0a8)
+- `SELECT number, substr(images_json,1,300) FROM tickets WHERE images_json LIKE '%Design 1%' LIMIT 2;`
+- `SELECT lane_id, move_to_lane_id, images_json FROM tickets WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT lane_id, images_json FROM tickets WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), lane_id='in-development', updated_at='<now>' WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00'; SELECT changes();`
+- `PRAGMA integrity_check;`, `SELECT lane_id, typeof(images_json), images_json FROM tickets WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593';`
+- Attached Design 1 (Stitch screen `3.0-board-lane-context-menu`); moved Design → in-development (In Development)

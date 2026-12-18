@@ -86,3 +86,10 @@ Tickets already have a right-click menu, so users expect lanes to have one too.
 - Keep a header line (lane name) or items only?
 - Icons next to items (➕ / ⚙) or text only like the ticket menu?
 - Item label: "Swimlane settings" (ticket wording) vs "Lane settings" (⚙ tooltip wording) — default: "Swimlane settings" per ticket
+
+## Design decisions (Design lane)
+- Stitch: project `11619235795664756494`, screen `3.0-board-lane-context-menu` (id `3e034dabcb0042cb91d19608f09ac48f`); attached to the ticket as "Design 1"
+- Header line: keep — muted lane name, same `.context-menu-header` as the ticket menu
+- Icons: none — text-only rows, same `.theme-option` rows as the ticket menu
+- Label: "Swimlane settings" (ticket wording)
+- Popover: reuse `filter-popover` styles (surfaceOverlay, 1px border, 8px radius, 6px padding, menu shadow); no dividers, no dimming
