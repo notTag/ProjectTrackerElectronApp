@@ -686,9 +686,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'workflow:createEmpty': (payload, { repository }) => {
-      const { projectPath, name, saveFirst } = (payload ?? {}) as { projectPath?: unknown; name?: unknown; saveFirst?: unknown }
+      const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow create payload.')
-      return toPlainJson(repository.createEmptyWorkflow(normalizePath(projectPath), name, saveFirst === true))
+      return toPlainJson(repository.createEmptyWorkflow(normalizePath(projectPath), name))
     },
 
     'workflow:save': (payload, { repository }) => {

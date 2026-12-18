@@ -79,7 +79,7 @@ describe('workflow-store:* handlers (#204)', () => {
     writeFileSync(laneFile(sourcePath, 'AgentPrompt.md'), '# Review agent', 'utf8')
     writeFileSync(laneFile(sourcePath, 'AgentOrchestratorPrompt.md'), '# Review orchestrator', 'utf8')
     const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' }) as State
-    const workflowId = cloned.boards?.[sourcePath].activeWorkflowId ?? ''
+    const workflowId = reviewFlowOf(cloned, sourcePath)?.id ?? ''
     call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const [entry] = call('workflow-store:list') as { id: string; laneCount: number }[]
     return { entry, workflowId }
@@ -281,7 +281,7 @@ describe('publishing real prompt files (#242)', () => {
 
   const cloneWorkflow = (call: ReturnType<typeof setUp>['call'], sourcePath: string) => {
     const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'PRD Flow' }) as State
-    return cloned.boards?.[sourcePath].activeWorkflowId ?? ''
+    return cloned.boards?.[sourcePath].workflows?.find((workflow) => workflow.name === 'PRD Flow')?.id ?? ''
   }
 
   const targetPrompt = (targetPath: string, fileName: string) =>
