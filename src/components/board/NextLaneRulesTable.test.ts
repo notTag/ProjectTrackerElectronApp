@@ -75,6 +75,48 @@ describe('NextLaneRulesTable', () => {
     expect(table.text()).toContain('Pick a Next Lane')
   })
 
+  it('has no Otherwise row unless asked for one', () => {
+    expect(mountTable().find('.next-lane-otherwise').exists()).toBe(false)
+  })
+
+  describe('Otherwise row', () => {
+    const mountWithOtherwise = (otherwiseLaneId?: string) =>
+      mount(NextLaneRulesTable, {
+        props: { rules: undefined, lanes, requiresRuleText: true, hasOtherwise: true, otherwiseLaneId },
+        global: { stubs: { InfoTip: true } }
+      })
+    const otherwiseSelect = (table: ReturnType<typeof mountWithOtherwise>) => table.get('.next-lane-otherwise select')
+
+    it('comes last and shows the Otherwise lane', () => {
+      const table = mountWithOtherwise('qa')
+      const lastRow = table.findAll('.next-lane-rule').at(-1)
+      expect(lastRow?.text()).toContain('Otherwise')
+      expect((otherwiseSelect(table).element as HTMLSelectElement).value).toBe('qa')
+      expect(table.find('.next-lane-otherwise textarea').exists()).toBe(false)
+      expect(table.find('.next-lane-otherwise .graph-rule-delete').exists()).toBe(false)
+    })
+
+    it('emits the picked lane without saving rules', async () => {
+      const table = mountWithOtherwise()
+      await otherwiseSelect(table).setValue('dev')
+      expect(table.emitted('update:otherwiseLaneId')).toEqual([['dev']])
+      expect(table.emitted('update:rules')).toBeUndefined()
+      expect(table.text()).not.toContain('Add a rule, or remove this row')
+    })
+
+    it('clears the Otherwise lane with None', async () => {
+      const table = mountWithOtherwise('qa')
+      await otherwiseSelect(table).setValue('')
+      expect(table.emitted('update:otherwiseLaneId')).toEqual([[undefined]])
+    })
+
+    it('follows Otherwise lane changes made elsewhere', async () => {
+      const table = mountWithOtherwise('qa')
+      await table.setProps({ otherwiseLaneId: 'dev' })
+      expect((otherwiseSelect(table).element as HTMLSelectElement).value).toBe('dev')
+    })
+  })
+
   it('saves valid rules and ignores the empty placeholder row', async () => {
     const table = mountTable([{ rule: 'it is a bug', laneId: 'dev' }])
     await table.get('.graph-rule-add').trigger('click')

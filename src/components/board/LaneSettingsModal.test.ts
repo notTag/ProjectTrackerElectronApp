@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
 import LaneSettingsModal from './LaneSettingsModal.vue'
 import { NO_NEIGHBOURS } from './neighbourIds'
+import NextLaneRulesTable from './NextLaneRulesTable.vue'
 
 const editLane = vi.fn()
 const saveDefaultOrchestratorPrompt = vi.fn(async () => true)
@@ -74,6 +75,40 @@ describe('LaneSettingsModal Full auto', () => {
 
   it('no longer has the body checkbox', () => {
     expect(mountLane(laneWith(true)).find('#lane-full-auto-label').exists()).toBe(false)
+  })
+})
+
+describe('LaneSettingsModal Next Lane routing', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    editLane.mockClear()
+    preferences.value = { hiddenLaneModalFields: [], hiddenLaneModalFieldsByLane: {} }
+  })
+
+  const laneWithNextLane = (): SwimLane => ({ ...laneWith(false), nextLaneId: 'review' })
+  const rulesTable = (wrapper: ReturnType<typeof mountLane>) => wrapper.findComponent(NextLaneRulesTable)
+
+  it('has no standalone Next Lane select', () => {
+    const wrapper = mountLane(laneWithNextLane())
+    expect(wrapper.findAll('label').some((label) => label.text().startsWith('Next Lane'))).toBe(false)
+    expect(wrapper.find('hr').exists()).toBe(false)
+  })
+
+  it("shows the lane's Next Lane as the rules table's Otherwise lane", () => {
+    const table = rulesTable(mountLane(laneWithNextLane()))
+    expect(table.props('hasOtherwise')).toBe(true)
+    expect(table.props('otherwiseLaneId')).toBe('review')
+  })
+
+  it.each([['qa'], [undefined]])('saves Otherwise=%s as the lane Next Lane', (laneId) => {
+    const lane = laneWithNextLane()
+    rulesTable(mountLane(lane)).vm.$emit('update:otherwiseLaneId', laneId)
+    expect(editLane).toHaveBeenCalledWith(lane, { nextLaneId: laneId })
+  })
+
+  it('hides the rules table with the Next Lane field', () => {
+    preferences.value = { hiddenLaneModalFields: [], hiddenLaneModalFieldsByLane: { build: ['nextLane'] } }
+    expect(rulesTable(mountLane(laneWithNextLane())).exists()).toBe(false)
   })
 })
 
