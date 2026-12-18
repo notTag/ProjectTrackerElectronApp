@@ -1905,3 +1905,17 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e';`
 - Moved in-pr → in-dev (In Dev Env) after PR #316 merged
+
+## 2026-12-17 — Ticket #282 Merge Request Review lane (session 16cf5c0d)
+```sql
+SELECT agent_run_json, github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=282;  -- failed: no github_pr_url column
+SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=282;
+PRAGMA table_info(tickets);
+SELECT pull_request_url FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=282;  -- ownership re-check
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='a8041736-c06f-475e-bf93-cc585f497157' AND lane_id='in-pr';  -- Merge Request Review → In Dev Env after PR #318 merged
+SELECT lane_id FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';
+PRAGMA integrity_check;
+```
