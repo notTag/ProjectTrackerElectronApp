@@ -1762,3 +1762,13 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';`
 - Moved idea → prd (Product Requirements Document)
+
+### #282 PRD (session 4eed7944)
+- `SELECT lane_id, move_to_lane_id, length(description), substr(description,1,200) FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';`
+- `SELECT branch_name, worktree_path FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `BEGIN; UPDATE tickets SET description=replace(description,'Next lane after PRD: In Development (no Design needed)','Next lane after PRD: Design (...)'), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='a8041736-c06f-475e-bf93-cc585f497157' AND lane_id='prd'; UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='a8041736-c06f-475e-bf93-cc585f497157' AND lane_id='prd'; COMMIT;`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, instr(description,'Next lane after PRD: Design')>0 FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';`
+- Moved prd → Design (Next Lane rule 1: UX component)
