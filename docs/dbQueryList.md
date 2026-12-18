@@ -2229,3 +2229,10 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1' AND lane_id='in-development';`
 - `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';`
 - Moved In Development → Merge Request Review
+
+### #294 Merge Request Review (session e473a0f9)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=294;` -- ownership check
+- `SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pull%';`, `SELECT id, pull_request_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=294;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/324', updated_at='<now>' WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';`
+- `PRAGMA integrity_check;`
