@@ -103,6 +103,23 @@ describe('workflow-store:* handlers (#204)', () => {
     )
   })
 
+  it('forwards the publish mode and rejects an unknown one', () => {
+    const { call, sourcePath } = setUp()
+    const { entry, workflowId } = publishedReviewFlow(call, sourcePath)
+
+    call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'overwrite' })
+    expect((call('workflow-store:list') as { id: string }[]).map(({ id }) => id)).toEqual([entry.id])
+
+    const publishedAsNew = call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'new' }) as State
+    const entryIds = (call('workflow-store:list') as { id: string }[]).map(({ id }) => id)
+    expect(entryIds).toHaveLength(2)
+    expect(reviewFlowOf(publishedAsNew, sourcePath)?.storeEntryId).not.toBe(entry.id)
+
+    expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId, mode: 'fork' })).toThrow(
+      'Invalid workflow publish payload.'
+    )
+  })
+
   it('publishes a workflow with its prompts and adds it to another board, writing the prompt files', async () => {
     const { call, sourcePath, targetPath } = setUp()
     const { entry } = publishedReviewFlow(call, sourcePath)

@@ -19,6 +19,8 @@ import {
   makeRuleGlobal,
   makeRuleLaneOnly,
   moveRule,
+  offViewMoves,
+  resumeOffViewMoves,
   promptRules,
   withGlobalRules,
   rulesEditRewritesPrompt,
@@ -138,6 +140,41 @@ describe('full auto', () => {
     expect(handoffTicketNumbers(before, boardWith([ticket({ fullAuto: true, title: 'Renamed' })]))).toEqual([])
     const newTicket = ticket({ id: 'new', number: 8, fullAuto: true, laneId: 'dev' })
     expect(handoffTicketNumbers(before, boardWith([ticket({ fullAuto: true }), newTicket]))).toEqual([])
+  })
+
+  describe('off-view handoffs', () => {
+    const viewingOtherWorkflow = (tickets: Ticket[]): ProjectBoard => ({ lanes: [lane('hotfix')], tickets })
+
+    it('parks a move between lanes the board does not show, and only those', () => {
+      const before = viewingOtherWorkflow([ticket({ fullAuto: true }), ticket({ id: 'still', laneId: 'prd' })])
+      const after = viewingOtherWorkflow([ticket({ fullAuto: true, laneId: 'dev' }), ticket({ id: 'still', laneId: 'prd' })])
+      expect(offViewMoves(before, after)).toEqual([{ ticketId: 'ticket-1', fromLaneId: 'prd', toLaneId: 'dev' }])
+      expect(offViewMoves(boardWith([ticket()]), boardWith([ticket({ laneId: 'dev' })]))).toEqual([])
+    })
+
+    it('hands off a parked move once its workflow is active again', () => {
+      const parked = [{ ticketId: 'ticket-1', fromLaneId: 'prd', toLaneId: 'dev' }]
+      const switchedBack = boardWith([ticket({ fullAuto: true, laneId: 'dev' })])
+      const { handoffs, stillParked } = resumeOffViewMoves(switchedBack, parked)
+      expect(handoffs.map(({ ticket: movedTicket, fromLane, toLane }) => `${movedTicket.number}:${fromLane.id}->${toLane.id}`)).toEqual([
+        '7:prd->dev'
+      ])
+      expect(stillParked).toEqual([])
+    })
+
+    it('keeps a move parked while its lanes stay hidden, and drops it once the ticket moved on', () => {
+      const parked = [{ ticketId: 'ticket-1', fromLaneId: 'prd', toLaneId: 'dev' }]
+      const stillHidden = resumeOffViewMoves(viewingOtherWorkflow([ticket({ fullAuto: true, laneId: 'dev' })]), parked)
+      expect(stillHidden).toEqual({ handoffs: [], stillParked: parked })
+
+      const movedAgain = resumeOffViewMoves(boardWith([ticket({ fullAuto: true, laneId: 'empty' })]), parked)
+      expect(movedAgain).toEqual({ handoffs: [], stillParked: [] })
+    })
+
+    it('resumes nothing when Full auto is off', () => {
+      const parked = [{ ticketId: 'ticket-1', fromLaneId: 'prd', toLaneId: 'dev' }]
+      expect(resumeOffViewMoves(boardWith([ticket({ laneId: 'dev' })]), parked)).toEqual({ handoffs: [], stillParked: [] })
+    })
   })
 
   describe('completionMoves', () => {

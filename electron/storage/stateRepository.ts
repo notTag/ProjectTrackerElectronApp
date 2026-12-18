@@ -38,6 +38,7 @@ import {
   type LaneMarkdownKind,
   type ProjectWritePatch,
   type User,
+  type PublishMode,
   type WorkflowLane,
   type WorkflowStoreEntry,
   type WorkflowStoreVersion,
@@ -1363,7 +1364,12 @@ export class StateRepository {
     }))
   }
 
-  publishWorkflow(projectPath: string, workflowId: string, promptFiles: Pick<WorkflowPromptFiles, 'read'>): ProjectTrackerState {
+  publishWorkflow(
+    projectPath: string,
+    workflowId: string,
+    promptFiles: Pick<WorkflowPromptFiles, 'read'>,
+    mode: PublishMode = 'overwrite'
+  ): ProjectTrackerState {
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
       const workflow = this.workflowRow(projectPath, workflowId)
@@ -1375,7 +1381,7 @@ export class StateRepository {
       if (sharedLanes.length === 0) throw new Error('Add lanes to this workflow before publishing it.')
       const prompts = promptFiles.read(this.promptLanesOf(projectPath, storedRows))
       const publishedAt = new Date().toISOString()
-      const entryId = this.upsertWorkflowStoreEntry(projectPath, workflow, sharedLanes, prompts, publishedAt)
+      const entryId = this.upsertWorkflowStoreEntry(projectPath, workflow, sharedLanes, prompts, publishedAt, mode)
       this.recordWorkflowVersion(this.workflowStoreEntryRow(entryId), projectPath)
       this.markWorkflowSynced(projectPath, workflowId, entryId, publishedAt, sharedLanesFingerprint(sharedLanes, prompts))
     })
@@ -1572,7 +1578,8 @@ export class StateRepository {
     workflow: Row,
     sharedLanes: Row[],
     prompts: PromptsByLaneId,
-    publishedAt: string
+    publishedAt: string,
+    mode: PublishMode
   ): string {
     const lanesJson = JSON.stringify(sharedLanes)
     const promptsJson = JSON.stringify(prompts)
@@ -1580,7 +1587,7 @@ export class StateRepository {
     const linkedEntryId = asText(workflow.store_entry_id)
     const linkedEntryExists =
       linkedEntryId !== undefined && this.select('SELECT 1 FROM workflow_store WHERE id = ?', [linkedEntryId]).length > 0
-    if (linkedEntryExists) {
+    if (linkedEntryExists && mode === 'overwrite') {
       this.run('UPDATE workflow_store SET name = ?, lanes_json = ?, prompts_json = ?, updated_at = ? WHERE id = ?', [
         name,
         lanesJson,

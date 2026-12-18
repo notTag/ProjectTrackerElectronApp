@@ -20,6 +20,7 @@ import type {
   ScanProgress,
   ScanResult,
   SwimLane,
+  PublishMode,
   TerminalTab,
   Ticket,
   WorkflowStoreEntry,
@@ -154,8 +155,8 @@ export const projectTrackerApi = {
     return bridge().listWorkflowStore()
   },
 
-  publishWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
-    return bridge().publishWorkflow(projectPath, workflowId)
+  publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode): Promise<ProjectTrackerState> {
+    return bridge().publishWorkflow(projectPath, workflowId, mode)
   },
 
   deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState> {

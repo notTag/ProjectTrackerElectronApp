@@ -178,12 +178,15 @@ export type WorkflowAction =
   | 'Create'
   | 'Save'
   | 'Clone'
-  | 'Switching workflows'
   | 'Get update'
   | 'Adding a workflow'
   | 'Adding a lane'
   | 'Deleting a workflow'
   | 'Restore'
+
+export type PublishMode = 'overwrite' | 'new'
+
+export const isPublishMode = (value: unknown): value is PublishMode => value === 'overwrite' || value === 'new'
 
 const LISTED_RUNNING_ITEMS_LIMIT = 5
 
