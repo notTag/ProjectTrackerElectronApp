@@ -1774,3 +1774,8 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
 - Moved prd → Design (85cbe823-60ff-4ab2-9268-6e025800da00)
+
+### #287 Design (session 96db87b9)
+- `SELECT lane_id, images_json FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `SELECT substr(images_json,1,400) FROM tickets WHERE id='8afca225-1fc9-4c89-9fc2-49b7a1b0023b';` (attachment path pattern for "Design N")
+- Blocked: Stitch generation (project 11619235795664756494) produced no screen after 2 attempts, so no screenshot was attached and the ticket was not moved
