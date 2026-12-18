@@ -1796,3 +1796,8 @@ PRAGMA integrity_check;
 - `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
 - `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
 - Local test: `bun run test-app --ticket afae218d-906b-4216-aef8-0a7932774e54` (isolated DB copy; toggled Full auto on a lane + a ticket there only)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='in-development';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- Moved in-development (In Development) → in-pr (Merge Request Review)
