@@ -2576,3 +2576,11 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `SELECT pull_request_url FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';` (already set — no write)
 - `bun run test-app --ticket e8d7d9d4-9778-47c2-a286-f0af36153527` — isolated `.backup` copy, read-only on the live DB
 - Post-merge: `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527' AND lane_id='in-pr';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';` — Merge Request Review → In Dev Env after PR #323 merged
+
+### #281 Merge Request Review (session 9e1458ae)
+- Ownership: `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=281;`
+- `SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%link%';`
+- `SELECT external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%pull%' LIMIT 1;`
+- `SELECT pull_request_url, pull_request_state FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/330', updated_at='<now>' WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`, `PRAGMA integrity_check;`
+- `bun run test-app --ticket 8274c946-46c2-4e4f-a3b8-83c487203cd4` — isolated `.backup` copy; app writes via the UI store on the copy only: `addTicket` ×5, `updateTicket` agentRun running ×5, kill → agentRun interrupted ×1
