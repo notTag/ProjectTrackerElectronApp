@@ -319,7 +319,7 @@ defineExpose({
           class="lane-resize-handle"
           role="separator"
           aria-orientation="vertical"
-          :title="`Drag to resize ${lane.name}`"
+          :aria-label="`Resize ${lane.name}`"
           @pointerdown.prevent="startLaneResize(lane, $event)"
           @pointermove="trackLaneResize"
           @pointerup="endLaneResize"

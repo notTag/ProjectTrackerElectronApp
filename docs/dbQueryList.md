@@ -2555,3 +2555,13 @@ UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '
 SELECT lane_id FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-18 — Ticket #297 In Development lane (session 233a8a5c)
+```sql
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 297;
+SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id = 'in-development';  -- In Development → Merge Request Review
+SELECT lane_id FROM tickets WHERE id = '7b302c9a-a4df-41e6-bd49-2270db43f5f9';
+PRAGMA integrity_check;
+```
