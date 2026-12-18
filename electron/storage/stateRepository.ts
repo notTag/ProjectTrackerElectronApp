@@ -108,6 +108,18 @@ export interface WorkflowPromptFiles {
   write: (lanes: SwimLane[], prompts: PromptsByLaneId, replacedLanes: SwimLane[]) => void
 }
 
+export interface CopiedPromptPaths {
+  agentFilePath: string
+  orchestratorFilePath: string
+}
+
+export type CopyLanePrompts = (lanes: SwimLane[], workflowName: string) => Record<string, CopiedPromptPaths>
+
+const noPromptCopies: CopyLanePrompts = () => ({})
+
+const withCopiedPromptPaths = (row: Row, copied: CopiedPromptPaths | undefined): Row =>
+  copied ? { ...row, agent_file_path: copied.agentFilePath, orchestrator_file_path: copied.orchestratorFilePath } : row
+
 export interface CompletedWork {
   name: string
   githubUrl?: string
@@ -704,12 +716,15 @@ export class StateRepository {
     return this.getState()
   }
 
-  cloneWorkflow(projectPath: string, name: string): ProjectTrackerState {
+  cloneWorkflow(projectPath: string, name: string, copyPrompts: CopyLanePrompts = noPromptCopies): ProjectTrackerState {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowNameFree(projectPath, trimmedName)
-      this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, this.laneRowsJson(projectPath))
+      const laneRows = this.select('SELECT * FROM swim_lanes WHERE project_path = ? ORDER BY position, id', [projectPath])
+      const copiedPaths = copyPrompts(laneRows.map(laneFromRow), trimmedName)
+      const clonedRows = laneRows.map((row) => withCopiedPromptPaths(row, copiedPaths[String(row.id)]))
+      this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, JSON.stringify(clonedRows))
     })
     return this.getState()
   }
