@@ -2298,3 +2298,16 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434' AND lane_id='idea';`
 - `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434';`
 - Moved Idea → Product Requirements Document
+
+### #295 PRD (session 37b54ae0)
+- `SELECT name FROM pragma_table_info('tickets');`
+- `SELECT lane_id, move_to_lane_id, worktree_path, branch FROM tickets WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434';` (failed: no such column), `SELECT lane_id, move_to_lane_id, worktree_path, branch_name, external_links_json FROM tickets WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434';`
+- `SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY updated_at DESC LIMIT 2;`
+- `SELECT number, substr(external_links_json,1,300), substr(images_json,1,100) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (291,294);`, `SELECT images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=294;`
+- `SELECT substr(description,instr(description,'docs/prd')-150,300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=294;` -- attach convention
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('prd','in-development');`
+- `SELECT description FROM tickets WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434' AND lane_id='prd'; UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434' AND lane_id='prd'; COMMIT;`
+- `PRAGMA integrity_check;`, `SELECT lane_id, move_to_lane_id, typeof(description), instr(description,'PRD: docs/prd/t295') FROM tickets WHERE id='cdf02aa8-f59a-4327-b14d-5aba39653434';`
+- Moved Product Requirements Document → In Development (Next Lane rule 2: no UI/UX component)
