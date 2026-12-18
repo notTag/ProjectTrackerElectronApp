@@ -1761,3 +1761,12 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';`
 - Moved idea → prd (Product Requirements Document)
+- `SELECT lane_id, move_to_lane_id, length(description), substr(description,1,300) FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';`
+- `PRAGMA table_info(tickets);` · `.tables`
+- `SELECT branch_name, worktree_path, external_links_json, move_to_lane_id FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('in-development','prd');`
+- `SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY updated_at DESC LIMIT 2;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `BEGIN; UPDATE tickets SET move_to_lane_id='in-development', updated_at=<now> WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527' AND lane_id='prd'; UPDATE tickets SET lane_id='in-development', updated_at=<now> WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527' AND lane_id='prd'; COMMIT;`
+- `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';`
+- Moved prd (Product Requirements Document) → in-development (In Development)
