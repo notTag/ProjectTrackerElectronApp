@@ -72,7 +72,7 @@ describe('ticketShellCommand', () => {
   it('puts an agent\'s prompt flags between the CLI and the prompt', () => {
     const hermes = availableAgents({}).find((agent) => agent.id === 'hermes')
     const command = ticketShellCommand(ticket({ description: '' }), lane(), hermes)
-    expect(command).toBe("hermes chat --yolo -q 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
+    expect(command).toBe("hermes chat --yolo --oneshot -q 'Ticket #7: Add the thing\nTicket id: ticket-1\nStatus: In Development\n\nNo orchestrator is watching this ticket: send no messages to other sessions.'")
   })
 
   it('hands opencode its TUI prompt on --prompt, not as the project-dir positional', () => {
@@ -532,10 +532,10 @@ describe('agent model', () => {
       "opencode -m 'anthropic/claude' --prompt 'p'"
     )
     expect(agentShellCommand(byId('hermes'), 'p', { model: 'gemini/gemini-4-neon' })).toBe(
-      "hermes --provider 'gemini' -m 'gemini-4-neon' chat --yolo -q 'p'"
+      "hermes --provider 'gemini' -m 'gemini-4-neon' chat --yolo --oneshot -q 'p'"
     )
-    expect(agentShellCommand(byId('hermes'), 'p', { model: 'my-alias' })).toBe("hermes -m 'my-alias' chat --yolo -q 'p'")
-    expect(agentShellCommand(byId('hermes'), 'p', { model: 'gemini/--yolo' })).toBe("hermes chat --yolo -q 'p'")
+    expect(agentShellCommand(byId('hermes'), 'p', { model: 'my-alias' })).toBe("hermes -m 'my-alias' chat --yolo --oneshot -q 'p'")
+    expect(agentShellCommand(byId('hermes'), 'p', { model: 'gemini/--yolo' })).toBe("hermes chat --yolo --oneshot -q 'p'")
   })
 
   it('adds no flag for an empty, blank or "-"-prefixed model', () => {

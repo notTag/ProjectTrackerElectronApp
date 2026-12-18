@@ -101,7 +101,7 @@ const HERMES_AGENT: Agent = {
   command: 'hermes',
   headlessArgs: [],
   headlessPromptArgs: ['-z'],
-  promptArgs: ['chat', '--yolo', '-q'],
+  promptArgs: ['chat', '--yolo', '--oneshot', '-q'],
   modelArgs: ['-m'],
   providerArgs: ['--provider'],
   models: ['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5-5', 'openai-codex/gpt-6.3-astra', 'gemini/gemini-4-neon']
