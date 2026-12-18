@@ -684,16 +684,13 @@ export class StateRepository {
     return this.getState()
   }
 
-  createEmptyWorkflow(projectPath: string, name: string, saveFirst = false): ProjectTrackerState {
+  createEmptyWorkflow(projectPath: string, name: string): ProjectTrackerState {
     const trimmedName = requiredWorkflowName(name)
     this.transaction(() => {
-      const activeId = this.ensureActiveWorkflow(projectPath)
+      this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowNameFree(projectPath, trimmedName)
-      if (saveFirst) this.snapshotLanesInto(projectPath, activeId)
-      const workflowId = randomUUID()
       const noStatusOnlyJson = this.unassignedLaneRowJson(projectPath)
-      this.insertWorkflowRow(projectPath, workflowId, trimmedName, noStatusOnlyJson)
-      this.replaceLiveLanes(projectPath, workflowId, noStatusOnlyJson)
+      this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, noStatusOnlyJson)
     })
     return this.getState()
   }
@@ -711,9 +708,7 @@ export class StateRepository {
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
       this.assertWorkflowNameFree(projectPath, trimmedName)
-      const workflowId = randomUUID()
-      this.insertWorkflowRow(projectPath, workflowId, trimmedName, this.laneRowsJson(projectPath))
-      this.run('UPDATE projects SET active_workflow_id = ? WHERE path = ?', [workflowId, projectPath])
+      this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, this.laneRowsJson(projectPath))
     })
     return this.getState()
   }

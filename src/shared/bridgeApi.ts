@@ -168,7 +168,7 @@ export interface ProjectTrackerBridge {
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
   activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState>
-  createEmptyWorkflow(projectPath: string, name: string, saveFirst: boolean): Promise<ProjectTrackerState>
+  createEmptyWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
   saveWorkflow(projectPath: string): Promise<ProjectTrackerState>
   cloneWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
   workflowSummaries(projectPath: string): Promise<WorkflowSummary[]>

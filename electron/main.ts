@@ -311,6 +311,16 @@ const registerIpc = () => {
       if (result.canceled || result.filePaths.length === 0) return null
       return result.filePaths[0]
     },
+    keepCallerWindowInFront: async (caller, launch) => {
+      const callerWindow = windowOf(caller)
+      const pinnedWindow = callerWindow?.isFocused() ? callerWindow : null
+      pinnedWindow?.setAlwaysOnTop(true)
+      try {
+        return await launch()
+      } finally {
+        if (pinnedWindow && !pinnedWindow.isDestroyed()) pinnedWindow.setAlwaysOnTop(false)
+      }
+    },
     writeClipboard: (text) => clipboard.writeText(text),
     openPath: (folderPath) => shell.openPath(folderPath),
     pickSavePath: async (defaultName, format, caller) => {
