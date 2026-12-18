@@ -1,4 +1,5 @@
 import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { ipcErrorMessage } from '@/shared/ipcError'
 import {
   autoRunAgentFor,
   autoRunModelFor,
@@ -28,6 +29,7 @@ import {
   homeRelativeRemotePath,
   finishedRunStatus,
   getBoard,
+  hasKillableAgentRun,
   isFullAuto,
   joinNotices,
   laneHasAgentWork,
@@ -149,6 +151,13 @@ const interruptedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
   succeeded: false,
   seenAt: undefined,
   output: run.output || INTERRUPTED_OUTPUT
+})
+
+const KILLED_OUTPUT = 'Killed from Project Tracker. Resume picks it back up; Run starts over.'
+
+const killedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
+  ...interruptedRun(run, at),
+  output: run.output || KILLED_OUTPUT
 })
 
 const closedOutRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
@@ -676,6 +685,7 @@ export async function runTicketAgent(
         succeeded: false,
         blocked: false,
         attempts: 1,
+        killed: false,
         neverStarted: true
       }))
     // A rejected call never launched the agent, so no session exists to resume.
@@ -686,7 +696,7 @@ export async function runTicketAgent(
       at: new Date().toISOString(),
       output: result.output,
       succeeded: result.succeeded,
-      status: finishedRunStatus(result),
+      status: result.killed ? 'interrupted' : finishedRunStatus(result),
       attempts: result.attempts ?? 1
     }
     const storedTicket = () => store.board(projectPath).tickets.find((entry) => entry.id === ticket.id)
@@ -696,6 +706,7 @@ export async function runTicketAgent(
     const remotePick = appliesRemotePick ? remoteNextLanePick(boardAfterRun, ticket.id, agentRun) : undefined
     const nextLanePatch = remotePick ? { moveToLaneId: remotePick } : {}
     await store.updateTicket(projectPath, ticket.id, { agentRun, ...nextLanePatch }, result.succeeded)
+    if (result.killed) return
     if (result.blocked) {
       store.error = `Agent on #${ticket.number} is blocked — see the ticket's last run.`
       return
@@ -711,6 +722,37 @@ export async function runTicketAgent(
     store.error = error instanceof Error ? error.message : String(error)
   } finally {
     store.agentRunning[ticket.id] = false
+  }
+}
+
+const killFailureNotice = (ticket: Ticket, reason: string) =>
+  `Couldn't kill the agent on #${ticket.number}: ${reason.replace(/\.$/, '')}. The run is still marked running.`
+
+// A kill that leaves the process alive keeps the run marked running: the
+// agent is still working, and saying otherwise would hide it.
+export async function killTicketAgentRun(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<void> {
+  const run = ticket.agentRun
+  if (!run?.sessionId || !hasKillableAgentRun(ticket) || store.agentKilling[ticket.id]) return
+  store.agentKilling[ticket.id] = true
+  store.error = null
+  try {
+    const remote = run.host ? { machine: run.host } : undefined
+    const kill = await projectTrackerApi.killTicketAgentRun(projectPath, run.sessionId, remote)
+    if (kill.outcome === 'failed') {
+      store.error = killFailureNotice(ticket, kill.error ?? 'unknown error')
+      return
+    }
+    const at = new Date().toISOString()
+    const isStillThisRun = (entry: Ticket) => isSameRun(entry, run) && entry.agentRun?.status === 'running'
+    await store.updateBoard(projectPath, (board) => ({
+      ...board,
+      tickets: board.tickets.map((entry) => (isStillThisRun(entry) ? { ...entry, agentRun: killedRun(run, at) } : entry))
+    }))
+    store.notice = `Agent on #${ticket.number} killed.`
+  } catch (error) {
+    store.error = killFailureNotice(ticket, ipcErrorMessage(error))
+  } finally {
+    store.agentKilling[ticket.id] = false
   }
 }
 

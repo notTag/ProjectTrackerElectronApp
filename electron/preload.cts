@@ -157,6 +157,8 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('agent:start-background', { projectPath, ...launch, ...remote }),
   stopBackgroundAgent: (projectPath: string, agentId: string, backgroundId: string, remote?: RemoteTarget) =>
     invokePlain('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
+  killTicketAgentRun: (projectPath: string, sessionId: string, remote?: RemoteTarget) =>
+    invokePlain('agent:kill-ticket-run', { projectPath, sessionId, ...remote }),
   runningBackgroundAgents: (projectPath: string, agentId: string, remote?: RemoteTarget) =>
     invokePlain('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback: (notice: AgentRetryEvent) => void) => {

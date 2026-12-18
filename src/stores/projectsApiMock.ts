@@ -26,6 +26,7 @@ export const api = {
   activeSpaceId: vi.fn(async (): Promise<number | null> => null),
   startBackgroundAgent: vi.fn(),
   stopBackgroundAgent: vi.fn(),
+  killTicketAgentRun: vi.fn(),
   runningBackgroundAgents: vi.fn(async (): Promise<string[]> => []),
   prepareTicketWorktrees: vi.fn(),
   fetchProjectGithubIssues: vi.fn(),

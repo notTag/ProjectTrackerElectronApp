@@ -159,6 +159,7 @@ export const webBridge = {
   startBackgroundAgent: (projectPath, launch, remote) => invoke('agent:start-background', { projectPath, ...launch, ...remote }),
   stopBackgroundAgent: (projectPath, agentId, backgroundId, remote) =>
     invoke('agent:stop-background', { projectPath, agentId, backgroundId, ...remote }),
+  killTicketAgentRun: (projectPath, sessionId, remote) => invoke('agent:kill-ticket-run', { projectPath, sessionId, ...remote }),
   runningBackgroundAgents: (projectPath, agentId, remote) => invoke('agent:running-background', { projectPath, agentId, ...remote }),
   onAgentRetry: (callback) => subscribe('agent-retry', (notice) => callback(notice as AgentRetryEvent)),
   appStartedAt: () => invoke('app:started-at'),

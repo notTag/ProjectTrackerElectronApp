@@ -78,6 +78,7 @@ interface ProjectsStoreState {
   // Keyed by ticket id. Lives in the store, not the board view, so a run keeps
   // showing as running after the user leaves the board and comes back.
   agentRunning: Record<string, boolean>
+  agentKilling: Record<string, boolean>
   // Keyed by lane id: a lane mid-launch can't be launched again by a second click.
   autoRunning: Record<string, boolean>
   laneStoreEntries: LaneStoreEntry[]
@@ -286,6 +287,7 @@ export const useProjectsStore = defineStore('projects', {
     readmes: {},
     githubLoading: {},
     agentRunning: {},
+    agentKilling: {},
     autoRunning: {},
     laneStoreEntries: [],
     workflowStoreEntries: [],
@@ -1205,6 +1207,10 @@ export const useProjectsStore = defineStore('projects', {
 
     resumeTicketAgent(projectPath: string, ticket: Ticket): Promise<void> {
       return agentRuns.resumeTicketAgent(this, projectPath, ticket)
+    },
+
+    killTicketAgentRun(projectPath: string, ticket: Ticket): Promise<void> {
+      return agentRuns.killTicketAgentRun(this, projectPath, ticket)
     },
 
     fetchGithub(path: string): Promise<void> {

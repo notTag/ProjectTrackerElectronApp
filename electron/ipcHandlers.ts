@@ -14,7 +14,8 @@ import {
   readLaneMarkdownContext,
   resolveAgentMarkdownPath
 } from './agentMarkdown.js'
-import { runAgentHeadlessWithRetry } from './agentRun.js'
+import { killHeadlessRun, runAgentHeadlessWithRetry } from './agentRun.js'
+import { killAgentSession, localProcessHost, remoteProcessHost } from './agentSessionKill.js'
 import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgroundAgent } from './backgroundAgent.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
 import { promptFolderStatus, trashPromptFolder, type TrashItem } from './lanePromptFolder.js'
@@ -1221,6 +1222,21 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const agent = backgroundAgentOf(repository, agentId)
       const place = await backgroundRunPlace(repository, projectPath, machine, remotePath)
       return toPlainJson(await stopBackgroundAgent(agent, backgroundId, place.directory, dependencies.homeDirectory, place.remote))
+    },
+
+    'agent:kill-ticket-run': async (payload, { repository }) => {
+      const { projectPath, sessionId, machine } = (payload ?? {}) as {
+        projectPath?: unknown
+        sessionId?: unknown
+        machine?: unknown
+      }
+      if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
+      if (!isUuid(sessionId)) throw new Error('Invalid agent session id.')
+      assertScannedProjectPath(repository, projectPath)
+      const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
+      const host = isRemote ? remoteProcessHost(resolveMachine(machine, machineSettingsOf(repository))) : localProcessHost
+      killHeadlessRun(sessionId)
+      return toPlainJson(await killAgentSession(host, sessionId))
     },
 
     'agent:running-background': async (payload, { repository }) => {

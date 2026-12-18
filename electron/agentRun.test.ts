@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { shellQuote } from '../src/shared/projectTypes.js'
 
-import { CONTINUE_PROMPT, RUN_STATUS_INSTRUCTION, isTransientFailure, runAgentHeadlessWithRetry } from './agentRun.js'
+import { CONTINUE_PROMPT, RUN_STATUS_INSTRUCTION, isTransientFailure, killHeadlessRun, runAgentHeadlessWithRetry } from './agentRun.js'
 
 const echoLastArgument = {
   id: 'echo',
@@ -217,6 +217,35 @@ describe('runAgentHeadlessWithRetry', () => {
       sleep: async () => undefined
     })
     expect(result.attempts).toBe(1)
+  })
+
+  it('ends a killed attempt as killed and never retries it', async () => {
+    const hangsAfterOverload = {
+      ...flakyAgent(),
+      headlessArgs: ['-e', 'console.error("API Error: 529 overloaded"); setInterval(() => {}, 1000)', '--']
+    }
+    const { delays, sleep } = recordSleeps()
+    const running = runAgentHeadlessWithRetry(hangsAfterOverload, 'do it', tmpdir(), tmpdir(), { sessionId: SESSION_ID, sleep })
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(killHeadlessRun(SESSION_ID)).toBe(true)
+    const result = await running
+    expect(result).toMatchObject({ succeeded: false, blocked: false, killed: true, attempts: 1 })
+    expect(delays).toEqual([])
+  })
+
+  it('cuts a retry wait short when the run is killed', async () => {
+    const neverWakes = () => new Promise<void>(() => undefined)
+    const result = await runAgentHeadlessWithRetry(flakyAgent(), 'do it', tmpdir(), tmpdir(), {
+      sessionId: SESSION_ID,
+      sleep: neverWakes,
+      onRetry: () => killHeadlessRun(SESSION_ID)
+    })
+    expect(result).toMatchObject({ killed: true, attempts: 1 })
+  })
+
+  it('has nothing to kill once a run has finished', async () => {
+    await runAgentHeadlessWithRetry(flakyAgent('--session-id'), 'do it', tmpdir(), tmpdir(), { sessionId: SESSION_ID })
+    expect(killHeadlessRun(SESSION_ID)).toBe(false)
   })
 
   it('does not retry a non-transient failure', async () => {
