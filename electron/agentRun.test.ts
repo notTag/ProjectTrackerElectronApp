@@ -227,9 +227,24 @@ describe('runAgentHeadlessWithRetry', () => {
     const { delays, sleep } = recordSleeps()
     const running = runAgentHeadlessWithRetry(hangsAfterOverload, 'do it', tmpdir(), tmpdir(), { sessionId: SESSION_ID, sleep })
     await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(killHeadlessRun(SESSION_ID)).toBe(true)
+    killHeadlessRun(SESSION_ID, Promise.resolve(true))
     const result = await running
     expect(result).toMatchObject({ succeeded: false, blocked: false, killed: true, attempts: 1 })
+    expect(delays).toEqual([])
+  })
+
+  it('never retries, nor reports killed, a run whose session kill failed', async () => {
+    const hangsAfterOverload = {
+      ...flakyAgent(),
+      headlessArgs: ['-e', 'console.error("API Error: 529 overloaded"); setInterval(() => {}, 1000)', '--']
+    }
+    const { delays, sleep } = recordSleeps()
+    const running = runAgentHeadlessWithRetry(hangsAfterOverload, 'do it', tmpdir(), tmpdir(), { sessionId: SESSION_ID, sleep })
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    killHeadlessRun(SESSION_ID, Promise.resolve(false))
+    const result = await running
+    expect(result).toMatchObject({ succeeded: false, attempts: 1 })
+    expect(result.killed).toBeUndefined()
     expect(delays).toEqual([])
   })
 
@@ -238,14 +253,9 @@ describe('runAgentHeadlessWithRetry', () => {
     const result = await runAgentHeadlessWithRetry(flakyAgent(), 'do it', tmpdir(), tmpdir(), {
       sessionId: SESSION_ID,
       sleep: neverWakes,
-      onRetry: () => killHeadlessRun(SESSION_ID)
+      onRetry: () => killHeadlessRun(SESSION_ID, Promise.resolve(true))
     })
     expect(result).toMatchObject({ killed: true, attempts: 1 })
-  })
-
-  it('has nothing to kill once a run has finished', async () => {
-    await runAgentHeadlessWithRetry(flakyAgent('--session-id'), 'do it', tmpdir(), tmpdir(), { sessionId: SESSION_ID })
-    expect(killHeadlessRun(SESSION_ID)).toBe(false)
   })
 
   it('does not retry a non-transient failure', async () => {

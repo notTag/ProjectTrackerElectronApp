@@ -6,7 +6,6 @@ import { remoteShell, type SshMachine } from './sshHosts.js'
 
 const execFileAsync = promisify(execFile)
 
-const SESSION_FLAGS = new Set(['--session-id', '--resume'])
 const TERM_GRACE_MS = 3000
 const KILL_SETTLE_MS = 500
 const PS_ARGS = ['-axo', 'pid=,args=', '-ww']
@@ -18,26 +17,28 @@ export interface ProcessHost {
   signal: (pids: number[], signal: KillSignal) => Promise<void>
 }
 
-export const sessionPids = (psOutput: string, sessionId: string): number[] =>
+const containsRun = (words: string[], run: string[]) =>
+  words.some((_, start) => run.every((runWord, offset) => words[start + offset] === runWord))
+
+export const sessionPids = (psOutput: string, sessionWordRuns: string[][]): number[] =>
   psOutput.split('\n').flatMap((line) => {
     const [pidText, ...words] = line.trim().split(/\s+/)
     const pid = Number(pidText)
-    const namesSession = words.some((word, index) => word === sessionId && SESSION_FLAGS.has(words[index - 1]))
+    const namesSession = sessionWordRuns.some((run) => run.length > 0 && containsRun(words, run))
     return namesSession && Number.isInteger(pid) && pid > 0 ? [pid] : []
   })
 
-const signalLocally = (pid: number, signal: KillSignal) => {
+const signalLeavingSurvivorsToRescan = (pid: number, signal: KillSignal) => {
   try {
     process.kill(pid, `SIG${signal}`)
-  } catch (error) {
-    const alreadyGone = (error as NodeJS.ErrnoException).code === 'ESRCH'
-    if (!alreadyGone) throw error
+  } catch {
+    return
   }
 }
 
 export const localProcessHost: ProcessHost = {
   listProcesses: async () => (await execFileAsync('/bin/ps', PS_ARGS, { maxBuffer: 16 * 1024 * 1024 })).stdout,
-  signal: async (pids, signal) => pids.forEach((pid) => signalLocally(pid, signal))
+  signal: async (pids, signal) => pids.forEach((pid) => signalLeavingSurvivorsToRescan(pid, signal))
 }
 
 export const remoteProcessHost = (machine: SshMachine): ProcessHost => ({
@@ -58,10 +59,10 @@ const stillRunningError = (pids: number[]) => {
 
 export const killAgentSession = async (
   host: ProcessHost,
-  sessionId: string,
+  sessionWordRuns: string[][],
   sleep: (delayMs: number) => Promise<void> = sleepFor
 ): Promise<AgentSessionKill> => {
-  const runningPids = async () => sessionPids(await host.listProcesses(), sessionId)
+  const runningPids = async () => sessionPids(await host.listProcesses(), sessionWordRuns)
   try {
     const matched = await runningPids()
     if (matched.length === 0) return { outcome: 'not-found' }

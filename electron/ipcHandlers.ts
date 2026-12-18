@@ -118,6 +118,8 @@ import {
   AGENT_PROMPT_FILE_NAME,
   ORCHESTRATOR_PROMPT_FILE_NAME,
   SWIMLANE_PROMPT_DIRECTORY,
+  agentResumeWords,
+  agentSessionWords,
   availableAgents,
   canRunInBackground,
   homeRelativeRemotePath,
@@ -1235,8 +1237,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       assertScannedProjectPath(repository, projectPath)
       const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
       const host = isRemote ? remoteProcessHost(resolveMachine(machine, machineSettingsOf(repository))) : localProcessHost
-      killHeadlessRun(sessionId)
-      return toPlainJson(await killAgentSession(host, sessionId))
+      const agents = availableAgents(repository.getState())
+      const sessionWordRuns = agents.flatMap((agent) => [agentSessionWords(agent, sessionId), agentResumeWords(agent, sessionId)])
+      const kill = killAgentSession(host, sessionWordRuns)
+      const sessionKilled = kill.then((result) => result.outcome !== 'failed')
+      killHeadlessRun(sessionId, sessionKilled)
+      return toPlainJson(await kill)
     },
 
     'agent:running-background': async (payload, { repository }) => {

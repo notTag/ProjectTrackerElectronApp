@@ -40,19 +40,18 @@ export interface AgentRunResult {
 
 interface HeadlessRun {
   child?: ChildProcess
-  killed: boolean
+  sessionKilled?: Promise<boolean>
   endRetryWait?: () => void
 }
 
 const headlessRunBySessionId = new Map<string, HeadlessRun>()
 
-export const killHeadlessRun = (sessionId: string): boolean => {
+export const killHeadlessRun = (sessionId: string, sessionKilled: Promise<boolean>): void => {
   const run = headlessRunBySessionId.get(sessionId)
-  if (!run) return false
-  run.killed = true
+  if (!run) return
+  run.sessionKilled = sessionKilled
   run.child?.kill('SIGTERM')
   run.endRetryWait?.()
-  return true
 }
 
 interface AgentAttempt extends AgentRunResult {
@@ -197,7 +196,7 @@ export const runAgentHeadlessWithRetry = async (
   const firstArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...sessionWords, ...promptFlagWords, firstPrompt]
   const resumeArgs = [...agent.headlessArgs, ...modelWords, ...nameWords, ...resumeWords, ...promptFlagWords, resumePrompt]
 
-  const run: HeadlessRun = { killed: false }
+  const run: HeadlessRun = {}
   if (sessionId) headlessRunBySessionId.set(sessionId, run)
   try {
     let attempt = await runAgentProcess(agent, firstArgs, directory, homeDirectory, remote, run)
@@ -207,7 +206,7 @@ export const runAgentHeadlessWithRetry = async (
     const retriesLeft = () => attempts <= RETRY_DELAYS_MS.length
     const droppedMidRun = () =>
       !attempt.succeeded && !attempt.blocked && attempt.retryable && isTransientFailure(attempt.failureReport, attempt.error)
-    while (canRetry && retriesLeft() && droppedMidRun() && !run.killed) {
+    while (canRetry && retriesLeft() && droppedMidRun() && !run.sessionKilled) {
       const delayMs = RETRY_DELAYS_MS[attempts - 1]
       const killedWhileWaiting = new Promise<void>((resolve) => {
         run.endRetryWait = resolve
@@ -215,13 +214,14 @@ export const runAgentHeadlessWithRetry = async (
       onRetry?.({ attempt: attempts, of: RETRY_DELAYS_MS.length, delayMs })
       await Promise.race([sleep(delayMs), killedWhileWaiting])
       run.endRetryWait = undefined
-      if (run.killed) break
+      if (run.sessionKilled) break
       attempt = await runAgentProcess(agent, resumeArgs, directory, homeDirectory, remote, run)
       outputs.push(attempt.output)
       attempts += 1
     }
     const output = outputs.filter(Boolean).join(`\n\n--- retry ---\n\n`)
-    if (run.killed) return { succeeded: false, blocked: false, output, attempts, killed: true }
+    const killed = (await run.sessionKilled) ?? false
+    if (killed) return { succeeded: false, blocked: false, output, attempts, killed }
     return { succeeded: attempt.succeeded, blocked: attempt.blocked, output, attempts }
   } finally {
     if (sessionId) headlessRunBySessionId.delete(sessionId)

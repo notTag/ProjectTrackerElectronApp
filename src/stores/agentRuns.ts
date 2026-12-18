@@ -728,8 +728,6 @@ export async function runTicketAgent(
 const killFailureNotice = (ticket: Ticket, reason: string) =>
   `Couldn't kill the agent on #${ticket.number}: ${reason.replace(/\.$/, '')}. The run is still marked running.`
 
-// A kill that leaves the process alive keeps the run marked running: the
-// agent is still working, and saying otherwise would hide it.
 export async function killTicketAgentRun(store: ProjectsStore, projectPath: string, ticket: Ticket): Promise<void> {
   const run = ticket.agentRun
   if (!run?.sessionId || !hasKillableAgentRun(ticket) || store.agentKilling[ticket.id]) return
