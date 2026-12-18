@@ -476,7 +476,7 @@ button.default-star-toggle:focus-visible {
   cursor: grabbing;
 }
 
-/* In a narrow lane the name truncates (full name on hover) instead of
+/* In a narrow lane the name truncates (full name on hover only when truncated) instead of
    pushing the buttons out; one line keeps every lane's tickets aligned. */
 .lane-heading h2 {
   flex: 1;

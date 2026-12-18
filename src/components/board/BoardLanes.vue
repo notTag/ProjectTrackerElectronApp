@@ -67,6 +67,17 @@ const columnTopIdByLaneId = computed(() => {
 
 const columnTopId = (laneId: string) => columnTopIdByLaneId.value.get(laneId) ?? laneId
 
+const titleOnlyWhenTruncated = (event: MouseEvent, fullName: string) => {
+  const heading = event.currentTarget as HTMLElement
+  const nameRange = document.createRange()
+  nameRange.selectNodeContents(heading)
+  const nameWidth = nameRange.getBoundingClientRect().width
+  const headingWidth = heading.getBoundingClientRect().width
+  const isTruncated = nameWidth > headingWidth
+  if (isTruncated) heading.title = fullName
+  else heading.removeAttribute('title')
+}
+
 const visibleColumns = computed(() => {
   const visibleLaneById = new Map(props.visibleLanes.map((lane) => [lane.id, lane]))
   const unassignedColumns = props.visibleLanes.filter((lane) => lane.id === UNASSIGNED_LANE_ID).map((lane) => [lane])
@@ -248,7 +259,7 @@ defineExpose({
           @lostpointercapture="cancelLaneDrag"
           @keydown="handleHeadingKey(lane, $event)"
         >
-          <h2 :title="lane.name">{{ lane.name }}</h2>
+          <h2 @mouseenter="titleOnlyWhenTruncated($event, lane.name)">{{ lane.name }}</h2>
           <span class="lane-count">{{ ticketsInLane(lane.id).length }}</span>
           <span
             v-if="unseenAgentResultCount(lane.id) > 0"
