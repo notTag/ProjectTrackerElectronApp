@@ -1746,3 +1746,18 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - Moved in-pr → in-dev (In Dev Env) after PR #312 merged
+
+### #281 Idea (session 64883778)
+- `PRAGMA table_info(tickets);`
+- `SELECT * FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, length(description), labels_json, checklist_json, branch_name, worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' ORDER BY updated_at DESC LIMIT 3;`
+- `SELECT description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' ORDER BY updated_at DESC LIMIT 1;`
+- `SELECT number, lane_id, labels_json, branch_name, worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number BETWEEN 275 AND 280;`
+- `SELECT description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=280;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t281-desc.md') AS TEXT), labels_json='["feature","agents"]', branch_name='t281-allow-a-running', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t281', updated_at='<now>' WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4' AND lane_id='idea';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, labels_json, branch_name, worktree_path, length(description), typeof(description) FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- Moved idea → prd (Product Requirements Document)
