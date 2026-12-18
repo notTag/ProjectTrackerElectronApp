@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DOMPurify from 'dompurify'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { moveFocusWithArrow } from '@/arrowNavigation'
 
@@ -228,9 +228,11 @@ const projectCards = () => [...document.querySelectorAll<HTMLElement>('.project-
 
 const toggleProjectFromKeyboard = (event: KeyboardEvent, project: ProjectRecord) => {
   const activatesCard = event.key === 'Enter' || event.key === ' '
-  if (!activatesCard || event.target !== event.currentTarget) return
+  const card = event.currentTarget
+  if (!activatesCard || event.target !== card || !(card instanceof HTMLElement)) return
   event.preventDefault()
   toggleProject(project)
+  void nextTick(() => card.focus({ preventScroll: true }))
 }
 
 const handleDashboardKeydown = (event: KeyboardEvent) => {
