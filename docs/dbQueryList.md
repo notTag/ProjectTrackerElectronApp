@@ -1773,3 +1773,16 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';`
 - Moved prd → in-development (In Development)
+
+### #290 In Development (session d2233923)
+- Isolated test DB copy only: `UPDATE tickets SET agent_run_json = json_set(coalesce(agent_run_json,'{}'),'$.output','x') WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=290;` (simulated outside write for the refresh probe)
+- `SELECT id, lane_id, move_to_lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=290;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT status, pull_request_url, pull_request_state FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';` (failed: no status column)
+- `SELECT group_concat(name, ',') FROM pragma_table_info('tickets');`
+- `SELECT DISTINCT pull_request_state FROM tickets WHERE pull_request_state IS NOT NULL LIMIT 5;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/317', pull_request_state='open', updated_at=<now> WHERE id='044b963a-0498-464c-a780-5bd247ca3adf' AND lane_id='in-development';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';`
+- Moved in-development → in-pr (Merge Request Review)
