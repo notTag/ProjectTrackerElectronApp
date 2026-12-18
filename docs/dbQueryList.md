@@ -2308,3 +2308,17 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41' AND lane_id='prd';`
 - `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';`
 - Moved Product Requirements Document → Design
+
+### #296 Design (session 47003207)
+- `SELECT lane_id, move_to_lane_id, images_json FROM tickets WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';`
+- `SELECT images_json FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';` -- Design attachment convention (#294)
+- `SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT next_lane_rules_json, full_auto FROM swim_lanes WHERE id='85cbe823-60ff-4ab2-9268-6e025800da00' AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';`
+- `SELECT next_lane_rules_json, full_auto FROM tickets WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at='<now>' WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';` -- Design 1
+- `PRAGMA integrity_check;`, `SELECT lane_id, typeof(images_json), images_json FROM tickets WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';`
+- `UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';` -- clears the PRD-lane override (pointed at Design)
+- `PRAGMA integrity_check;`, `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';`
+- Stitch generation (project 11619235795664756494) timed out with no screen; Design 1 = HTML mock (`Design/t296-when-its-done.html`)
+- Moved Design → In Development

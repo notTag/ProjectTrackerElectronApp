@@ -64,3 +64,12 @@ Full auto already means "move this ticket on without me", so the checkbox is red
 
 ## Follow-up
 - Close PR #258 as superseded once #296's PR merges.
+
+## Design (Design 1 — `Design/t296-when-its-done.html`, attached to the ticket as "Design 1")
+- Stitch generation (project 11619235795664756494) timed out with no screen; Design 1 is an HTML mock on DESIGN.md tokens (#286/#294 fallback)
+- Checkbox's slot after `NextLaneRulesTable` becomes one `<p class="field-hint">`, same `v-if="openTicketNextLaneId"`, so the section still names where the ticket goes
+  - Full auto ON (`isFullAuto(ticket, lane)`): `Full auto is on: moves to <b>{lane}</b> when the checklist completes.`
+  - Full auto OFF: `Full auto is off: when the checklist completes, the ticket stays here and shows ready → {lane}.`
+- No Next Lane → no hint; section ends at the rules table
+- No new control, colors or spacing tokens; header Full auto toggle unchanged
+- Test: `TicketModal.test.ts` asserts no checkbox, and the hint text flips with ticket/lane Full auto
