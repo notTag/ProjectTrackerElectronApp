@@ -1779,3 +1779,15 @@ PRAGMA integrity_check;
 - `SELECT lane_id, images_json FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
 - `SELECT substr(images_json,1,400) FROM tickets WHERE id='8afca225-1fc9-4c89-9fc2-49b7a1b0023b';` (attachment path pattern for "Design N")
 - Blocked: Stitch generation (project 11619235795664756494) produced no screen after 2 attempts, so no screenshot was attached and the ticket was not moved
+- Stitch blocked → user said design it in-house: HTML mock on the app's real CSS (`src/styles/index.css`), rendered with headless Chrome
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT lane_id, move_to_lane_id, images_json FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND (images_json IS NULL OR images_json IN ('','[]'));` -- Design 1
+- `PRAGMA integrity_check;`
+- `SELECT typeof(images_json), images_json FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';` (move_to_lane_id pointed at Design itself; cleared so the lane default applies)
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- Moved Design → in-development (In Development)
