@@ -1987,3 +1987,17 @@ UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='a8041736-c06f-
 SELECT lane_id FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';
 PRAGMA integrity_check;
 ```
+
+### #285 Merge Request Review (session 1ccbe519)
+- `SELECT agent_run_json, github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=285;` (failed: no such column)
+- `SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%link%';`
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=285;` (ownership check, start and pre-merge)
+- `SELECT id, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=285;`
+- `SELECT external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%pull%' LIMIT 1;`
+- `SELECT pull_request_url, pull_request_state FROM tickets WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';`
+- `SELECT pull_request_state FROM tickets WHERE pull_request_state IS NOT NULL AND pull_request_state<>'' GROUP BY 1;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/319', pull_request_state='open', updated_at='<now>' WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';`
+- `PRAGMA integrity_check;`
+- Isolated test-app DB copy: `SELECT path, active_workflow_id FROM projects WHERE path LIKE '%test-board%' OR path LIKE '%pt-test-app%';`, `SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%pt-test-app%';`, `SELECT project_path,name FROM workflows WHERE project_path LIKE '%pt-test-app%';`, `SELECT path FROM projects WHERE path LIKE '%test-board%';`, `SELECT p.active_workflow_id, (SELECT group_concat(name) FROM workflows w WHERE w.project_path=p.path) FROM projects p WHERE path='<test-board>';`
+- Post-merge: `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7' AND lane_id='in-pr';`, `SELECT lane_id FROM tickets WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';`, `PRAGMA integrity_check;` — Merge Request Review → In Dev Env after PR #319 merged
