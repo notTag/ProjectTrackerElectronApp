@@ -2391,3 +2391,17 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
   - `UPDATE tickets SET lane_id = 'in-pr', updated_at = '<now>' WHERE id = '56c24dc1-5187-46d7-a4d3-548c7a939b41' AND lane_id = 'in-development';`
   - `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id = '56c24dc1-5187-46d7-a4d3-548c7a939b41';`
 - Moved In Development → Merge Request Review
+
+### #296 Merge Request Review (session 9fc77298)
+- `SELECT agent_run_json, links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=296;` (failed: no such column)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=296;` (ownership check)
+- `PRAGMA table_info(tickets);`
+- `SELECT id, pull_request_url, pull_request_state, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=296;`
+- Isolated test-app copy (`bun run test-app --ticket 56c24dc1-…`), deleted after the run:
+  - `BEGIN; UPDATE swim_lanes SET agent_prompt='', agent_file_path='' WHERE project_path='<path>'; INSERT INTO tickets (id, project_path, lane_id, number, title, description, created_at, updated_at, checklist_json, full_auto) VALUES ('t296-on', '<path>', 'in-dev', 9901, 'T296 FA on', '', '<now>', '<now>', '[{"text":"a","done":false}]', 1), ('t296-off', '<path>', 'in-dev', 9902, 'T296 FA off', '', '<now>', '<now>', '[{"text":"a","done":false}]', 0); COMMIT;`
+  - `SELECT id,name,next_lane_id,full_auto FROM swim_lanes WHERE project_path='<path>' AND id='in-dev';`
+  - `SELECT id,lane_id,full_auto,ready_lane_id,checklist_json FROM tickets WHERE id LIKE 't296-%';` -- on: in-production, full_auto 1; off: in-dev, ready_lane_id in-dev
+- Live DB:
+  - `.backup '<scratchpad>/db-backup.sqlite'`
+  - `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/327', pull_request_state='open', updated_at='<now>' WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';`
+  - `PRAGMA integrity_check;`, `SELECT pull_request_url, lane_id FROM tickets WHERE id='56c24dc1-5187-46d7-a4d3-548c7a939b41';`
