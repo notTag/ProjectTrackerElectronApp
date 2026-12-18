@@ -217,7 +217,9 @@ describe('WorkflowsSettings create and clone while agents run', () => {
     const newRow = settings.get('.new-workflow')
     expect(newRow.text()).toContain('Hotfix')
     expect(newRow.find('.new-workflow-pill').text()).toBe('New')
-    expect(settings.get('.new-workflow-hint').text()).toBe('Created. Switch to it once agents finish.')
+    const hint = settings.get('.new-workflow-hint')
+    expect(hint.text()).toBe('Created. Switch to it once agents finish.')
+    expect(document.activeElement).toBe(hint.element)
   })
 
   it('focuses the new row without a hint once agents are idle, so Enter switches to it', async () => {

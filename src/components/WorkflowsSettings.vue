@@ -238,7 +238,8 @@ const submitDraft = async () => {
   if (!added) return
   newWorkflowId.value = workflows.value.find((workflow) => workflow.name === name)?.id ?? null
   await nextTick()
-  listRef.value?.querySelector<HTMLButtonElement>('.new-workflow')?.focus()
+  const newWorkflowFocusTarget = agentsRunning.value ? '.new-workflow-hint' : '.new-workflow'
+  listRef.value?.querySelector<HTMLElement>(newWorkflowFocusTarget)?.focus()
 }
 </script>
 
@@ -385,7 +386,7 @@ const submitDraft = async () => {
             </button>
           </template>
         </li>
-        <li v-if="isNewWorkflow(workflow.id) && agentsRunning" class="new-workflow-hint">
+        <li v-if="isNewWorkflow(workflow.id) && agentsRunning" class="new-workflow-hint" tabindex="-1">
           Created. Switch to it once agents finish.
         </li>
         <li v-if="historyWorkflowId === workflow.id && workflow.storeEntryId" class="workflow-history-row">
