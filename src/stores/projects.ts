@@ -503,13 +503,17 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async createEmptyWorkflow(projectPath: string, name: string) {
-      return this.requestWorkflowChange(projectPath, (saveFirst) =>
-        this.writeWorkflow(projectPath, () => projectTrackerApi.createEmptyWorkflow(projectPath, name, saveFirst))
-      )
+      return this.addWorkflow(projectPath, `Created “${name}”`, () => projectTrackerApi.createEmptyWorkflow(projectPath, name))
     },
 
     async cloneWorkflow(projectPath: string, name: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.cloneWorkflow(projectPath, name))
+      return this.addWorkflow(projectPath, `Cloned “${name}”`, () => projectTrackerApi.cloneWorkflow(projectPath, name))
+    },
+
+    async addWorkflow(projectPath: string, doneMessage: string, send: () => Promise<ProjectTrackerState>) {
+      const added = await this.writeWorkflow(projectPath, send)
+      if (added) this.notice = `${doneMessage}. Board stays on ${activeWorkflow(this.board(projectPath)).name}.`
+      return added
     },
 
     async saveWorkflow(projectPath: string) {
