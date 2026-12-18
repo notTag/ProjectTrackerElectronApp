@@ -1756,3 +1756,20 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, branch_name, worktree_path, labels_json, length(description), typeof(description) FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';`
 - Moved idea → prd (Product Requirements Document)
+
+### #290 Product Requirements Document (session b5064383)
+- `SELECT id, lane_id, move_to_lane_id, length(description), attachments_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=290;` (failed: no attachments_json column)
+- `.schema tickets`
+- `SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY updated_at DESC LIMIT 2;`
+- `SELECT lane_id, move_to_lane_id, external_links_json FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';`
+- `SELECT number, lane_id, substr(description, instr(description,'PRD')-80, 240) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (280,279);` (PRD-link convention)
+- `SELECT description FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc-new.md') AS TEXT), move_to_lane_id='in-development', updated_at=<now> WHERE id='044b963a-0498-464c-a780-5bd247ca3adf' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, typeof(description), substr(description,1,40) FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';`
+- `SELECT id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='in-development';`
+- `UPDATE tickets SET lane_id='in-development', updated_at=<now> WHERE id='044b963a-0498-464c-a780-5bd247ca3adf' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';`
+- Moved prd → in-development (In Development)
