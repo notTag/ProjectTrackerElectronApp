@@ -67,7 +67,7 @@ import {
   testConnection
 } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
-import { commandMarkingExit, withExitMarkers } from './tabExitMarkers.js'
+import { clearExitMarkers, commandMarkingExit, withExitMarkers } from './tabExitMarkers.js'
 import type { LanePrompts, StateRepository, WorkflowPromptFiles } from './storage/stateRepository.js'
 import {
   WARP_LAUNCH_CONFIG_PREFIX,
@@ -157,6 +157,7 @@ export interface HandlerDependencies {
   // Runs recorded as running before this moment belong to a process that is gone.
   startedAt: string
   databasePath: string
+  tabExitMarkerDirectory: string
   // Absolute path of the chosen folder, or null when the user cancels.
   pickDirectory: (caller: CallContext) => Promise<string | null>
   writeClipboard: (text: string) => void | Promise<void>
@@ -423,7 +424,7 @@ const agentRunDirectory = async (repository: StateRepository, projectPath: strin
 let warpLaunchQueue: Promise<unknown> = Promise.resolve()
 
 export const createIpcHandlers = (dependencies: HandlerDependencies): Record<IpcChannel, IpcHandler> => {
-  const tabExitMarkerDirectory = path.join(path.dirname(dependencies.databasePath), 'tab-exits')
+  const { tabExitMarkerDirectory } = dependencies
   const listConfigHosts = dependencies.listSshConfigHosts ?? defaultConfigHostLister
   const machineSettingsOf = (repository: StateRepository) => readMachineSettings(repository, listConfigHosts)
   const backgroundRunPlace = async (repository: StateRepository, projectPath: unknown, machine: unknown, remotePath: unknown) => {
@@ -508,7 +509,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     ghostty: openGhosttyWithCommands
   }
   const platformCommandRunners = process.platform === 'darwin' ? MAC_COMMAND_RUNNERS : {}
-  const COMMAND_RUNNERS = dependencies.commandRunners ?? platformCommandRunners
+  const launchingRunners = dependencies.commandRunners ?? platformCommandRunners
+  const clearingExitMarkers = (runCommands: TerminalCommandRunner): TerminalCommandRunner => (projectPath, tabs) => {
+    clearExitMarkers(tabExitMarkerDirectory, tabs)
+    return runCommands(projectPath, tabs)
+  }
+  const COMMAND_RUNNERS = Object.fromEntries(
+    Object.entries(launchingRunners).map(([targetId, runCommands]) => [targetId, clearingExitMarkers(runCommands)])
+  )
   const RUNNERS_THAT_HAND_FOCUS_BACK = new Set(['ghostty'])
   const launchInFrontOf = <T>(caller: CallContext, targetId: string, launch: () => Promise<T>) => {
     const keepInFront = dependencies.keepCallerWindowInFront

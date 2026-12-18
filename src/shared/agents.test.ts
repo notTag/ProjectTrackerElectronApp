@@ -532,16 +532,21 @@ describe('agent model', () => {
       "opencode -m 'anthropic/claude' --prompt 'p'"
     )
     expect(agentShellCommand(byId('hermes'), 'p', { model: 'gemini/gemini-4-neon' })).toBe(
-      "hermes --provider 'gemini' -m 'gemini-4-neon' chat --oneshot -q 'p'"
+      "hermes --provider 'gemini' -m 'gemini-4-neon' chat -q 'p'"
     )
-    expect(agentShellCommand(byId('hermes'), 'p', { model: 'my-alias' })).toBe("hermes -m 'my-alias' chat --oneshot -q 'p'")
-    expect(agentShellCommand(byId('hermes'), 'p', { model: 'gemini/--yolo' })).toBe("hermes chat --oneshot -q 'p'")
+    expect(agentShellCommand(byId('hermes'), 'p', { model: 'my-alias' })).toBe("hermes -m 'my-alias' chat -q 'p'")
+    expect(agentShellCommand(byId('hermes'), 'p', { model: 'gemini/--yolo' })).toBe("hermes chat -q 'p'")
+  })
+
+  it('exits Hermes after a ticket run\'s one query but keeps other Hermes launches interactive', () => {
+    expect(agentShellCommand(byId('hermes'), 'p', { ticketRun: true })).toBe("hermes chat --oneshot -q 'p'")
+    expect(agentShellCommand(byId('hermes'), 'p')).toBe("hermes chat -q 'p'")
   })
 
   it('runs Hermes with --yolo only when auto-approve is chosen, and ignores it for agents without the option', () => {
-    expect(agentShellCommand(byId('hermes'), 'p', { autoApprove: true })).toBe("hermes chat --yolo --oneshot -q 'p'")
-    expect(agentShellCommand(byId('hermes'), 'p', { autoApprove: false })).toBe("hermes chat --oneshot -q 'p'")
-    expect(agentShellCommand(byId('opencode'), 'p', { autoApprove: true })).toBe("opencode --prompt 'p'")
+    expect(agentShellCommand(byId('hermes'), 'p', { ticketRun: true, autoApprove: true })).toBe("hermes chat --yolo --oneshot -q 'p'")
+    expect(agentShellCommand(byId('hermes'), 'p', { ticketRun: true, autoApprove: false })).toBe("hermes chat --oneshot -q 'p'")
+    expect(agentShellCommand(byId('opencode'), 'p', { ticketRun: true, autoApprove: true })).toBe("opencode --prompt 'p'")
   })
 
   it('adds no flag for an empty, blank or "-"-prefixed model', () => {

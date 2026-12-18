@@ -5,7 +5,7 @@ import path from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { commandMarkingExit, withExitMarkers } from './tabExitMarkers.js'
+import { clearExitMarkers, commandMarkingExit, withExitMarkers } from './tabExitMarkers.js'
 
 describe('tab exit markers', () => {
   const markerRoots: string[] = []
@@ -31,10 +31,11 @@ describe('tab exit markers', () => {
     ])
   })
 
-  it('clears an earlier run\'s marker when the same title launches again', () => {
+  it('clears an earlier run\'s marker when a tab with the same title launches again', () => {
     const markerDirectory = newMarkerDirectory()
     execFileSync('sh', ['-c', commandMarkingExit(markerDirectory, 'tab', 'true')])
-    commandMarkingExit(markerDirectory, 'tab', 'true')
-    expect(withExitMarkers(markerDirectory, ['tab'], ['unknown'])).toEqual(['unknown'])
+    execFileSync('sh', ['-c', commandMarkingExit(markerDirectory, 'other', 'true')])
+    clearExitMarkers(markerDirectory, [{ command: 'hermes', title: 'tab' }, { command: 'claude' }])
+    expect(withExitMarkers(markerDirectory, ['tab', 'other'], ['unknown', 'unknown'])).toEqual(['unknown', 'gone'])
   })
 })

@@ -637,7 +637,7 @@ One section, two captioned groups laid out in wrapping rows that span the modal 
 ### 3.11 Auto Run (▶ on a lane)
 
 - Opens **one new terminal window with one tab per visible ticket** in the lane. Active filters decide which tickets count.
-- Each tab `cd`s into the project and runs `<agent>; touch <marker>; exit 0`, so the tab closes when its agent ends, even a killed or failed one (Warp, Terminal, iTerm2 and Ghostty). The marker is an empty file named by the tab title's SHA-256 in `<userData>/tab-exits/`, cleared at each launch; remote (SSH) tabs get none. Terminal closes it only when Settings > Profiles > Shell > "When the shell exits" is a Close option; `exit 0` makes "Close if the shell exited cleanly" enough.
+- Each tab `cd`s into the project and runs `<agent>; touch <marker>; exit 0`, so the tab closes when its agent ends, even a killed or failed one (Warp, Terminal, iTerm2 and Ghostty). The marker is an empty file named by the tab title's SHA-256 in `<userData>/tab-exits/`; every tab launch (Auto Run, Run in, Open in shell) clears its title's marker first, so a reused title never inherits an old exit. Remote (SSH) tabs get none. Terminal closes it only when Settings > Profiles > Shell > "When the shell exits" is a Close option; `exit 0` makes "Close if the shell exited cleanly" enough.
 - Tab titles are `<N>-<Lane>-<title>` (`ticketTabTitle`), e.g. `99-Merge-Request-Fix the thing`, the same for ⌁ Run in, Open in shell and Resume. The lane is the display name, dashed (`laneTitleToken`); No status reads `Unassigned`. Only the title part is cut, to 40 code points + `…`.
 - Launches with a session id (Auto Run, full auto handoffs, Resume) end the title with ` · <first 8 of the session id>`, e.g. `99-PRD-Fix the thing · 1234abcd`, so two runs of one ticket in one lane get different tabs. The suffix is never cut. ⌁ Run in, Open in shell and agents without session ids keep the plain title.
 - Each run takes the lane it launches for, so a full auto handoff opens its tab under the new lane's title. Open tabs are never retitled. The orchestrator matches each ticket by the exact tab title it was given; its ticket lines carry the session id, and a handoff tab is any open tab titled with a predicted handoff title, alone or plus ` · <session id>`, or one seen in `agent_run_json.tabTitle` from its ticket query, or one a ticket agent reports (each agent's prompt states its session id and tab title).
@@ -731,7 +731,7 @@ One section, two captioned groups laid out in wrapping rows that span the modal 
 |-------|---------|-----------------|---------------|
 | Claude Code (default) | `claude` | `-p --permission-mode acceptEdits` | — |
 | Codex | `codex` | `exec --sandbox workspace-write` | — |
-| Hermes | `hermes` | `-z` (after the model flags) | `chat --oneshot -q` (`chat --yolo --oneshot -q` with auto-approve) |
+| Hermes | `hermes` | `-z` (after the model flags) | `chat -q`; ticket runs `chat --oneshot -q` (`chat --yolo --oneshot -q` with auto-approve), so they exit after their query while orchestrators stay interactive |
 | opencode | `opencode` | `run` | `--prompt` |
 | Custom | from `state.agents` | as configured | as configured |
 
