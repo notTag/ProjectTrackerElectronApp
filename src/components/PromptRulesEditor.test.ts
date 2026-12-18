@@ -84,6 +84,28 @@ describe('PromptRulesEditor global rules', () => {
     editor.unmount()
     expect(savedGlobalRules).toEqual([['global rule, edited']])
   })
+
+  it('keeps a global edit when another global change follows before props refresh', async () => {
+    const editor = mount(PromptRulesEditor, { props: { prompt: '', label: 'Agent prompt', globalRules: ['A', 'B'] } })
+    const firstRuleField = editor.get<HTMLTextAreaElement>('[aria-label="Agent prompt rule 1"]')
+    firstRuleField.element.value = 'A2'
+    await firstRuleField.trigger('change')
+    await editor.get('[aria-label="Delete rule 2"]').trigger('click')
+    expect(editor.emitted('saveGlobal')).toEqual([[['A2', 'B']], [['A2']]])
+  })
+
+  it('drops a typed-then-reverted global edit instead of overwriting later changes on close', async () => {
+    const savedGlobalRules: string[][] = []
+    const editor = mount(PromptRulesEditor, {
+      props: { prompt: '- lane rule', label: 'Agent prompt', globalRules: ['global rule'], onSaveGlobal: (rules: string[]) => savedGlobalRules.push(rules) }
+    })
+    const globalRuleField = editor.get<HTMLTextAreaElement>('[aria-label="Agent prompt rule 1"]')
+    globalRuleField.element.value = 'global rule'
+    await globalRuleField.trigger('input')
+    await editor.get('[aria-label="Make rule 2 global"]').trigger('click')
+    editor.unmount()
+    expect(savedGlobalRules).toEqual([['global rule', 'lane rule']])
+  })
 })
 
 describe('PromptViewToggle', () => {

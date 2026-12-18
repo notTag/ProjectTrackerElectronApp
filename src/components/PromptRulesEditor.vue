@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { makeRuleGlobal, makeRuleLaneOnly, moveRule, promptRules, rulesToPrompt, type ScopedRules } from '@/shared/projectTypes'
 import GlobeIcon from '@/components/icons/GlobeIcon.vue'
 
@@ -16,10 +16,12 @@ const props = withDefaults(defineProps<{ prompt: string; label: string; globalRu
 const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; saveGlobal: [rules: string[]] }>()
 
 const laneRules = computed(() => promptRules(props.prompt))
-const rulesOf = (group: RuleGroup) => (group === 'global' ? props.globalRules : laneRules.value)
+const savedGlobalRules = ref([...props.globalRules])
+watch(() => props.globalRules, rules => { savedGlobalRules.value = [...rules] })
+const rulesOf = (group: RuleGroup) => (group === 'global' ? savedGlobalRules.value : laneRules.value)
 const rowsOf = (group: RuleGroup): RuleRow[] => rulesOf(group).map((text, groupIndex) => ({ group, groupIndex, text }))
 const rows = computed(() => [...rowsOf('global'), ...rowsOf('lane')])
-const showsGroupLabels = computed(() => props.globalRules.length > 0)
+const showsGroupLabels = computed(() => savedGlobalRules.value.length > 0)
 
 const isAddingRule = ref(false)
 const draggingIndex = ref<number | null>(null)
@@ -34,31 +36,38 @@ const vFocusWhen = {
 const keptRules = (rules: string[]) => rules.map(rule => rule.trim()).filter(Boolean)
 const promptFromRules = (rules: string[]) => rulesToPrompt(keptRules(rules))
 
+const unsavedGlobalEdit = ref<{ groupIndex: number; text: string } | null>(null)
+function saveGlobalRules(rules: string[]) {
+  unsavedGlobalEdit.value = null
+  savedGlobalRules.value = keptRules(rules)
+  emit('saveGlobal', savedGlobalRules.value)
+}
 function saveGroup(group: RuleGroup, rules: string[]) {
-  if (group === 'global') emit('saveGlobal', keptRules(rules))
+  if (group === 'global') saveGlobalRules(rules)
   else emit('save', promptFromRules(rules))
 }
 function saveScopedRules({ globalRules, laneRules }: ScopedRules) {
-  saveGroup('lane', laneRules)
   saveGroup('global', globalRules)
+  saveGroup('lane', laneRules)
 }
 function rulesWithEdit(row: RuleRow, text: string) {
   const editedRules = [...rulesOf(row.group)]
   editedRules[row.groupIndex] = text
   return editedRules
 }
-const unsavedGlobalRules = ref<string[] | null>(null)
 function editRule(row: RuleRow, text: string) {
-  if (row.group === 'global') unsavedGlobalRules.value = null
   saveGroup(row.group, rulesWithEdit(row, text))
 }
 function draftRuleEdit(row: RuleRow, text: string) {
-  const draftedRules = rulesWithEdit(row, text)
-  if (row.group === 'global') unsavedGlobalRules.value = draftedRules
-  else emit('draft', promptFromRules(draftedRules))
+  if (row.group === 'global') unsavedGlobalEdit.value = { groupIndex: row.groupIndex, text }
+  else emit('draft', promptFromRules(rulesWithEdit(row, text)))
 }
 onBeforeUnmount(() => {
-  if (unsavedGlobalRules.value) saveGroup('global', unsavedGlobalRules.value)
+  const edit = unsavedGlobalEdit.value
+  if (!edit || savedGlobalRules.value[edit.groupIndex] === edit.text) return
+  const editedRules = [...savedGlobalRules.value]
+  editedRules[edit.groupIndex] = edit.text
+  saveGlobalRules(editedRules)
 })
 function draftNewRule(text: string) {
   emit('draft', promptFromRules([...laneRules.value, text]))
@@ -72,7 +81,7 @@ function addRule(text: string) {
   if (text.trim()) saveGroup('lane', [...laneRules.value, text])
 }
 function toggleGlobal(row: RuleRow) {
-  const scopedRules = { globalRules: props.globalRules, laneRules: laneRules.value }
+  const scopedRules = { globalRules: savedGlobalRules.value, laneRules: laneRules.value }
   const toggle = row.group === 'global' ? makeRuleLaneOnly : makeRuleGlobal
   saveScopedRules(toggle(scopedRules, row.groupIndex))
 }
