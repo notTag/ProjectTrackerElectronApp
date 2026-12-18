@@ -1786,3 +1786,15 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, move_to_lane_id, pull_request_url, pull_request_state FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';`
 - Moved in-development → in-pr (Merge Request Review)
+
+### #290 Merge Request Review (session c74109ec)
+- `SELECT id, lane_id, github_pr_url, agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=290;` (failed: no github_pr_url column)
+- `PRAGMA table_info(tickets);`
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=290;` (ownership baseline, re-read before merge)
+- `SELECT pull_request_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=290;` (already set to PR #317)
+- Isolated test DB copy only: `SELECT path FROM projects LIMIT 5;`, `SELECT path FROM projects WHERE path LIKE '%pt-test-app%';`, `SELECT kind, path FROM user_paths;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', pull_request_merged_at=<now>, updated_at=<now> WHERE id='044b963a-0498-464c-a780-5bd247ca3adf' AND lane_id='in-pr';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, pull_request_state FROM tickets WHERE id='044b963a-0498-464c-a780-5bd247ca3adf';`
+- Moved in-pr → in-dev (In Dev Env) after PR #317 merged
