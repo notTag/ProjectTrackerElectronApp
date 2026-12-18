@@ -235,7 +235,7 @@ const toggleProjectFromKeyboard = (event: KeyboardEvent, project: ProjectRecord)
 
 const handleDashboardKeydown = (event: KeyboardEvent) => {
   if (newProjectOpen.value) return
-  if (!uiDemoPanelOpen.value) moveFocusWithArrow(event, projectCards())
+  if (!uiDemoPanelOpen.value && !directoryPendingRemoval.value) moveFocusWithArrow(event, projectCards(), 'grid')
   if (event.key !== 'Escape') return
   if (directoryPendingRemoval.value) {
     directoryPendingRemoval.value = null

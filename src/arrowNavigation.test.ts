@@ -13,6 +13,7 @@ const card = (name: string, column: number, row: number, width = CARD_WIDTH, hei
 }
 
 describe('nextItemInDirection on board lanes', () => {
+  const LAYOUT = 'lanes'
   const laneA = [card('a0', 0, 0), card('a1', 0, 1), card('a2', 0, 2)]
   const emptyLaneB: ReturnType<typeof card>[] = []
   const laneC = [card('c0', 2, 0), card('c1', 2, 1)]
@@ -20,7 +21,7 @@ describe('nextItemInDirection on board lanes', () => {
   const cards = [...laneA, ...emptyLaneB, ...laneC, ...hiddenLaneD]
   const named = (name: string) => cards.find((item) => item.name === name)!
   const next = (from: string, direction: Parameters<typeof nextItemInDirection>[2]) =>
-    nextItemInDirection(cards, named(from), direction)?.name
+    nextItemInDirection(cards, named(from), direction, LAYOUT)?.name
 
   it('moves up and down within a lane', () => {
     expect(next('a1', 'down')).toBe('a2')
@@ -37,16 +38,22 @@ describe('nextItemInDirection on board lanes', () => {
     expect(next('c0', 'left')).toBe('a0')
   })
 
+  it('crosses to a lane whose cards sit higher', () => {
+    expect(next('a2', 'right')).toBe('c1')
+    expect(nextItemInDirection([...laneA, card('c0', 2, 0)], named('a2'), 'right', LAYOUT)?.name).toBe('c0')
+  })
+
   it('skips cards that are not rendered', () => {
     expect(next('c0', 'right')).toBeUndefined()
   })
 })
 
 describe('nextItemInDirection on the dashboard grid', () => {
+  const LAYOUT = 'grid'
   const cards = [card('p0', 0, 0), card('p1', 1, 0), card('p2', 2, 0), card('p3', 0, 1), card('p4', 1, 1)]
   const named = (name: string) => cards.find((item) => item.name === name)!
   const next = (from: string, direction: Parameters<typeof nextItemInDirection>[2]) =>
-    nextItemInDirection(cards, named(from), direction)?.name
+    nextItemInDirection(cards, named(from), direction, LAYOUT)?.name
 
   it('moves along a row', () => {
     expect(next('p1', 'right')).toBe('p2')
@@ -61,5 +68,6 @@ describe('nextItemInDirection on the dashboard grid', () => {
   it('stops at grid edges', () => {
     expect(next('p2', 'down')).toBeUndefined()
     expect(next('p3', 'left')).toBeUndefined()
+    expect(next('p4', 'right')).toBeUndefined()
   })
 })
