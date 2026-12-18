@@ -692,3 +692,75 @@ describe('autoRunLaneHeadless', () => {
     expect(store.error).toBe('Could not fetch origin')
   })
 })
+
+describe('killTicketAgentRun', () => {
+  const SESSION_ID = '3b241101-e2bb-4255-8caf-4136c566a962'
+  const runningRun = {
+    at: '2026-01-01T00:00:00.000Z',
+    startedAt: '2026-01-01T00:00:00.000Z',
+    laneId: 'dev',
+    output: '',
+    status: 'running' as const,
+    mode: 'terminal' as const,
+    sessionId: SESSION_ID,
+    host: 'box'
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mockEntityWrites()
+  })
+
+  const storeWithRunningAgent = () => {
+    const store = useProjectsStore()
+    const state = stateWithTicketIn('dev')
+    state.boards![PROJECT_PATH].tickets[0].agentRun = runningRun
+    store.state = state
+    return store
+  }
+  const storedRun = (store: ReturnType<typeof useProjectsStore>) => store.board(PROJECT_PATH).tickets[0].agentRun
+
+  it.each(['killed', 'not-found'] as const)('saves the run as interrupted when the kill reports %s', async (outcome) => {
+    const store = storeWithRunningAgent()
+    api.killTicketAgentRun.mockResolvedValue({ outcome })
+
+    await store.killTicketAgentRun(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0])
+
+    expect(api.killTicketAgentRun).toHaveBeenCalledWith(PROJECT_PATH, SESSION_ID, { machine: 'box' })
+    expect(storedRun(store)).toMatchObject({ status: 'interrupted', succeeded: false, sessionId: SESSION_ID })
+    expect(store.agentKilling['ticket-1']).toBe(false)
+    expect(store.error).toBeNull()
+  })
+
+  it('keeps the run running and reports why when the kill fails', async () => {
+    const store = storeWithRunningAgent()
+    api.killTicketAgentRun.mockResolvedValue({ outcome: 'failed', error: 'process 48213 still running' })
+
+    await store.killTicketAgentRun(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0])
+
+    expect(storedRun(store)).toMatchObject({ status: 'running' })
+    expect(store.error).toBe("Couldn't kill the agent on #7: process 48213 still running. The run is still marked running.")
+  })
+
+  it('keeps the run running when the kill call throws', async () => {
+    const store = storeWithRunningAgent()
+    api.killTicketAgentRun.mockRejectedValue(new Error('Invalid agent session id.'))
+
+    await store.killTicketAgentRun(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0])
+
+    expect(storedRun(store)).toMatchObject({ status: 'running' })
+    expect(store.error).toContain('Invalid agent session id.')
+  })
+
+  it('saves a killed headless run as interrupted rather than failed', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('dev')
+    api.runTicketAgent.mockResolvedValue({ output: 'partial work', succeeded: false, blocked: false, attempts: 1, killed: true })
+
+    await store.runTicketAgent(PROJECT_PATH, store.board(PROJECT_PATH).tickets[0], 'claude-code', 'prompt')
+
+    expect(storedRun(store)).toMatchObject({ status: 'interrupted', output: 'partial work' })
+    expect(store.error).toBeNull()
+  })
+})

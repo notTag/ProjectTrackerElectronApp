@@ -14,7 +14,8 @@ import {
   readLaneMarkdownContext,
   resolveAgentMarkdownPath
 } from './agentMarkdown.js'
-import { runAgentHeadlessWithRetry } from './agentRun.js'
+import { killHeadlessRun, runAgentHeadlessWithRetry } from './agentRun.js'
+import { killAgentSession, localProcessHost, remoteProcessHost } from './agentSessionKill.js'
 import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgroundAgent } from './backgroundAgent.js'
 import { parseGithubRepo, resolveGithubToken } from './github.js'
 import { promptFolderStatus, trashPromptFolder, type TrashItem } from './lanePromptFolder.js'
@@ -117,6 +118,8 @@ import {
   AGENT_PROMPT_FILE_NAME,
   ORCHESTRATOR_PROMPT_FILE_NAME,
   SWIMLANE_PROMPT_DIRECTORY,
+  agentResumeWords,
+  agentSessionWords,
   availableAgents,
   canRunInBackground,
   homeRelativeRemotePath,
@@ -1228,6 +1231,25 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const agent = backgroundAgentOf(repository, agentId)
       const place = await backgroundRunPlace(repository, projectPath, machine, remotePath)
       return toPlainJson(await stopBackgroundAgent(agent, backgroundId, place.directory, dependencies.homeDirectory, place.remote))
+    },
+
+    'agent:kill-ticket-run': async (payload, { repository }) => {
+      const { projectPath, sessionId, machine } = (payload ?? {}) as {
+        projectPath?: unknown
+        sessionId?: unknown
+        machine?: unknown
+      }
+      if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
+      if (!isUuid(sessionId)) throw new Error('Invalid agent session id.')
+      assertScannedProjectPath(repository, projectPath)
+      const isRemote = typeof machine === 'string' && isRemoteMachine(machine)
+      const host = isRemote ? remoteProcessHost(resolveMachine(machine, machineSettingsOf(repository))) : localProcessHost
+      const agents = availableAgents(repository.getState())
+      const sessionWordRuns = agents.flatMap((agent) => [agentSessionWords(agent, sessionId), agentResumeWords(agent, sessionId)])
+      const kill = killAgentSession(host, sessionWordRuns)
+      const sessionKilled = kill.then((result) => result.outcome !== 'failed')
+      killHeadlessRun(sessionId, sessionKilled)
+      return toPlainJson(await kill)
     },
 
     'agent:running-background': async (payload, { repository }) => {

@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 
 // The default slot holds the question (with id=questionId) and any detail lines.
-defineProps<{ eyebrow: string; questionId: string }>()
+withDefaults(defineProps<{ eyebrow: string; questionId: string; confirmLabel?: string }>(), { confirmLabel: 'Delete' })
 const emit = defineEmits<{ cancel: []; confirm: [] }>()
 
 const cancelButton = ref<HTMLButtonElement | null>(null)
@@ -18,7 +18,7 @@ onMounted(() => cancelButton.value?.focus())
       <slot />
       <div class="modal-actions">
         <button ref="cancelButton" class="secondary" @click="emit('cancel')">Cancel</button>
-        <button class="secondary danger" @click="emit('confirm')">Delete</button>
+        <button class="secondary danger" @click="emit('confirm')">{{ confirmLabel }}</button>
       </div>
     </section>
   </div>

@@ -44,6 +44,36 @@
   margin-right: auto;
 }
 
+.modal-actions .ticket-delete:has(~ .agent-run-status) {
+  margin-right: 0;
+}
+
+.modal-actions .kill-agent {
+  color: var(--color-destructive);
+  border-color: var(--color-destructive);
+}
+
+.modal-actions .agent-run-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.modal-actions .agent-run-status::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--agent-status-green);
+}
+
+.modal-actions .agent-run-status.is-stopping::before {
+  background: var(--agent-status-amber);
+}
+
 @media (max-width: 1040px) {
   .metrics {
     grid-template-columns: repeat(4, minmax(0, 1fr));

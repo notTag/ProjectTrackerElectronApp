@@ -103,6 +103,16 @@ export interface TicketAgentRun {
   spaceId?: number
 }
 
+export type AgentSessionKillOutcome = 'killed' | 'not-found' | 'failed'
+
+export interface AgentSessionKill {
+  outcome: AgentSessionKillOutcome
+  error?: string
+}
+
+export const hasKillableAgentRun = (ticket: { agentRun?: TicketAgentRun }): boolean =>
+  ticket.agentRun?.status === 'running' && Boolean(ticket.agentRun.sessionId)
+
 export const finishedRunStatus = ({ succeeded, blocked }: { succeeded: boolean; blocked?: boolean }): AgentRunStatus => {
   if (blocked) return 'blocked'
   return succeeded ? 'succeeded' : 'failed'
