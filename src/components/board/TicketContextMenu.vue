@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import {
   boardWorkflows,
+  hasKillableAgentRun,
   isAgentRunningOn,
   workflowLanes,
   workflowMoveSplit,
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   moveToLane: [laneId: string]
   pickWorkflow: [workflow: WorkflowSummary]
   open: []
+  killAgent: []
   close: []
 }>()
 
@@ -61,6 +63,7 @@ const workflowItems = computed(() =>
   boardWorkflows(board.value).map((workflow) => ({ workflow, block: workflowBlock(workflow) }))
 )
 const offersWorkflows = computed(() => workflowItems.value.length > 1)
+const killTarget = computed(() => (props.tickets.length === 1 && hasKillableAgentRun(props.tickets[0]) ? props.tickets[0] : undefined))
 
 const enabledItemsOf = (menuName: MenuName) => {
   const selector = `[data-menu="${menuName}"]:not(:disabled)`
@@ -219,6 +222,19 @@ onMounted(() => focusFirstItem('root'))
       @click="emit('open')"
     >
       <span class="theme-name">Open</span>
+    </button>
+
+    <button
+      v-if="killTarget"
+      type="button"
+      role="menuitem"
+      class="theme-option kill-agent-item"
+      data-menu="root"
+      :disabled="store.agentKilling[killTarget.id]"
+      @mouseenter="openSubmenu = null"
+      @click="emit('killAgent')"
+    >
+      <span class="theme-name">{{ store.agentKilling[killTarget.id] ? 'Killing agent…' : 'Kill agent' }}</span>
     </button>
   </div>
 </template>

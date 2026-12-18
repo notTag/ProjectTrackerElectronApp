@@ -1,5 +1,6 @@
 import type {
   AgentRetryEvent,
+  AgentSessionKill,
   AutoRunTicketLaunch,
   BackgroundAgentLaunch,
   BackgroundAgentStart,
@@ -99,6 +100,7 @@ export const IPC_CHANNELS = [
   'ticket:run-agent',
   'agent:start-background',
   'agent:stop-background',
+  'agent:kill-ticket-run',
   'agent:running-background',
   'app:started-at',
   'app:database-path',
@@ -241,9 +243,10 @@ export interface ProjectTrackerBridge {
     cwd?: string,
     remote?: RemoteTarget,
     sessionName?: string
-  ): Promise<{ succeeded: boolean; blocked?: boolean; output: string; attempts?: number }>
+  ): Promise<{ succeeded: boolean; blocked?: boolean; output: string; attempts?: number; killed?: boolean }>
   startBackgroundAgent(path: string, launch: BackgroundAgentLaunch, remote?: RemoteTarget): Promise<BackgroundAgentStart>
   stopBackgroundAgent(path: string, agentId: string, backgroundId: string, remote?: RemoteTarget): Promise<{ stopped: boolean; output: string }>
+  killTicketAgentRun(path: string, sessionId: string, remote?: RemoteTarget): Promise<AgentSessionKill>
   runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget): Promise<string[]>
   onAgentRetry(callback: (notice: AgentRetryEvent) => void): () => void
   appStartedAt(): Promise<string>

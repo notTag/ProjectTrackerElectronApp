@@ -149,7 +149,7 @@ export const sshAgentArgs = (machine: SshMachine, directory: string, agentArgv: 
   return [...SSH_CONNECT_OPTIONS, ...SSH_KEEPALIVE_OPTIONS, ...machine.sshArgs, loginShellCommand]
 }
 
-const remoteShell = async (machine: SshMachine, command: string, timeoutMs = GIT_TIMEOUT_MS) => {
+export const remoteShell = async (machine: SshMachine, command: string, timeoutMs = GIT_TIMEOUT_MS) => {
   const loginShellCommand = posixLoginShellCommand(command, '-lc')
   const sshArgs = [...SSH_CONNECT_OPTIONS, ...machine.sshArgs, loginShellCommand]
   const { stdout } = await execFileAsync('ssh', sshArgs, { timeout: timeoutMs })

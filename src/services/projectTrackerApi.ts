@@ -316,6 +316,10 @@ export const projectTrackerApi = {
     return bridge().stopBackgroundAgent(path, agentId, backgroundId, remote)
   },
 
+  killTicketAgentRun(path: string, sessionId: string, remote?: RemoteTarget) {
+    return bridge().killTicketAgentRun(path, sessionId, remote)
+  },
+
   runningBackgroundAgents(path: string, agentId: string, remote?: RemoteTarget) {
     return bridge().runningBackgroundAgents(path, agentId, remote)
   },
