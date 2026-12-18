@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { moveFocusWithArrow } from '@/arrowNavigation'
 
 import TicketGraph from '@/components/TicketGraph.vue'
 import MessageBanners from '@/components/MessageBanners.vue'
@@ -318,6 +319,8 @@ const openWorkflowsSettings = () => {
   uiDemoPanelOpen.value = true
 }
 
+const boardTicketCards = () => [...document.querySelectorAll<HTMLElement>('.board .ticket')]
+
 const isFilterShortcut = (event: KeyboardEvent) => {
   const hasCommandModifier = event.metaKey || event.ctrlKey
   return hasCommandModifier && event.shiftKey && event.key.toLowerCase() === 'f'
@@ -330,6 +333,9 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
     event.preventDefault()
     if (!anyModalOpen.value) filtersComponent.value?.focus()
     return
+  }
+  if (!anyModalOpen.value && !ticketMenu.value && !uiDemoPanelOpen.value) {
+    moveFocusWithArrow(event, boardTicketCards(), 'lanes')
   }
   if (event.key !== 'Escape') return
   const claimEscape = () => event.preventDefault()

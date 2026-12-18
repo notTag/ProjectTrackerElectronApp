@@ -89,6 +89,30 @@ button.workflow-label:focus-visible {
   gap: 6px;
 }
 
+button.default-star-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  min-height: 0;
+  width: auto;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.default-star-toggle:hover .default-workflow-star {
+  stroke: var(--color-accent-yellow);
+}
+
+button.default-star-toggle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 .workflows-list .theme-option,
 .workflow-rename {
   flex: 1 1 160px;
@@ -220,9 +244,12 @@ button.workflow-label:focus-visible {
   box-shadow: inset 0 0 0 1px var(--color-accent);
 }
 
-.theme-option.selected .full-auto-badge {
-  color: inherit;
-  box-shadow: inset 0 0 0 1px currentColor;
+.theme-option.selected .default-workflow-star {
+  stroke: currentColor;
+}
+
+.theme-option.selected .default-workflow-star.filled {
+  fill: currentColor;
 }
 
 .workflow-menu {
@@ -405,7 +432,8 @@ button.workflow-label:focus-visible {
 }
 
 .lane:hover,
-.ticket:hover {
+.ticket:hover::before,
+.ticket:focus-visible::before {
   border-color: var(--color-accent);
 }
 
@@ -470,14 +498,14 @@ button.workflow-label:focus-visible {
 }
 
 .ticket {
-  padding: 10px;
-  border: 1px solid var(--color-border);
+  position: relative;
+  isolation: isolate;
+  padding: 11px;
   border-radius: var(--ui-radius-card, 6px);
-  background: color-mix(in srgb, var(--color-surface) calc(var(--ui-alpha-card, 100) * 1%), transparent);
   text-align: var(--ui-card-text-align, left);
   cursor: grab;
   flex: 0 0 auto;
-  transition: border-color 120ms ease, opacity 180ms ease, transform 180ms ease;
+  transition: opacity 180ms ease, transform 180ms ease;
   /* Checkbox column on the left; every other child stacks in the second
      column, so a wrapped title stays clear of the checkbox. */
   display: grid;
@@ -486,10 +514,32 @@ button.workflow-label:focus-visible {
   align-items: var(--ui-card-align-items, start);
 }
 
-.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried):hover {
-  position: relative;
+.ticket::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--color-border);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-surface) calc(var(--ui-alpha-card, 100) * 1%), transparent);
+  transition: border-color 120ms ease, top 180ms ease, bottom 180ms ease;
+}
+
+.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried):is(:hover, :focus-visible) {
   z-index: 1;
-  transform: scaleY(calc(1 + var(--ui-card-hover-grow, 5) / 100));
+}
+
+.ticket:focus-visible {
+  outline: none;
+}
+
+.ticket-at-rest::before {
+  transition: none;
+}
+
+.board:not(.board-ticket-dragging) .ticket:not(.ticket-carried, .ticket-at-rest):is(:hover, :focus-visible)::before {
+  top: calc(var(--ui-card-hover-grow, 5) * -0.5%);
+  bottom: calc(var(--ui-card-hover-grow, 5) * -0.5%);
 }
 
 .ticket > :not(.ticket-select) {
@@ -519,7 +569,7 @@ button.workflow-label:focus-visible {
 }
 
 /* The drag ghost stays solid even when UI Demo fades the cards. */
-.ticket-drag-stack .ticket {
+.ticket-drag-stack .ticket::before {
   background: var(--color-surface);
 }
 
@@ -552,6 +602,10 @@ button.workflow-label:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .ticket {
+    transition: none;
+  }
+
+  .ticket::before {
     transition: border-color 120ms ease;
   }
 }
@@ -734,4 +788,26 @@ button.workflow-label:focus-visible {
 .ticket-context-menu .theme-option:disabled {
   color: var(--color-text-muted);
   cursor: default;
+}
+
+.workflows-list .theme-option.new-workflow {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
+}
+
+.new-workflow-pill {
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--color-accent-cyan);
+  border-radius: 999px;
+  color: var(--color-accent-cyan);
+  font-size: 0.75em;
+  font-weight: 600;
+}
+
+.new-workflow-hint {
+  padding-left: 40px;
+  color: var(--color-text-muted);
+  font-size: 0.85em;
 }

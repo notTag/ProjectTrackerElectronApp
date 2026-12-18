@@ -124,16 +124,33 @@ describe('WorkflowsSettings rename', () => {
 })
 
 describe('WorkflowsSettings default workflow', () => {
-  it('badges the default row and offers Set as default on the others', () => {
+  it('stars the default row solid and every other row hollow', () => {
     const { settings } = mountSettings(releaseFlow.id)
 
-    expect(settings.find('[aria-label="Set dev flow as default"]').exists()).toBe(true)
-    expect(settings.find('[aria-label="Set Release Flow as default"]').exists()).toBe(false)
-    const badges = settings.findAll('.full-auto-badge')
-    expect(badges.map((badge) => badge.text())).toEqual(['Default'])
+    const defaultToggle = settings.get('[aria-label="Clear default (Release Flow)"]')
+    const otherToggle = settings.get('[aria-label="Set dev flow as default"]')
+    expect(defaultToggle.attributes('aria-pressed')).toBe('true')
+    expect(otherToggle.attributes('aria-pressed')).toBe('false')
+    expect(settings.findAll('.default-workflow-star.filled')).toHaveLength(1)
+    expect(defaultToggle.find('.default-workflow-star.filled').exists()).toBe(true)
+    expect(otherToggle.find('.default-workflow-star.filled').exists()).toBe(false)
   })
 
-  it('sets the clicked workflow as the default', async () => {
+  it('shows no Default badge or Set as default button', () => {
+    const { settings } = mountSettings(releaseFlow.id)
+
+    expect(settings.find('.full-auto-badge').exists()).toBe(false)
+    expect(settings.text()).not.toContain('Set as default')
+  })
+
+  it('stars every row hollow when no default is set', () => {
+    const { settings } = mountSettings()
+
+    expect(settings.findAll('.default-workflow-star')).toHaveLength(2)
+    expect(settings.findAll('.default-workflow-star.filled')).toHaveLength(0)
+  })
+
+  it('sets the default when a hollow star is clicked', async () => {
     const { settings, setDefaultWorkflow } = mountSettings()
 
     await settings.get('[aria-label="Set Release Flow as default"]').trigger('click')
@@ -141,11 +158,74 @@ describe('WorkflowsSettings default workflow', () => {
     expect(setDefaultWorkflow).toHaveBeenCalledWith(projectPath, releaseFlow.id)
   })
 
-  it('clears the default when its Default badge is clicked', async () => {
+  it('clears the default when its solid star is clicked', async () => {
     const { settings, setDefaultWorkflow } = mountSettings(releaseFlow.id)
 
     await settings.get('[aria-label="Clear default (Release Flow)"]').trigger('click')
 
     expect(setDefaultWorkflow).toHaveBeenCalledWith(projectPath, null)
+  })
+})
+
+describe('WorkflowsSettings create and clone while agents run', () => {
+  const mountWithAgents = (runningItems: string[]) => {
+    const mounted = mountSettings()
+    const store = useProjectsStore()
+    vi.spyOn(store, 'boardRunningItems').mockReturnValue(runningItems)
+    const addHotfix = async () => {
+      const board = store.board(projectPath)
+      const workflows = [...(board.workflows ?? []), workflowSummary('hotfix', 'Hotfix')]
+      store.state = { ...store.state, boards: { [projectPath]: { ...board, workflows } } }
+      return true
+    }
+    const cloneWorkflow = vi.spyOn(store, 'cloneWorkflow').mockImplementation(addHotfix as never)
+    const createEmptyWorkflow = vi.spyOn(store, 'createEmptyWorkflow').mockImplementation(addHotfix as never)
+    return { ...mounted, cloneWorkflow, createEmptyWorkflow }
+  }
+  const mountWithAgentsRunning = () => mountWithAgents(['#7 Add the thing'])
+
+  const addHotfixVia = async (settings: ReturnType<typeof mountSettings>['settings'], label: string) => {
+    await tileNamed(settings, label).trigger('click')
+    await settings.get('form.workflow-create input').setValue('Hotfix')
+    await settings.get('form.workflow-create').trigger('submit')
+    await vi.waitFor(() => expect(settings.find('.new-workflow').exists()).toBe(true))
+  }
+
+  const tileNamed = (settings: ReturnType<typeof mountSettings>['settings'], label: string) =>
+    settings.findAll('.create-tile').find((tile) => tile.text() === label)!
+
+  it.each([
+    ['Create', 'Make a new workflow with no lanes, without switching to it'],
+    ['Clone', 'Copy the current lanes into a new workflow, without switching to it']
+  ])('keeps %s enabled with its plain title', async (label, title) => {
+    const { settings } = mountWithAgentsRunning()
+    await settings.vm.$nextTick()
+    const tile = tileNamed(settings, label)
+    expect(tile.attributes('disabled')).toBeUndefined()
+    expect(tile.attributes('title')).toBe(title)
+  })
+
+  it.each([
+    ['Clone', 'cloneWorkflow'],
+    ['Create', 'createEmptyWorkflow']
+  ] as const)('%s adds the workflow, then marks its row with a hint to switch later', async (label, action) => {
+    const mounted = mountWithAgentsRunning()
+    const { settings } = mounted
+    await addHotfixVia(settings, label)
+
+    expect(mounted[action]).toHaveBeenCalledWith(projectPath, 'Hotfix')
+    const newRow = settings.get('.new-workflow')
+    expect(newRow.text()).toContain('Hotfix')
+    expect(newRow.find('.new-workflow-pill').text()).toBe('New')
+    const hint = settings.get('.new-workflow-hint')
+    expect(hint.text()).toBe('Created. Switch to it once agents finish.')
+    expect(document.activeElement).toBe(hint.element)
+  })
+
+  it('focuses the new row without a hint once agents are idle, so Enter switches to it', async () => {
+    const { settings } = mountWithAgents([])
+    await addHotfixVia(settings, 'Clone')
+    expect(document.activeElement).toBe(settings.get('.new-workflow').element)
+    expect(settings.find('.new-workflow-hint').exists()).toBe(false)
   })
 })
