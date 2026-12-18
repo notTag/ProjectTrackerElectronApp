@@ -65,6 +65,7 @@ describe('TicketModal Full auto', () => {
     const toggle = mountTicket(ticketWith(fullAuto)).get('.full-auto-toggle')
     const explanation = toggle.get(`#${toggle.attributes('aria-describedby')}`)
     expect(toggle.text()).toContain(label)
+    expect(toggle.text()).not.toMatch(/[●○]/)
     expect(toggle.attributes('title')).toContain(hoverState)
     expect(toggle.attributes('title')).toContain("Same as a lane's Full auto")
     expect(explanation.text()).toMatch(/^Same as a lane's Full auto/)

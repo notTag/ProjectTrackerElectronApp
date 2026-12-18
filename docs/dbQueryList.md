@@ -1747,6 +1747,61 @@ PRAGMA integrity_check;
 - `SELECT lane_id FROM tickets WHERE id='59346a8e-21cb-45bb-9a59-41cbd23c3e7f';`
 - Moved in-pr → in-dev (In Dev Env) after PR #312 merged
 
+### #287 Idea (session f3056134)
+- `SELECT * FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t287-desc.md') AS TEXT), branch_name='t287-full-auto-swimlane', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t287', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='idea';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- Moved idea → prd (Product Requirements Document)
+
+### #287 Product Requirements Document (session 7268d8e9)
+- `SELECT id, lane_id, title, move_to_lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `SELECT number, substr(external_links_json,1,300) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY updated_at DESC LIMIT 2;`
+- `SELECT external_links_json FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `SELECT substr(description, length(description)-400) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=280;`
+- `SELECT description FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t287-desc.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- Moved prd → Design (85cbe823-60ff-4ab2-9268-6e025800da00)
+
+### #287 Design (session 96db87b9)
+- `SELECT lane_id, images_json FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `SELECT substr(images_json,1,400) FROM tickets WHERE id='8afca225-1fc9-4c89-9fc2-49b7a1b0023b';` (attachment path pattern for "Design N")
+- Blocked: Stitch generation (project 11619235795664756494) produced no screen after 2 attempts, so no screenshot was attached and the ticket was not moved
+- Stitch blocked → user said design it in-house: HTML mock on the app's real CSS (`src/styles/index.css`), rendered with headless Chrome
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT lane_id, move_to_lane_id, images_json FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND (images_json IS NULL OR images_json IN ('','[]'));` -- Design 1
+- `PRAGMA integrity_check;`
+- `SELECT typeof(images_json), images_json FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';` (move_to_lane_id pointed at Design itself; cleared so the lane default applies)
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- Moved Design → in-development (In Development)
+
+### #287 In Development lane
+- `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- Local test: `bun run test-app --ticket afae218d-906b-4216-aef8-0a7932774e54` (isolated DB copy; toggled Full auto on a lane + a ticket there only)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='in-development';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- Moved in-development (In Development) → in-pr (Merge Request Review)
+
 ### #285 Idea (session a752b3fd)
 - `SELECT * FROM tickets WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';`
 - `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
@@ -2108,3 +2163,14 @@ UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','no
 - Isolated test-app DB copy: `SELECT path, global_agent_rules_json FROM projects WHERE path LIKE '%test-board%';`, `SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%test-board%';`, `SELECT global_agent_rules_json FROM projects WHERE path LIKE '%test-board%';`, `SELECT agent_prompt FROM swim_lanes WHERE project_path LIKE '%test-board%' AND name='Idea';`
 - Pre-merge ownership: `SELECT json_extract(agent_run_json,'$.sessionId')||' '||json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=286;`, `SELECT json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
 - Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`, `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb' AND lane_id='in-pr';`, `SELECT lane_id FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`, `PRAGMA integrity_check;` — Merge Request Review → In Dev Env after PR #321 merged
+
+### #287 Merge Request Review (session f755a951)
+- Ownership baseline: `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=287;`
+- `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url, lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=287;`
+- Isolated test-app DB copy: `SELECT path FROM projects WHERE path LIKE '%test-board%';`, `SELECT project_path, id, name FROM swim_lanes WHERE project_path LIKE '%test-board%' LIMIT 4;` (throwaway board not registered until dashboard Scan)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/322', pull_request_state='open', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- `PRAGMA integrity_check;`, `SELECT pull_request_url, pull_request_state, lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
+- Pre-merge ownership: `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=287;`
+- Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`, `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='in-pr';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';` — Merge Request Review → In Dev Env after PR #322 merged

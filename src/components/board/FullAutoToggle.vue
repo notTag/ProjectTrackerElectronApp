@@ -6,7 +6,6 @@ defineEmits<{ toggle: [] }>()
 
 const explanationId = useId()
 const stateLabel = computed(() => (props.pressed ? 'On' : 'Off'))
-const stateDot = computed(() => (props.pressed ? '●' : '○'))
 const stateHint = computed(() =>
   props.pressed ? 'Full auto is ON — click to turn off.' : 'Full auto is OFF — click to turn on.'
 )
@@ -22,7 +21,6 @@ const tooltip = computed(() => `${stateHint.value}\n\n${props.explanation}`)
     :aria-describedby="explanationId"
     @click="$emit('toggle')"
   >
-    <span aria-hidden="true">{{ stateDot }}</span>
     Full auto: {{ stateLabel }}
     <span :id="explanationId" hidden>{{ explanation }}</span>
   </button>
