@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   DEFAULT_AGENT,
+  HERMES_EXIT_GRACE_MS,
   STALE_RUN_MS,
   agentResumeCommand,
   agentRunBadge,
@@ -176,6 +177,11 @@ describe('runsToInterrupt', () => {
     expect(interrupts({ mode: 'terminal', startedAt: BEFORE_APP }, 'gone')).toBe(true)
     expect(interrupts({ mode: 'terminal', startedAt: AFTER_APP }, 'gone', stale)).toBe(true)
     expect(interrupts({ mode: 'terminal', startedAt: AFTER_APP }, 'gone')).toBe(false)
+  })
+
+  it('interrupts a one-shot Hermes run soon after its tab exits, but not while it may still be opening', () => {
+    expect(interrupts({ mode: 'terminal', agentId: 'hermes' }, 'gone', HERMES_EXIT_GRACE_MS)).toBe(false)
+    expect(interrupts({ mode: 'terminal', agentId: 'hermes' }, 'gone', HERMES_EXIT_GRACE_MS + 1)).toBe(true)
   })
 
   it('treats a terminal it cannot ask by age alone, never as gone on app start', () => {

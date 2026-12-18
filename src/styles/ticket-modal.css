@@ -764,6 +764,8 @@ span.ticket-image-thumb {
 .next-lane-rules-header { display: flex; gap: 6px; padding-right: 36px; font-size: 12px; color: var(--color-text-muted); }
 .next-lane-rules-header span, .next-lane-rule textarea, .next-lane-rule select { flex: 1; min-width: 0; }
 .next-lane-rule textarea { resize: vertical; }
+.next-lane-otherwise { align-items: center; margin-top: 8px; padding-top: 8px; padding-right: 36px; border-top: 1px solid var(--color-border); }
+.next-lane-otherwise span { flex: 1; padding-left: 12px; font-style: italic; color: var(--color-text-muted); }
 .graph-list-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; margin-top: 8px; white-space: normal; }
 .modal-backdrop.graph-ticket-panel { left: auto; top: 150px; bottom: 0; right: 0; width: min(440px, 45vw); padding: 0; background: transparent; align-items: stretch; }
 .graph-ticket-panel .ticket-modal { width: 100%; max-height: 100%; border-radius: 0; overflow-y: auto; }
@@ -844,7 +846,7 @@ span.ticket-image-thumb {
   gap: 10px;
 }
 
-.auto-run-column :is(select, input) {
+.auto-run-column :is(select, input:not([type='checkbox'])) {
   width: 100%;
   min-width: 0;
 }
@@ -866,7 +868,8 @@ span.ticket-image-thumb {
    the scoped selectors outrank them so the checkbox stays beside its text. */
 .checkbox-label,
 .ticket-modal .checkbox-label,
-.lane-modal .checkbox-label {
+.lane-modal .checkbox-label,
+.auto-run-modal .checkbox-label {
   display: flex;
   flex-direction: row;
   align-items: center;
