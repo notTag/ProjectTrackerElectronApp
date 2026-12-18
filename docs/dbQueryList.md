@@ -2174,3 +2174,13 @@ UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','no
 - `PRAGMA integrity_check;`, `SELECT pull_request_url, pull_request_state, lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';`
 - Pre-merge ownership: `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=287;`
 - Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`, `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='afae218d-906b-4216-aef8-0a7932774e54' AND lane_id='in-pr';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='afae218d-906b-4216-aef8-0a7932774e54';` — Merge Request Review → In Dev Env after PR #322 merged
+
+### #292 Idea (session 1efa7b92)
+- `SELECT * FROM tickets WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638';`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, lane_id, substr(description,1,1500), labels_json, branch_name, worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' AND description<>'' ORDER BY updated_at DESC LIMIT 1;` — format reference
+- `SELECT project_path, name, CASE ... END FROM swim_lanes WHERE coalesce(auto_run,0)<>0 OR ...;` — failed, no `auto_run` column
+- `SELECT project_path, name, CASE WHEN current_agent_orchestrator_prompt LIKE '%{{project_name}}%' OR current_agent_orchestrator_prompt LIKE '%{{project_path}}%' THEN 'custom+project' ELSE 'custom-NO-project' END FROM swim_lanes WHERE coalesce(current_agent_orchestrator_prompt,'')<>'' ORDER BY 3;`
+- `SELECT substr(current_agent_orchestrator_prompt,1,400), length(current_agent_orchestrator_prompt) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='idea';`
+- `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["agents","orchestrator"]', branch_name='t292-when-launching-any', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t292', lane_id='prd', updated_at='<now>' WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638' AND lane_id='idea';`, `SELECT changes();` — Idea → Product Requirements Document
+- `SELECT lane_id, branch_name, labels_json, typeof(description) FROM tickets WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638';`, `PRAGMA integrity_check;`
