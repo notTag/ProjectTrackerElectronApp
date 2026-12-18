@@ -1786,3 +1786,13 @@ UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '
 SELECT lane_id FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-17 — Ticket #282 In Development lane (session 838fa9c7)
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=282;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/318', updated_at = '<now>' WHERE id = 'a8041736-c06f-475e-bf93-cc585f497157' AND lane_id = 'in-development';  -- In Development → Merge Request Review
+SELECT lane_id, pull_request_url FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';
+PRAGMA integrity_check;
+```
