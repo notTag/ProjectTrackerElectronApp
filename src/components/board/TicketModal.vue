@@ -34,6 +34,7 @@ import {
   findAgent,
   formatLabels,
   githubErrorMessage,
+  hasKillableAgentRun,
   isWebUrl,
   normalizeSemanticVersion,
   parseLabels,
@@ -84,6 +85,7 @@ const emit = defineEmits<{
   clone: [ticket: Ticket]
   step: [ticketId: string]
   autoRun: [ticket: Ticket]
+  killAgent: [ticket: Ticket]
 }>()
 
 const {
@@ -475,6 +477,11 @@ const workflowOptions = computed(() =>
   }))
 )
 const ticketAgentRunning = computed(() => isAgentRunningOn(store.agentRunning, props.ticket))
+const showsKillAgent = computed(() => hasKillableAgentRun(props.ticket))
+const killingAgent = computed(() => Boolean(store.agentKilling[props.ticket.id]))
+const agentRunStatusLabel = computed(() =>
+  killingAgent.value ? 'Stopping agent…' : `Agent running · ${props.ticket.agentRun?.mode ?? 'terminal'}`
+)
 
 const workflowMove = ref<WorkflowSummary | null>(null)
 watch(() => props.ticket.id, () => {
@@ -944,6 +951,17 @@ defineExpose({
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
         </button>
+        <template v-if="showsKillAgent">
+          <button
+            class="secondary danger kill-agent"
+            :disabled="killingAgent"
+            title="Stop this ticket's agent process"
+            @click="emit('killAgent', ticket)"
+          >
+            {{ killingAgent ? 'Killing…' : '■ Kill agent' }}
+          </button>
+          <span class="agent-run-status" :class="{ 'is-stopping': killingAgent }" role="status">{{ agentRunStatusLabel }}</span>
+        </template>
         <button class="secondary" @click="cancelTicketEdits">Cancel</button>
         <button class="secondary ticket-done" @click="emit('close')">Done</button>
         <button

@@ -146,7 +146,7 @@ const openTicket = computed(() => board.value.tickets.find((ticket) => ticket.id
 const openLane = computed(() => laneColumns.value.find((lane) => lane.id === openLaneId.value) ?? null)
 const openTicketNeighbours = computed(() => {
   const ticket = openTicket.value
-  if (!ticket || ticketPendingDeletion.value) return NO_NEIGHBOURS
+  if (!ticket || ticketPendingDeletion.value || ticketPendingKill.value) return NO_NEIGHBOURS
   const laneTicketIds = ticketsInLane(ticket.laneId).map((laneTicket) => laneTicket.id)
   return neighbourIds(laneTicketIds, ticket.id)
 })
@@ -166,6 +166,7 @@ const anyModalOpen = computed(
         laneDraftName.value !== null ||
         autoRunConfirmRequest.value ||
         ticketPendingDeletion.value ||
+        ticketPendingKill.value ||
         lanePendingDeletion.value ||
         workflowMoveRequest.value
     )
@@ -259,6 +260,12 @@ const openMenuTicket = () => {
   if (menu) openTicketId.value = menu.ticketId
 }
 
+const killMenuTicketAgent = () => {
+  const [ticket] = ticketMenuTargets.value
+  ticketMenu.value = null
+  if (ticket) ticketPendingKill.value = ticket
+}
+
 const workflowMoveRequest = ref<{ workflow: WorkflowSummary; ticketIds: string[] } | null>(null)
 
 const workflowMoveSplitNow = computed(() => {
@@ -305,6 +312,14 @@ const confirmDeleteTicket = async () => {
   await store.removeTicket(projectPath.value, ticket.id)
 }
 
+const ticketPendingKill = ref<Ticket | null>(null)
+
+const confirmKillAgent = () => {
+  const ticket = ticketPendingKill.value
+  ticketPendingKill.value = null
+  if (ticket) void store.killTicketAgentRun(projectPath.value, ticket)
+}
+
 const pullIssues = () => store.pullGithubIssues(projectPath.value)
 
 // Once per board per visit; githubUrl is in the source so a board opened before
@@ -347,6 +362,7 @@ const closeModals = () => {
   laneDraftName.value = null
   autoRunConfirmRequest.value = null
   ticketPendingDeletion.value = null
+  ticketPendingKill.value = null
   lanePendingDeletionId.value = null
   workflowMoveRequest.value = null
 }
@@ -395,6 +411,10 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
   // The delete confirm sits on top of the ticket modal; Escape backs out of it alone.
   if (ticketPendingDeletion.value) {
     ticketPendingDeletion.value = null
+    return claimEscape()
+  }
+  if (ticketPendingKill.value) {
+    ticketPendingKill.value = null
     return claimEscape()
   }
   if (lanePendingDeletion.value) {
@@ -800,6 +820,7 @@ const launchTerminalAutoRun = async (
     @move-to-lane="moveMenuTicketsToLane"
     @pick-workflow="requestWorkflowMove"
     @open="openMenuTicket"
+    @kill-agent="killMenuTicketAgent"
     @close="closeTicketMenu"
   />
 
@@ -846,6 +867,7 @@ const launchTerminalAutoRun = async (
     @close="closeModals"
     @step="openTicketId = $event"
     @delete="ticketPendingDeletion = $event"
+    @kill-agent="ticketPendingKill = $event"
     @clone="cloneTicket"
     @auto-run="confirmAutoRunForTicket"
   />
@@ -859,6 +881,21 @@ const launchTerminalAutoRun = async (
   >
     <p id="delete-ticket-question">
       Are you sure you want to delete ticket #{{ ticketPendingDeletion.number }}?
+    </p>
+  </ConfirmDeleteModal>
+
+  <ConfirmDeleteModal
+    v-if="ticketPendingKill"
+    eyebrow="Kill agent"
+    question-id="kill-agent-question"
+    confirm-label="Kill agent"
+    @cancel="ticketPendingKill = null"
+    @confirm="confirmKillAgent"
+  >
+    <p id="kill-agent-question">Kill the agent on #{{ ticketPendingKill.number }}?</p>
+    <p class="field-hint">
+      Stops this ticket's agent session only. Lane orchestrators and other tickets' agents keep running. The run is
+      saved as interrupted; Resume stays available.
     </p>
   </ConfirmDeleteModal>
 
