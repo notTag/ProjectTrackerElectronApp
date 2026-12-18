@@ -1761,3 +1761,15 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, labels_json, branch_name, worktree_path, length(description), typeof(description) FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
 - Moved idea → prd (Product Requirements Document)
+
+### #281 Product Requirements Document (session 2b65d63b)
+- `PRAGMA table_info(tickets);`
+- `SELECT lane_id, move_to_lane_id, branch_name, worktree_path FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- `SELECT number, external_links_json, substr(description, -400) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=280;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `SELECT description FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t281-desc.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4' AND lane_id='prd';`
+- `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-160) FROM tickets WHERE id='8274c946-46c2-4e4f-a3b8-83c487203cd4';`
+- Moved prd (Product Requirements Document) → 85cbe823… (Design)
