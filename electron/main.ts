@@ -301,6 +301,7 @@ const registerIpc = () => {
     attachmentsRoot,
     startedAt: APP_STARTED_AT,
     databasePath,
+    tabExitMarkerDirectory: path.join(app.getPath('userData'), 'tab-exits'),
     pickDirectory: async (caller) => {
       const options = {
         title: 'Choose a project folder',

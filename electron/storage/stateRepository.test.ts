@@ -623,6 +623,35 @@ describe('row-level writes', () => {
     expect(reopenedBoard(userDataPath, projectPath).activeWorkflowId).toBe('default')
   })
 
+  it('clones lanes pointing at the copied prompt files, leaving the source rows as they were', () => {
+    const userDataPath = freshUserDataPath()
+    const { repository, projectPath } = seededRepository(userDataPath)
+    const sourceLanes = repository.getState().boards?.[projectPath].lanes ?? []
+    const copiedIdeaPaths = { agentFilePath: '/copy/Agent.md', orchestratorFilePath: '/copy/Orchestrator.md' }
+    const copyPrompts = vi.fn(() => ({ idea: copiedIdeaPaths }))
+
+    const cloned = repository.cloneWorkflow(projectPath, 'Copy', copyPrompts)
+
+    expect(copyPrompts).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'idea' })]), 'Copy')
+    expect(cloned.boards?.[projectPath].lanes).toEqual(sourceLanes)
+    const cloneLanes = switchToNamed(repository, projectPath, 'Copy', cloned).boards?.[projectPath].lanes ?? []
+    expect(cloneLanes.find((lane) => lane.id === 'idea')).toMatchObject(copiedIdeaPaths)
+    const otherCloneLanes = cloneLanes.filter((lane) => lane.id !== 'idea')
+    expect(otherCloneLanes).toEqual(sourceLanes.filter((lane) => lane.id !== 'idea'))
+    expect(repository.activateWorkflow(projectPath, 'default').boards?.[projectPath].lanes).toEqual(sourceLanes)
+  })
+
+  it('adds no workflow when copying the prompts fails', () => {
+    const { repository, projectPath } = seededRepository(freshUserDataPath())
+    const failingCopy = () => {
+      throw new Error('disk full')
+    }
+
+    expect(() => repository.cloneWorkflow(projectPath, 'Copy', failingCopy)).toThrow('disk full')
+    const workflowNames = repository.getState().boards?.[projectPath].workflows?.map((workflow) => workflow.name)
+    expect(workflowNames ?? []).not.toContain('Copy')
+  })
+
   it.each([
     ['creates an empty', (repository: StateRepository, projectPath: string) => repository.createEmptyWorkflow(projectPath, 'Blank')],
     ['clones a', (repository: StateRepository, projectPath: string) => repository.cloneWorkflow(projectPath, 'Blank')]

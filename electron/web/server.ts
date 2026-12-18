@@ -158,6 +158,7 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
     attachmentsRoot,
     startedAt: new Date().toISOString(),
     databasePath,
+    tabExitMarkerDirectory: path.join(options.userDataPath, 'tab-exits'),
     pickDirectory: options.pickDirectory ?? chooseFolderWithOsascript,
     writeClipboard: async (text) => {
       await runFile('pbcopy', [], text)
