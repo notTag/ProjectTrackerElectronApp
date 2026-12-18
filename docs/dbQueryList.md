@@ -1769,3 +1769,12 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, move_to_lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
 - Moved prd → 85cbe823-60ff-4ab2-9268-6e025800da00 (Design); PRD in description + `docs/prd/t286-swimlane-agent-rules.md`
+
+### #286 Design (session b3bd20ef)
+- `.schema tickets`
+- `.tables`
+- `SELECT name FROM pragma_table_info('tickets');`
+- `SELECT number, substr(images_json,1,400) FROM tickets WHERE images_json LIKE '%Design%' LIMIT 3;`
+- `SELECT images_json IS NULL, lane_id FROM tickets WHERE id='1d59ccec-f144-47d9-9a10-dc6ec87990bb';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- No writes: Stitch generation failed (2 timeouts, no screen), nothing attached, ticket left in Design
