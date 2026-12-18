@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { moveFocusWithArrow } from '@/arrowNavigation'
 
 import TicketGraph from '@/components/TicketGraph.vue'
 import MessageBanners from '@/components/MessageBanners.vue'
@@ -8,7 +9,7 @@ import MetricsPanel from '@/components/MetricsPanel.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
 import AutoRunDefaultsSettings from '@/components/board/AutoRunDefaultsSettings.vue'
-import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunPicks } from '@/shared/autoRun'
+import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice, type AutoRunPicks } from '@/shared/autoRun'
 import BoardFilters from '@/components/board/BoardFilters.vue'
 import BoardLanes from '@/components/board/BoardLanes.vue'
 import BoardTitlebar from '@/components/board/BoardTitlebar.vue'
@@ -18,10 +19,13 @@ import DisplaySettings from '@/components/board/DisplaySettings.vue'
 import LaneSettingsModal from '@/components/board/LaneSettingsModal.vue'
 import NewTicketModal, { type TicketDraft, type TicketDraftSave } from '@/components/board/NewTicketModal.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
-import TicketContextMenu, { type MenuPoint } from '@/components/board/TicketContextMenu.vue'
+import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
+import TicketContextMenu from '@/components/board/TicketContextMenu.vue'
 import WorkflowMoveDialog from '@/components/board/WorkflowMoveDialog.vue'
 import { useBoardContext } from '@/components/board/boardContext'
 import { useBoardFilters } from '@/components/board/useBoardFilters'
+import { useBoardContextMenus } from '@/components/board/useBoardContextMenus'
+import type { MenuPoint } from '@/components/board/useFloatingMenu'
 import { NO_NEIGHBOURS, neighbourIds } from '@/components/board/neighbourIds'
 import { copyImagesToTicket, saveImageFiles } from '@/components/board/ticketImages'
 import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
@@ -177,7 +181,7 @@ const toggleTicketSelected = (ticketId: string) => {
   else selectedTicketIds.value.add(ticketId)
 }
 
-const ticketMenu = ref<{ ticketId: string; position: MenuPoint } | null>(null)
+const { ticketMenu, laneMenu, showTicketMenu, showLaneMenu } = useBoardContextMenus()
 const ticketMenuTargets = computed(() => {
   const menu = ticketMenu.value
   return menu ? carriedTickets(menu.ticketId, selectedTicketIds.value, visibleTickets.value) : []
@@ -188,12 +192,46 @@ watch(ticketMenuTargets, (targets) => {
 })
 
 const openTicketMenu = (position: MenuPoint, ticketId: string) => {
-  if (anyModalOpen.value) return
-  ticketMenu.value = { ticketId, position }
+  if (!anyModalOpen.value) showTicketMenu(position, ticketId)
 }
+
+const openLaneMenu = (position: MenuPoint, laneId: string) => {
+  if (!anyModalOpen.value) showLaneMenu(position, laneId)
+}
+
+const laneMenuTarget = computed(() => visibleLanes.value.find((lane) => lane.id === laneMenu.value?.laneId) ?? null)
+
+watch(laneMenuTarget, (lane) => {
+  if (!lane) laneMenu.value = null
+})
+
+const dismissLaneMenu = () => {
+  laneMenu.value = null
+}
+
+const focusLaneHeading = async (laneId: string) => {
+  await nextTick()
+  if (contextMenuOpen()) return
+  document.querySelector<HTMLElement>(`.lane[data-lane-id="${laneId}"] .lane-heading[tabindex]`)?.focus()
+}
+
+const closeLaneMenu = () => {
+  const menu = laneMenu.value
+  laneMenu.value = null
+  if (menu) void focusLaneHeading(menu.laneId)
+}
+
+const pickLaneMenuItem = (openFor: (laneId: string) => void) => {
+  const menu = laneMenu.value
+  laneMenu.value = null
+  if (menu) openFor(menu.laneId)
+}
+
+const contextMenuOpen = () => Boolean(ticketMenu.value || laneMenu.value)
 
 const focusTicketCard = async (ticketId: string) => {
   await nextTick()
+  if (contextMenuOpen()) return
   document.querySelector<HTMLElement>(`.ticket[data-ticket-id="${ticketId}"]`)?.focus()
 }
 
@@ -318,6 +356,8 @@ const openWorkflowsSettings = () => {
   uiDemoPanelOpen.value = true
 }
 
+const boardTicketCards = () => [...document.querySelectorAll<HTMLElement>('.board .ticket')]
+
 const isFilterShortcut = (event: KeyboardEvent) => {
   const hasCommandModifier = event.metaKey || event.ctrlKey
   return hasCommandModifier && event.shiftKey && event.key.toLowerCase() === 'f'
@@ -331,10 +371,17 @@ const handleBoardKeydown = (event: KeyboardEvent) => {
     if (!anyModalOpen.value) filtersComponent.value?.focus()
     return
   }
+  if (!anyModalOpen.value && !ticketMenu.value && !laneMenu.value && !uiDemoPanelOpen.value) {
+    moveFocusWithArrow(event, boardTicketCards(), 'lanes')
+  }
   if (event.key !== 'Escape') return
   const claimEscape = () => event.preventDefault()
   if (ticketMenu.value) {
     closeTicketMenu()
+    return claimEscape()
+  }
+  if (laneMenu.value) {
+    closeLaneMenu()
     return claimEscape()
   }
   if (workflowMoveRequest.value) {
@@ -524,7 +571,7 @@ const machineForRun = (ticket: Ticket, picks: AutoRunPicks) => effectiveMachine(
 
 const remoteHostLabel = (machineRef: string) => (isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined)
 
-const confirmAutoRunLane = async (picks: AutoRunPicks) => {
+const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const lane = autoRunConfirmLane.value
   const split = lane && autoRunConfirmSplit(lane)
   autoRunConfirmRequest.value = null
@@ -603,7 +650,7 @@ const headlessOrchestratorLaunch = async (
 const launchTerminalAutoRun = async (
   lane: SwimLane,
   agent: Agent,
-  picks: AutoRunPicks,
+  picks: AutoRunChoice,
   runnable: Ticket[],
   useWorktrees: boolean
 ) => {
@@ -633,7 +680,7 @@ const launchTerminalAutoRun = async (
       orchestratorHost,
       orchestratorName
     }
-    const launch = buildAutoRunLaunch(ticket, lane, agent, ticketPromptContext, useWorktrees, model)
+    const launch = buildAutoRunLaunch(ticket, lane, agent, ticketPromptContext, useWorktrees, model, picks.autoApprove)
     return launchOnMachine(launch, machine)
   })
   const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
@@ -741,6 +788,7 @@ const launchTerminalAutoRun = async (
       @new-lane="laneDraftName = ''"
       @toggle-selected="toggleTicketSelected"
       @ticket-menu="openTicketMenu"
+      @lane-menu="openLaneMenu"
     />
   </main>
 
@@ -753,6 +801,16 @@ const launchTerminalAutoRun = async (
     @pick-workflow="requestWorkflowMove"
     @open="openMenuTicket"
     @close="closeTicketMenu"
+  />
+
+  <LaneContextMenu
+    v-if="laneMenu && laneMenuTarget"
+    :key="`${laneMenu.laneId}:${laneMenu.position.x}:${laneMenu.position.y}`"
+    :lane="laneMenuTarget"
+    :position="laneMenu.position"
+    @new-ticket="pickLaneMenuItem(startTicketDraft)"
+    @open-settings="pickLaneMenuItem((laneId) => (openLaneId = laneId))"
+    @close="dismissLaneMenu"
   />
 
   <WorkflowMoveDialog

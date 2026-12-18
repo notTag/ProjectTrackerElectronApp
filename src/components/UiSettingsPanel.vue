@@ -58,6 +58,7 @@ const SECTION_GROUPS: { id: string; label: string; sections: SidebarSection[] }[
 
 const slots = useSlots()
 const hasBoard = computed(() => Boolean(slots.display || slots.metrics || slots.autoRun || slots.workflows))
+const visibleControls = computed(() => UI_DEMO_CONTROLS.filter((control) => hasBoard.value || control.scope === 'app'))
 const visibleGroups = computed(() => SECTION_GROUPS.filter((group) => hasBoard.value || group.id !== 'board'))
 const visibleSectionIds = computed(() => visibleGroups.value.flatMap((group) => group.sections.map((section) => section.id)))
 const activeSection = computed<SettingsSection>(() =>
@@ -299,7 +300,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
         <MachineSettings v-else-if="activeSection === 'machine'" />
         <ApiKeysSettings v-else-if="activeSection === 'apiKeys'" />
         <template v-else>
-          <label v-for="control in UI_DEMO_CONTROLS" :key="control.key" class="ui-demo-row">
+          <label v-for="control in visibleControls" :key="control.key" class="ui-demo-row">
             <span>{{ control.label }}</span>
             <template v-if="control.kind === 'range'">
               <input
@@ -327,7 +328,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', keepInViewport))
               </option>
             </select>
           </label>
-          <button class="secondary" @click="resetUiDemo">Reset</button>
+          <button class="secondary" @click="resetUiDemo(visibleControls)">Reset</button>
         </template>
       </div>
     </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  boardGlobalRules,
   graphPositionRightOf,
   laneGraphPosition,
   laneOrchestratorPrompt,
@@ -9,6 +10,7 @@ import {
   orchestratorPromptPatch,
   rulesEditRewritesPrompt,
   type GraphPosition,
+  type LaneMarkdownKind,
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
@@ -267,10 +269,11 @@ const selectedLaneDetails = computed(() => {
   return { nextLaneName: laneLabel(nextLaneId), hasNextLane: Boolean(nextLaneId), incoming }
 })
 
-const { autoRunTerminal, orchestratorContextFor } = useBoardContext()
+const { store, projectPath, board, autoRunTerminal, orchestratorContextFor } = useBoardContext()
 const agentFileName = (lane: SwimLane) => lane.agentFilePath.trim().split('/').pop()
 
 interface LanePromptSection {
+  kind: LaneMarkdownKind
   title: string
   prompt: string
   additionalContextFile?: string
@@ -285,6 +288,7 @@ const selectedLanePromptSections = computed((): LanePromptSection[] => {
   const orchestratorPrompt = laneOrchestratorPrompt(lane, appDefaultPrompt)
   return [
     {
+      kind: 'agent',
       title: 'Agent prompt',
       prompt: lane.agentPrompt ?? '',
       additionalContextFile: agentFileName(lane),
@@ -292,6 +296,7 @@ const selectedLanePromptSections = computed((): LanePromptSection[] => {
       patch: (prompt) => ({ agentPrompt: prompt })
     },
     {
+      kind: 'orchestrator',
       title: 'Orchestrator prompt',
       prompt: orchestratorPrompt,
       missingTokens: orchestratorPromptMissingTokens(orchestratorPrompt),
@@ -377,7 +382,9 @@ function selectLane(id: string | null) {
             :key="selectedLane.id"
             :prompt="section.prompt"
             :label="section.title"
+            :global-rules="boardGlobalRules(board, section.kind)"
             @save="saveLanePrompt(selectedLane, section, $event)"
+            @save-global="store.setGlobalRules(projectPath, section.kind, $event)"
           />
           <p v-if="rulesEditRewritesPrompt(section.prompt)" class="field-hint">Editing here rewrites the prompt as a bullet list.</p>
           <p v-if="section.missingTokens.length" class="field-hint field-error">

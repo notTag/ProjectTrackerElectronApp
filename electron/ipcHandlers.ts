@@ -67,7 +67,14 @@ import {
   testConnection
 } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
-import type { LanePrompts, StateRepository, WorkflowPromptFiles } from './storage/stateRepository.js'
+import { clearExitMarkers, commandMarkingExit, withExitMarkers } from './tabExitMarkers.js'
+import type {
+  CopiedPromptPaths,
+  CopyLanePrompts,
+  LanePrompts,
+  StateRepository,
+  WorkflowPromptFiles
+} from './storage/stateRepository.js'
 import {
   WARP_LAUNCH_CONFIG_PREFIX,
   WARP_TAB_CONFIG_PREFIX,
@@ -107,6 +114,9 @@ import {
 } from '../src/shared/metricsReport.js'
 import { toPlainJson } from '../src/shared/plainJson.js'
 import {
+  AGENT_PROMPT_FILE_NAME,
+  ORCHESTRATOR_PROMPT_FILE_NAME,
+  SWIMLANE_PROMPT_DIRECTORY,
   availableAgents,
   canRunInBackground,
   homeRelativeRemotePath,
@@ -156,6 +166,7 @@ export interface HandlerDependencies {
   // Runs recorded as running before this moment belong to a process that is gone.
   startedAt: string
   databasePath: string
+  tabExitMarkerDirectory: string
   // Absolute path of the chosen folder, or null when the user cancels.
   pickDirectory: (caller: CallContext) => Promise<string | null>
   writeClipboard: (text: string) => void | Promise<void>
@@ -165,6 +176,7 @@ export interface HandlerDependencies {
   trashItem: TrashItem
   listSshConfigHosts?: ConfigHostLister
   commandRunners?: Record<string, TerminalCommandRunner>
+  keepCallerWindowInFront?: <T>(caller: CallContext, launch: () => Promise<T>) => Promise<T>
   pickSavePath?: (defaultName: string, format: ReportFormat, caller: CallContext) => Promise<string | null>
   renderPdf?: (html: string) => Promise<Uint8Array>
 }
@@ -228,38 +240,55 @@ export const assertScannedProjectPath = (repository: StateRepository, projectPat
 
 const PROMPT_FILE_LABELS: Record<LaneMarkdownKind, string> = { agent: 'Agent', orchestrator: 'Agent Orchestrator' }
 
+const PROMPT_FILE_NAMES: Record<LaneMarkdownKind, string> = {
+  agent: AGENT_PROMPT_FILE_NAME,
+  orchestrator: ORCHESTRATOR_PROMPT_FILE_NAME
+}
+
 const errorCodeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? String(error)
 
+const promptFilePathOf = (lane: SwimLane, kind: LaneMarkdownKind) =>
+  kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
+
+const readLanePrompt = (
+  scanDirectories: string[],
+  projectPath: string,
+  lane: SwimLane,
+  kind: LaneMarkdownKind,
+  action: 'publish' | 'clone' = 'publish'
+): string => {
+  const unshareable = (problem: string) => new Error(`Can't ${action} "${lane.name}": ${problem}`)
+  let promptPath: string
+  try {
+    promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath: promptFilePathOf(lane, kind) })
+  } catch (error) {
+    throw unshareable(error instanceof Error ? error.message : String(error))
+  }
+  if (!isInsideAny(promptPath, scanDirectories)) {
+    throw unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file is outside the scan directories (${promptPath}).`)
+  }
+  if (!existsSync(promptPath)) return ''
+  const realScanDirectories = scanDirectories.map(realPathOrSelf)
+  if (!isInsideAny(realPathOrSelf(promptPath), realScanDirectories)) {
+    throw unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file links outside the scan directories (${promptPath}).`)
+  }
+  try {
+    return readFileSync(promptPath, 'utf8')
+  } catch (error) {
+    throw unshareable(`couldn't read ${promptPath} (${errorCodeOf(error)}).`)
+  }
+}
+
 const readLanePrompts = (scanDirectories: string[], projectPath: string, lane: SwimLane, failWhenUnshareable = false): LanePrompts => {
-  const unshareable = (problem: string) => {
-    if (failWhenUnshareable) throw new Error(`Can't publish "${lane.name}": ${problem}`)
-    return ''
-  }
-  const readMarkdown = (kind: LaneMarkdownKind, filePath: string) => {
-    let promptPath: string
+  const readMarkdown = (kind: LaneMarkdownKind) => {
     try {
-      promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath })
+      return readLanePrompt(scanDirectories, projectPath, lane, kind)
     } catch (error) {
-      return unshareable(error instanceof Error ? error.message : String(error))
-    }
-    if (!isInsideAny(promptPath, scanDirectories)) {
-      return unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file is outside the scan directories (${promptPath}).`)
-    }
-    if (!existsSync(promptPath)) return ''
-    const realScanDirectories = scanDirectories.map(realPathOrSelf)
-    if (!isInsideAny(realPathOrSelf(promptPath), realScanDirectories)) {
-      return unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file links outside the scan directories (${promptPath}).`)
-    }
-    try {
-      return readFileSync(promptPath, 'utf8')
-    } catch (error) {
-      return unshareable(`couldn't read ${promptPath} (${errorCodeOf(error)}).`)
+      if (failWhenUnshareable) throw error
+      return ''
     }
   }
-  return {
-    agent: readMarkdown('agent', lane.agentFilePath),
-    orchestrator: readMarkdown('orchestrator', lane.orchestratorFilePath ?? '')
-  }
+  return { agent: readMarkdown('agent'), orchestrator: readMarkdown('orchestrator') }
 }
 
 const wasDroppedByPreVerbatimPublish = (kind: LaneMarkdownKind, prompt: string, lane: SwimLane) =>
@@ -277,8 +306,7 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string) =
   const createdFolders: string[] = []
 
   const writePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string, ownedFolders: Set<string>) => {
-    const filePath = kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
-    const promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath })
+    const promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath: promptFilePathOf(lane, kind) })
     if (!isInsideAny(promptPath, scanDirectories)) throw new Error('Prompt file is outside configured scan directories.')
     const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
     if (currentPrompt === content) return
@@ -336,6 +364,54 @@ const withPromptFiles = <Result>(
     restore()
     throw error
   }
+}
+
+const freePromptCopyFolder = (projectPath: string, laneName: string, workflowName: string) => {
+  const promptDirectory = path.join(path.resolve(projectPath), SWIMLANE_PROMPT_DIRECTORY)
+  const baseName = `${laneFolderName(laneName)}-${laneFolderName(workflowName)}`
+  let folderPath = path.join(promptDirectory, baseName)
+  for (let suffix = 2; existsSync(folderPath); suffix++) {
+    folderPath = path.join(promptDirectory, `${baseName}-${suffix}`)
+  }
+  return folderPath
+}
+
+const lanePromptCopier = (repository: StateRepository, projectPath: string) => {
+  const scanDirectories = scanDirectoriesOf(repository)
+  const createdFolders: string[] = []
+
+  const readCopyable = (lane: SwimLane, kind: LaneMarkdownKind) => readLanePrompt(scanDirectories, projectPath, lane, kind, 'clone')
+
+  const copyPrompt = (kind: LaneMarkdownKind, prompt: string, folderPath: string) => {
+    const copyPath = path.join(folderPath, PROMPT_FILE_NAMES[kind])
+    if (prompt) writeFileSync(copyPath, prompt, 'utf8')
+    return copyPath
+  }
+
+  const copyLane = (lane: SwimLane, workflowName: string): CopiedPromptPaths | undefined => {
+    const agentPrompt = readCopyable(lane, 'agent')
+    const orchestratorPrompt = readCopyable(lane, 'orchestrator')
+    if (!agentPrompt && !orchestratorPrompt) return undefined
+    const folderPath = freePromptCopyFolder(projectPath, lane.name, workflowName)
+    const createdFolder = mkdirSync(folderPath, { recursive: true })
+    if (createdFolder) createdFolders.push(createdFolder)
+    return {
+      agentFilePath: copyPrompt('agent', agentPrompt, folderPath),
+      orchestratorFilePath: copyPrompt('orchestrator', orchestratorPrompt, folderPath)
+    }
+  }
+
+  const copyPrompts: CopyLanePrompts = (lanes, workflowName) => {
+    const copies = lanes.map((lane): [string, CopiedPromptPaths | undefined] => [lane.id, copyLane(lane, workflowName)])
+    const copiedLanes = copies.filter((copy): copy is [string, CopiedPromptPaths] => copy[1] !== undefined)
+    return Object.fromEntries(copiedLanes)
+  }
+
+  const removeCopies = () => {
+    for (const folder of createdFolders) rmSync(folder, { recursive: true, force: true })
+  }
+
+  return { copyPrompts, removeCopies }
 }
 
 const pullSharedWorkflowUpdates = (repository: StateRepository, projectPaths: string[]) =>
@@ -421,6 +497,7 @@ const agentRunDirectory = async (repository: StateRepository, projectPath: strin
 let warpLaunchQueue: Promise<unknown> = Promise.resolve()
 
 export const createIpcHandlers = (dependencies: HandlerDependencies): Record<IpcChannel, IpcHandler> => {
+  const { tabExitMarkerDirectory } = dependencies
   const listConfigHosts = dependencies.listSshConfigHosts ?? defaultConfigHostLister
   const machineSettingsOf = (repository: StateRepository) => readMachineSettings(repository, listConfigHosts)
   const backgroundRunPlace = async (repository: StateRepository, projectPath: unknown, machine: unknown, remotePath: unknown) => {
@@ -505,7 +582,20 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     ghostty: openGhosttyWithCommands
   }
   const platformCommandRunners = process.platform === 'darwin' ? MAC_COMMAND_RUNNERS : {}
-  const COMMAND_RUNNERS = dependencies.commandRunners ?? platformCommandRunners
+  const launchingRunners = dependencies.commandRunners ?? platformCommandRunners
+  const clearingExitMarkers = (runCommands: TerminalCommandRunner): TerminalCommandRunner => (projectPath, tabs) => {
+    clearExitMarkers(tabExitMarkerDirectory, tabs)
+    return runCommands(projectPath, tabs)
+  }
+  const COMMAND_RUNNERS = Object.fromEntries(
+    Object.entries(launchingRunners).map(([targetId, runCommands]) => [targetId, clearingExitMarkers(runCommands)])
+  )
+  const RUNNERS_THAT_HAND_FOCUS_BACK = new Set(['ghostty'])
+  const launchInFrontOf = <T>(caller: CallContext, targetId: string, launch: () => Promise<T>) => {
+    const keepInFront = dependencies.keepCallerWindowInFront
+    if (!keepInFront || !RUNNERS_THAT_HAND_FOCUS_BACK.has(targetId)) return launch()
+    return keepInFront(caller, launch)
+  }
 
   const { attachmentsRoot } = dependencies
   const activeScans = new Map<StateRepository, AbortController>()
@@ -679,9 +769,9 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'workflow:createEmpty': (payload, { repository }) => {
-      const { projectPath, name, saveFirst } = (payload ?? {}) as { projectPath?: unknown; name?: unknown; saveFirst?: unknown }
+      const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow create payload.')
-      return toPlainJson(repository.createEmptyWorkflow(normalizePath(projectPath), name, saveFirst === true))
+      return toPlainJson(repository.createEmptyWorkflow(normalizePath(projectPath), name))
     },
 
     'workflow:save': (payload, { repository }) => {
@@ -693,7 +783,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     'workflow:clone': (payload, { repository }) => {
       const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow clone payload.')
-      return toPlainJson(repository.cloneWorkflow(normalizePath(projectPath), name))
+      const normalized = assertScannedProjectPath(repository, projectPath)
+      const { copyPrompts, removeCopies } = lanePromptCopier(repository, normalized)
+      try {
+        return toPlainJson(repository.cloneWorkflow(normalized, name, copyPrompts))
+      } catch (error) {
+        removeCopies()
+        throw error
+      }
     },
 
     'workflow:delete': async (payload, { repository }) => {
@@ -709,6 +806,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const isValidWorkflowId = workflowId === null || typeof workflowId === 'string'
       if (typeof projectPath !== 'string' || !isValidWorkflowId) throw new Error('Invalid default workflow payload.')
       return toPlainJson(repository.setDefaultWorkflow(normalizePath(projectPath), workflowId))
+    },
+
+    'project:set-global-rules': (payload, { repository }) => {
+      const { projectPath, kind, rules } = (payload ?? {}) as { projectPath?: unknown; kind?: unknown; rules?: unknown }
+      const isRuleKind = kind === 'agent' || kind === 'orchestrator'
+      const isRuleList = Array.isArray(rules) && rules.every((rule) => typeof rule === 'string')
+      if (typeof projectPath !== 'string' || !isRuleKind || !isRuleList) throw new Error('Invalid global rules payload.')
+      return toPlainJson(repository.setGlobalRules(normalizePath(projectPath), kind, rules))
     },
 
     'workflow:rename': (payload, { repository }) => {
@@ -938,7 +1043,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // Commands come from the renderer, same trust as project:open-in: each one
     // carries its prompt single-quoted by ticketShellCommand. The target is
     // resolved against the runner table, so only a known terminal is launched.
-    'lane:auto-run': async (payload, { repository }) => {
+    'lane:auto-run': async (payload, caller) => {
+      const { repository } = caller
       const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
@@ -959,7 +1065,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       // hasOwn, not a bare index: 'constructor' would otherwise resolve to Object.
       const isKnownTerminal = typeof targetId === 'string' && Object.hasOwn(COMMAND_RUNNERS, targetId)
       const runCommands = isKnownTerminal ? COMMAND_RUNNERS[targetId] : undefined
-      if (!runCommands) throw new Error(`Auto Run cannot use terminal: ${targetId}`)
+      if (!runCommands || typeof targetId !== 'string') throw new Error(`Auto Run cannot use terminal: ${targetId}`)
       const normalized = assertScannedProjectPath(repository, projectPath)
       const prefersWorktrees = useWorktrees === true
       const remotePathByMachine = (remotePaths ?? {}) as Record<string, unknown>
@@ -1006,22 +1112,24 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
 
       const machineByRef = new Map(remoteRuns.map((remoteRun) => [remoteRun.machineRef, remoteRun.machine]))
-      const tabCommandFor = (ticket: AutoRunTicketLaunch, directory: string) => {
+      const tabCommandFor = (ticket: AutoRunTicketLaunch, directory: string, title?: string) => {
         const machine = machineByRef.get(machineRefOf(ticket))
         if (machine) return sshTabCommand(machine, directory, ticket.command)
-        return prefersWorktrees ? `cd ${shellQuote(directory)} && ${ticket.command}` : ticket.command
+        const localCommand = prefersWorktrees ? `cd ${shellQuote(directory)} && ${ticket.command}` : ticket.command
+        return title ? commandMarkingExit(tabExitMarkerDirectory, title, localCommand) : localCommand
       }
-      const ticketTabs = tickets.map((ticket, index) => ({
-        command: tabCommandFor(ticket, runDirectories[index]),
-        title: usableTabTitle(ticket.title)
-      }))
+      const ticketTabs = tickets.map((ticket, index) => {
+        const title = usableTabTitle(ticket.title)
+        return { command: tabCommandFor(ticket, runDirectories[index], title), title }
+      })
       const orchestratorTabs = () => {
         if (!orchestratorLaunch) return []
         if (!orchestratorRemoteRun) return [orchestratorLaunch]
         const orchestratorRoot = ownOrchestratorRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
         return [remoteTab(orchestratorLaunch, orchestratorRemoteRun.machine, orchestratorRoot)]
       }
-      await runCommands(normalized, [...ticketTabs, ...orchestratorTabs()])
+      const allTabs = [...ticketTabs, ...orchestratorTabs()]
+      await launchInFrontOf(caller, targetId, () => runCommands(normalized, allTabs))
       return { runDirectories }
     },
 
@@ -1147,10 +1255,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { targetId, titles } = (payload ?? {}) as { targetId?: unknown; titles?: unknown }
       if (typeof targetId !== 'string' || !isStringArray(titles)) throw new Error('Invalid tab check.')
       const listArgs = process.platform === 'darwin' ? tabTitlesOsascriptArgs(targetId) : undefined
-      if (!listArgs) return tabLiveness(undefined, titles)
-      const listing = await run('osascript', listArgs).catch(() => undefined)
+      const listing = listArgs ? await run('osascript', listArgs).catch(() => undefined) : undefined
       const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
-      return tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
+      const titleLiveness = tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
+      return withExitMarkers(tabExitMarkerDirectory, titles.map(usableTabTitle), titleLiveness)
     },
 
     'terminal:focus-tab': async (payload): Promise<TabFocusResult> => {

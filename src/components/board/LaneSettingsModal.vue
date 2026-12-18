@@ -14,6 +14,7 @@ import RemotePathField from '@/components/machines/RemotePathField.vue'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import {
   autoRunUsesWorktrees,
+  boardGlobalRules,
   boardLaneById,
   findAgent,
   isContextFilePath,
@@ -74,7 +75,7 @@ const orchestratorPromptTip =
   `\n\n${orchestratorPromptTokenHelp()}`
 const markdownFileTip = 'Additional context, added after the prompt at launch. It does not replace the prompt. .md or .txt.'
 const LANE_FULL_AUTO_EXPLANATION =
-  "Full auto: start the next lane's agent when this lane's agent moves a ticket on. Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane sets where a ticket moves when its checklist is done."
+  "Full auto: start the next lane's agent when this lane's agent moves a ticket on. Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane rules (and their Otherwise lane) set where a ticket moves when its checklist is done."
 
 const contextFileError = (filePath: string | undefined) =>
   isContextFilePath(filePath ?? '') ? '' : 'Must end in .md or .txt, or it is skipped at launch.'
@@ -148,6 +149,14 @@ const editLaneAutoRunModel = (lane: SwimLane, autoRunModel: string) =>
 const editLaneOrchestratorModel = (lane: SwimLane, orchestratorModel: string) => {
   const agentPatch = lane.orchestratorAgentId ? {} : pinnedAutoRunAgent(lane)
   editLane(lane, { ...agentPatch, orchestratorModel: orchestratorModel || undefined })
+}
+
+const globalRuleCount = (kind: LaneMarkdownKind) => boardGlobalRules(board.value, kind).length
+const globalRulesNote = (kind: LaneMarkdownKind) => {
+  const count = globalRuleCount(kind)
+  const ruleCount = plural(count, 'global rule')
+  const verb = count === 1 ? 'applies' : 'apply'
+  return `🌐 ${ruleCount} also ${verb} · switch to Rules to edit`
 }
 
 const appDefaultOrchestratorPrompt = computed(() => orchestratorContextFor(autoRunTerminal(props.lane)).appDefaultPrompt)
@@ -359,8 +368,10 @@ defineExpose({
                 :key="lane.id"
                 :prompt="lanePromptDraft.agent"
                 label="Agent prompt"
+                :global-rules="boardGlobalRules(board, 'agent')"
                 @save="saveRulesPrompt(lane, 'agent', $event)"
                 @draft="holdRulesDraft(lane, 'agent', $event)"
+                @save-global="store.setGlobalRules(projectPath, 'agent', $event)"
               />
               <span v-if="rulesEditRewritesPrompt(lanePromptDraft.agent)" class="field-hint">
                 Editing here rewrites the prompt as a bullet list.
@@ -376,6 +387,9 @@ defineExpose({
               @input="onLanePromptInput(lane, 'agent', $event)"
               @change="commitTypedPrompts"
             />
+            <span v-if="lanePromptView.agent !== 'rules' && globalRuleCount('agent')" class="field-hint">
+              {{ globalRulesNote('agent') }}
+            </span>
           </label>
 
           <label v-if="showsLaneField('agentFile', lane.id)" for="lane-agent-file">
@@ -441,8 +455,10 @@ defineExpose({
                 :key="lane.id"
                 :prompt="lanePromptDraft.orchestrator"
                 label="Orchestrator prompt"
+                :global-rules="boardGlobalRules(board, 'orchestrator')"
                 @save="saveRulesPrompt(lane, 'orchestrator', $event)"
                 @draft="holdRulesDraft(lane, 'orchestrator', $event)"
+                @save-global="store.setGlobalRules(projectPath, 'orchestrator', $event)"
               />
               <span v-if="rulesEditRewritesPrompt(lanePromptDraft.orchestrator)" class="field-hint">
                 Editing here rewrites the prompt as a bullet list.
@@ -458,6 +474,9 @@ defineExpose({
               @input="onLanePromptInput(lane, 'orchestrator', $event)"
               @change="commitTypedPrompts"
             />
+            <span v-if="lanePromptView.orchestrator !== 'rules' && globalRuleCount('orchestrator')" class="field-hint">
+              {{ globalRulesNote('orchestrator') }}
+            </span>
           </label>
           <span v-if="openLaneMissingOrchestratorTokens.length" class="field-hint field-error">
             Missing {{ openLaneMissingOrchestratorTokens.join(', ') }}: the orchestrator won't know which tickets to watch.
@@ -640,36 +659,17 @@ defineExpose({
             />
             Worktree and branch per ticket
           </label>
-          <label v-if="showsLaneField('nextLane', lane.id)">
-            Next Lane
-            <select
-              :value="lane.nextLaneId ?? ''"
-              @change="editLane(lane, { nextLaneId: ($event.target as HTMLSelectElement).value || undefined })"
-            >
-              <option value="">None</option>
-              <option v-if="lane.id !== UNASSIGNED_LANE_ID" :value="UNASSIGNED_LANE_ID">
-                {{ UNASSIGNED_LANE_NAME }}
-              </option>
-              <option
-                v-for="candidateLane in board.lanes.filter((candidate) => candidate.id !== lane.id)"
-                :key="candidateLane.id"
-                :value="candidateLane.id"
-              >
-                {{ candidateLane.name }}
-              </option>
-            </select>
-            <span class="field-hint">Where this lane's tickets go on completion unless a ticket sets its own.</span>
-          </label>
-          <template v-if="showsLaneField('nextLane', lane.id)">
-            <hr />
-            <NextLaneRulesTable
-              :key="lane.id"
-              requires-rule-text
-              :rules="lane.nextLaneRules"
-              :lanes="nextLaneOptionsFor(lane.id)"
-              @update:rules="editLane(lane, { nextLaneRules: $event })"
-            />
-          </template>
+          <NextLaneRulesTable
+            v-if="showsLaneField('nextLane', lane.id)"
+            :key="lane.id"
+            requires-rule-text
+            has-otherwise
+            :rules="lane.nextLaneRules"
+            :lanes="nextLaneOptionsFor(lane.id)"
+            :otherwise-lane-id="lane.nextLaneId"
+            @update:rules="editLane(lane, { nextLaneRules: $event })"
+            @update:otherwise-lane-id="editLane(lane, { nextLaneId: $event })"
+          />
           <template v-if="showsLaneField('agentSetsVersion', lane.id)">
             <label class="checkbox-label">
               <input

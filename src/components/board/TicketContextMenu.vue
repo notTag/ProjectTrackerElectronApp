@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import {
   boardWorkflows,
   isAgentRunningOn,
@@ -10,11 +10,7 @@ import {
   type WorkflowSummary
 } from '@/shared/projectTypes'
 import { useBoardContext } from './boardContext'
-
-export interface MenuPoint {
-  x: number
-  y: number
-}
+import { focusNeighbourItem, useFloatingMenu, VIEWPORT_MARGIN, type MenuPoint } from './useFloatingMenu'
 
 type MenuName = 'root' | 'lanes' | 'workflows'
 type SubmenuName = Exclude<MenuName, 'root'>
@@ -29,10 +25,8 @@ const emit = defineEmits<{
 
 const { store, board, laneColumns } = useBoardContext()
 
-const VIEWPORT_MARGIN = 8
-
 const menuElement = ref<HTMLElement | null>(null)
-const placement = ref<MenuPoint>({ ...props.position })
+const placement = useFloatingMenu(menuElement, props.position, () => emit('close'))
 const submenuOpensLeft = ref(false)
 const openSubmenu = ref<SubmenuName | null>(null)
 
@@ -105,13 +99,7 @@ const hideSubmenu = () => {
   if (submenuName) parentItemOf(submenuName)?.focus()
 }
 
-const moveFocus = (menuName: MenuName, step: 1 | -1) => {
-  const items = enabledItemsOf(menuName)
-  const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement)
-  const startIndex = currentIndex === -1 && step === -1 ? 0 : currentIndex
-  const nextIndex = (startIndex + step + items.length) % items.length
-  items[nextIndex]?.focus()
-}
+const moveFocus = (menuName: MenuName, step: 1 | -1) => focusNeighbourItem(enabledItemsOf(menuName), step)
 
 const handleMenuKey = (event: KeyboardEvent) => {
   const focusedItem = document.activeElement as HTMLElement | null
@@ -134,44 +122,7 @@ const handleMenuKey = (event: KeyboardEvent) => {
   action()
 }
 
-const placeInViewport = () => {
-  const menu = menuElement.value
-  if (!menu) return
-  const maxLeft = window.innerWidth - VIEWPORT_MARGIN - menu.offsetWidth
-  const maxTop = window.innerHeight - VIEWPORT_MARGIN - menu.offsetHeight
-  placement.value = {
-    x: Math.max(VIEWPORT_MARGIN, Math.min(props.position.x, maxLeft)),
-    y: Math.max(VIEWPORT_MARGIN, Math.min(props.position.y, maxTop))
-  }
-}
-
-const isInsideMenu = (target: EventTarget | null) => menuElement.value?.contains(target as Node) ?? false
-
-const closeOnOutsidePointer = (event: PointerEvent) => {
-  if (!isInsideMenu(event.target)) emit('close')
-}
-
-const closeOnOutsideScroll = (event: Event) => {
-  if (!isInsideMenu(event.target)) emit('close')
-}
-
-const close = () => emit('close')
-
-onMounted(() => {
-  placeInViewport()
-  focusFirstItem('root')
-  window.addEventListener('pointerdown', closeOnOutsidePointer, true)
-  window.addEventListener('scroll', closeOnOutsideScroll, true)
-  window.addEventListener('resize', close)
-  window.addEventListener('dragstart', close, true)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('pointerdown', closeOnOutsidePointer, true)
-  window.removeEventListener('scroll', closeOnOutsideScroll, true)
-  window.removeEventListener('resize', close)
-  window.removeEventListener('dragstart', close, true)
-})
+onMounted(() => focusFirstItem('root'))
 </script>
 
 <template>

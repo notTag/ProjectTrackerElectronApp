@@ -13,6 +13,7 @@ import {
 } from '@/shared/projectTypes'
 import { currentLaneElapsed, formatDuration } from '@/shared/laneTime'
 import { useMachinesStore } from '@/stores/machines'
+import { isContextMenuKey, keyboardMenuPoint } from './board/contextMenuTrigger'
 import { useLaneClock } from './board/laneClock'
 
 const props = defineProps<{
@@ -44,11 +45,9 @@ const emit = defineEmits<{
 
 const openContextMenuAt = (x: number, y: number) => emit('context-menu', { x, y }, props.ticket.id)
 
-const isContextMenuKey = (event: KeyboardEvent) => event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')
-
 const openContextMenuFromKeyboard = (card: HTMLElement) => {
-  const cardBounds = card.getBoundingClientRect()
-  openContextMenuAt(cardBounds.left + 16, cardBounds.top + 16)
+  const { x, y } = keyboardMenuPoint(card)
+  openContextMenuAt(x, y)
 }
 
 const ARROW_DIRECTIONS: Record<string, 'up' | 'down'> = { ArrowUp: 'up', ArrowDown: 'down' }

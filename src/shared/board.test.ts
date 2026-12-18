@@ -414,7 +414,6 @@ describe('cloning a ticket', () => {
     externalId: 'github:9',
     externalUrl: 'https://github.com/o/r/issues/9',
     moveToLaneId: 'idea',
-    moveOnComplete: true,
     moveRules: 'tests pass',
     moveRulesPassedLaneId: 'prd',
     readyLaneId: 'prd',
@@ -437,7 +436,7 @@ describe('cloning a ticket', () => {
     expect(clone?.createdAt).not.toBe(original.createdAt)
   })
 
-  it('copies metadata but not branch, worktree, PR, run, import key, images or arming', () => {
+  it('copies metadata, Full auto included, but not branch, worktree, PR, run, import key or images', () => {
     const clone = cloneOf(cloneTicketOnBoard(boardWithOriginal(), 'b', 'clone'))
     expect(clone).toMatchObject({
       description: 'Spec',
@@ -451,8 +450,7 @@ describe('cloning a ticket', () => {
       externalUrl: original.externalUrl,
       moveToLaneId: 'idea',
       moveRules: 'tests pass',
-      version: '1.2.0',
-      moveOnComplete: false
+      version: '1.2.0'
     })
     const resetFields = [
       'updatedAt',
@@ -505,10 +503,11 @@ describe('ticket numbering', () => {
     expect(nextTicketNumber(board)).toBe(4)
   })
 
-  it('stores a new ticket\'s Next Lane override and armed state', () => {
-    const input = { laneId: 'idea', title: 'C', description: '', moveToLaneId: 'prd', moveOnComplete: true }
-    const board = addTicketToBoard(boardWithTickets(), input)
-    expect(board.tickets.at(-1)).toMatchObject({ moveToLaneId: 'prd', moveOnComplete: true })
+  it('stores a new ticket\'s Next Lane override without turning Full auto on', () => {
+    const nextLaneRules = [{ rule: '', laneId: 'prd' }]
+    const board = addTicketToBoard(boardWithTickets(), { laneId: 'idea', title: 'C', description: '', nextLaneRules })
+    expect(board.tickets.at(-1)).toMatchObject({ nextLaneRules })
+    expect(board.tickets.at(-1)?.fullAuto).toBeUndefined()
   })
 
   it('numbers imported issues sequentially after existing tickets', () => {

@@ -3,8 +3,17 @@ import { computed, ref, watch } from 'vue'
 import InfoTip from '@/components/InfoTip.vue'
 import { meaningfulNextLaneRules, nextLaneRuleErrors, type NextLaneRule, type SwimLane } from '@/shared/projectTypes'
 
-const props = defineProps<{ rules: NextLaneRule[] | undefined; lanes: SwimLane[]; requiresRuleText?: boolean }>()
-const emit = defineEmits<{ 'update:rules': [rules: NextLaneRule[] | undefined] }>()
+const props = defineProps<{
+  rules: NextLaneRule[] | undefined
+  lanes: SwimLane[]
+  requiresRuleText?: boolean
+  hasOtherwise?: boolean
+  otherwiseLaneId?: string
+}>()
+const emit = defineEmits<{
+  'update:rules': [rules: NextLaneRule[] | undefined]
+  'update:otherwiseLaneId': [laneId: string | undefined]
+}>()
 
 const placeholderRow = (): NextLaneRule => ({ rule: '', laneId: '' })
 
@@ -26,11 +35,17 @@ const laneName = (laneId: string) => props.lanes.find((lane) => lane.id === lane
 const errorsOf = (candidateRows: NextLaneRule[]) =>
   nextLaneRuleErrors(candidateRows, laneName, { requiresRuleText: props.requiresRuleText })
 const rowErrors = computed(() => errorsOf(rows.value))
+const noMatchTarget = computed(() => (props.hasOtherwise ? 'the Otherwise lane' : "the lane's Next Lane"))
 const ruleTip = computed(() =>
   props.requiresRuleText
-    ? "Checked in order; the ticket goes to the first lane whose rule matches. No match → the lane's Next Lane."
-    : "Checked in order; the ticket goes to the first lane whose rule matches. One rule with no text = always go there. No match → the lane's Next Lane."
+    ? `Checked in order; the ticket goes to the first lane whose rule matches. No match → ${noMatchTarget.value}.`
+    : `Checked in order; the ticket goes to the first lane whose rule matches. One rule with no text = always go there. No match → ${noMatchTarget.value}.`
 )
+
+function onOtherwiseChange(event: Event) {
+  const laneSelect = event.target as HTMLSelectElement
+  emit('update:otherwiseLaneId', laneSelect.value || undefined)
+}
 
 function saveRows(nextRows: NextLaneRule[]) {
   rows.value = withPlaceholder(copyRows(nextRows))
@@ -94,5 +109,12 @@ function addRow() {
       <span v-if="rowErrors[index]" class="field-hint field-error">{{ rowErrors[index] }}</span>
     </template>
     <button type="button" class="secondary graph-rule-add" @click="addRow">+ Add rule</button>
+    <div v-if="hasOtherwise" class="graph-rule next-lane-rule next-lane-otherwise">
+      <span>Otherwise</span>
+      <select :value="otherwiseLaneId ?? ''" aria-label="Otherwise, Next Lane" @change="onOtherwiseChange">
+        <option value="">None</option>
+        <option v-for="lane in lanes" :key="lane.id" :value="lane.id">{{ lane.name }}</option>
+      </select>
+    </div>
   </div>
 </template>
