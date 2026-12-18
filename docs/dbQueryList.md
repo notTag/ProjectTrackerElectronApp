@@ -1770,3 +1770,12 @@ PRAGMA integrity_check;
 - `BEGIN; UPDATE tickets SET move_to_lane_id='in-development', updated_at=<now> WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527' AND lane_id='prd'; UPDATE tickets SET lane_id='in-development', updated_at=<now> WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527' AND lane_id='prd'; COMMIT;`
 - `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';`
 - Moved prd (Product Requirements Document) → in-development (In Development)
+
+### #288 — In Development
+- `SELECT id, lane_id, move_to_lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=288;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `bun run test-app --ticket e8d7d9d4-9778-47c2-a286-f0af36153527` — `.backup` of live DB into an isolated scratch copy (read-only on the live DB); scan `user_paths` rewritten in the copy only
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `BEGIN; UPDATE tickets SET move_to_lane_id='in-pr', updated_at='<now>' WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527' AND lane_id='in-development'; UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527' AND lane_id='in-development'; COMMIT;`
+- `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='e8d7d9d4-9778-47c2-a286-f0af36153527';`
+- Moved in-development (In Development) → in-pr (Merge Request Review)
