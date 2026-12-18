@@ -2184,3 +2184,9 @@ UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','no
 - `SELECT substr(current_agent_orchestrator_prompt,1,400), length(current_agent_orchestrator_prompt) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='idea';`
 - `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), labels_json='["agents","orchestrator"]', branch_name='t292-when-launching-any', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t292', lane_id='prd', updated_at='<now>' WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638' AND lane_id='idea';`, `SELECT changes();` — Idea → Product Requirements Document
 - `SELECT lane_id, branch_name, labels_json, typeof(description) FROM tickets WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638';`, `PRAGMA integrity_check;`
+
+### #292 Product Requirements Document (session 78c32c95)
+- `SELECT lane_id, move_to_lane_id, length(description), substr(description,1,200) FROM tickets WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638';`, `PRAGMA table_info(tickets);`
+- `SELECT branch_name, worktree_path FROM tickets WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638';`
+- `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET move_to_lane_id='in-development', lane_id='in-development', updated_at='<now>' WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638' AND lane_id='prd';`, `SELECT changes();` — Product Requirements Document → In Development (no UI, Design skipped)
+- `PRAGMA integrity_check;`, `SELECT lane_id, move_to_lane_id FROM tickets WHERE id='c0730857-bb28-4eaf-8d48-fcb53db5b638';`
