@@ -846,7 +846,7 @@ span.ticket-image-thumb {
   gap: 10px;
 }
 
-.auto-run-column :is(select, input) {
+.auto-run-column :is(select, input:not([type='checkbox'])) {
   width: 100%;
   min-width: 0;
 }
@@ -868,7 +868,8 @@ span.ticket-image-thumb {
    the scoped selectors outrank them so the checkbox stays beside its text. */
 .checkbox-label,
 .ticket-modal .checkbox-label,
-.lane-modal .checkbox-label {
+.lane-modal .checkbox-label,
+.auto-run-modal .checkbox-label {
   display: flex;
   flex-direction: row;
   align-items: center;

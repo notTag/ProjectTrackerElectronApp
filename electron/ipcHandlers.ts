@@ -67,6 +67,7 @@ import {
   testConnection
 } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
+import { clearExitMarkers, commandMarkingExit, withExitMarkers } from './tabExitMarkers.js'
 import type {
   CopiedPromptPaths,
   CopyLanePrompts,
@@ -165,6 +166,7 @@ export interface HandlerDependencies {
   // Runs recorded as running before this moment belong to a process that is gone.
   startedAt: string
   databasePath: string
+  tabExitMarkerDirectory: string
   // Absolute path of the chosen folder, or null when the user cancels.
   pickDirectory: (caller: CallContext) => Promise<string | null>
   writeClipboard: (text: string) => void | Promise<void>
@@ -495,6 +497,7 @@ const agentRunDirectory = async (repository: StateRepository, projectPath: strin
 let warpLaunchQueue: Promise<unknown> = Promise.resolve()
 
 export const createIpcHandlers = (dependencies: HandlerDependencies): Record<IpcChannel, IpcHandler> => {
+  const { tabExitMarkerDirectory } = dependencies
   const listConfigHosts = dependencies.listSshConfigHosts ?? defaultConfigHostLister
   const machineSettingsOf = (repository: StateRepository) => readMachineSettings(repository, listConfigHosts)
   const backgroundRunPlace = async (repository: StateRepository, projectPath: unknown, machine: unknown, remotePath: unknown) => {
@@ -579,7 +582,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     ghostty: openGhosttyWithCommands
   }
   const platformCommandRunners = process.platform === 'darwin' ? MAC_COMMAND_RUNNERS : {}
-  const COMMAND_RUNNERS = dependencies.commandRunners ?? platformCommandRunners
+  const launchingRunners = dependencies.commandRunners ?? platformCommandRunners
+  const clearingExitMarkers = (runCommands: TerminalCommandRunner): TerminalCommandRunner => (projectPath, tabs) => {
+    clearExitMarkers(tabExitMarkerDirectory, tabs)
+    return runCommands(projectPath, tabs)
+  }
+  const COMMAND_RUNNERS = Object.fromEntries(
+    Object.entries(launchingRunners).map(([targetId, runCommands]) => [targetId, clearingExitMarkers(runCommands)])
+  )
   const RUNNERS_THAT_HAND_FOCUS_BACK = new Set(['ghostty'])
   const launchInFrontOf = <T>(caller: CallContext, targetId: string, launch: () => Promise<T>) => {
     const keepInFront = dependencies.keepCallerWindowInFront
@@ -1102,15 +1112,16 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       }
 
       const machineByRef = new Map(remoteRuns.map((remoteRun) => [remoteRun.machineRef, remoteRun.machine]))
-      const tabCommandFor = (ticket: AutoRunTicketLaunch, directory: string) => {
+      const tabCommandFor = (ticket: AutoRunTicketLaunch, directory: string, title?: string) => {
         const machine = machineByRef.get(machineRefOf(ticket))
         if (machine) return sshTabCommand(machine, directory, ticket.command)
-        return prefersWorktrees ? `cd ${shellQuote(directory)} && ${ticket.command}` : ticket.command
+        const localCommand = prefersWorktrees ? `cd ${shellQuote(directory)} && ${ticket.command}` : ticket.command
+        return title ? commandMarkingExit(tabExitMarkerDirectory, title, localCommand) : localCommand
       }
-      const ticketTabs = tickets.map((ticket, index) => ({
-        command: tabCommandFor(ticket, runDirectories[index]),
-        title: usableTabTitle(ticket.title)
-      }))
+      const ticketTabs = tickets.map((ticket, index) => {
+        const title = usableTabTitle(ticket.title)
+        return { command: tabCommandFor(ticket, runDirectories[index], title), title }
+      })
       const orchestratorTabs = () => {
         if (!orchestratorLaunch) return []
         if (!orchestratorRemoteRun) return [orchestratorLaunch]
@@ -1244,10 +1255,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { targetId, titles } = (payload ?? {}) as { targetId?: unknown; titles?: unknown }
       if (typeof targetId !== 'string' || !isStringArray(titles)) throw new Error('Invalid tab check.')
       const listArgs = process.platform === 'darwin' ? tabTitlesOsascriptArgs(targetId) : undefined
-      if (!listArgs) return tabLiveness(undefined, titles)
-      const listing = await run('osascript', listArgs).catch(() => undefined)
+      const listing = listArgs ? await run('osascript', listArgs).catch(() => undefined) : undefined
       const openTitles = listing === undefined ? undefined : listing.split('\n').filter(Boolean)
-      return tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
+      const titleLiveness = tabLiveness(openTitles, titles, missingTitleMeansGone(targetId))
+      return withExitMarkers(tabExitMarkerDirectory, titles.map(usableTabTitle), titleLiveness)
     },
 
     'terminal:focus-tab': async (payload): Promise<TabFocusResult> => {
