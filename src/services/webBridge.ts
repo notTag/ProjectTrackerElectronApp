@@ -131,6 +131,7 @@ export const webBridge = {
   getWorkflowUpdate: (projectPath, workflowId) => invoke('workflow-store:get-update', { projectPath, workflowId }),
   deleteWorkflow: (projectPath, workflowId) => invoke('workflow:delete', { projectPath, workflowId }),
   setDefaultWorkflow: (projectPath, workflowId) => invoke('workflow:setDefault', { projectPath, workflowId }),
+  setGlobalRules: (projectPath, kind, rules) => invoke('project:set-global-rules', { projectPath, kind, rules }),
   renameWorkflow: (projectPath, workflowId, name) => invoke('workflow:rename', { projectPath, workflowId, name }),
   updateProject: (path, patch) => invoke('project:update', { path, patch }),
   onExternalChange: (callback) => subscribe('external-change', () => callback()),

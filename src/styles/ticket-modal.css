@@ -737,6 +737,13 @@ span.ticket-image-thumb {
 }
 .graph-rule textarea { flex: 1; min-height: 0; resize: none; field-sizing: content; }
 .graph-rule-delete { width: var(--rule-delete-width); flex-shrink: 0; padding: 2px 0; }
+.graph-rule-controls { --rule-control-height: 26px; display: grid; gap: 4px; flex-shrink: 0; }
+.graph-rule-controls button { min-height: 0; height: var(--rule-control-height); }
+.graph-rule:has(.graph-rule-controls) textarea { min-height: calc(2 * var(--rule-control-height) + 4px); }
+.graph-rule-globe { width: var(--rule-delete-width); padding: 2px 0; display: grid; place-items: center; color: var(--color-text-muted); }
+.graph-rule-globe[aria-pressed='true'] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-on-accent); }
+.rule-group-label { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-text-muted); }
+.rule-group-label::after { content: ''; flex: 1; height: 1px; background: var(--color-border); }
 .graph-rule-handle { width: var(--rule-handle-width); flex-shrink: 0; padding: 2px 0; cursor: grab; }
 .graph-rule-handle:active { cursor: grabbing; }
 .graph-rule.drop-before::before, .graph-rule.drop-after::after {
@@ -757,6 +764,8 @@ span.ticket-image-thumb {
 .next-lane-rules-header { display: flex; gap: 6px; padding-right: 36px; font-size: 12px; color: var(--color-text-muted); }
 .next-lane-rules-header span, .next-lane-rule textarea, .next-lane-rule select { flex: 1; min-width: 0; }
 .next-lane-rule textarea { resize: vertical; }
+.next-lane-otherwise { align-items: center; margin-top: 8px; padding-top: 8px; padding-right: 36px; border-top: 1px solid var(--color-border); }
+.next-lane-otherwise span { flex: 1; padding-left: 12px; font-style: italic; color: var(--color-text-muted); }
 .graph-list-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; margin-top: 8px; white-space: normal; }
 .modal-backdrop.graph-ticket-panel { left: auto; top: 150px; bottom: 0; right: 0; width: min(440px, 45vw); padding: 0; background: transparent; align-items: stretch; }
 .graph-ticket-panel .ticket-modal { width: 100%; max-height: 100%; border-radius: 0; overflow-y: auto; }

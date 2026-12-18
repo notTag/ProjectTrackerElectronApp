@@ -64,6 +64,7 @@ export const IPC_CHANNELS = [
   'workflow:clone',
   'workflow:delete',
   'workflow:setDefault',
+  'project:set-global-rules',
   'workflow:rename',
   'workflow:summaries',
   'lane-store:list',
@@ -187,6 +188,7 @@ export interface ProjectTrackerBridge {
   getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<ProjectTrackerState>
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<ProjectTrackerState>
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState>
   addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>
