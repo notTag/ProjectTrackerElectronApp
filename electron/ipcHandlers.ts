@@ -67,7 +67,13 @@ import {
   testConnection
 } from './sshHosts.js'
 import { scanProjectDirectories } from './scanner/projectScanner.js'
-import type { LanePrompts, StateRepository, WorkflowPromptFiles } from './storage/stateRepository.js'
+import type {
+  CopiedPromptPaths,
+  CopyLanePrompts,
+  LanePrompts,
+  StateRepository,
+  WorkflowPromptFiles
+} from './storage/stateRepository.js'
 import {
   WARP_LAUNCH_CONFIG_PREFIX,
   WARP_TAB_CONFIG_PREFIX,
@@ -107,6 +113,9 @@ import {
 } from '../src/shared/metricsReport.js'
 import { toPlainJson } from '../src/shared/plainJson.js'
 import {
+  AGENT_PROMPT_FILE_NAME,
+  ORCHESTRATOR_PROMPT_FILE_NAME,
+  SWIMLANE_PROMPT_DIRECTORY,
   availableAgents,
   canRunInBackground,
   homeRelativeRemotePath,
@@ -229,38 +238,49 @@ export const assertScannedProjectPath = (repository: StateRepository, projectPat
 
 const PROMPT_FILE_LABELS: Record<LaneMarkdownKind, string> = { agent: 'Agent', orchestrator: 'Agent Orchestrator' }
 
+const PROMPT_FILE_NAMES: Record<LaneMarkdownKind, string> = {
+  agent: AGENT_PROMPT_FILE_NAME,
+  orchestrator: ORCHESTRATOR_PROMPT_FILE_NAME
+}
+
 const errorCodeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? String(error)
 
+const promptFilePathOf = (lane: SwimLane, kind: LaneMarkdownKind) =>
+  kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
+
+const readLanePrompt = (scanDirectories: string[], projectPath: string, lane: SwimLane, kind: LaneMarkdownKind): string => {
+  const unshareable = (problem: string) => new Error(`Can't publish "${lane.name}": ${problem}`)
+  let promptPath: string
+  try {
+    promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath: promptFilePathOf(lane, kind) })
+  } catch (error) {
+    throw unshareable(error instanceof Error ? error.message : String(error))
+  }
+  if (!isInsideAny(promptPath, scanDirectories)) {
+    throw unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file is outside the scan directories (${promptPath}).`)
+  }
+  if (!existsSync(promptPath)) return ''
+  const realScanDirectories = scanDirectories.map(realPathOrSelf)
+  if (!isInsideAny(realPathOrSelf(promptPath), realScanDirectories)) {
+    throw unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file links outside the scan directories (${promptPath}).`)
+  }
+  try {
+    return readFileSync(promptPath, 'utf8')
+  } catch (error) {
+    throw unshareable(`couldn't read ${promptPath} (${errorCodeOf(error)}).`)
+  }
+}
+
 const readLanePrompts = (scanDirectories: string[], projectPath: string, lane: SwimLane, failWhenUnshareable = false): LanePrompts => {
-  const unshareable = (problem: string) => {
-    if (failWhenUnshareable) throw new Error(`Can't publish "${lane.name}": ${problem}`)
-    return ''
-  }
-  const readMarkdown = (kind: LaneMarkdownKind, filePath: string) => {
-    let promptPath: string
+  const readMarkdown = (kind: LaneMarkdownKind) => {
     try {
-      promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath })
+      return readLanePrompt(scanDirectories, projectPath, lane, kind)
     } catch (error) {
-      return unshareable(error instanceof Error ? error.message : String(error))
-    }
-    if (!isInsideAny(promptPath, scanDirectories)) {
-      return unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file is outside the scan directories (${promptPath}).`)
-    }
-    if (!existsSync(promptPath)) return ''
-    const realScanDirectories = scanDirectories.map(realPathOrSelf)
-    if (!isInsideAny(realPathOrSelf(promptPath), realScanDirectories)) {
-      return unshareable(`its ${PROMPT_FILE_LABELS[kind]} markdown file links outside the scan directories (${promptPath}).`)
-    }
-    try {
-      return readFileSync(promptPath, 'utf8')
-    } catch (error) {
-      return unshareable(`couldn't read ${promptPath} (${errorCodeOf(error)}).`)
+      if (failWhenUnshareable) throw error
+      return ''
     }
   }
-  return {
-    agent: readMarkdown('agent', lane.agentFilePath),
-    orchestrator: readMarkdown('orchestrator', lane.orchestratorFilePath ?? '')
-  }
+  return { agent: readMarkdown('agent'), orchestrator: readMarkdown('orchestrator') }
 }
 
 const wasDroppedByPreVerbatimPublish = (kind: LaneMarkdownKind, prompt: string, lane: SwimLane) =>
@@ -278,8 +298,7 @@ const workflowPromptFiles = (repository: StateRepository, projectPath: string) =
   const createdFolders: string[] = []
 
   const writePrompt = (lane: SwimLane, kind: LaneMarkdownKind, content: string, ownedFolders: Set<string>) => {
-    const filePath = kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
-    const promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath })
+    const promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath: promptFilePathOf(lane, kind) })
     if (!isInsideAny(promptPath, scanDirectories)) throw new Error('Prompt file is outside configured scan directories.')
     const currentPrompt = readLanePrompts(scanDirectories, projectPath, lane)[kind]
     if (currentPrompt === content) return
@@ -337,6 +356,62 @@ const withPromptFiles = <Result>(
     restore()
     throw error
   }
+}
+
+const freePromptCopyFolder = (projectPath: string, laneName: string, workflowName: string) => {
+  const promptDirectory = path.join(path.resolve(projectPath), SWIMLANE_PROMPT_DIRECTORY)
+  const baseName = `${laneFolderName(laneName)}-${laneFolderName(workflowName)}`
+  let folderPath = path.join(promptDirectory, baseName)
+  for (let suffix = 2; existsSync(folderPath); suffix++) {
+    folderPath = path.join(promptDirectory, `${baseName}-${suffix}`)
+  }
+  return folderPath
+}
+
+const lanePromptCopier = (repository: StateRepository, projectPath: string) => {
+  const scanDirectories = scanDirectoriesOf(repository)
+  const createdFolders: string[] = []
+
+  const readCopyable = (lane: SwimLane, kind: LaneMarkdownKind): string | undefined => {
+    try {
+      return readLanePrompt(scanDirectories, projectPath, lane, kind)
+    } catch {
+      return undefined
+    }
+  }
+
+  const copyPrompt = (lane: SwimLane, kind: LaneMarkdownKind, prompt: string | undefined, folderPath: string) => {
+    if (prompt === undefined) return promptFilePathOf(lane, kind)
+    const copyPath = path.join(folderPath, PROMPT_FILE_NAMES[kind])
+    if (prompt) writeFileSync(copyPath, prompt, 'utf8')
+    return copyPath
+  }
+
+  const copyLane = (lane: SwimLane, workflowName: string): CopiedPromptPaths | undefined => {
+    const agentPrompt = readCopyable(lane, 'agent')
+    const orchestratorPrompt = readCopyable(lane, 'orchestrator')
+    if (!agentPrompt && !orchestratorPrompt) return undefined
+    const folderPath = freePromptCopyFolder(projectPath, lane.name, workflowName)
+    const createdFolder = mkdirSync(folderPath, { recursive: true })
+    if (createdFolder) createdFolders.push(createdFolder)
+    return {
+      agentFilePath: copyPrompt(lane, 'agent', agentPrompt, folderPath),
+      orchestratorFilePath: copyPrompt(lane, 'orchestrator', orchestratorPrompt, folderPath)
+    }
+  }
+
+  const copyPrompts: CopyLanePrompts = (lanes, workflowName) => {
+    if (!isInsideAny(projectPath, scanDirectories)) return {}
+    const copies = lanes.map((lane): [string, CopiedPromptPaths | undefined] => [lane.id, copyLane(lane, workflowName)])
+    const copiedLanes = copies.filter((copy): copy is [string, CopiedPromptPaths] => copy[1] !== undefined)
+    return Object.fromEntries(copiedLanes)
+  }
+
+  const removeCopies = () => {
+    for (const folder of createdFolders) rmSync(folder, { recursive: true, force: true })
+  }
+
+  return { copyPrompts, removeCopies }
 }
 
 const pullSharedWorkflowUpdates = (repository: StateRepository, projectPaths: string[]) =>
@@ -700,7 +775,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     'workflow:clone': (payload, { repository }) => {
       const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow clone payload.')
-      return toPlainJson(repository.cloneWorkflow(normalizePath(projectPath), name))
+      const normalized = normalizePath(projectPath)
+      const { copyPrompts, removeCopies } = lanePromptCopier(repository, normalized)
+      try {
+        return toPlainJson(repository.cloneWorkflow(normalized, name, copyPrompts))
+      } catch (error) {
+        removeCopies()
+        throw error
+      }
     },
 
     'workflow:delete': async (payload, { repository }) => {
