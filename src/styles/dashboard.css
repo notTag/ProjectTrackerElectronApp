@@ -16,8 +16,13 @@
     box-shadow 150ms ease;
 }
 
-.project-card:hover {
+.project-card:hover,
+.project-card:focus-visible {
   border-color: var(--color-accent);
+}
+
+.project-card:focus-visible {
+  outline: none;
 }
 
 .project-card.expanded {
