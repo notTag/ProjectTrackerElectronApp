@@ -2540,3 +2540,18 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id='prd'; UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id='prd'; COMMIT;`
 - `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id, branch_name, worktree_path FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';`
 - Moved prd (Product Requirements Document) → Design (Next Lane rule 1: UI element)
+
+## 2026-12-18 — Ticket #297 Design lane (session ec7476db)
+- Stitch generation (project 11619235795664756494) timed out, no screen after ~4 min → in-house HTML mock `Design/t297-no-resize-tooltip.html`, rendered with headless Chrome
+```sql
+SELECT id, lane_id, title, images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=297;
+SELECT substr(images_json,1,400) FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json = CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at = '<now>' WHERE id = '7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND (images_json IS NULL OR images_json IN ('','[]'));  -- Design 1
+SELECT lane_id, typeof(images_json), images_json FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '7b302c9a-a4df-41e6-bd49-2270db43f5f9' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00';  -- Design → In Development
+SELECT lane_id FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';
+PRAGMA integrity_check;
+```
