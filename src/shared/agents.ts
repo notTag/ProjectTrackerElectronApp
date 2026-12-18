@@ -20,6 +20,8 @@ export interface Agent {
   command: string
   headlessArgs: string[]
   promptArgs?: string[]
+  ticketPromptArgs?: string[]
+  autoApprovePromptArgs?: string[]
   headlessPromptArgs?: string[]
   modelArgs?: string[]
   providerArgs?: string[]
@@ -102,6 +104,8 @@ const HERMES_AGENT: Agent = {
   headlessArgs: [],
   headlessPromptArgs: ['-z'],
   promptArgs: ['chat', '-q'],
+  ticketPromptArgs: ['chat', '--oneshot', '-q'],
+  autoApprovePromptArgs: ['chat', '--yolo', '--oneshot', '-q'],
   modelArgs: ['-m'],
   providerArgs: ['--provider'],
   models: ['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5-5', 'openai-codex/gpt-6.3-astra', 'gemini/gemini-4-neon']
@@ -518,10 +522,11 @@ export const ticketShellCommand = (
   agent: Agent = DEFAULT_AGENT,
   context: TicketPromptContext = {},
   model?: string,
-  sessionId?: string
+  sessionId?: string,
+  autoApprove?: boolean
 ): string => {
   const prompt = ticketAgentPrompt(ticket, lane, context)
-  return agentShellCommand(agent, prompt, { model, sessionName: ticketSessionName(ticket, lane), sessionId })
+  return agentShellCommand(agent, prompt, { model, sessionName: ticketSessionName(ticket, lane), sessionId, ticketRun: true, autoApprove })
 }
 
 // Control characters become spaces: a title fed through a terminal escape could
@@ -606,9 +611,24 @@ interface AgentLaunchOptions {
   model?: string
   sessionName?: string
   sessionId?: string
+  ticketRun?: boolean
+  autoApprove?: boolean
 }
 
-export const agentShellCommand = (agent: Agent, prompt: string, { model, sessionName, sessionId }: AgentLaunchOptions = {}): string => {
+export const canAutoApprove = (agent: Agent): boolean => Boolean(agent.autoApprovePromptArgs)
+
+const launchPromptArgs = (agent: Agent, { ticketRun = false, autoApprove = false }: AgentLaunchOptions): string[] => {
+  const autoApprovePromptArgs = autoApprove ? agent.autoApprovePromptArgs : undefined
+  const ticketPromptArgs = ticketRun ? agent.ticketPromptArgs : undefined
+  return autoApprovePromptArgs ?? ticketPromptArgs ?? agent.promptArgs ?? []
+}
+
+export const agentShellCommand = (
+  agent: Agent,
+  prompt: string,
+  launchOptions: AgentLaunchOptions = {}
+): string => {
+  const { model, sessionName, sessionId } = launchOptions
   const modelWords = agentModelWords(agent, model, shellQuote)
   const nameWords = agentSessionNameWords(agent, sessionName, shellQuote)
   const sessionWords = agentSessionWords(agent, sessionId)
@@ -617,7 +637,7 @@ export const agentShellCommand = (agent: Agent, prompt: string, { model, session
     ...modelWords,
     ...nameWords,
     ...sessionWords,
-    ...(agent.promptArgs ?? []),
+    ...launchPromptArgs(agent, launchOptions),
     shellQuote(guardAgainstOptionParsing(prompt))
   ]
   return commandWords.join(' ')

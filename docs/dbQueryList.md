@@ -2285,3 +2285,10 @@ SELECT lane_id FROM tickets WHERE id='aab52992-7a1e-462d-8566-3bf05f6c73e1';
 - `PRAGMA integrity_check;`
 - Pre-merge ownership: `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=291;`
 - Post-merge: `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='in-dev';`, `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593' AND lane_id='in-pr';`, `PRAGMA integrity_check;`, `SELECT lane_id FROM tickets WHERE id='7489c796-7f98-49b0-b831-99db8f3fd593';` — Merge Request Review → In Dev Env after PR #325 merged
+
+### #284 Merge Request Review (session 4443a277)
+- `SELECT agent_run_json, github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=284;` (failed: no such column)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=284;` (ownership check)
+- `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url FROM tickets WHERE id='e77b8255-e008-41e9-b842-aacb19603054';` (already set to PR #315)
+- Isolated test-app DB copy: `SELECT path FROM projects WHERE path LIKE '%pt-test-app%';`, `SELECT id,name FROM swim_lanes WHERE project_path LIKE '%pt-test-app%' ORDER BY position;`, `SELECT path FROM projects WHERE path LIKE '%test-board%';`, `SELECT kind, path FROM user_paths WHERE kind='scan';`, `SELECT id,name FROM swim_lanes WHERE project_path LIKE '%test-board%';`, `SELECT id, number, lane_id FROM tickets WHERE project_path LIKE '%test-board%';`, `SELECT agent_run_json FROM tickets WHERE project_path LIKE '%test-board%';`, `SELECT json_extract(agent_run_json,'$.status'), json_extract(agent_run_json,'$.at') FROM tickets WHERE project_path LIKE '%test-board%';`
