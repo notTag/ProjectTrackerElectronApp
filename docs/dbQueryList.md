@@ -1772,3 +1772,17 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id, move_to_lane_id, instr(description,'Next lane after PRD: Design')>0 FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';`
 - Moved prd → Design (Next Lane rule 1: UX component)
+
+## 2026-12-17 — Ticket #282 Design lane (session 3541484b)
+```sql
+SELECT id, lane_id, title, images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=282;
+SELECT number, images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design %' ORDER BY number DESC LIMIT 1;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json = CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at = '2026-12-18T01:44:27.000Z' WHERE id = 'a8041736-c06f-475e-bf93-cc585f497157' AND (images_json IS NULL OR images_json IN ('','[]'));  -- Design 1 (board focus), Design 2 (dashboard focus)
+SELECT lane_id, typeof(images_json), images_json FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = 'a8041736-c06f-475e-bf93-cc585f497157' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00';  -- Design → In Development
+SELECT lane_id FROM tickets WHERE id='a8041736-c06f-475e-bf93-cc585f497157';
+PRAGMA integrity_check;
+```
