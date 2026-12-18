@@ -57,7 +57,7 @@ export const makeRuleLaneOnly = ({ globalRules, laneRules }: ScopedRules, global
   laneRules: [globalRules[globalIndex], ...laneRules]
 })
 
-export const rulesEditRewritesPrompt =(prompt: string): boolean => {
+export const rulesEditRewritesPrompt = (prompt: string): boolean => {
   const rewrittenPrompt = rulesToPrompt(promptRules(prompt))
   const lines = prompt.split(/\r?\n/)
   const normalizedPrompt = lines.map((line) => line.trimEnd()).join('\n').trim()

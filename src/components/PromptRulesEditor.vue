@@ -17,7 +17,7 @@ const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; save
 
 const laneRules = computed(() => promptRules(props.prompt))
 const savedGlobalRules = ref([...props.globalRules])
-watch(() => props.globalRules, rules => { savedGlobalRules.value = [...rules] })
+watch(() => JSON.stringify(props.globalRules), () => { savedGlobalRules.value = [...props.globalRules] })
 const rulesOf = (group: RuleGroup) => (group === 'global' ? savedGlobalRules.value : laneRules.value)
 const rowsOf = (group: RuleGroup): RuleRow[] => rulesOf(group).map((text, groupIndex) => ({ group, groupIndex, text }))
 const rows = computed(() => [...rowsOf('global'), ...rowsOf('lane')])
@@ -39,8 +39,9 @@ const promptFromRules = (rules: string[]) => rulesToPrompt(keptRules(rules))
 const unsavedGlobalEdit = ref<{ groupIndex: number; text: string } | null>(null)
 function saveGlobalRules(rules: string[]) {
   unsavedGlobalEdit.value = null
-  savedGlobalRules.value = keptRules(rules)
-  emit('saveGlobal', savedGlobalRules.value)
+  const nextGlobalRules = keptRules(rules)
+  savedGlobalRules.value = nextGlobalRules
+  emit('saveGlobal', nextGlobalRules)
 }
 function saveGroup(group: RuleGroup, rules: string[]) {
   if (group === 'global') saveGlobalRules(rules)
