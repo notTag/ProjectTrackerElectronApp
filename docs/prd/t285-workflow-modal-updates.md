@@ -83,3 +83,12 @@ Branch `t285-workflow-modal-updates` · worktree `.worktrees/t285`
 - Switching, saving, deleting, restoring or getting updates for workflows while agents run.
 - Add-from-store and "copy this version" (`WorkflowStoreSection`, `WorkflowHistoryList`) stay blocked while agents run. They also add workflows without switching, but they write prompt files. Unblocking them can be a follow-up ticket.
 - Changing a store entry's origin, forking on Republish, and the Swimlane store.
+
+## Design (Stitch, project `11619235795664756494`)
+- Screens: `d9347840992f4890a6164f8bb25896db` (ticket image "Design 1"), `9f34ff5f1305427c88be1908b039dde3` ("Design 2"). Both are titled `285-workflows-modal-after-clone*`. Stitch's generated chrome is approximate; follow the decisions below, not its pixels.
+- Answers to the design questions:
+  1. Feedback after Create/Clone: both. The new row gets a 2px `accent` outline, a light `accent` tint, a cyan "New" pill, and focus. A muted `font-size-sm` line under it says "Created. Switch to it once agents finish." while `boardRunningItems` is non-empty, and nothing otherwise. A notice toast (existing `toasts.css`, cyan tint) says `Cloned “<name>”. Board stays on <active name>.` (or `Created …`). Highlight and pill clear when the modal closes. Skip the toast's "Show" action unless it's nearly free; the row is already in view.
+  2. Switch tooltip on the new row: nothing new. The existing `workflowTitle` covers the agents-running case.
+  3. Board header: the workflow name button drops the star and keeps its current padding. It reads as plain text, the same as the other filter-row controls.
+- Create/Clone tiles stay as they are and are enabled while agents run. Titles: "Make a new workflow with no lanes, without switching to it" / "Copy the current lanes into a new workflow, without switching to it".
+- "Published Workflows" needs no visual change.
