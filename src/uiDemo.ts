@@ -1,10 +1,9 @@
 import { reactive, ref } from 'vue'
 
-// Live look-tuning knobs for the board. Each control owns one `--ui-*` CSS var on
-// :root; src/styles/ falls back to today's literals, so an unset var changes nothing.
-// localStorage only: these are per-machine look tweaks, deliberately kept out of the DB.
+type ControlScope = 'app' | 'board'
 
 type RangeControl = {
+  scope: ControlScope
   kind: 'range'
   key: string
   label: string
@@ -16,6 +15,7 @@ type RangeControl = {
 }
 
 type ChoiceControl = {
+  scope: ControlScope
   kind: 'choice'
   key: string
   label: string
@@ -27,7 +27,8 @@ type ChoiceControl = {
 export type UiDemoControl = RangeControl | ChoiceControl
 export type UiDemoValues = Record<string, number | string>
 
-const radius = (surface: string, label: string, defaultValue: number): RangeControl => ({
+const radius = (scope: ControlScope, surface: string, label: string, defaultValue: number): RangeControl => ({
+  scope,
   kind: 'range',
   key: `${surface}Radius`,
   label,
@@ -38,7 +39,8 @@ const radius = (surface: string, label: string, defaultValue: number): RangeCont
   unit: 'px'
 })
 
-const alpha = (surface: string, label: string): RangeControl => ({
+const alpha = (scope: ControlScope, surface: string, label: string): RangeControl => ({
+  scope,
   kind: 'range',
   key: `${surface}Alpha`,
   label,
@@ -50,14 +52,15 @@ const alpha = (surface: string, label: string): RangeControl => ({
 })
 
 export const UI_DEMO_CONTROLS: UiDemoControl[] = [
-  radius('lane', 'Swimlane radius', 8),
-  radius('card', 'Ticket card radius', 6),
-  radius('modal', 'Modal radius', 8),
-  radius('button', 'Button radius', 8),
-  alpha('modal', 'Modal opacity %'),
-  alpha('lane', 'Swimlane opacity %'),
-  alpha('card', 'Ticket card opacity %'),
+  radius('board', 'lane', 'Swimlane radius', 8),
+  radius('board', 'card', 'Ticket card radius', 6),
+  radius('app', 'modal', 'Modal radius', 8),
+  radius('app', 'button', 'Button radius', 8),
+  alpha('app', 'modal', 'Modal opacity %'),
+  alpha('board', 'lane', 'Swimlane opacity %'),
+  alpha('board', 'card', 'Ticket card opacity %'),
   {
+    scope: 'board',
     kind: 'range',
     key: 'laneHoverGrow',
     label: 'Swimlane hover grow %',
@@ -68,6 +71,7 @@ export const UI_DEMO_CONTROLS: UiDemoControl[] = [
     unit: ''
   },
   {
+    scope: 'board',
     kind: 'range',
     key: 'cardHoverGrow',
     label: 'Ticket hover grow %',
@@ -78,6 +82,7 @@ export const UI_DEMO_CONTROLS: UiDemoControl[] = [
     unit: ''
   },
   {
+    scope: 'board',
     kind: 'choice',
     key: 'cardTextAlign',
     label: 'Card text justify',
@@ -90,6 +95,7 @@ export const UI_DEMO_CONTROLS: UiDemoControl[] = [
     defaultValue: 'left'
   },
   {
+    scope: 'board',
     kind: 'choice',
     key: 'cardAlignItems',
     label: 'Card content align',
@@ -165,6 +171,6 @@ export const saveUiDemo = () => {
   }
 }
 
-export const resetUiDemo = () => {
-  Object.assign(uiDemoValues, defaultUiDemoValues())
+export const resetUiDemo = (controls: UiDemoControl[]) => {
+  for (const control of controls) uiDemoValues[control.key] = control.defaultValue
 }

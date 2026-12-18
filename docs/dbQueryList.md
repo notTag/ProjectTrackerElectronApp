@@ -2001,3 +2001,39 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - Isolated test-app DB copy: `SELECT path, active_workflow_id FROM projects WHERE path LIKE '%test-board%' OR path LIKE '%pt-test-app%';`, `SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%pt-test-app%';`, `SELECT project_path,name FROM workflows WHERE project_path LIKE '%pt-test-app%';`, `SELECT path FROM projects WHERE path LIKE '%test-board%';`, `SELECT p.active_workflow_id, (SELECT group_concat(name) FROM workflows w WHERE w.project_path=p.path) FROM projects p WHERE path='<test-board>';`
 - Post-merge: `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', pull_request_state='merged', updated_at='<now>' WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7' AND lane_id='in-pr';`, `SELECT lane_id FROM tickets WHERE id='9e17b7f8-75c4-4368-ac13-b4d3ef4ee5d7';`, `PRAGMA integrity_check;` — Merge Request Review → In Dev Env after PR #319 merged
+
+### #278 Idea (session 9dbc0090)
+- `SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=278;`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+```sql
+BEGIN;
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.txt') AS TEXT), branch_name='t278-the-settings-on', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t278', updated_at='2026-12-15T19:48:42.000Z' WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819' AND lane_id='idea';
+UPDATE tickets SET lane_id='prd', updated_at='2026-12-15T19:48:42.000Z' WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819' AND lane_id='idea';
+COMMIT;
+```
+- `SELECT lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`
+- `PRAGMA integrity_check;`
+- Moved idea → prd (Product Requirements Document)
+
+### #278 Product Requirements Document (session 41214b75)
+- `PRAGMA table_info(tickets);`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT lane_id, branch_name, worktree_path, external_links_json, substr(description,-400) FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-development', updated_at='2026-12-15T19:49:23.000Z' WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819' AND lane_id='prd';`
+- `SELECT lane_id FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';`
+- `PRAGMA integrity_check;`
+- PRD already present from Idea lane; no design needed. Moved prd → in-development (In Development)
+
+### #278 In Development — dashboard settings
+
+Live database reads from the workflow evaluations and ticket handoff, followed by the guarded move to Merge Request Review.
+
+```sql
+SELECT id, name, agent_prompt, agent_file_path FROM swim_lanes WHERE project_path = ? AND trim(agent_prompt) != '';
+SELECT count(*) AS stray FROM tickets WHERE number = ? OR project_path LIKE ?;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id, branch_name, worktree_path FROM tickets WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819';
+UPDATE tickets SET lane_id='in-pr', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='f7b37be0-c8dc-4608-ad01-da94191b4819' AND lane_id='in-development' AND branch_name='t278-the-settings-on' RETURNING number, lane_id;
+```
