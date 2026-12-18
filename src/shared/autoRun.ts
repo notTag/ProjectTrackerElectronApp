@@ -25,6 +25,8 @@ export type AutoRunPicks = {
   orchestratorMachine: string
 }
 
+export type AutoRunChoice = AutoRunPicks & { autoApprove: boolean }
+
 export type BoardAutoRunDefaults = Partial<AutoRunPicks>
 
 const AUTO_RUN_DEFAULT_KEYS = [
@@ -388,14 +390,15 @@ export const buildAutoRunLaunch = (
   agent: Agent,
   context: TicketPromptContext,
   useWorktrees: boolean,
-  model?: string
+  model?: string,
+  autoApprove?: boolean
 ): AutoRunLaunchEntry => {
   const { branchName, ticketAsRun } = ticketAsAutoRun(ticket, useWorktrees)
   // Fresh per launch: the CLI refuses a session id that is already in use.
   const sessionId = newAgentSessionId(agent)
   const title = ticketTabTitle(ticket, lane, sessionId)
   const contextWithSession = { ...context, sessionId, tabTitle: title }
-  const command = ticketShellCommand(ticketAsRun, lane, agent, contextWithSession, model, sessionId)
+  const command = ticketShellCommand(ticketAsRun, lane, agent, contextWithSession, model, sessionId, autoApprove)
   const launch = { number: ticket.number, branchName, command, title }
   return { ticket, launch, agentId: agent.id, sessionId }
 }

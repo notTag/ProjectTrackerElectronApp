@@ -9,7 +9,7 @@ import MetricsPanel from '@/components/MetricsPanel.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
 import AutoRunDefaultsSettings from '@/components/board/AutoRunDefaultsSettings.vue'
-import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunPicks } from '@/shared/autoRun'
+import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice, type AutoRunPicks } from '@/shared/autoRun'
 import BoardFilters from '@/components/board/BoardFilters.vue'
 import BoardLanes from '@/components/board/BoardLanes.vue'
 import BoardTitlebar from '@/components/board/BoardTitlebar.vue'
@@ -530,7 +530,7 @@ const machineForRun = (ticket: Ticket, picks: AutoRunPicks) => effectiveMachine(
 
 const remoteHostLabel = (machineRef: string) => (isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined)
 
-const confirmAutoRunLane = async (picks: AutoRunPicks) => {
+const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const lane = autoRunConfirmLane.value
   const split = lane && autoRunConfirmSplit(lane)
   autoRunConfirmRequest.value = null
@@ -609,7 +609,7 @@ const headlessOrchestratorLaunch = async (
 const launchTerminalAutoRun = async (
   lane: SwimLane,
   agent: Agent,
-  picks: AutoRunPicks,
+  picks: AutoRunChoice,
   runnable: Ticket[],
   useWorktrees: boolean
 ) => {
@@ -639,7 +639,7 @@ const launchTerminalAutoRun = async (
       orchestratorHost,
       orchestratorName
     }
-    const launch = buildAutoRunLaunch(ticket, lane, agent, ticketPromptContext, useWorktrees, model)
+    const launch = buildAutoRunLaunch(ticket, lane, agent, ticketPromptContext, useWorktrees, model, picks.autoApprove)
     return launchOnMachine(launch, machine)
   })
   const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
