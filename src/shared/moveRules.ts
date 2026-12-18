@@ -140,8 +140,10 @@ export const completionMoves = (
   const isJustCompleted = (ticket: Ticket) => {
     const previousTicket = previousTicketById.get(ticket.id)
     const gatePassesNow = moveGatePasses(ticket)
-    const gateJustPassed = gatePassesNow && !moveGatePasses(previousTicket)
-    const runCompleted = alsoCompletedIds.includes(ticket.id)
+    const stayedInLane = previousTicket === undefined || previousTicket.laneId === ticket.laneId
+    const gateJustPassed = stayedInLane && gatePassesNow && !moveGatePasses(previousTicket)
+    const runLaneId = ticket.agentRun?.laneId ?? ticket.laneId
+    const runCompleted = alsoCompletedIds.includes(ticket.id) && runLaneId === ticket.laneId
     return gateJustPassed || runCompleted
   }
   const gateJustFailed = (ticket: Ticket) =>

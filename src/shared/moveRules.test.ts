@@ -196,7 +196,15 @@ describe('full auto', () => {
       expect(mergedOnlyMoves.moves).toEqual([])
     })
 
-    it('returns the next board itself when nothing completed', () => {
+    it('never moves a ticket again that already left the lane it completed in', () => {
+    const prdRun = { at: '2026-02-02T00:00:00.000Z', laneId: 'prd', output: '' }
+    const movedByAgent = completed({ laneId: 'dev', moveToLaneId: 'empty', agentRun: prdRun })
+    const before = armed({ laneId: 'prd', agentRun: prdRun })
+    expect(movesBetween(before, movedByAgent, [movedByAgent.id]).moves).toEqual([])
+    expect(movesBetween(before, movedByAgent).moves).toEqual([])
+  })
+
+  it('returns the next board itself when nothing completed', () => {
       const after = boardWith([armed({ title: 'Renamed' })])
       expect(completionMoves(boardWith([armed()]), after).board).toBe(after)
     })
