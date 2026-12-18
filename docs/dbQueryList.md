@@ -1775,3 +1775,13 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;`
 - `SELECT lane_id FROM tickets WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e';`
 - Moved prd → in-development (In Development)
+
+### #289 In Development (session 2b08da6f)
+- `SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=289;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e' AND lane_id='in-development';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='5e0aa576-1f90-4073-8ecd-4c9c037f771e';`
+- `bun run test-app --ticket 5e0aa576-1f90-4073-8ecd-4c9c037f771e` ×4 — script's own `.backup` of the real DB into an isolated userData copy (read-only on the real DB)
+- Moved in-development → in-pr (Merge Request Review)
