@@ -769,6 +769,20 @@ describe('row-level writes', () => {
       expect(reopenedBoard(userDataPath, projectPath).defaultWorkflowId).toBeUndefined()
     })
 
+    it('stores global rules per kind on the project and reads them back after reopening', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = opsBoard(userDataPath)
+
+      repository.setGlobalRules(projectPath, 'agent', ['Log DB queries.'])
+      const board = repository.setGlobalRules(projectPath, 'orchestrator', ['Close finished tabs.']).boards?.[projectPath]
+
+      expect(board?.globalAgentRules).toEqual(['Log DB queries.'])
+      expect(board?.globalOrchestratorRules).toEqual(['Close finished tabs.'])
+      const reopened = reopenedBoard(userDataPath, projectPath)
+      expect(reopened.globalAgentRules).toEqual(['Log DB queries.'])
+      expect(reopened.globalOrchestratorRules).toEqual(['Close finished tabs.'])
+    })
+
     it('keeps the default across workflow switches', () => {
       const userDataPath = freshUserDataPath()
       const { repository, projectPath, opsId } = opsBoard(userDataPath)

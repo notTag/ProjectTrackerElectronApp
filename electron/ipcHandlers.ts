@@ -718,6 +718,14 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(repository.setDefaultWorkflow(normalizePath(projectPath), workflowId))
     },
 
+    'project:set-global-rules': (payload, { repository }) => {
+      const { projectPath, kind, rules } = (payload ?? {}) as { projectPath?: unknown; kind?: unknown; rules?: unknown }
+      const isRuleKind = kind === 'agent' || kind === 'orchestrator'
+      const isRuleList = Array.isArray(rules) && rules.every((rule) => typeof rule === 'string')
+      if (typeof projectPath !== 'string' || !isRuleKind || !isRuleList) throw new Error('Invalid global rules payload.')
+      return toPlainJson(repository.setGlobalRules(normalizePath(projectPath), kind, rules))
+    },
+
     'workflow:rename': (payload, { repository }) => {
       const { projectPath, workflowId, name } = (payload ?? {}) as {
         projectPath?: unknown

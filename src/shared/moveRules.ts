@@ -1,4 +1,5 @@
 import type { SwimLane, Ticket } from './tickets.js'
+import type { LaneMarkdownKind } from './agents.js'
 import { type ProjectBoard, boardLaneById, effectiveNextLaneId, unconditionalNextLaneId, UNASSIGNED_LANE_ID } from './board.js'
 
 // Either toggle is enough: the lane's covers every ticket it runs, the
@@ -30,7 +31,33 @@ export const promptRules = (prompt: string): string[] => {
 export const rulesToPrompt = (rules: string[]): string =>
   rules.map((rule) => (NUMBERED_RULE.test(rule) ? rule : `- ${rule}`)).join('\n')
 
-export const rulesEditRewritesPrompt = (prompt: string): boolean => {
+export const withGlobalRules = (globalRules: string[] | undefined, prompt: string): string => {
+  const globalPrompt = rulesToPrompt(globalRules ?? [])
+  return [globalPrompt, prompt.trim()].filter(Boolean).join('\n')
+}
+
+export const GLOBAL_RULES_FIELD = { agent: 'globalAgentRules', orchestrator: 'globalOrchestratorRules' } as const
+
+export const boardGlobalRules = (board: ProjectBoard, kind: LaneMarkdownKind): string[] => board[GLOBAL_RULES_FIELD[kind]] ?? []
+
+export interface ScopedRules {
+  globalRules: string[]
+  laneRules: string[]
+}
+
+const withoutIndex = (rules: string[], index: number) => rules.filter((_, ruleIndex) => ruleIndex !== index)
+
+export const makeRuleGlobal = ({ globalRules, laneRules }: ScopedRules, laneIndex: number): ScopedRules => ({
+  globalRules: [...globalRules, laneRules[laneIndex]],
+  laneRules: withoutIndex(laneRules, laneIndex)
+})
+
+export const makeRuleLaneOnly = ({ globalRules, laneRules }: ScopedRules, globalIndex: number): ScopedRules => ({
+  globalRules: withoutIndex(globalRules, globalIndex),
+  laneRules: [globalRules[globalIndex], ...laneRules]
+})
+
+export const rulesEditRewritesPrompt =(prompt: string): boolean => {
   const rewrittenPrompt = rulesToPrompt(promptRules(prompt))
   const lines = prompt.split(/\r?\n/)
   const normalizedPrompt = lines.map((line) => line.trimEnd()).join('\n').trim()

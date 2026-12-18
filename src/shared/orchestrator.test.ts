@@ -36,6 +36,7 @@ import {
   laneOrchestratorPrompt,
   laneUsesAppDefaultPrompt,
   orchestratorPromptPatch,
+  orchestratorPromptContext,
   withLaneInstructionsFolded,
   legacyLaneTemplate,
   legacySavedDefaultIsTemplate,
@@ -287,6 +288,21 @@ describe('Auto Run orchestrator', () => {
       const section = laneInstructionsSection('Close fast.')
       expect(laneOrchestratorPrompt(steered, 'Default {{tickets}}')).toBe(`Default {{tickets}}\n\n${section}`)
       expect(laneOrchestratorPrompt({ ...steered, currentAgentOrchestratorPrompt: 'Mine {{tickets}}' }, 'Default')).toBe(`Mine {{tickets}}\n\n${section}`)
+    })
+
+    it('launches board global orchestrator rules ahead of the lane prompt, never the agent ones', () => {
+      const board = { ...createDefaultBoard(), globalAgentRules: ['Agent only.'], globalOrchestratorRules: ['Log every DB query.'] }
+      const boardContext = orchestratorPromptContext(board, '/code/app', { id: 'ghostty', label: 'Ghostty' }, 'Watch {{tickets}}')
+      const launched = orchestratorPrompt(inDev, entries, { ...context('ghostty', 'Ghostty'), globalRules: boardContext.globalRules })
+      expect(launched.startsWith('- Log every DB query.\n')).toBe(true)
+      expect(launched).not.toContain('Agent only.')
+    })
+
+    it('keeps an app-default lane on the default when globals exist', () => {
+      const appDefault = 'Watch {{tickets}}'
+      const shownPrompt = laneOrchestratorPrompt(inDev, appDefault)
+      expect(laneUsesAppDefaultPrompt(inDev)).toBe(true)
+      expect(orchestratorPromptPatch(shownPrompt, appDefault).currentAgentOrchestratorPrompt).toBe('')
     })
 
     it('launches old lane instructions even when the lane prompt has no token', () => {

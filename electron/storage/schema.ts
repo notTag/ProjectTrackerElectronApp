@@ -297,6 +297,8 @@ export const ADDED_COLUMNS = [
   // NULL until the board's first workflow swap or create materializes "Default".
   { table: 'projects', column: 'active_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },
+  { table: 'projects', column: 'global_agent_rules_json', definition: 'TEXT' },
+  { table: 'projects', column: 'global_orchestrator_rules_json', definition: 'TEXT' },
   { table: 'workflows', column: 'store_entry_id', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_at', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_fingerprint', definition: 'TEXT' },
