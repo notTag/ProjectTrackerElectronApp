@@ -1,7 +1,10 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`Auto Run orchestrator > app default prompt > fills the current version to a stable launch prompt 1`] = `
-"- You are the Auto Run orchestrator for the "In Development" lane of project Me/it-s-mine (project id /Users/me/Code/it's-mine).
+"Project: Me/it-s-mine
+Project id: /Users/me/Code/it's-mine
+
+- You are the Auto Run orchestrator for the "In Development" lane of project Me/it-s-mine (project id /Users/me/Code/it's-mine).
 - You report only. Never write to the database, never move tickets, never edit files, never answer or message the ticket agents.
 - Watch this lane, not a fixed list. Launched with:
   - #12 First thing — id ticket-12 — session <id> — tab "12-In-Development-First thing · <id>" — branch t12-first-thing
@@ -61,7 +64,10 @@ Your session name is "12-In-Development". Your orchestrator is "AUTORUN-ORCHESTR
 `;
 
 exports[`Auto Run orchestrator > buildHeadlessOrchestratorLaunch (#238) > words the headless orchestrator prompt by session and run status, never by tab 1`] = `
-"- You are the Auto Run orchestrator for the "In Development" lane of project Me/it-s-mine (project id /code/app).
+"Project: Me/it-s-mine
+Project id: /code/app
+
+- You are the Auto Run orchestrator for the "In Development" lane of project Me/it-s-mine (project id /code/app).
 - You report only. Never write to the database, never move tickets, never edit files, never answer or message the ticket agents.
 - Watch this lane, not a fixed list. Launched with:
   - #12 First thing — id ticket-12 — session "12-In-Development" — branch t12-first-thing

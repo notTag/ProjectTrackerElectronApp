@@ -542,6 +542,9 @@ const filledSavedPrompt = (
   return [filledPrompt, parts.machine].join('\n\n')
 }
 
+const projectIdentityLines = (parts: OrchestratorPromptParts): string =>
+  [`Project: ${parts.projectName}`, `Project id: ${parts.projectPath}`].join('\n')
+
 export const orchestratorPrompt = (
   lane: SwimLane,
   entries: AutoRunLaunchEntry[],
@@ -549,7 +552,8 @@ export const orchestratorPrompt = (
 ): string => {
   const parts = orchestratorPromptParts(lane, entries, context)
   const savedPrompt = withGlobalRules(context.globalRules, laneOrchestratorPrompt(lane, context.appDefaultPrompt))
-  const prompt = filledSavedPrompt(savedPrompt, parts, context)
+  const filledPrompt = filledSavedPrompt(savedPrompt, parts, context)
+  const prompt = [projectIdentityLines(parts), filledPrompt].join('\n\n')
   const filledOrchestratorFileContext = filledMarkdownContext(context.additionalContext, ORCHESTRATOR_PROMPT_TOKENS, parts)
   return withAdditionalContext(prompt, filledOrchestratorFileContext)
 }
