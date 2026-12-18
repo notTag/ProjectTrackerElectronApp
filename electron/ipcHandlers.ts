@@ -248,8 +248,14 @@ const errorCodeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ??
 const promptFilePathOf = (lane: SwimLane, kind: LaneMarkdownKind) =>
   kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
 
-const readLanePrompt = (scanDirectories: string[], projectPath: string, lane: SwimLane, kind: LaneMarkdownKind): string => {
-  const unshareable = (problem: string) => new Error(`Can't publish "${lane.name}": ${problem}`)
+const readLanePrompt = (
+  scanDirectories: string[],
+  projectPath: string,
+  lane: SwimLane,
+  kind: LaneMarkdownKind,
+  action: 'publish' | 'clone' = 'publish'
+): string => {
+  const unshareable = (problem: string) => new Error(`Can't ${action} "${lane.name}": ${problem}`)
   let promptPath: string
   try {
     promptPath = resolveAgentMarkdownPath({ kind, projectPath, laneName: lane.name, filePath: promptFilePathOf(lane, kind) })
@@ -372,16 +378,9 @@ const lanePromptCopier = (repository: StateRepository, projectPath: string) => {
   const scanDirectories = scanDirectoriesOf(repository)
   const createdFolders: string[] = []
 
-  const readCopyable = (lane: SwimLane, kind: LaneMarkdownKind): string | undefined => {
-    try {
-      return readLanePrompt(scanDirectories, projectPath, lane, kind)
-    } catch {
-      return undefined
-    }
-  }
+  const readCopyable = (lane: SwimLane, kind: LaneMarkdownKind) => readLanePrompt(scanDirectories, projectPath, lane, kind, 'clone')
 
-  const copyPrompt = (lane: SwimLane, kind: LaneMarkdownKind, prompt: string | undefined, folderPath: string) => {
-    if (prompt === undefined) return promptFilePathOf(lane, kind)
+  const copyPrompt = (kind: LaneMarkdownKind, prompt: string, folderPath: string) => {
     const copyPath = path.join(folderPath, PROMPT_FILE_NAMES[kind])
     if (prompt) writeFileSync(copyPath, prompt, 'utf8')
     return copyPath
@@ -395,13 +394,12 @@ const lanePromptCopier = (repository: StateRepository, projectPath: string) => {
     const createdFolder = mkdirSync(folderPath, { recursive: true })
     if (createdFolder) createdFolders.push(createdFolder)
     return {
-      agentFilePath: copyPrompt(lane, 'agent', agentPrompt, folderPath),
-      orchestratorFilePath: copyPrompt(lane, 'orchestrator', orchestratorPrompt, folderPath)
+      agentFilePath: copyPrompt('agent', agentPrompt, folderPath),
+      orchestratorFilePath: copyPrompt('orchestrator', orchestratorPrompt, folderPath)
     }
   }
 
   const copyPrompts: CopyLanePrompts = (lanes, workflowName) => {
-    if (!isInsideAny(projectPath, scanDirectories)) return {}
     const copies = lanes.map((lane): [string, CopiedPromptPaths | undefined] => [lane.id, copyLane(lane, workflowName)])
     const copiedLanes = copies.filter((copy): copy is [string, CopiedPromptPaths] => copy[1] !== undefined)
     return Object.fromEntries(copiedLanes)
@@ -775,7 +773,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     'workflow:clone': (payload, { repository }) => {
       const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow clone payload.')
-      const normalized = normalizePath(projectPath)
+      const normalized = assertScannedProjectPath(repository, projectPath)
       const { copyPrompts, removeCopies } = lanePromptCopier(repository, normalized)
       try {
         return toPlainJson(repository.cloneWorkflow(normalized, name, copyPrompts))

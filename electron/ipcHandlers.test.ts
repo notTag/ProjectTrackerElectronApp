@@ -329,8 +329,9 @@ describe('publishing real prompt files (#242)', () => {
 
   it('refuses to publish a prompt file outside the scan directories', () => {
     const outsideFile = path.join(tmpdir(), 'outside-scan-AgentPrompt.md')
-    const { call, sourcePath } = setUp([{ ...devLane, agentFilePath: outsideFile }])
-    const workflowId = cloneWorkflow(call, sourcePath)
+    const { call, repository, sourcePath } = setUp([{ ...devLane, agentFilePath: outsideFile }])
+    repository.saveActiveWorkflow(sourcePath)
+    const workflowId = repository.getState().boards?.[sourcePath].activeWorkflowId ?? ''
 
     expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId })).toThrow(
       `Can't publish "Development": its Agent markdown file is outside the scan directories (${outsideFile}).`
@@ -355,9 +356,9 @@ describe('publishing real prompt files (#242)', () => {
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('refuses to publish an unreadable prompt file', () => {
     const { call, sourcePath } = setUpPrdBoard()
-    const orchestratorFile = path.join(sourcePath, prdLane.orchestratorFilePath ?? '')
-    chmodSync(orchestratorFile, 0)
     const workflowId = cloneWorkflow(call, sourcePath)
+    const orchestratorFile = path.join(sourcePath, 'SwimlaneAgentPrompt', 'Product-Requirements-Document-PRD-Flow', 'AgentOrchestratorPrompt.md')
+    chmodSync(orchestratorFile, 0)
 
     expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId })).toThrow(
       `Can't publish "${prdLane.name}": couldn't read ${orchestratorFile} (EACCES).`
@@ -928,6 +929,17 @@ describe('workflow:clone prompt copies (#295)', () => {
     expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow'))).toBe(false)
     expect(workflowNames()).toEqual(namesBefore)
     expect(readFileSync(laneFile(sourcePath, 'AgentPrompt.md'), 'utf8')).toBe('# Review agent')
+  })
+
+  it('refuses the clone when a prompt file is outside the scan directories', () => {
+    const outsideLane = { ...reviewLane, agentFilePath: '/outside-scan/AgentPrompt.md' }
+    const { call, repository, sourcePath } = setUp([outsideLane])
+    const workflowNames = () => repository.getState().boards?.[sourcePath].workflows?.map((workflow) => workflow.name)
+    const namesBefore = workflowNames()
+
+    expect(() => call('workflow:clone', { projectPath: sourcePath, name: 'Review Flow' })).toThrow(`Can't clone "${reviewLane.name}"`)
+
+    expect(workflowNames()).toEqual(namesBefore)
   })
 
   it('copies nothing when the name is already taken', () => {
