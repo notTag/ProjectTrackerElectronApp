@@ -78,7 +78,24 @@ const V4 = V3.replace(
   'A ticket whose agent messages you ("ticket #<N> (ticket id <id>, project <name>)") joins them too, even if it already left this lane. Match agent messages by ticket id, not #<N>: other projects reuse ticket numbers.'
 )
 
-export const ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS: readonly string[] = [V1, V2, V3, V4]
+// The app can open a second orchestrator for a lane whose orchestrator is
+// still running. Two watchers double every report and race on every tab
+// close, so only the oldest watches; the rest go idle (never exit: the
+// orchestrator must not end itself).
+const DUPLICATE_CHECK = `- Duplicate check: on start, before anything else, and again whenever a ticket agent messages you while you are idle. List this lane's orchestrators, each with its start time:
+  for pid in $(pgrep -a -f -- '--nam[e] {{orchestrator_name}}'); do ps -o pid=,lstart= -p "$pid"; done
+  Your own process is $PPID in that same shell. The oldest one (earliest start, then lowest pid) watches this lane.
+  If that is not you, you are a duplicate: print "Duplicate orchestrator: pid <oldest pid> already watches this lane. Idle; this tab is safe to close.", then go idle.
+  Idle = no polling or wake-ups, no tab closes, no reports: end your turn and wait. The oldest one picks up your tickets with its next ticket query.
+  If the check errors or lists only you, you watch this lane: carry on.
+- Loop:`
+
+const V5 = V4.replace('- Loop:', DUPLICATE_CHECK).replace(
+  "You are this lane's only orchestrator: while your tab is open the app hands later tickets to you instead of opening another.",
+  'While your tab is open the app should hand later tickets to you, but it can open a duplicate: the duplicate check leaves only the oldest watching.'
+)
+
+export const ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS: readonly string[] = [V1, V2, V3, V4, V5]
 
 export const CURRENT_ORCHESTRATOR_DEFAULT_PROMPT = ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS.at(-1)!
 
