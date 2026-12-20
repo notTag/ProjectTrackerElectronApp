@@ -2843,11 +2843,11 @@ describe('workflow store (#204)', () => {
       expect(() => restore('ghost')).toThrow("not in this workflow's history")
 
       sourcePrompts.set('PRD', { agent: '# unpublished', orchestrator: '' })
-      expect(() => restore(first.id)).toThrow('Save or publish')
+      expect(() => restore(first.id)).toThrow('Publish this workflow')
       sourcePrompts.set('PRD', { agent: '# PRD agent v2', orchestrator: '' })
 
       repository.updateSwimLane(sourcePath, 'prd', { outputTarget: 'docs/spec/' })
-      expect(() => restore(first.id)).toThrow('Save or publish')
+      expect(() => restore(first.id)).toThrow('Publish this workflow')
       expect(versionRows(userDataPath)).toHaveLength(2)
     })
 

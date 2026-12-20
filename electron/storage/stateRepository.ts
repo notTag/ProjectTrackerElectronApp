@@ -690,10 +690,6 @@ export class StateRepository {
     }))
   }
 
-  // Live swim_lanes rows are the active workflow's lanes; every lane write also
-  // copies them into its lanes_json. The swap copies once more, so lanes an
-  // outside writer changed are kept too. Tickets are never touched: one whose
-  // lane the target lacks is hidden until it swaps back.
   // The insert trigger only fills a NULL closed_at, so swaps never re-date one.
   activateWorkflow(projectPath: string, workflowId: string): ProjectTrackerState {
     this.transaction(() => {
@@ -1392,6 +1388,7 @@ export class StateRepository {
   ): ProjectTrackerState {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
+      this.autoSaveActiveWorkflow(projectPath)
       const workflow = this.workflowRow(projectPath, workflowId)
       const entryId = asText(workflow.store_entry_id)
       if (!entryId) throw new Error('This workflow is not published.')
@@ -1401,7 +1398,7 @@ export class StateRepository {
       if (summary?.updatePending) throw new Error('The store has a newer version of this workflow. Get the update first.')
       const isActive = workflowId === activeId
       if (this.hasUnpublishedEdits(projectPath, workflow, isActive, promptFiles)) {
-        throw new Error("Save or publish this workflow's edits before restoring.")
+        throw new Error("Publish this workflow's edits before restoring.")
       }
       const restored = this.workflowVersionPayload(versionId)
       const restoredAt = new Date().toISOString()
