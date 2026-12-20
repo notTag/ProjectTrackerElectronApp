@@ -2647,3 +2647,16 @@ PRAGMA integrity_check;
 - `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e' AND lane_id='idea';`  -- Idea → Product Requirements Document
 - `SELECT lane_id FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';`
 - `PRAGMA integrity_check;` (after each write)
+
+### #298 PRD (session dd676c98)
+- `SELECT id, lane_id, move_to_lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=298;` · `PRAGMA table_info(tickets);`
+- `SELECT external_links_json, substr(description,-400) FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';` (#297 PRD-link pattern)
+- `SELECT external_links_json, description FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('85cbe823-60ff-4ab2-9268-6e025800da00','prd');`
+- `SELECT description FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';` (to append PRD link)
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t298-desc.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e' AND lane_id='prd';`  -- Next Lane rule 1 → Design
+- `SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-120) FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';`
+- `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e' AND lane_id='prd';`  -- Product Requirements Document → Design
+- `SELECT lane_id FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';`
+- `PRAGMA integrity_check;` (after each write)
