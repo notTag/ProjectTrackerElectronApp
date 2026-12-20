@@ -756,16 +756,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'workflow:activate': async (payload, { repository }) => {
-      const { projectPath, workflowId, saveFirst } = (payload ?? {}) as {
-        projectPath?: unknown
-        workflowId?: unknown
-        saveFirst?: unknown
-      }
+      const { projectPath, workflowId } = (payload ?? {}) as { projectPath?: unknown; workflowId?: unknown }
       if (typeof projectPath !== 'string' || typeof workflowId !== 'string') throw new Error('Invalid workflow activate payload.')
       const normalized = normalizePath(projectPath)
       const boardHasUpdates = repository.boardsWithWorkflowUpdates().includes(normalized)
       if (boardHasUpdates) await pullSharedWorkflowUpdates(repository, [normalized])
-      const activated = repository.activateWorkflow(normalized, workflowId, saveFirst === true)
+      const activated = repository.activateWorkflow(normalized, workflowId)
       const laneUpdatesWaiting = repository.boardsWithLaneUpdates().includes(normalized)
       if (!laneUpdatesWaiting) return toPlainJson(activated)
       await pullSharedLaneUpdates(repository, [normalized])
@@ -776,12 +772,6 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { projectPath, name } = (payload ?? {}) as { projectPath?: unknown; name?: unknown }
       if (typeof projectPath !== 'string' || typeof name !== 'string') throw new Error('Invalid workflow create payload.')
       return toPlainJson(repository.createEmptyWorkflow(normalizePath(projectPath), name))
-    },
-
-    'workflow:save': (payload, { repository }) => {
-      const { projectPath } = (payload ?? {}) as { projectPath?: unknown }
-      if (typeof projectPath !== 'string') throw new Error('Invalid workflow save payload.')
-      return toPlainJson(repository.saveActiveWorkflow(normalizePath(projectPath)))
     },
 
     'workflow:clone': (payload, { repository }) => {

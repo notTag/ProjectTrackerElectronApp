@@ -178,8 +178,8 @@ describe('ticketTabTitle', () => {
 
 describe('workflowMoveSplit', () => {
   const lane = (id: string) => ({ id, name: id, position: 0, agentPrompt: '' })
-  const ship: WorkflowSummary = { id: 'ship', name: 'Ship', lanes: [lane('qa'), lane('prod')], unsaved: false }
-  const build: WorkflowSummary = { id: 'build', name: 'Build', lanes: [lane('idea'), lane('dev')], unsaved: false }
+  const ship: WorkflowSummary = { id: 'ship', name: 'Ship', lanes: [lane('qa'), lane('prod')] }
+  const build: WorkflowSummary = { id: 'build', name: 'Build', lanes: [lane('idea'), lane('dev')] }
   const board = {
     lanes: build.lanes,
     tickets: [],

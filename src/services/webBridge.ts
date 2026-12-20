@@ -108,10 +108,8 @@ export const webBridge = {
   deleteLane: (projectPath, laneId) => invoke('lane:delete', { projectPath, laneId }),
   lanePromptFolderStatus: (projectPath, laneId) => invoke('lane:prompt-folder-status', { projectPath, laneId }),
   trashLanePromptFolder: (projectPath, laneName) => invoke('lane:trash-prompt-folder', { projectPath, laneName }),
-  activateWorkflow: (projectPath, workflowId, saveFirst) =>
-    invoke('workflow:activate', { projectPath, workflowId, saveFirst }),
+  activateWorkflow: (projectPath, workflowId) => invoke('workflow:activate', { projectPath, workflowId }),
   createEmptyWorkflow: (projectPath, name) => invoke('workflow:createEmpty', { projectPath, name }),
-  saveWorkflow: (projectPath) => invoke('workflow:save', { projectPath }),
   cloneWorkflow: (projectPath, name) => invoke('workflow:clone', { projectPath, name }),
   workflowSummaries: (projectPath) => invoke('workflow:summaries', { projectPath }),
   listLaneStore: () => invoke('lane-store:list'),

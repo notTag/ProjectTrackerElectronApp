@@ -10,7 +10,7 @@ vi.mock('@/services/projectTrackerApi', async () => ({
   projectTrackerApi: (await import('@/stores/projectsApiMock')).api
 }))
 
-const workflow = (id: string, name: string, unsaved = false): WorkflowSummary => ({ id, name, lanes: [], unsaved })
+const workflow = (id: string, name: string): WorkflowSummary => ({ id, name, lanes: [] })
 
 const boardWith = (workflows: WorkflowSummary[]): ProjectTrackerState => {
   const state = stateWithTicketIn('idea')
@@ -28,9 +28,9 @@ describe('adding a workflow', () => {
 
   const seededStore = () => {
     const store = useProjectsStore()
-    const activeWithUnsavedEdits = workflow('default', 'Dev Flow', true)
-    store.state = boardWith([activeWithUnsavedEdits])
-    const added = boardWith([activeWithUnsavedEdits, workflow('hotfix', 'Hotfix')])
+    const active = workflow('default', 'Dev Flow')
+    store.state = boardWith([active])
+    const added = boardWith([active, workflow('hotfix', 'Hotfix')])
     api.createEmptyWorkflow.mockResolvedValue(added)
     api.cloneWorkflow.mockResolvedValue(added)
     store.agentRunning = { 'ticket-1': true }
@@ -40,13 +40,12 @@ describe('adding a workflow', () => {
   it.each([
     ['createEmptyWorkflow', 'Created'],
     ['cloneWorkflow', 'Cloned']
-  ] as const)('%s adds it while agents run, without the unsaved-lanes prompt, and says the board stays put', async (action, verb) => {
+  ] as const)('%s adds it while agents run and says the board stays put', async (action, verb) => {
     const store = seededStore()
 
     await store[action](PROJECT_PATH, 'Hotfix')
 
     expect(api[action]).toHaveBeenCalledWith(PROJECT_PATH, 'Hotfix')
-    expect(store.pendingWorkflowChange).toBeNull()
     expect(store.state.boards?.[PROJECT_PATH].activeWorkflowId).toBe('default')
     expect(store.notice).toBe(`${verb} “Hotfix”. Board stays on Dev Flow.`)
   })

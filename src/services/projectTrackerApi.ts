@@ -103,16 +103,12 @@ export const projectTrackerApi = {
     return bridge().trashLanePromptFolder(projectPath, laneName)
   },
 
-  activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState> {
-    return bridge().activateWorkflow(projectPath, workflowId, saveFirst)
+  activateWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
+    return bridge().activateWorkflow(projectPath, workflowId)
   },
 
   createEmptyWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState> {
     return bridge().createEmptyWorkflow(projectPath, name)
-  },
-
-  saveWorkflow(projectPath: string): Promise<ProjectTrackerState> {
-    return bridge().saveWorkflow(projectPath)
   },
 
   cloneWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState> {

@@ -69,11 +69,10 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('lane:prompt-folder-status', { projectPath, laneId }),
   trashLanePromptFolder: (projectPath: string, laneName: string) =>
     invokePlain('lane:trash-prompt-folder', { projectPath, laneName }),
-  activateWorkflow: (projectPath: string, workflowId: string, saveFirst: boolean) =>
-    invokePlain('workflow:activate', { projectPath, workflowId, saveFirst }),
+  activateWorkflow: (projectPath: string, workflowId: string) =>
+    invokePlain('workflow:activate', { projectPath, workflowId }),
   createEmptyWorkflow: (projectPath: string, name: string) =>
     invokePlain('workflow:createEmpty', { projectPath, name }),
-  saveWorkflow: (projectPath: string) => invokePlain('workflow:save', { projectPath }),
   cloneWorkflow: (projectPath: string, name: string) => invokePlain('workflow:clone', { projectPath, name }),
   workflowSummaries: (projectPath: string) => invokePlain('workflow:summaries', { projectPath }),
   listLaneStore: () => invokePlain('lane-store:list'),

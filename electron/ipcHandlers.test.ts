@@ -249,7 +249,6 @@ describe('workflow-store:* handlers (#204)', () => {
     writeFileSync(ideaPrompt, '# Target idea agent', 'utf8')
 
     call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { name: 'Idea' } })
-    call('workflow:save', { projectPath: sourcePath })
     await new Promise((resolve) => setTimeout(resolve, 2))
     call('workflow-store:publish', { projectPath: sourcePath, workflowId })
     const loaded = (await call('project-state:get')) as State
@@ -348,8 +347,7 @@ describe('publishing real prompt files (#242)', () => {
   it('refuses to publish a prompt file outside the scan directories', () => {
     const outsideFile = path.join(tmpdir(), 'outside-scan-AgentPrompt.md')
     const { call, repository, sourcePath } = setUp([{ ...devLane, agentFilePath: outsideFile }])
-    repository.saveActiveWorkflow(sourcePath)
-    const workflowId = repository.getState().boards?.[sourcePath].activeWorkflowId ?? ''
+    const workflowId = 'default'
 
     expect(() => call('workflow-store:publish', { projectPath: sourcePath, workflowId })).toThrow(
       `Can't publish "Development": its Agent markdown file is outside the scan directories (${outsideFile}).`

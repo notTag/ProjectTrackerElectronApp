@@ -10,12 +10,12 @@ vi.mock('@/services/projectTrackerApi', async () => ({
   projectTrackerApi: (await import('@/stores/projectsApiMock')).api
 }))
 
-const workflow = (id: string, unsaved = false): WorkflowSummary => ({ id, name: id, lanes: [], unsaved })
+const workflow = (id: string): WorkflowSummary => ({ id, name: id, lanes: [] })
 
-const boardState = (options: { defaultWorkflowId?: string; unsaved?: boolean }): ProjectTrackerState => {
+const boardState = (options: { defaultWorkflowId?: string }): ProjectTrackerState => {
   const state = stateWithTicketIn('idea')
   const board = state.boards![PROJECT_PATH]
-  const workflows = [workflow('default', options.unsaved), workflow('hotfix')]
+  const workflows = [workflow('default'), workflow('hotfix')]
   const workflowBoard = { ...board, workflows, activeWorkflowId: 'default', defaultWorkflowId: options.defaultWorkflowId }
   return { ...state, boards: { [PROJECT_PATH]: workflowBoard } }
 }
@@ -33,10 +33,9 @@ describe('openOnDefaultWorkflow', () => {
     mockEntityWrites()
   })
 
-  const seedStore = (options: { defaultWorkflowId?: string; unsaved?: boolean }) => {
+  const seedStore = (options: { defaultWorkflowId?: string }) => {
     const store = useProjectsStore()
     store.state = boardState(options)
-    api.workflowSummaries.mockResolvedValue(store.state.boards![PROJECT_PATH].workflows)
     api.activateWorkflow.mockImplementation(async (_path: string, workflowId: string) => switchedTo(store.state, workflowId))
     return store
   }
@@ -46,7 +45,7 @@ describe('openOnDefaultWorkflow', () => {
 
     await store.openOnDefaultWorkflow(PROJECT_PATH)
 
-    expect(api.activateWorkflow).toHaveBeenCalledWith(PROJECT_PATH, 'hotfix', false)
+    expect(api.activateWorkflow).toHaveBeenCalledWith(PROJECT_PATH, 'hotfix')
     expect(store.state.boards?.[PROJECT_PATH].activeWorkflowId).toBe('hotfix')
   })
 
@@ -67,15 +66,6 @@ describe('openOnDefaultWorkflow', () => {
     expect(store.error).toBeNull()
   })
 
-  it('stays put without prompting when the active workflow has unsaved lane edits', async () => {
-    const store = seedStore({ defaultWorkflowId: 'hotfix', unsaved: true })
-
-    await store.openOnDefaultWorkflow(PROJECT_PATH)
-
-    expect(api.activateWorkflow).not.toHaveBeenCalled()
-    expect(store.pendingWorkflowChange).toBeNull()
-  })
-
   it('keeps a workflow the user picked before the startup pass reaches the board', async () => {
     const store = seedStore({ defaultWorkflowId: 'hotfix' })
 
@@ -83,37 +73,5 @@ describe('openOnDefaultWorkflow', () => {
     await store.openAllOnDefaultWorkflow()
 
     expect(api.activateWorkflow).not.toHaveBeenCalled()
-  })
-
-  it('stays put when the user switches while the summaries load', async () => {
-    const store = seedStore({ defaultWorkflowId: 'hotfix' })
-    api.workflowSummaries.mockImplementation(async () => {
-      store.state = switchedTo(store.state, 'hotfix')
-      return store.state.boards![PROJECT_PATH].workflows
-    })
-
-    await store.openOnDefaultWorkflow(PROJECT_PATH)
-
-    expect(api.activateWorkflow).not.toHaveBeenCalled()
-  })
-})
-
-describe('resolveWorkflowChange', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-  })
-
-  it('refuses Save and switch while agents run, but still allows Discard and switch', async () => {
-    const store = useProjectsStore()
-    vi.spyOn(store, 'boardAgentsRunning').mockReturnValue(true)
-    const apply = vi.fn().mockResolvedValue(true)
-
-    store.pendingWorkflowChange = { projectPath: PROJECT_PATH, workflowName: 'default', apply }
-    expect(await store.resolveWorkflowChange('save')).toBe(false)
-    expect(apply).not.toHaveBeenCalled()
-
-    store.pendingWorkflowChange = { projectPath: PROJECT_PATH, workflowName: 'default', apply }
-    await store.resolveWorkflowChange('discard')
-    expect(apply).toHaveBeenCalledWith(false)
   })
 })
