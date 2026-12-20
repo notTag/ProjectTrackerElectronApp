@@ -820,6 +820,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       return toPlainJson(repository.setGlobalRules(normalizePath(projectPath), kind, rules))
     },
 
+    'project:set-lead-orchestrator-prompt': (payload, { repository }) => {
+      const { projectPath, prompt } = (payload ?? {}) as { projectPath?: unknown; prompt?: unknown }
+      if (typeof projectPath !== 'string' || typeof prompt !== 'string') throw new Error('Invalid Lead orchestrator prompt payload.')
+      return toPlainJson(repository.setLeadOrchestratorPrompt(normalizePath(projectPath), prompt))
+    },
+
     'workflow:rename': (payload, { repository }) => {
       const { projectPath, workflowId, name } = (payload ?? {}) as {
         projectPath?: unknown
@@ -1055,7 +1061,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     // resolved against the runner table, so only a known terminal is launched.
     'lane:auto-run': async (payload, caller) => {
       const { repository } = caller
-      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths } = (payload ?? {}) as {
+      const { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator } = (payload ?? {}) as {
         projectPath?: unknown
         targetId?: unknown
         tickets?: unknown
@@ -1063,11 +1069,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         orchestrator?: unknown
         orchestratorMachine?: unknown
         remotePaths?: unknown
+        leadOrchestrator?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
       if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
+      const leadOrchestratorLaunch = orchestratorTab(leadOrchestrator)
       const orchestratorMachineRef = orchestratorMachine ?? LOCAL_MACHINE
       if (typeof orchestratorMachineRef !== 'string') throw new Error('Invalid Auto Run orchestrator.')
       const isOrchestratorRemote = isRemoteMachine(orchestratorMachineRef)
@@ -1133,10 +1141,10 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         return { command: tabCommandFor(ticket, runDirectories[index], title), title }
       })
       const orchestratorTabs = () => {
-        if (!orchestratorLaunch) return []
-        if (!orchestratorRemoteRun) return [orchestratorLaunch]
+        const launches = [orchestratorLaunch, leadOrchestratorLaunch].filter((launch) => launch !== undefined)
+        if (!orchestratorRemoteRun) return launches
         const orchestratorRoot = ownOrchestratorRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
-        return [remoteTab(orchestratorLaunch, orchestratorRemoteRun.machine, orchestratorRoot)]
+        return launches.map((launch) => remoteTab(launch, orchestratorRemoteRun.machine, orchestratorRoot))
       }
       const allTabs = [...ticketTabs, ...orchestratorTabs()]
       await launchInFrontOf(caller, targetId, () => runCommands(normalized, allTabs))

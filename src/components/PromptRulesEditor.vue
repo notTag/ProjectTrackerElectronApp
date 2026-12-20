@@ -10,8 +10,9 @@ interface RuleRow {
   text: string
 }
 
-const props = withDefaults(defineProps<{ prompt: string; label: string; globalRules?: string[] }>(), {
-  globalRules: () => []
+const props = withDefaults(defineProps<{ prompt: string; label: string; globalRules?: string[]; offersGlobalRules?: boolean }>(), {
+  globalRules: () => [],
+  offersGlobalRules: true
 })
 const emit = defineEmits<{ save: [prompt: string]; draft: [prompt: string]; saveGlobal: [rules: string[]] }>()
 
@@ -182,6 +183,7 @@ function commitOnEnter(event: KeyboardEvent) {
         <div class="graph-rule-controls">
           <button type="button" class="secondary graph-rule-delete" :aria-label="`Delete rule ${index + 1}`" title="Delete rule" @click="deleteRule(row)">×</button>
           <button
+            v-if="offersGlobalRules"
             type="button"
             class="secondary graph-rule-globe"
             :aria-pressed="row.group === 'global'"

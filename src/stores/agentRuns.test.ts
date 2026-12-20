@@ -140,6 +140,44 @@ describe('full auto handoff', () => {
     expect(orchestrator).toBeUndefined()
   })
 
+  describe('Lead orchestrator (#254)', () => {
+    const laneTab = { title: 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94', command: 'orchestrate' }
+    const leadTab = { title: 'AUTORUN-LEAD-ORCHESTRATOR · app#1a5e94', command: 'lead' }
+    const runWithLead = async () => {
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('dev')
+      await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false, laneTab, undefined, {}, leadTab)
+      const [, , , , , , , leadOrchestrator] = api.autoRunLane.mock.calls[0]
+      return { store, leadOrchestrator }
+    }
+
+    it('opens the Lead beside the lane run when none is open', async () => {
+      api.terminalTabsAlive.mockResolvedValue(['gone'])
+
+      const { store, leadOrchestrator } = await runWithLead()
+
+      expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', [leadTab.title])
+      expect(leadOrchestrator).toEqual(leadTab)
+      expect(store.notice).toContain('Opened a Lead orchestrator tab.')
+    })
+
+    it('never opens a second Lead while one is open', async () => {
+      api.terminalTabsAlive.mockResolvedValue(['alive'])
+
+      const { store, leadOrchestrator } = await runWithLead()
+
+      expect(leadOrchestrator).toBeUndefined()
+      expect(store.notice).toContain('The Lead orchestrator was already running.')
+    })
+
+    it('reports a live Lead tab to the Auto Run modal', async () => {
+      api.terminalTabsAlive.mockResolvedValue(['alive'])
+
+      expect(await useProjectsStore().isLeadOrchestratorRunning(PROJECT_PATH, 'iterm2')).toBe(true)
+      expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', [leadTab.title])
+    })
+  })
+
   describe('in a lane that never polls', () => {
     const orchestratorTab = { title: 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94', command: 'orchestrate' }
 

@@ -33,6 +33,9 @@ import {
   isFullAuto,
   joinNotices,
   laneHasAgentWork,
+  leadOrchestratorTabTitle,
+  HEADLESS_AUTO_RUN_ID,
+  LEAD_ORCHESTRATOR_RUN_KEY,
   newAgentSessionId,
   orchestratorAgentChoice,
   orchestratorPromptContext,
@@ -298,6 +301,12 @@ export const originSpaceId = async (): Promise<number | undefined> => {
   return spaceId ?? undefined
 }
 
+const leadOrchestratorNoteFor = (liveness: TabLiveness): string => {
+  if (liveness === 'alive') return ' The Lead orchestrator was already running.'
+  if (liveness === 'unknown') return " Opened a Lead orchestrator tab (couldn't check for an open one)."
+  return ' Opened a Lead orchestrator tab.'
+}
+
 const orchestratorNoteFor = (liveness: TabLiveness, launchedOnMachine: string): string => {
   if (liveness === 'alive') return ' (handed to the lane orchestrator already open)'
   if (liveness === 'unknown') return ` plus an orchestrator tab${launchedOnMachine} (couldn't check for an open one)`
@@ -316,7 +325,8 @@ export async function autoRunLane(
   useWorktrees: boolean,
   orchestrator?: TerminalTab | Promise<TerminalTab>,
   orchestratorMachine: string = LOCAL_MACHINE,
-  remotePaths: Record<string, string> = {}
+  remotePaths: Record<string, string> = {},
+  leadOrchestrator?: TerminalTab
 ): Promise<boolean> {
   const runKey = autoRunKey(path, laneId)
   if (store.autoRunning[runKey]) return false
@@ -359,7 +369,10 @@ export async function autoRunLane(
     const canReuseOrchestrator = runsAllLocal && lane !== undefined
     const orchestratorLiveness = canReuseOrchestrator ? await tabLiveness(targetId, builtOrchestrator?.title) : 'gone'
     const orchestratorLaunch = orchestratorLiveness === 'alive' ? undefined : builtOrchestrator
-    const launchedOrchestratorMachine = orchestratorLaunch ? orchestratorMachine : LOCAL_MACHINE
+    const leadLiveness = canReuseOrchestrator && leadOrchestrator ? await tabLiveness(targetId, leadOrchestrator.title) : 'gone'
+    const leadOrchestratorLaunch = leadLiveness === 'alive' ? undefined : leadOrchestrator
+    const launchesOnOrchestratorMachine = Boolean(orchestratorLaunch || leadOrchestratorLaunch)
+    const launchedOrchestratorMachine = launchesOnOrchestratorMachine ? orchestratorMachine : LOCAL_MACHINE
     const { runDirectories } = await projectTrackerApi.autoRunLane(
       path,
       targetId,
@@ -367,14 +380,16 @@ export async function autoRunLane(
       useWorktrees,
       orchestratorLaunch,
       launchedOrchestratorMachine,
-      remotePaths
+      remotePaths,
+      leadOrchestratorLaunch
     )
     const tabWord = launches.length === 1 ? 'tab' : 'tabs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
     const orchestratorOnMachine = remoteMachinesNote([orchestratorMachine])
     const orchestratorNote = builtOrchestrator ? orchestratorNoteFor(orchestratorLiveness, orchestratorOnMachine) : ''
     const machineNote = remoteMachinesNote(ticketLaunches.map((launch) => launch.machine ?? LOCAL_MACHINE))
-    store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${machineNote}${worktreeNote}.`
+    const leadNote = leadOrchestrator ? leadOrchestratorNoteFor(leadLiveness) : ''
+    store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${machineNote}${worktreeNote}.${leadNote}`
     const withRunIn = (ticket: Ticket, directory: string): Ticket => {
       const launchedRun = runByTicketId.get(ticket.id)
       const runIsOurs = launchedRun !== undefined && isSameRun(ticket, launchedRun)
@@ -443,7 +458,8 @@ export async function autoRunLaneHeadless(
   model: string,
   entries: HeadlessAutoRunEntry[],
   useWorktrees: boolean,
-  orchestrator?: HeadlessOrchestratorLaunch
+  orchestrator?: HeadlessOrchestratorLaunch,
+  leadOrchestrator?: HeadlessOrchestratorLaunch
 ): Promise<boolean> {
   const runKey = autoRunKey(path, laneId)
   if (store.autoRunning[runKey]) return false
@@ -460,7 +476,7 @@ export async function autoRunLaneHeadless(
     const spaceId = await originSpaceId()
     const machines = useMachinesStore()
     const startableMachines = startable.map(({ machine = LOCAL_MACHINE }) => machine)
-    const orchestratorMachines = orchestrator ? [orchestrator.machine] : []
+    const orchestratorMachines = [orchestrator, leadOrchestrator].flatMap((launch) => (launch ? [launch.machine] : []))
     await assertMachinesReachable([...startableMachines, ...orchestratorMachines])
     const cwdByTicketId = new Map<string, string>()
     if (useWorktrees) {
@@ -471,6 +487,7 @@ export async function autoRunLaneHeadless(
       }
     }
     const orchestratorStart = orchestrator ? await headlessOrchestratorStart(store, path, laneId, orchestrator) : undefined
+    const leadStart = leadOrchestrator ? await headlessLeadOrchestratorStart(store, path, leadOrchestrator) : undefined
     const orchestratorFailed = Boolean(orchestratorStart?.failure)
     for (const { ticket, prompt, orchestratorFailedPrompt, sessionName, machine = LOCAL_MACHINE } of startable) {
       const cwd = cwdByTicketId.get(ticket.id)
@@ -483,8 +500,10 @@ export async function autoRunLaneHeadless(
     const machineNote = remoteMachinesNote(startable.map(({ machine = LOCAL_MACHINE }) => machine))
     const orchestratorNote = orchestratorStart?.note ?? ''
     const startedNotice = `Auto Run started ${startable.length} headless ${runWord}${orchestratorNote}${machineNote}${worktreeNote}.`
-    store.notice = joinNotices(startedNotice, skippedNotice)
-    if (orchestratorStart?.failure) store.error = orchestratorStart.failure
+    const leadNote = leadStart?.note ?? ''
+    store.notice = joinNotices(`${startedNotice}${leadNote}`, skippedNotice)
+    const failures = [orchestratorStart?.failure, leadStart?.failure].filter(Boolean)
+    if (failures.length > 0) store.error = failures.join(' ')
     return true
   } catch (error) {
     store.error = error instanceof Error ? error.message : String(error)
@@ -552,6 +571,32 @@ const headlessOrchestratorStart = async (
   const run = await startHeadlessOrchestrator(store, path, laneId, launch)
   if (run.status === 'running') return { note: ' plus a headless orchestrator' }
   return { note: '', failure: `Headless orchestrator did not start: ${run.output}` }
+}
+
+const headlessLeadOrchestratorStart = async (
+  store: ProjectsStore,
+  path: string,
+  launch: HeadlessOrchestratorLaunch
+): Promise<{ note: string; failure?: string }> => {
+  const previousRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
+  try {
+    const alreadyRunning = await isOrchestratorAlive(path, previousRun)
+    if (alreadyRunning) return { note: ' The Lead orchestrator was already running.' }
+  } catch (error) {
+    return { note: '', failure: `Lead orchestrator not started: could not check the one already running: ${errorText(error)}` }
+  }
+  const run = await startHeadlessOrchestrator(store, path, LEAD_ORCHESTRATOR_RUN_KEY, launch)
+  if (run.status === 'running') return { note: ' Started a headless Lead orchestrator.' }
+  return { note: '', failure: `Lead orchestrator did not start: ${run.output}` }
+}
+
+export async function isLeadOrchestratorRunning(store: ProjectsStore, path: string, terminalId: string): Promise<boolean> {
+  if (terminalId === HEADLESS_AUTO_RUN_ID) {
+    const leadRun = store.headlessOrchestratorRun(path, LEAD_ORCHESTRATOR_RUN_KEY)
+    return isOrchestratorAlive(path, leadRun).catch(() => false)
+  }
+  const liveness = await tabLiveness(terminalId, leadOrchestratorTabTitle(path))
+  return liveness === 'alive'
 }
 
 export async function stopHeadlessOrchestrator(store: ProjectsStore, path: string, laneId: string): Promise<void> {

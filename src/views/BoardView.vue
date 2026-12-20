@@ -8,6 +8,7 @@ import MessageBanners from '@/components/MessageBanners.vue'
 import MetricsPanel from '@/components/MetricsPanel.vue'
 import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
 import AutoRunConfirmModal from '@/components/board/AutoRunConfirmModal.vue'
+import LeadOrchestratorSettings from '@/components/board/LeadOrchestratorSettings.vue'
 import AutoRunDefaultsSettings from '@/components/board/AutoRunDefaultsSettings.vue'
 import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice, type AutoRunPicks } from '@/shared/autoRun'
 import BoardFilters from '@/components/board/BoardFilters.vue'
@@ -38,9 +39,11 @@ import {
   buildAutoRunLaunch,
   buildHeadlessAutoRunEntry,
   buildHeadlessOrchestratorLaunch,
+  buildHeadlessLeadOrchestratorLaunch,
+  buildLeadOrchestratorLaunch,
+  leadOrchestratorSavedPrompt,
   canRunInBackground,
   headlessOrchestratorEntries,
-  type AgentChoice,
   type HeadlessAutoRunEntry,
   buildOrchestratorLaunch,
   orchestratorSessionName,
@@ -620,7 +623,7 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
 const launchHeadlessAutoRun = async (
   lane: SwimLane,
   agent: Agent,
-  picks: AutoRunPicks,
+  picks: AutoRunChoice,
   runnable: Ticket[],
   useWorktrees: boolean
 ) => {
@@ -636,8 +639,15 @@ const launchHeadlessAutoRun = async (
     const entry = buildHeadlessAutoRunEntry(ticket, lane, ticketPromptContext, useWorktrees)
     return { ...entry, machine }
   })
-  const orchestrator = orchestratorChoice && (await headlessOrchestratorLaunch(lane, entries, orchestratorChoice, picks))
-  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator)
+  const orchestratorContext = orchestratorChoice && (await headlessOrchestratorContext(lane, entries, picks))
+  const orchestrator =
+    orchestratorContext &&
+    buildHeadlessOrchestratorLaunch(lane, headlessOrchestratorEntries(entries), orchestratorChoice, orchestratorContext, picks.orchestratorMachine)
+  const leadOrchestrator =
+    picks.startsLeadOrchestrator && orchestratorContext
+      ? buildHeadlessLeadOrchestratorLaunch(orchestratorChoice, orchestratorContext, leadOrchestratorSavedPrompt(board.value), picks.orchestratorMachine)
+      : undefined
+  return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator, leadOrchestrator)
 }
 
 const headlessOrchestratorChoice = (agent: Agent, picks: AutoRunPicks) => {
@@ -647,12 +657,7 @@ const headlessOrchestratorChoice = (agent: Agent, picks: AutoRunPicks) => {
   return canRunInBackground(choice.agent) ? choice : undefined
 }
 
-const headlessOrchestratorLaunch = async (
-  lane: SwimLane,
-  entries: HeadlessAutoRunEntry[],
-  choice: AgentChoice,
-  picks: AutoRunPicks
-) => {
+const headlessOrchestratorContext = async (lane: SwimLane, entries: HeadlessAutoRunEntry[], picks: AutoRunPicks) => {
   const boardPath = projectPath.value
   const generatedContext = orchestratorContextFor({ id: HEADLESS_AUTO_RUN_ID, label: 'Headless' })
   const [additionalContext, lanesWithAgentFileText] = await Promise.all([
@@ -662,9 +667,7 @@ const headlessOrchestratorLaunch = async (
   const ticketMachineRefs = entries.map(({ machine = LOCAL_MACHINE }) => machine)
   const ticketHost = ticketMachinesHost(ticketMachineRefs.map(remoteHostLabel))
   const placement = { orchestratorHost: remoteHostLabel(picks.orchestratorMachine), ticketHost }
-  const orchestratorContext = { ...generatedContext, placement, additionalContext, lanesWithAgentFileText }
-  const launchEntries = headlessOrchestratorEntries(entries)
-  return buildHeadlessOrchestratorLaunch(lane, launchEntries, choice, orchestratorContext, picks.orchestratorMachine)
+  return { ...generatedContext, placement, additionalContext, lanesWithAgentFileText }
 }
 
 const launchTerminalAutoRun = async (
@@ -717,6 +720,9 @@ const launchTerminalAutoRun = async (
     orchestratorContext,
     orchestratorChoice.model
   )
+  const leadOrchestrator = picks.startsLeadOrchestrator
+    ? buildLeadOrchestratorLaunch(orchestratorChoice, orchestratorContext, leadOrchestratorSavedPrompt(board.value))
+    : undefined
   return store.autoRunLane(
     boardPath,
     lane.id,
@@ -726,7 +732,8 @@ const launchTerminalAutoRun = async (
     useWorktrees,
     orchestrator,
     picks.orchestratorMachine,
-    remotePaths
+    remotePaths,
+    leadOrchestrator
   )
 }
 </script>
@@ -751,6 +758,9 @@ const launchTerminalAutoRun = async (
     </template>
     <template #autoRun>
       <AutoRunDefaultsSettings />
+    </template>
+    <template #leadOrchestrator>
+      <LeadOrchestratorSettings />
     </template>
     <template #workflows>
       <WorkflowsSettings :project-path="projectPath" />

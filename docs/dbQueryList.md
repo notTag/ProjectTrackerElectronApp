@@ -2679,3 +2679,16 @@ UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '
 SELECT lane_id FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-19 — Ticket #254 In Development (session 02044eb0)
+- App code (new): `UPDATE projects SET lead_orchestrator_prompt = ? WHERE path = ?;` (setLeadOrchestratorPrompt) and `SELECT path, lead_orchestrator_prompt FROM projects WHERE lead_orchestrator_prompt IS NOT NULL AND path IN (<visible projects>);` (board load); column added via the schema migration list: `ALTER TABLE projects ADD COLUMN lead_orchestrator_prompt TEXT;`
+- Generated in the Lead orchestrator prompt (agent runs it read-only): `SELECT number, id, title, lane_id, json_extract(agent_run_json, '$.status') FROM tickets WHERE project_path = '<project>';`
+- Isolated test-app DB copy only (`bun run test-app`, scratch deleted after):
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT kind, path FROM user_paths;
+SELECT lead_orchestrator_prompt FROM projects WHERE path LIKE '%pt-test-app%test-board';
+SELECT id, name, length(agent_prompt), auto_run_terminal_id FROM swim_lanes WHERE project_path='<test-board>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<test-board>';
+SELECT selected_open_in_id FROM app_settings;  -- failed: no such table
+```

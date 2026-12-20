@@ -132,6 +132,7 @@ export const webBridge = {
   deleteWorkflow: (projectPath, workflowId) => invoke('workflow:delete', { projectPath, workflowId }),
   setDefaultWorkflow: (projectPath, workflowId) => invoke('workflow:setDefault', { projectPath, workflowId }),
   setGlobalRules: (projectPath, kind, rules) => invoke('project:set-global-rules', { projectPath, kind, rules }),
+  setLeadOrchestratorPrompt: (projectPath, prompt) => invoke('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
   renameWorkflow: (projectPath, workflowId, name) => invoke('workflow:rename', { projectPath, workflowId, name }),
   updateProject: (path, patch) => invoke('project:update', { path, patch }),
   onExternalChange: (callback) => subscribe('external-change', () => callback()),
@@ -143,8 +144,8 @@ export const webBridge = {
   createProject: (request) => invoke('project:create', request),
   openProjectIn: (projectPath, targetId, command, title, remote) =>
     invoke('project:open-in', { projectPath, targetId, command, title, ...remote }),
-  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths) =>
-    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths }),
+  autoRunLane: (projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator) =>
+    invoke('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator }),
   listMachines: () => invoke('machines:list'),
   saveMachine: (machine) => invoke('machines:save', machine),
   removeMachine: (machineId) => invoke('machines:remove', machineId),
