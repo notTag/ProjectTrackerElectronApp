@@ -2649,3 +2649,18 @@ PRAGMA integrity_check;
 - `SELECT lane_id, branch_name, labels_json, typeof(description), length(description) FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
 - `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
 - `PRAGMA integrity_check;`
+
+### #254 Product Requirements Document (session d823ed4d)
+- `PRAGMA table_info(tickets);`
+- `SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY updated_at DESC LIMIT 2;`
+- `SELECT lane_id, move_to_lane_id, worktree_path, external_links_json FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `SELECT external_links_json, substr(description, -400) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=297;`
+- `SELECT description FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('85cbe823-60ff-4ab2-9268-6e025800da00','prd');`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc2.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, worktree_path, branch_name, typeof(description) FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
