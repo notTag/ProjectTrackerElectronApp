@@ -531,6 +531,14 @@ describe('Auto Run orchestrator', () => {
       expect(terminal).toContain('custom title of t is "<TAB>"')
     })
 
+    it('escapes the tab title backslash first, then double quote, then single quote', () => {
+      for (const terminalId of ['ghostty', 'iterm2', 'terminal']) {
+        const terminalPrompt = orchestratorPrompt(inDev, entries, context(terminalId))
+        expect(terminalPrompt).toContain(String.raw`escaped in this order: \ as \\, then " as \", then ' as '\''`)
+        expect(terminalPrompt).toContain(String.raw`so a "b" \c becomes a \"b\" \\c`)
+      }
+    })
+
     describe('holds a close while the user may be typing in the tab', () => {
       const guarded = (terminalId: string) => orchestratorPrompt(inDev, entries, context(terminalId))
 
