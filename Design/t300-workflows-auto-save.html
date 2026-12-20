@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<!-- #300 Design 1: Settings → Workflows without Save. Lane edits auto-save, unsaved dot and row Publish removed, Publish takes Save's slot in the action row (Solarized Light tokens from DESIGN.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#300 Workflows auto-save</title>
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #E9E2CC;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-header-bg: #EEE8D5; --color-hover: #E4DDC7;
+    --color-destructive: #DC322F;
+    --removed: #B58900;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1440px; height: 900px; font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; color: var(--color-text); background: var(--color-surface); overflow: hidden; }
+  .strip { height: 48px; background: var(--color-header-bg); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; padding: 0 16px; font-weight: 600; }
+  .frames { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 20px 24px 0; }
+  .frame h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }
+  .frame h3.before { color: var(--removed); }
+
+  .panel { display: flex; height: 500px; border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.12); background: var(--color-surface-raised); }
+  .sidebar { width: 136px; flex-shrink: 0; padding: 12px 8px; font-size: 13px; }
+  .sidebar .group { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); margin: 6px 6px 4px; }
+  .sidebar .item { padding: 5px 8px; border-radius: 6px; }
+  .sidebar .item.sel { box-shadow: inset 3px 0 0 var(--color-accent); background: var(--color-hover); font-weight: 600; }
+  .content { flex: 1; background: var(--color-surface-overlay); padding: 16px 18px; position: relative; }
+  .content h2 { margin: 0 0 12px; font-size: 16px; font-weight: 700; }
+  .info { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--color-border); border-radius: 999px; font-size: 10px; color: var(--color-text-muted); vertical-align: 2px; }
+
+  .row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .star { width: 20px; text-align: center; color: var(--color-accent); }
+  .star.off { color: var(--color-text-muted); }
+  .option { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-raised); font-size: 13px; white-space: nowrap; }
+  .option.selected { background: var(--color-accent); color: var(--color-text-on-accent); border-color: var(--color-accent); font-weight: 600; }
+  .option .count { margin-left: auto; font-size: 11px; border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; opacity: .8; }
+  .option .check { margin-left: 4px; }
+  .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--removed); display: inline-block; }
+  .rb { height: 30px; padding: 0 8px; border-radius: 8px; background: var(--color-surface-raised); border: 1px solid var(--color-border); font-size: 12px; display: inline-flex; align-items: center; white-space: nowrap; }
+  .rb.disabled { opacity: .55; }
+  .rb.danger { color: var(--color-destructive); }
+
+  .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 16px; }
+  .tile { position: relative; height: 56px; display: grid; place-items: center; border: 1.5px dashed var(--color-border); border-radius: 8px; background: var(--color-surface-raised); font-weight: 600; color: var(--color-text-muted); }
+  .tile.disabled { opacity: .55; }
+  .tile.hover { border-color: var(--color-accent); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-accent); }
+  .sub { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--color-text-muted); margin: 0 0 6px; }
+  .store { font-size: 12px; color: var(--color-text-muted); }
+
+  .mark { position: absolute; border: 2px solid var(--removed); border-radius: 10px; }
+  .tag { position: absolute; font-size: 11px; font-weight: 700; color: var(--removed); background: var(--color-surface); border: 1px solid var(--removed); border-radius: 999px; padding: 0 7px; white-space: nowrap; }
+  .tooltip { position: absolute; white-space: nowrap; font: 12px -apple-system, system-ui, sans-serif; color: #222; background: #F4F4F4; border: 1px solid #BDBDBD; border-radius: 4px; padding: 2px 7px; box-shadow: 0 2px 6px rgba(0,0,0,.18); z-index: 2; }
+  .cursor { position: absolute; width: 16px; height: 22px; z-index: 3; }
+
+  .spec { margin: 20px 24px 0; background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; padding: 14px 18px; }
+  .spec h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }
+  .notes { font-size: 13px; margin: 0; padding-left: 18px; columns: 2; column-gap: 32px; }
+  .notes li { margin: 3px 0; break-inside: avoid; }
+  code { font: 12px ui-monospace, SFMono-Regular, monospace; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+  <div class="strip">acme-web · Board · ⚙ Settings → Workflows</div>
+
+  <svg width="0" height="0" style="position:absolute">
+    <symbol id="arrow" viewBox="0 0 16 22"><path d="M1 1 L1 17 L5 13 L8 20 L11 19 L8 12 L14 12 Z" fill="#000" stroke="#fff" stroke-width="1.2"/></symbol>
+  </svg>
+
+  <div class="frames">
+    <!-- BEFORE -->
+    <div class="frame">
+      <h3 class="before">Before — Save gates Publish</h3>
+      <div class="panel">
+        <div class="sidebar">
+          <div class="group">Board</div>
+          <div class="item">Display</div>
+          <div class="item sel">Workflows</div>
+          <div class="item">Metrics</div>
+          <div class="group">App</div>
+          <div class="item">UI Settings</div>
+        </div>
+        <div class="content">
+          <h2>Workflows <span class="info">i</span></h2>
+          <div class="row">
+            <span class="star">★</span>
+            <span class="option selected">Development Workflow <span class="dot" style="background:#fff"></span><span class="count">7</span><span class="check">✓</span></span>
+            <span class="rb disabled" style="position:relative">Republish</span>
+            <span class="rb disabled">History</span>
+            <span class="rb">Rename</span>
+          </div>
+          <div class="row">
+            <span class="star off">☆</span>
+            <span class="option">Bug Triage <span class="count">2</span></span>
+            <span class="rb">Publish</span>
+            <span class="rb disabled">History</span>
+            <span class="rb">Rename</span>
+            <span class="rb danger">Delete</span>
+          </div>
+          <div class="actions">
+            <div class="tile">Create</div>
+            <div class="tile">Save</div>
+            <div class="tile">Clone</div>
+          </div>
+          <div class="sub">Workflow Store</div>
+          <div class="store">Development Workflow · v3 · published 12/17/2026</div>
+
+          <div class="tooltip" style="left:296px; top:128px">Save this workflow's lane edits first</div>
+          <div class="mark" style="left:202px; top:62px; width:16px; height:16px; border-radius:999px"></div>
+          <div class="tag" style="left:226px; top:40px">unsaved dot</div>
+          <div class="mark" style="left:271px; top:94px; width:64px; height:34px"></div>
+          <div class="tag" style="left:186px; top:116px">row Publish</div>
+          <div class="mark" style="left:189px; top:137px; width:168px; height:64px"></div>
+          <div class="tag" style="left:232px; top:203px">manual Save</div>
+
+          <div style="position:absolute; left:18px; top:300px; right:18px; background:var(--color-surface-raised); border:1px solid var(--color-border); border-radius:8px; padding:12px 14px; box-shadow:0 16px 36px rgba(0,0,0,.18)">
+            <div style="font-weight:700; margin-bottom:4px">Development Workflow has unsaved lane edits</div>
+            <div style="font-size:12px; color:var(--color-text-muted); margin-bottom:10px">Save them before switching to Bug Triage?</div>
+            <span class="rb" style="background:var(--color-accent); color:#fff; border-color:var(--color-accent)">Save and switch</span>
+            <span class="rb danger">Discard and switch</span>
+            <span class="rb">Cancel</span>
+            <span class="tag" style="position:static; margin-left:8px">switch prompt</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AFTER -->
+    <div class="frame">
+      <h3>After — edits auto-save, Publish in Save's slot</h3>
+      <div class="panel">
+        <div class="sidebar">
+          <div class="group">Board</div>
+          <div class="item">Display</div>
+          <div class="item sel">Workflows</div>
+          <div class="item">Metrics</div>
+          <div class="group">App</div>
+          <div class="item">UI Settings</div>
+        </div>
+        <div class="content">
+          <h2>Workflows <span class="info">i</span></h2>
+          <div class="row">
+            <span class="star">★</span>
+            <span class="option selected">Development Workflow <span class="count">7</span><span class="check">✓</span></span>
+            <span class="rb">History</span>
+            <span class="rb">Rename</span>
+          </div>
+          <div class="row">
+            <span class="star off">☆</span>
+            <span class="option">Bug Triage <span class="count">2</span></span>
+            <span class="rb disabled">History</span>
+            <span class="rb">Rename</span>
+            <span class="rb danger">Delete</span>
+          </div>
+          <div class="actions">
+            <div class="tile">Create</div>
+            <div class="tile hover">Republish</div>
+            <div class="tile">Clone</div>
+          </div>
+          <div class="sub">Workflow Store</div>
+          <div class="store">Development Workflow · v3 · published 12/17/2026</div>
+
+          <svg class="cursor" style="left:262px; top:176px"><use href="#arrow"/></svg>
+          <div class="tooltip" style="left:180px; top:200px">Publishing makes this workflow available to all projects.</div>
+
+          <div style="position:absolute; left:18px; top:300px; right:18px; font-size:12px; border:1px dashed var(--color-border); border-radius:8px; padding:10px 12px">
+            <div style="font-weight:700; margin-bottom:6px; color:var(--color-text)">Blocked states (tile disabled, reason as hover text)</div>
+            <div style="display:flex; gap:10px; align-items:center; margin-bottom:6px">
+              <div class="tile disabled" style="width:120px; height:36px">Publish</div>
+              <span>Add lanes before publishing</span>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center">
+              <div class="tile disabled" style="width:120px; height:36px">Republish</div>
+              <span>The store has a newer version (…). Get the update first.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="spec">
+    <h3>Spec</h3>
+    <ul class="notes">
+      <li>Action row: <b>Create / Publish / Clone</b>. Middle tile publishes the <b>active</b> workflow; label <code>Publish</code> or <code>Republish</code> (has <code>storeEntryId</code>).</li>
+      <li>Tile hover text: “Publishing makes this workflow available to all projects.” Blocked reason overrides it and disables the tile.</li>
+      <li>Same tile style as Create / Clone (dashed dropzone tile); no new styles or colors.</li>
+      <li>Click path unchanged: <code>publish(active)</code> → RepublishChoiceDialog when it applies.</li>
+      <li>Per-row Publish removed. Rows keep Get update / History / Rename / Delete. To publish another workflow, switch to it.</li>
+      <li>Unsaved dot gone everywhere (Settings list, Workflow picker, board filters).</li>
+      <li>Switching workflows swaps immediately; Save / Discard / Cancel prompt deleted.</li>
+      <li>History Restore no longer blocked by unsaved edits.</li>
+    </ul>
+  </div>
+</body>
+</html>

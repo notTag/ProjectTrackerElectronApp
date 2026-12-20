@@ -172,16 +172,6 @@ button.default-star-toggle:focus-visible {
   cursor: not-allowed;
 }
 
-.unsaved-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 6px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  vertical-align: middle;
-}
-
 .workflow-ticket-count {
   margin-left: auto;
   padding: 0 8px;

@@ -13,8 +13,7 @@ const projectPath = seed.snapshot.projects[0].path
 const workflowSummary = (id: string, name: string): WorkflowSummary => ({
   id,
   name,
-  lanes: [{ id: 'idea', name: 'Idea' }],
-  unsaved: false
+  lanes: [{ id: 'idea', name: 'Idea' }]
 })
 
 const mountPickerWithAgentsRunning = () => {

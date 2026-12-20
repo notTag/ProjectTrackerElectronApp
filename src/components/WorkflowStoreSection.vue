@@ -88,7 +88,7 @@ onMounted(() => {
 <template>
   <section class="swimlane-store" aria-labelledby="workflow-store-title">
     <h3 id="workflow-store-title">Published Workflows</h3>
-    <p v-if="entries.length === 0" class="field-hint">No published workflows yet. Use Publish next to a workflow.</p>
+    <p v-if="entries.length === 0" class="field-hint">No published workflows yet. Use Publish above.</p>
     <ul v-else class="swimlane-store-list">
       <li v-for="{ entry, details, pendingAction, addBlocked, confirmBlocked } in rows" :key="entry.id" class="swimlane-store-row">
         <span class="swimlane-store-name" :title="details.tooltip">

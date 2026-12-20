@@ -45,8 +45,7 @@ import {
 const workflowSummary = (id: string, name: string, laneIds: string[]): WorkflowSummary => ({
   id,
   name,
-  lanes: laneIds.map((laneId) => ({ id: laneId, name: laneId })),
-  unsaved: false
+  lanes: laneIds.map((laneId) => ({ id: laneId, name: laneId }))
 })
 
 const ticketIn = (id: string, laneId: string): Ticket => ({
