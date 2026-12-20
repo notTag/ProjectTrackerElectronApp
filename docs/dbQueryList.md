@@ -2683,3 +2683,25 @@ UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='38fee7
 SELECT lane_id FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-19 — Ticket #300 In Development lane (session 5c1c8cd8)
+```sql
+-- isolated test-app copy (scratch userdata), not the live DB
+SELECT version FROM schema_meta;
+SELECT path, active_workflow_id FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name FROM swim_lanes WHERE project_path = '<scratch>/projects/test-board' ORDER BY position;
+SELECT id, name, length(lanes_json) FROM workflows WHERE project_path = '<scratch>/projects/test-board';
+SELECT project_path, count(*) FROM swim_lanes WHERE project_path LIKE '%test-board%' GROUP BY 1;
+SELECT project_path, id, name FROM workflows WHERE project_path LIKE '%test-board%';
+SELECT id, name, instr(lanes_json, 'Edited') > 0 AS has_edit FROM workflows WHERE project_path LIKE '%test-board%';
+SELECT name, instr(lanes_json, 'Idea Edited') > 0 FROM workflow_store WHERE origin_project_path LIKE '%test-board%';
+-- live DB
+SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 300;
+SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name IN ('pull_request_url','pull_request_state','worktree_path','branch_name');
+SELECT pull_request_url, pull_request_state, worktree_path FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/334', pull_request_state = 'open', updated_at = '2026-12-20T03:36:56.000Z' WHERE id = '38fee721-8040-432e-80f3-3b9e5fa44937' AND lane_id = 'in-development';  -- In Development → Merge Request Review
+SELECT lane_id, pull_request_url, pull_request_state FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
+PRAGMA integrity_check;
+```
