@@ -231,7 +231,7 @@ describe('AutoRunConfirmModal Lead orchestrator (#254)', () => {
     expect(box.checked).toBe(true)
     expect(box.disabled).toBe(true)
     expect(sessionsSection(wrapper).text()).toContain('Lead orchestrator already running: AUTORUN-LEAD-ORCHESTRATOR · app#')
-    expect(isLeadOrchestratorRunning).toHaveBeenCalledWith(PROJECT_PATH, 'ghostty')
+    expect(isLeadOrchestratorRunning).toHaveBeenCalledWith(PROJECT_PATH)
     expect((await emittedPicks(wrapper)).startsLeadOrchestrator).toBe(false)
   })
 

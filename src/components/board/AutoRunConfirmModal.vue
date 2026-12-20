@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import ModelField from '@/components/ModelField.vue'
 import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
@@ -82,15 +82,9 @@ const leadNeedsMessageableAgent = computed(() => isHeadless.value && !runsHeadle
 const leadLocked = computed(() => leadAlreadyRunning.value || leadNeedsMessageableAgent.value)
 const leadChecked = computed(() => leadAlreadyRunning.value || (wantsLeadOrchestrator.value && !leadLocked.value))
 
-watch(
-  terminalId,
-  async (checkedTerminalId) => {
-    leadAlreadyRunning.value = false
-    const isRunning = await store.isLeadOrchestratorRunning(projectPath.value, checkedTerminalId)
-    if (terminalId.value === checkedTerminalId) leadAlreadyRunning.value = isRunning
-  },
-  { immediate: true }
-)
+onMounted(async () => {
+  leadAlreadyRunning.value = await store.isLeadOrchestratorRunning(projectPath.value).catch(() => false)
+})
 
 const placementHint = computed(() => {
   const usesWorktrees = autoRunUsesWorktrees(props.lane)

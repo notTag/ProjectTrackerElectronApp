@@ -52,6 +52,7 @@ import {
   leadOrchestratorTabTitle,
   leadOrchestratorSavedPrompt,
   buildLeadOrchestratorLaunch,
+  leadOrchestratorPrompt,
   DEFAULT_LEAD_ORCHESTRATOR_PROMPT,
   isOrchestratorTabTitle,
   steppedOrchestratorPoll
@@ -120,10 +121,20 @@ describe('Auto Run orchestrator', () => {
 
       expect(launch.title).toBe(leadOrchestratorTabTitle(leadContext.projectPath))
       expect(launch.command).toContain('Post a board summary.')
-      expect(launch.command).toContain(`dev — In Development — orchestrator "${orchestratorTabTitle({ name: 'In Development' }, leadContext.projectPath)}"`)
+      expect(launch.command).toContain(`dev — In Development — "${orchestratorTabTitle({ name: 'In Development' }, leadContext.projectPath)}"`)
+      expect(launch.command).toContain('sqlite3 -readonly')
       expect(launch.command).toContain('done — Done — no agent work')
       expect(launch.command).toContain('get name of every tab of every window')
       expect(launch.command).toContain('Never close any tab')
+    })
+
+    it('points a Lead on another machine at the lane orchestrators, not the local ticket DB', () => {
+      const remoteContext = { ...leadContext, placement: { orchestratorHost: 'build-box' } }
+
+      const prompt = leadOrchestratorPrompt(remoteContext, '- Post a board summary.')
+
+      expect(prompt).not.toContain('sqlite3')
+      expect(prompt).toContain("the ticket DB lives on the user's Mac")
     })
   })
 

@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import PromptViewToggle from '@/components/PromptViewToggle.vue'
 import { leadPromptView } from '@/modalWidth'
-import { DEFAULT_LEAD_ORCHESTRATOR_PROMPT, leadOrchestratorSavedPrompt } from '@/shared/projectTypes'
+import {
+  DEFAULT_LEAD_ORCHESTRATOR_PROMPT,
+  LEAD_ORCHESTRATOR_RUN_KEY,
+  leadOrchestratorSavedPrompt
+} from '@/shared/projectTypes'
 import { useBoardContext } from './boardContext'
+import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
 
 const { board, projectPath, store } = useBoardContext()
 
@@ -26,6 +31,8 @@ const save = (prompt: string) => {
 const commitDraft = () => {
   if (draft.value !== savedPrompt.value) save(draft.value)
 }
+
+onBeforeUnmount(commitDraft)
 </script>
 
 <template>
@@ -54,7 +61,7 @@ const commitDraft = () => {
         aria-labelledby="lead-orchestrator-prompt-label"
         class="agent-prompt orchestrator-prompt"
         spellcheck="false"
-        @change="commitDraft"
+        @blur="commitDraft"
       />
     </div>
     <p class="field-hint">
@@ -62,6 +69,7 @@ const commitDraft = () => {
       shell tab recipes, and the app's safety rules. Blank prompt → app default.
     </p>
     <button v-if="!usesAppDefault" type="button" class="secondary" @click="save('')">Reset to default</button>
+    <HeadlessOrchestratorStatus :lane-id="LEAD_ORCHESTRATOR_RUN_KEY" />
   </div>
 </template>
 

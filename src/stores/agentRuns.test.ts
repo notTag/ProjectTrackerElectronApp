@@ -170,11 +170,27 @@ describe('full auto handoff', () => {
       expect(store.notice).toContain('The Lead orchestrator was already running.')
     })
 
-    it('reports a live Lead tab to the Auto Run modal', async () => {
-      api.terminalTabsAlive.mockResolvedValue(['alive'])
+    it('finds a Lead open in another shell than the one picked', async () => {
+      api.terminalTabsAlive.mockImplementation(async (terminalId: string) => [terminalId === 'ghostty' ? 'alive' : 'gone'])
 
-      expect(await useProjectsStore().isLeadOrchestratorRunning(PROJECT_PATH, 'iterm2')).toBe(true)
-      expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', [leadTab.title])
+      const { leadOrchestrator } = await runWithLead()
+
+      expect(leadOrchestrator).toBeUndefined()
+      expect(await useProjectsStore().isLeadOrchestratorRunning(PROJECT_PATH)).toBe(true)
+    })
+
+    it('opens one Lead when two lanes launch at once', async () => {
+      api.terminalTabsAlive.mockResolvedValue(['gone'])
+      const store = useProjectsStore()
+      store.state = stateWithTicketIn('dev')
+
+      await Promise.all([
+        store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false, laneTab, undefined, {}, leadTab),
+        store.autoRunLane(PROJECT_PATH, 'prd', 'iterm2', 'iTerm2', [], false, laneTab, undefined, {}, leadTab)
+      ])
+
+      const leadLaunches = api.autoRunLane.mock.calls.map((call) => call[7]).filter(Boolean)
+      expect(leadLaunches).toHaveLength(1)
     })
   })
 

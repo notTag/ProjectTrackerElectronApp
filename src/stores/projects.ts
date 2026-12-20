@@ -1218,8 +1218,8 @@ export const useProjectsStore = defineStore('projects', {
       return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator, leadOrchestrator)
     },
 
-    isLeadOrchestratorRunning(path: string, terminalId: string): Promise<boolean> {
-      return agentRuns.isLeadOrchestratorRunning(this, path, terminalId)
+    isLeadOrchestratorRunning(path: string): Promise<boolean> {
+      return agentRuns.isLeadOrchestratorRunning(this, path)
     },
 
     placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[], remote?: RemoteTarget): Promise<string[]> {

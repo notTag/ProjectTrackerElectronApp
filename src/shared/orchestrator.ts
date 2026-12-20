@@ -629,26 +629,32 @@ const leadTabListing = (context: OrchestratorPromptContext): string => {
 
 const leadLaneLine = (lane: SwimLane, context: OrchestratorPromptContext, agentFileLaneIds: Set<string>): string => {
   const hasAgentWork = laneHasAgentWork(lane, agentFileLaneIds.has(lane.id))
-  const orchestratorPart = hasAgentWork ? ` — orchestrator "${orchestratorTabTitle(lane, context.projectPath)}"` : ' — no agent work'
+  const orchestratorPart = hasAgentWork ? ` — "${orchestratorTabTitle(lane, context.projectPath)}"` : ' — no agent work'
   return `- ${lane.id} — ${lane.name}${orchestratorPart}`
 }
 
 const leadBoardContext = (context: OrchestratorPromptContext): string => {
   const agentFileLaneIds = new Set(context.lanesWithAgentFileText ?? [])
   const laneLines = context.lanes.map((lane) => leadLaneLine(lane, context, agentFileLaneIds))
-  const boardSql = `SELECT number, id, title, lane_id, json_extract(agent_run_json, '$.status') FROM tickets WHERE project_path = ${sqlStringLiteral(context.projectPath)};`
-  const boardQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(boardSql)}`
   return [
     'Board context (from the app):',
-    `Your session: "${leadOrchestratorTabTitle(context.projectPath)}"`,
-    'Lanes (id — name — lane orchestrator session). A lane orchestrator is reachable only while ListAgents shows it running:',
+    `Your tab: "${leadOrchestratorTabTitle(context.projectPath)}"`,
+    'Lanes (id — name — lane orchestrator tab title, also its session name when its agent takes one). A lane orchestrator is reachable only while ListAgents shows it running; one ListAgents does not show has no session to message:',
     ...laneLines,
     '',
-    'Ticket state (read-only; number, ticket id, title, lane id, run status):',
-    boardQuery,
+    leadTicketStateSource(context),
     '',
     leadTabListing(context)
   ].join('\n')
+}
+
+const leadTicketStateSource = (context: OrchestratorPromptContext): string => {
+  if (orchestratorIsRemote(context.placement)) {
+    return "Ticket state: the ticket DB lives on the user's Mac, not on this machine. Ask the lane orchestrators for their tickets' state."
+  }
+  const boardSql = `SELECT number, id, title, lane_id, json_extract(agent_run_json, '$.status') FROM tickets WHERE project_path = ${sqlStringLiteral(context.projectPath)};`
+  const boardQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(boardSql)}`
+  return ['Ticket state (read-only; number, ticket id, title, lane id, run status):', boardQuery].join('\n')
 }
 
 export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, savedPrompt: string): string => {
