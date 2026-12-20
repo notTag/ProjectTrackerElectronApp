@@ -2636,3 +2636,16 @@ PRAGMA integrity_check;
 - `SELECT id, pull_request_url, pull_request_state FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=297;`
 - `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/331', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';`, `PRAGMA integrity_check;`
 - `bun run test-app --ticket 7b302c9a-a4df-41e6-bd49-2270db43f5f9` — isolated `.backup` copy; lane width pref saved on the copy only by the drag test
+
+### #254 Idea (session 63ba0165)
+- `SELECT * FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `PRAGMA table_info(swim_lanes);`
+- `SELECT count(*), group_concat(number) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='cffece34-be63-4b6f-8a1b-911363e78c72';`
+- `SELECT labels_json, checklist_json, branch_name, worktree_path, substr(description,1,900) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=297;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t254-desc.md') AS TEXT), labels_json='["feature","agents","ui"]', branch_name='t254-add-a-lead', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t254', updated_at='<now>' WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, branch_name, labels_json, typeof(description), length(description) FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `PRAGMA integrity_check;`
