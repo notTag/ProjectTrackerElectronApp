@@ -107,6 +107,7 @@ export interface BoardPreferences {
   // hiddenLaneModalFields (the eye button in that lane's settings).
   hiddenLaneModalFieldsByLane: Record<string, LaneModalField[]>
   hiddenFilterControls: BoardFilterControl[]
+  knownFilterControls?: BoardFilterControl[]
   autoRunDefaults?: BoardAutoRunDefaults
   headlessOrchestrators?: Record<string, HeadlessOrchestratorRun>
 }
@@ -116,6 +117,10 @@ const ALL_CARD_FIELDS = TICKET_CARD_FIELDS.map((field) => field.id)
 const ALL_MODAL_FIELDS = TICKET_MODAL_FIELDS.map((field) => field.id)
 
 const MODAL_FIELDS_HIDDEN_BY_DEFAULT: TicketModalField[] = ['laneTimes']
+
+const ALL_FILTER_CONTROLS = BOARD_FILTER_CONTROLS.map((control) => control.id)
+
+const FILTER_CONTROLS_HIDDEN_BY_DEFAULT: BoardFilterControl[] = ['mine']
 
 // ponytail: the card fields that shipped before knownCardFields was recorded.
 const CARD_FIELDS_BEFORE_TRACKING: TicketCardField[] = [
@@ -136,29 +141,49 @@ export const createDefaultBoardPreferences = (): BoardPreferences => ({
   knownModalFields: [...ALL_MODAL_FIELDS],
   hiddenLaneModalFields: [],
   hiddenLaneModalFieldsByLane: {},
-  hiddenFilterControls: []
+  hiddenFilterControls: [...FILTER_CONTROLS_HIDDEN_BY_DEFAULT],
+  knownFilterControls: [...ALL_FILTER_CONTROLS]
 })
 
-// Spread over the defaults rather than returned as-is, so preferences saved
-// before a field existed read back complete instead of undefined.
-const withNewDefaultHiddenModalFields = (preferences: BoardPreferences, saved: Partial<BoardPreferences>) => {
-  const savedHidden = saved.hiddenModalFields
-  if (!savedHidden) return preferences
-  const knownWhenSaved = saved.knownModalFields ?? []
-  const newlyHidden = MODAL_FIELDS_HIDDEN_BY_DEFAULT.filter(
-    (field) => !knownWhenSaved.includes(field) && !savedHidden.includes(field)
+const hideNewDefaultHidden = <Id>(
+  savedHidden: Id[] | undefined,
+  knownWhenSaved: Id[] | undefined,
+  hiddenByDefault: Id[],
+  allIds: Id[]
+) => {
+  if (!savedHidden) return {}
+  const known = knownWhenSaved ?? []
+  const newlyHidden = hiddenByDefault.filter((id) => !known.includes(id) && !savedHidden.includes(id))
+  return { hidden: [...savedHidden, ...newlyHidden], known: [...allIds] }
+}
+
+const withNewDefaultHidden = (preferences: BoardPreferences, saved: Partial<BoardPreferences>): BoardPreferences => {
+  const modalFields = hideNewDefaultHidden(
+    saved.hiddenModalFields,
+    saved.knownModalFields,
+    MODAL_FIELDS_HIDDEN_BY_DEFAULT,
+    ALL_MODAL_FIELDS
+  )
+  const filterControls = hideNewDefaultHidden(
+    saved.hiddenFilterControls,
+    saved.knownFilterControls,
+    FILTER_CONTROLS_HIDDEN_BY_DEFAULT,
+    ALL_FILTER_CONTROLS
   )
   return {
     ...preferences,
-    hiddenModalFields: [...savedHidden, ...newlyHidden],
-    knownModalFields: [...ALL_MODAL_FIELDS]
+    ...(modalFields.hidden && { hiddenModalFields: modalFields.hidden, knownModalFields: modalFields.known }),
+    ...(filterControls.hidden && {
+      hiddenFilterControls: filterControls.hidden,
+      knownFilterControls: filterControls.known
+    })
   }
 }
 
 export const getBoardPreferences = (state: ProjectTrackerState, projectPath: string): BoardPreferences => {
   const saved = state.boardPreferences?.[projectPath]
   const defaultsFilled = { ...createDefaultBoardPreferences(), ...saved }
-  const preferences = saved ? withNewDefaultHiddenModalFields(defaultsFilled, saved) : defaultsFilled
+  const preferences = saved ? withNewDefaultHidden(defaultsFilled, saved) : defaultsFilled
   if (!saved?.cardFields) return preferences
 
   const knownWhenSaved = saved.knownCardFields ?? CARD_FIELDS_BEFORE_TRACKING

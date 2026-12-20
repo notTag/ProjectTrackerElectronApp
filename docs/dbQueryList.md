@@ -2677,3 +2677,21 @@ UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '
 SELECT lane_id FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';
 PRAGMA integrity_check;
 ```
+
+### #298 In Development (session 53078391)
+```sql
+-- isolated test-app DB copy (bun run test-app), never the live DB
+.tables
+SELECT name FROM pragma_table_info('board_preferences');
+SELECT name FROM pragma_table_info('user_settings');
+SELECT key, substr(value,1,80) FROM user_settings;
+SELECT json_extract(value,'$."<board>".hiddenFilterControls'), json_extract(value,'$."<board>".knownFilterControls') FROM user_settings WHERE key='board_preferences';  -- before ([], null) and after re-show (["mine"]→ after hide, known = all ids)
+SELECT json_type(value,'$."<test-board>"') FROM user_settings WHERE key='board_preferences';  -- no saved prefs
+-- live DB
+SELECT id, lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=298;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e' AND lane_id='in-development';  -- In Development → Merge Request Review
+SELECT lane_id FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';
+PRAGMA integrity_check;
+```
