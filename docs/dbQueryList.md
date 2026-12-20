@@ -2658,3 +2658,11 @@ PRAGMA integrity_check;
 - `BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547' AND lane_id='prd'; UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547' AND lane_id='prd'; COMMIT;`
 - `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547';`
 - Moved prd (Product Requirements Document) → in-development (In Development)
+
+### #299 — In Development (session 141668e2)
+- `SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=299;`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr-url>', updated_at='<now>' WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547' AND lane_id='in-development';`
+- `PRAGMA integrity_check;` · `SELECT lane_id, pull_request_url FROM tickets WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547';`
+- Moved in-development (In Development) → in-pr (Merge Request Review)
