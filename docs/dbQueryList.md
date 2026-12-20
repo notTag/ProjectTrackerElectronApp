@@ -2666,3 +2666,20 @@ UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=st
 SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-120) FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-19 — Ticket #300 Design lane (session ede32037)
+```sql
+SELECT number, images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design %' ORDER BY number DESC LIMIT 2;
+SELECT lane_id, images_json FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
+SELECT id, lane_id, title, images_json, move_to_lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=300;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+PRAGMA table_info(swim_lanes);
+SELECT * FROM swim_lanes WHERE id='85cbe823-60ff-4ab2-9268-6e025800da00';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json = json_array('<attachments>/38fee721-8040-432e-80f3-3b9e5fa44937/5ebb2642-cfec-4b2b-a2dc-33b9328ef70a/Design 1.png'), updated_at='2026-12-20T03:24:38.000Z' WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937' AND (images_json IS NULL OR images_json IN ('','[]'));  -- Design 1
+SELECT lane_id, typeof(images_json), images_json FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';  -- Design → In Development
+SELECT lane_id FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
+PRAGMA integrity_check;
+```
