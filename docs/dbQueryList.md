@@ -2660,3 +2660,20 @@ PRAGMA integrity_check;
 - `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e' AND lane_id='prd';`  -- Product Requirements Document → Design
 - `SELECT lane_id FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';`
 - `PRAGMA integrity_check;` (after each write)
+
+### #298 Design (session b6167e89)
+- Stitch generation (project 11619235795664756494) timed out, no screen created → in-house HTML mock `Design/t298-hide-assigned-to-me.html`, rendered with headless Chrome
+```sql
+SELECT id, lane_id, move_to_lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=298;
+PRAGMA table_info(tickets);
+SELECT images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=297;  -- attachment path pattern
+SELECT images_json, next_lane_rules_json, move_on_complete, full_auto FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json = CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at = '<now>' WHERE id = '47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e' AND (images_json IS NULL OR images_json IN ('','[]'));  -- Design 1
+SELECT lane_id, typeof(images_json), images_json FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = '47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00';  -- Design → In Development
+SELECT lane_id FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';
+PRAGMA integrity_check;
+```
