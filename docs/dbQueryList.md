@@ -2692,3 +2692,12 @@ SELECT id, name, length(agent_prompt), auto_run_terminal_id FROM swim_lanes WHER
 SELECT number, lane_id, title FROM tickets WHERE project_path='<test-board>';
 SELECT selected_open_in_id FROM app_settings;  -- failed: no such table
 ```
+- Real DB, lane move (backup to scratchpad first, deleted after integrity ok):
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 254;
+SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/335', updated_at = '<now>' WHERE id = 'b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2' AND lane_id = 'in-development';  -- In Development → Merge Request Review
+SELECT lane_id, pull_request_url FROM tickets WHERE id = 'b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';
+PRAGMA integrity_check;
+```
