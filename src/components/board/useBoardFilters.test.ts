@@ -118,11 +118,13 @@ describe('useBoardFilters', () => {
     expect(filters.filtersActive.value).toBe(false)
   })
 
-  it('resets the lane pick when the project changes', async () => {
+  it('resets the lane pick and only mine when the project changes', async () => {
     const { filters, projectPath } = setupFilters()
     filters.filterLaneIds.value = ['todo']
+    filters.showOnlyMine.value = true
     projectPath.value = '/project-two'
     await nextTick()
     expect(filters.filterLaneIds.value).toEqual([])
+    expect(filters.showOnlyMine.value).toBe(false)
   })
 })
