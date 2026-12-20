@@ -490,6 +490,10 @@ export const useProjectsStore = defineStore('projects', {
       return this.writeWorkflow(projectPath, () => projectTrackerApi.setGlobalRules(projectPath, kind, rules))
     },
 
+    async setLeadOrchestratorPrompt(projectPath: string, prompt: string) {
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.setLeadOrchestratorPrompt(projectPath, prompt))
+    },
+
     async openOnDefaultWorkflow(projectPath: string) {
       this.markBoardOpened(projectPath)
       const defaultId = this.state.boards?.[projectPath]?.defaultWorkflowId
@@ -1145,7 +1149,8 @@ export const useProjectsStore = defineStore('projects', {
       useWorktrees: boolean,
       orchestrator?: TerminalTab | Promise<TerminalTab>,
       orchestratorMachine?: string,
-      remotePaths?: Record<string, string>
+      remotePaths?: Record<string, string>,
+      leadOrchestrator?: TerminalTab
     ): Promise<boolean> {
       return agentRuns.autoRunLane(
         this,
@@ -1157,7 +1162,8 @@ export const useProjectsStore = defineStore('projects', {
         useWorktrees,
         orchestrator,
         orchestratorMachine,
-        remotePaths
+        remotePaths,
+        leadOrchestrator
       )
     },
 
@@ -1168,9 +1174,14 @@ export const useProjectsStore = defineStore('projects', {
       model: string,
       entries: HeadlessAutoRunEntry[],
       useWorktrees: boolean,
-      orchestrator?: HeadlessOrchestratorLaunch
+      orchestrator?: HeadlessOrchestratorLaunch,
+      leadOrchestrator?: HeadlessOrchestratorLaunch
     ): Promise<boolean> {
-      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator)
+      return agentRuns.autoRunLaneHeadless(this, path, laneId, agentId, model, entries, useWorktrees, orchestrator, leadOrchestrator)
+    },
+
+    isLeadOrchestratorRunning(path: string): Promise<boolean> {
+      return agentRuns.isLeadOrchestratorRunning(this, path)
     },
 
     placeInTicketWorktrees(path: string, entries: HeadlessAutoRunEntry[], remote?: RemoteTarget): Promise<string[]> {

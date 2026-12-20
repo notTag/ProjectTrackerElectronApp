@@ -100,6 +100,8 @@ contextBridge.exposeInMainWorld('projectTracker', {
     invokePlain('workflow:setDefault', { projectPath, workflowId }),
   setGlobalRules: (projectPath: string, kind: LaneMarkdownKind, rules: string[]) =>
     invokePlain('project:set-global-rules', { projectPath, kind, rules }),
+  setLeadOrchestratorPrompt: (projectPath: string, prompt: string) =>
+    invokePlain('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
   renameWorkflow: (projectPath: string, workflowId: string, name: string) =>
     invokePlain('workflow:rename', { projectPath, workflowId, name }),
   updateProject: (path: string, patch: ProjectWritePatch) => invokePlain('project:update', { path, patch }),
@@ -130,9 +132,10 @@ contextBridge.exposeInMainWorld('projectTracker', {
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
     orchestratorMachine?: string,
-    remotePaths?: Record<string, string>
+    remotePaths?: Record<string, string>,
+    leadOrchestrator?: TerminalTab
   ) =>
-    invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths }),
+    invokePlain('lane:auto-run', { projectPath, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator }),
   listMachines: () => invokePlain('machines:list'),
   saveMachine: (machine: Omit<SavedMachine, 'id'> & { id?: string }) => invokePlain('machines:save', machine),
   removeMachine: (machineId: string) => invokePlain('machines:remove', machineId),

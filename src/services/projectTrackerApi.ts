@@ -187,6 +187,10 @@ export const projectTrackerApi = {
     return bridge().setGlobalRules(projectPath, kind, rules)
   },
 
+  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<ProjectTrackerState> {
+    return bridge().setLeadOrchestratorPrompt(projectPath, prompt)
+  },
+
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState> {
     return bridge().renameWorkflow(projectPath, workflowId, name)
   },
@@ -282,9 +286,10 @@ export const projectTrackerApi = {
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
     orchestratorMachine?: string,
-    remotePaths?: Record<string, string>
+    remotePaths?: Record<string, string>,
+    leadOrchestrator?: TerminalTab
   ) {
-    return bridge().autoRunLane(path, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths)
+    return bridge().autoRunLane(path, targetId, tickets, useWorktrees, orchestrator, orchestratorMachine, remotePaths, leadOrchestrator)
   },
 
   prepareTicketWorktrees(path: string, tickets: TicketWorktreeRequest[], remote?: RemoteTarget) {

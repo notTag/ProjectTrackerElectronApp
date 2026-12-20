@@ -17,6 +17,7 @@ export const lanePromptView = reactive<Record<LaneMarkdownKind, 'text' | 'rules'
   agent: 'text',
   orchestrator: 'text'
 })
+export const leadPromptView = ref<'text' | 'rules'>('text')
 export const ticketModalSectionsOpen = reactive<Record<TicketModalSection, boolean>>({
   details: true,
   git: true,

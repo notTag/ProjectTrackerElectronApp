@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
@@ -12,6 +12,7 @@ const PROJECT_PATH = '/code/app'
 const REMOTE_MACHINE = 'pc'
 
 const boardDefaults = ref<BoardAutoRunDefaults>({})
+const isLeadOrchestratorRunning = vi.fn(async () => false)
 
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
@@ -30,7 +31,8 @@ vi.mock('./boardContext', () => ({
     ]),
     autoRunDefaults: boardDefaults,
     openInStore: { selectedId: 'ghostty' },
-    projectPath: computed(() => PROJECT_PATH)
+    projectPath: computed(() => PROJECT_PATH),
+    store: { isLeadOrchestratorRunning }
   })
 }))
 
@@ -186,5 +188,64 @@ describe('AutoRunConfirmModal auto-approve', () => {
 
     expect(autoApproveBox(wrapper)).toBeUndefined()
     expect((await emittedPicks(wrapper)).autoApprove).toBe(false)
+  })
+})
+
+describe('AutoRunConfirmModal Lead orchestrator (#254)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    boardDefaults.value = { agentId: 'claude-code', terminalId: 'ghostty' }
+    isLeadOrchestratorRunning.mockResolvedValue(false)
+  })
+
+  const mountModal = () => mount(AutoRunConfirmModal, { props: { lane, tickets: [ticketWithoutMachine] } })
+  const sessionsSection = (wrapper: ReturnType<typeof mountModal>) => wrapper.find('.auto-run-sessions')
+  const leadBox = (wrapper: ReturnType<typeof mountModal>) =>
+    sessionsSection(wrapper).findAll('label').find((label) => label.text().includes('Start a Lead orchestrator'))!.find('input')
+
+  it('holds the shell picker and the Lead checkbox in a Sessions section, unchecked by default', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+
+    expect(sessionsSection(wrapper).find('.eyebrow').text()).toBe('Sessions')
+    expect(sessionsSection(wrapper).find('select[aria-label="Shell"]').exists()).toBe(true)
+    expect(wrapper.findAll('.auto-run-column select[aria-label="Shell"]')).toHaveLength(0)
+    expect((leadBox(wrapper).element as HTMLInputElement).checked).toBe(false)
+    expect((await emittedPicks(wrapper)).startsLeadOrchestrator).toBe(false)
+  })
+
+  it('asks for a Lead orchestrator when ticked', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+    await leadBox(wrapper).setValue(true)
+
+    expect((await emittedPicks(wrapper)).startsLeadOrchestrator).toBe(true)
+  })
+
+  it('shows a live Lead as checked and disabled, and never asks for a second one', async () => {
+    isLeadOrchestratorRunning.mockResolvedValue(true)
+    const wrapper = mountModal()
+    await flushPromises()
+    const box = leadBox(wrapper).element as HTMLInputElement
+
+    expect(box.checked).toBe(true)
+    expect(box.disabled).toBe(true)
+    expect(sessionsSection(wrapper).text()).toContain('Lead orchestrator already running: AUTORUN-LEAD-ORCHESTRATOR · app#')
+    expect(isLeadOrchestratorRunning).toHaveBeenCalledWith(PROJECT_PATH)
+    expect((await emittedPicks(wrapper)).startsLeadOrchestrator).toBe(false)
+  })
+
+  it('locks the box when headless has no orchestrator agent that can be messaged', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+    await leadBox(wrapper).setValue(true)
+    await sessionsSection(wrapper).find('select[aria-label="Shell"]').setValue('headless')
+    await flushPromises()
+    const box = leadBox(wrapper).element as HTMLInputElement
+
+    expect(box.disabled).toBe(true)
+    expect(box.checked).toBe(false)
+    expect(sessionsSection(wrapper).text()).toContain('Headless needs an orchestrator agent that can be messaged')
+    expect((await emittedPicks(wrapper)).startsLeadOrchestrator).toBe(false)
   })
 })

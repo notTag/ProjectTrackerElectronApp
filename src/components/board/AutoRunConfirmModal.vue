@@ -11,6 +11,7 @@ import {
   effectiveMachine,
   findAgent,
   isRemoteMachine,
+  leadOrchestratorTabTitle,
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
@@ -21,7 +22,7 @@ import { useBoardContext } from './boardContext'
 const props = defineProps<{ lane: SwimLane; tickets: Ticket[] }>()
 const emit = defineEmits<{ close: []; confirm: [choice: AutoRunChoice] }>()
 
-const { agents, autoRunDefaults, openInStore, projectPath } = useBoardContext()
+const { agents, autoRunDefaults, openInStore, projectPath, store } = useBoardContext()
 const machines = useMachinesStore()
 
 const startPicks = autoRunStartPicks(props.lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
@@ -74,6 +75,17 @@ const canRun = computed(() => machinesReady.value && runBlockers.value.length ==
 
 onMounted(() => void machines.loadOnce().catch(() => undefined))
 
+const leadOrchestratorTitle = computed(() => leadOrchestratorTabTitle(projectPath.value))
+const leadAlreadyRunning = ref(false)
+const wantsLeadOrchestrator = ref(false)
+const leadNeedsMessageableAgent = computed(() => isHeadless.value && !runsHeadlessOrchestrator.value)
+const leadLocked = computed(() => leadAlreadyRunning.value || leadNeedsMessageableAgent.value)
+const leadChecked = computed(() => leadAlreadyRunning.value || (wantsLeadOrchestrator.value && !leadLocked.value))
+
+onMounted(async () => {
+  leadAlreadyRunning.value = await store.isLeadOrchestratorRunning(projectPath.value).catch(() => false)
+})
+
 const placementHint = computed(() => {
   const usesWorktrees = autoRunUsesWorktrees(props.lane)
   const onMachine = isRemoteMachine(laneMachine.value) ? ` on ${machines.labelOf(laneMachine.value)}` : ''
@@ -96,7 +108,8 @@ const confirm = () =>
     terminalId: terminalId.value,
     machine: laneMachine.value,
     orchestratorMachine: orchestratorMachine.value,
-    autoApprove: offersAutoApprove.value && autoApprove.value
+    autoApprove: offersAutoApprove.value && autoApprove.value,
+    startsLeadOrchestrator: !leadLocked.value && wantsLeadOrchestrator.value
   })
 </script>
 
@@ -125,19 +138,6 @@ const confirm = () =>
           <ul v-if="ticketOverrides.length" class="field-hint auto-run-machine-overrides">
             <li v-for="override in ticketOverrides" :key="override">{{ override }}</li>
           </ul>
-          <label>
-            Each {{ isHeadless ? 'runs' : 'opens in its own' }}
-            <span class="auto-run-shell">
-              <select v-model="terminalId" aria-label="Shell">
-                <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
-                  {{ terminal.label }}
-                </option>
-                <option :value="HEADLESS_AUTO_RUN_ID">Headless</option>
-              </select>
-              {{ isHeadless ? 'in the background.' : 'tab.' }}
-            </span>
-          </label>
-          <p class="field-hint">{{ placementHint }}</p>
           <label v-if="offersAutoApprove" class="checkbox-label">
             <input v-model="autoApprove" type="checkbox" />
             Run with --yolo: approve every command without asking
@@ -168,6 +168,41 @@ const confirm = () =>
           <p v-if="splitsMachines" class="field-hint">On another machine than the ticket agents, messages may need Remote Control.</p>
         </section>
       </div>
+      <section class="auto-run-sessions">
+        <p class="eyebrow">Sessions</p>
+        <label>
+          Each {{ isHeadless ? 'runs' : 'opens in its own' }}
+          <span class="auto-run-shell">
+            <select v-model="terminalId" aria-label="Shell">
+              <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
+                {{ terminal.label }}
+              </option>
+              <option :value="HEADLESS_AUTO_RUN_ID">Headless</option>
+            </select>
+            {{ isHeadless ? 'in the background.' : 'tab.' }}
+          </span>
+        </label>
+        <p class="field-hint">{{ placementHint }}</p>
+        <label class="checkbox-label">
+          <input
+            type="checkbox"
+            :checked="leadChecked"
+            :disabled="leadLocked"
+            @change="wantsLeadOrchestrator = ($event.target as HTMLInputElement).checked"
+          />
+          Start a Lead orchestrator
+        </label>
+        <p v-if="leadAlreadyRunning" class="field-hint">
+          Lead orchestrator already running: {{ leadOrchestratorTitle }}
+        </p>
+        <p v-else-if="leadNeedsMessageableAgent" class="field-hint">
+          Headless needs an orchestrator agent that can be messaged. Pick one under Orchestrator → Agent.
+        </p>
+        <p v-else class="field-hint">
+          One board-wide session that watches every lane orchestrator. Uses the Orchestrator agent, model and machine.
+          Prompt: Settings → Lead Orchestrator.
+        </p>
+      </section>
       <div class="auto-run-launch-checks">
         <RemotePathField
           v-for="machineRef in remoteMachinesInRun"

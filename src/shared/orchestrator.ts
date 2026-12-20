@@ -30,8 +30,12 @@ export const steppedOrchestratorPoll = (lane: SwimLane, step: -1 | 1): Partial<S
 
 const ORCHESTRATOR_TAB_TITLE_PREFIX = 'AUTORUN-ORCHESTRATOR-'
 
+const LEAD_ORCHESTRATOR_TAB_TITLE_PREFIX = 'AUTORUN-LEAD-ORCHESTRATOR'
+
+const ORCHESTRATOR_TITLE_PREFIXES = [ORCHESTRATOR_TAB_TITLE_PREFIX, LEAD_ORCHESTRATOR_TAB_TITLE_PREFIX]
+
 export const isOrchestratorTabTitle = (title: string | undefined): boolean =>
-  title?.startsWith(ORCHESTRATOR_TAB_TITLE_PREFIX) ?? false
+  ORCHESTRATOR_TITLE_PREFIXES.some((prefix) => title?.startsWith(prefix))
 
 // main drops titles over 200 UTF-16 units; 100 code points stays under that
 // even when every one is a surrogate pair.
@@ -66,6 +70,9 @@ export const orchestratorTabTitle = (lane: Pick<SwimLane, 'name'>, projectPath: 
   const laneSlugRoom = ORCHESTRATOR_TAB_TITLE_MAX_CODE_POINTS - reservedCodePoints
   return `${ORCHESTRATOR_TAB_TITLE_PREFIX}${firstCodePoints(laneSlug, laneSlugRoom)}${projectSuffix}`
 }
+
+export const leadOrchestratorTabTitle = (projectPath: string): string =>
+  `${LEAD_ORCHESTRATOR_TAB_TITLE_PREFIX}${projectTitleSuffix(projectPath)}`
 
 export const orchestratorSessionName = (
   orchestratorAgent: Agent,
@@ -588,6 +595,96 @@ export interface AgentChoice {
   agent: Agent
   model?: string
 }
+
+export const LEAD_ORCHESTRATOR_RUN_KEY = '#lead-orchestrator'
+
+export const DEFAULT_LEAD_ORCHESTRATOR_PROMPT = [
+  '- You are the Lead orchestrator: you watch every lane orchestrator on this board and keep the board moving as a whole.',
+  '- On start, then every 5 minutes (sleep 300), read the board state and check which lane orchestrators are running (ListAgents).',
+  "- When a ticket sits in an agent lane with no running agent, or a handoff stalls for more than 15 minutes, message that lane's orchestrator and ask why.",
+  '- Talk to lane orchestrators, never to ticket agents directly.',
+  '- Keep a short board summary up to date for the user: tickets per lane, blocked tickets, open questions.'
+].join('\n')
+
+export const leadOrchestratorSavedPrompt = (board: Pick<ProjectBoard, 'leadOrchestratorPrompt'>): string =>
+  nonBlankPrompt(board.leadOrchestratorPrompt) || DEFAULT_LEAD_ORCHESTRATOR_PROMPT
+
+const LEAD_SAFETY_RULES = [
+  'Rules from the app (these override the prompt above):',
+  '- Never exit, and never close your own tab or session.',
+  '- Never close any tab: the user may be typing in it. Ask its lane orchestrator instead.',
+  '- Message only the sessions named in this context.',
+  '- The ticket DB is read-only for you: never write it. Ask a lane orchestrator to act.'
+].join('\n')
+
+const HEADLESS_LEAD_NOTE =
+  'Headless run: there are no tabs. You run in the background and stay reachable after your turn ends; ignore any rule to keep your own tab open.'
+
+const leadTabListing = (context: OrchestratorPromptContext): string => {
+  if (context.terminalId === HEADLESS_AUTO_RUN_ID) return HEADLESS_LEAD_NOTE
+  const recipes = TERMINAL_TAB_RECIPES[context.terminalId]
+  if (!recipes || orchestratorIsRemote(context.placement)) return `Tabs in ${context.terminalLabel} can't be listed from here.`
+  return [`Open tab titles in ${context.terminalLabel}:`, recipes.listTabs].join('\n')
+}
+
+const leadLaneLine = (lane: SwimLane, context: OrchestratorPromptContext, agentFileLaneIds: Set<string>): string => {
+  const hasAgentWork = laneHasAgentWork(lane, agentFileLaneIds.has(lane.id))
+  const orchestratorPart = hasAgentWork ? ` — "${orchestratorTabTitle(lane, context.projectPath)}"` : ' — no agent work'
+  return `- ${lane.id} — ${lane.name}${orchestratorPart}`
+}
+
+const leadBoardContext = (context: OrchestratorPromptContext): string => {
+  const agentFileLaneIds = new Set(context.lanesWithAgentFileText ?? [])
+  const laneLines = context.lanes.map((lane) => leadLaneLine(lane, context, agentFileLaneIds))
+  return [
+    'Board context (from the app):',
+    `Your tab: "${leadOrchestratorTabTitle(context.projectPath)}"`,
+    'Lanes (id — name — lane orchestrator tab title, also its session name when its agent takes one). A lane orchestrator is reachable only while ListAgents shows it running; one ListAgents does not show has no session to message:',
+    ...laneLines,
+    '',
+    leadTicketStateSource(context),
+    '',
+    leadTabListing(context)
+  ].join('\n')
+}
+
+const leadTicketStateSource = (context: OrchestratorPromptContext): string => {
+  if (orchestratorIsRemote(context.placement)) {
+    return "Ticket state: the ticket DB lives on the user's Mac, not on this machine. Ask the lane orchestrators for their tickets' state."
+  }
+  const boardSql = `SELECT number, id, title, lane_id, json_extract(agent_run_json, '$.status') FROM tickets WHERE project_path = ${sqlStringLiteral(context.projectPath)};`
+  const boardQuery = `sqlite3 -readonly ${quotedTrackerDatabasePath(context.databasePath)} ${shellQuote(boardSql)}`
+  return ['Ticket state (read-only; number, ticket id, title, lane id, run status):', boardQuery].join('\n')
+}
+
+export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, savedPrompt: string): string => {
+  const projectName = context.projectName || context.projectPath
+  const identity = [`Project: ${projectName}`, `Project id: ${context.projectPath}`].join('\n')
+  return [identity, savedPrompt.trim(), leadBoardContext(context), LEAD_SAFETY_RULES].join('\n\n')
+}
+
+export const buildLeadOrchestratorLaunch = (
+  choice: AgentChoice,
+  context: OrchestratorPromptContext,
+  savedPrompt: string
+): TerminalTab => {
+  const prompt = leadOrchestratorPrompt(context, savedPrompt)
+  const title = leadOrchestratorTabTitle(context.projectPath)
+  return { command: agentShellCommand(choice.agent, prompt, { model: choice.model, sessionName: title }), title }
+}
+
+export const buildHeadlessLeadOrchestratorLaunch = (
+  choice: AgentChoice,
+  context: OrchestratorPromptContext,
+  savedPrompt: string,
+  machine: string
+): HeadlessOrchestratorLaunch => ({
+  agentId: choice.agent.id,
+  model: choice.model,
+  prompt: leadOrchestratorPrompt(context, savedPrompt),
+  sessionName: leadOrchestratorTabTitle(context.projectPath),
+  machine
+})
 
 // No orchestrator agent of its own means "same as the ticket agent", model
 // included unless the lane names one for the orchestrator.

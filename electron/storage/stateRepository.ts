@@ -736,6 +736,11 @@ export class StateRepository {
     return this.getState()
   }
 
+  setLeadOrchestratorPrompt(projectPath: string, prompt: string): ProjectTrackerState {
+    this.run('UPDATE projects SET lead_orchestrator_prompt = ? WHERE path = ?', [prompt, projectPath])
+    return this.getState()
+  }
+
   setDefaultWorkflow(projectPath: string, workflowId: string | null): ProjectTrackerState {
     this.transaction(() => {
       if (workflowId !== null) {
@@ -2004,6 +2009,11 @@ export class StateRepository {
       board.globalAgentRules = parseJson<string[]>(row.global_agent_rules_json, [])
       board.globalOrchestratorRules = parseJson<string[]>(row.global_orchestrator_rules_json, [])
     }
+    const leadPromptRows = this.select(
+      `SELECT path, lead_orchestrator_prompt FROM projects WHERE lead_orchestrator_prompt IS NOT NULL AND path IN (${visibleProjects})`,
+      [this.userId]
+    )
+    for (const row of leadPromptRows) boardFor(String(row.path)).leadOrchestratorPrompt = String(row.lead_orchestrator_prompt)
 
     return boards
   }

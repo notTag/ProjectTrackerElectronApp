@@ -300,6 +300,7 @@ export const ADDED_COLUMNS = [
   { table: 'projects', column: 'default_workflow_id', definition: 'TEXT' },
   { table: 'projects', column: 'global_agent_rules_json', definition: 'TEXT' },
   { table: 'projects', column: 'global_orchestrator_rules_json', definition: 'TEXT' },
+  { table: 'projects', column: 'lead_orchestrator_prompt', definition: 'TEXT' },
   { table: 'workflows', column: 'store_entry_id', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_at', definition: 'TEXT' },
   { table: 'workflows', column: 'synced_fingerprint', definition: 'TEXT' },

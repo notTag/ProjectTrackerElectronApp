@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<!-- #254 Design 1: Auto Run modal gains a Sessions section (shell picker moved in + "Start a Lead orchestrator" checkbox and its states); board Settings gains a Lead Orchestrator section with the Text / Rules prompt editor (Solarized Light tokens from DESIGN.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#254 Lead orchestrator</title>
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --new: #2AA198; --green: #22C55E;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1440px; font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; color: var(--color-text); background: var(--color-surface); padding-bottom: 24px; }
+  .strip { height: 48px; background: var(--color-header-bg); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; padding: 0 16px; font-weight: 600; }
+  .frames { display: grid; grid-template-columns: 640px 1fr; gap: 28px; padding: 20px 24px 0; }
+  .frame-title { margin: 0 0 8px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); font-weight: 600; }
+  .stage { background: rgba(0,0,0,.42); border-radius: 12px; padding: 22px; }
+  .modal { background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; padding: 20px 22px; box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+  .eyebrow { margin: 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); font-weight: 700; }
+  .title { margin: 4px 0 14px; font-size: 17px; font-weight: 600; color: var(--color-text); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  label.f { display: block; font-size: 12px; color: var(--color-text-muted); margin-top: 10px; }
+  .sel { margin-top: 4px; display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 10px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 6px; font-size: 13px; color: var(--color-text); }
+  .sel.inline { display: inline-flex; gap: 18px; margin: 0 6px; vertical-align: middle; }
+  .sel::after { content: "▾"; color: var(--color-text-muted); font-size: 11px; }
+  .sessions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--color-border); position: relative; }
+  .sessions.new { outline: 2px dashed var(--new); outline-offset: 6px; border-radius: 4px; }
+  .tag { position: absolute; right: -2px; top: -12px; font-size: 10px; font-weight: 700; color: #fff; background: var(--new); border-radius: 999px; padding: 1px 7px; letter-spacing: .04em; }
+  .row { margin-top: 8px; font-size: 13px; color: var(--color-text); }
+  .hint { margin: 4px 0 0; font-size: 12px; color: var(--color-text-muted); }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 13px; color: var(--color-text); }
+  .box { flex: none; width: 15px; height: 15px; margin-top: 2px; border: 1px solid var(--color-text-muted); border-radius: 3px; background: var(--color-surface); display: grid; place-items: center; font-size: 11px; color: #fff; }
+  .box.on { background: var(--color-accent); border-color: var(--color-accent); }
+  .disabled { opacity: .55; }
+  .live { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--color-text-muted); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+  .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  .btn { height: 32px; padding: 0 16px; border-radius: 6px; font-size: 13px; display: inline-flex; align-items: center; }
+  .btn.secondary { border: 1px solid var(--color-border); background: var(--color-surface-raised); color: var(--color-text); }
+  .btn.primary { background: var(--color-accent); color: var(--color-text-on-accent); font-weight: 600; }
+  .states { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .state { background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 10px; padding: 12px 14px; }
+  .state .eyebrow { margin-bottom: 4px; }
+  /* Settings */
+  .panel { background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+  .ptitle { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--color-border); font-weight: 600; color: var(--color-text); }
+  .x { width: 26px; height: 26px; border: 1px solid var(--color-border); border-radius: 6px; display: grid; place-items: center; font-size: 12px; }
+  .layout { display: grid; grid-template-columns: 190px 1fr; min-height: 560px; }
+  .side { border-right: 1px solid var(--color-border); padding: 12px 8px; }
+  .side .eyebrow { padding: 8px 8px 4px; }
+  .item { padding: 6px 8px; border-radius: 6px; font-size: 13px; color: var(--color-text); display: flex; gap: 8px; }
+  .item.sel-item { background: var(--color-surface-overlay); font-weight: 600; box-shadow: inset 3px 0 0 var(--color-accent); }
+  .item.newi { outline: 2px dashed var(--new); outline-offset: -2px; }
+  .body { background: var(--color-surface-overlay); padding: 16px 18px; }
+  .body h2 { margin: 0; font-size: 15px; color: var(--color-text); }
+  .fieldhead { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+  .fieldhead span { font-size: 12px; color: var(--color-text-muted); font-weight: 600; }
+  .toggle { display: inline-flex; border: 1px solid var(--color-border); border-radius: 6px; overflow: hidden; }
+  .toggle b { font-weight: 500; font-size: 12px; padding: 3px 12px; background: var(--color-surface-raised); color: var(--color-text); }
+  .toggle b.on { background: var(--color-accent); color: var(--color-text-on-accent); }
+  .rule { display: grid; grid-template-columns: 26px 1fr 26px; gap: 6px; align-items: start; margin-top: 6px; }
+  .rule .h, .rule .d { height: 28px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface-raised); display: grid; place-items: center; font-size: 12px; color: var(--color-text-muted); }
+  .rule .t { min-height: 28px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); padding: 4px 8px; font-size: 13px; color: var(--color-text); }
+  .add { margin-top: 8px; font-size: 12px; color: var(--color-text-muted); border: 1px dashed var(--color-border); border-radius: 6px; padding: 5px 8px; }
+  .ctx { margin-top: 14px; font-size: 12px; color: var(--color-text-muted); }
+  .ctx code, .notes code { font: 11.5px ui-monospace, SFMono-Regular, monospace; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 4px; padding: 0 4px; }
+  .resets { display: flex; justify-content: space-between; margin-top: 14px; font-size: 12px; color: var(--color-text-muted); }
+  .notesbox { margin: 20px 24px 0; background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; padding: 14px 18px; }
+  .notes { font-size: 13px; margin: 6px 0 0; padding-left: 18px; columns: 2; column-gap: 32px; }
+  .notes li { margin: 3px 0; break-inside: avoid; }
+</style>
+</head>
+<body>
+  <div class="strip">electron-app · Board</div>
+  <div class="frames">
+    <div>
+      <p class="frame-title">A · Auto Run modal — new Sessions section</p>
+      <div class="stage">
+        <div class="modal">
+          <p class="eyebrow">Auto Run · In Development</p>
+          <p class="title">Run 2 ticket agents, one per ticket</p>
+          <div class="cols">
+            <div>
+              <p class="eyebrow">Ticket agents</p>
+              <label class="f">Agent<div class="sel">Claude Code</div></label>
+              <label class="f">Model<div class="sel">claude-opus-5-5</div></label>
+              <label class="f">Ticket agents run on<div class="sel">Local</div></label>
+              <div class="check"><span class="box"></span>Run with --yolo: approve every command without asking</div>
+            </div>
+            <div>
+              <p class="eyebrow">Orchestrator</p>
+              <label class="f">Agent<div class="sel">Same as ticket agent</div></label>
+              <label class="f">Model<div class="sel">Same as ticket model</div></label>
+              <label class="f">Machine<div class="sel">Local</div></label>
+            </div>
+          </div>
+          <div class="sessions new">
+            <span class="tag">NEW</span>
+            <p class="eyebrow">Sessions</p>
+            <div class="row">Each opens in its own <span class="sel inline">Warp</span> tab.</div>
+            <p class="hint">Each runs in .worktrees/tN on its own branch, cut from freshly fetched main.</p>
+            <div class="check"><span class="box"></span><div>Start a Lead orchestrator<p class="hint">One board-wide session that watches every lane orchestrator. Uses the Orchestrator agent, model and machine. Prompt: Settings → Lead Orchestrator.</p></div></div>
+          </div>
+          <div class="actions"><span class="btn secondary">Cancel</span><span class="btn primary">Run</span></div>
+        </div>
+      </div>
+      <div class="states">
+        <div class="state">
+          <p class="eyebrow">A2 · Lead already live</p>
+          <div class="check disabled" style="margin-top:6px"><span class="box on">✓</span>Start a Lead orchestrator</div>
+          <p class="hint"><span class="live"><span class="dot"></span>Lead orchestrator already running</span> — <code style="font-size:11px">AUTORUN-LEAD-ORCHESTRATOR · electron-app#3f9a</code></p>
+        </div>
+        <div class="state">
+          <p class="eyebrow">A3 · Headless, agent can't be messaged</p>
+          <div class="row" style="margin-top:6px">Each runs <span class="sel inline">Headless</span> in the background.</div>
+          <div class="check disabled"><span class="box"></span>Start a Lead orchestrator</div>
+          <p class="hint">Headless needs an orchestrator agent that can be messaged. Pick one under Orchestrator → Agent.</p>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="frame-title">B · Board Settings — Lead Orchestrator section</p>
+      <div class="panel">
+        <div class="ptitle"><span>⚙ Settings</span><span class="x">✕</span></div>
+        <div class="layout">
+          <div class="side">
+            <p class="eyebrow">Board</p>
+            <div class="item">👁 Display</div>
+            <div class="item">📊 Metrics</div>
+            <div class="item">▶ Auto-Run</div>
+            <div class="item sel-item newi">🧭 Lead Orchestrator</div>
+            <div class="item">🔀 Workflows</div>
+            <p class="eyebrow">App</p>
+            <div class="item">🎨 UI Settings</div>
+            <p class="eyebrow">This machine</p>
+            <div class="item">🖥 Machine</div>
+          </div>
+          <div class="body">
+            <h2>Lead Orchestrator</h2>
+            <p class="hint">One session per board, started from the Auto Run modal. It coordinates the lane orchestrators; this prompt says how. Synced with the board.</p>
+            <div class="fieldhead"><span>Lead orchestrator prompt</span><span class="toggle"><b>Text</b><b class="on">Rules</b></span></div>
+            <div class="rule"><span class="h">☰</span><span class="t">Watch every lane orchestrator named in your context; message them, never their ticket tabs.</span><span class="d">×</span></div>
+            <div class="rule"><span class="h">☰</span><span class="t">When a handoff stalls more than 15 minutes, ask the lane orchestrator why and report it to me.</span><span class="d">×</span></div>
+            <div class="rule"><span class="h">☰</span><span class="t">Post one board summary per hour: tickets per lane, blocked tickets, open questions.</span><span class="d">×</span></div>
+            <div class="rule"><span class="h">☰</span><span class="t">Never exit, never close your own tab or a tab I may be typing in.</span><span class="d">×</span></div>
+            <div class="add">+ Add rule</div>
+            <p class="ctx">Added at launch, not editable here: project path + name, DB path, lane list (ids + names), live lane orchestrator sessions, shell tab recipes. Blank prompt → app default.</p>
+            <div class="resets"><span>Reset to default</span><span>Saved</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notesbox">
+    <p class="eyebrow">Notes</p>
+    <ul class="notes">
+      <li>Sessions section: full width under both columns, <code>border-top</code> divider and eyebrow like the column heads. Shell picker + placement hint move here unchanged.</li>
+      <li>Checkbox unchecked by default, not remembered. Unchecked → lane run identical to today.</li>
+      <li>A2: live Lead → checked + disabled, green dot (non-color cue: text "already running") plus the session title. Run still launches the lane.</li>
+      <li>A3: disabled reason is visible text, never hover-only (UX-09). Same rule as the headless lane orchestrator.</li>
+      <li>--yolo stays in Ticket agents (it is per ticket agent, not a session choice).</li>
+      <li>Settings: new Board entry after Auto-Run; body reuses <code>PromptViewToggle</code> + <code>PromptRulesEditor</code> (no globe / "Global · all lanes" group: the prompt is board-wide already).</li>
+      <li>Text view = single textarea, same as lane prompts; view choice stored like <code>lanePromptView</code>.</li>
+      <li>Icon 🧭 matches the existing emoji sidebar glyphs; swap if a monochrome SVG set lands.</li>
+    </ul>
+  </div>
+</body>
+</html>

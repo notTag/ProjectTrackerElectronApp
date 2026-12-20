@@ -852,6 +852,16 @@ describe('row-level writes', () => {
       expect(reopened.globalOrchestratorRules).toEqual(['Close finished tabs.'])
     })
 
+    it('stores the Lead orchestrator prompt on the project and reads it back after reopening (#254)', () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = opsBoard(userDataPath)
+
+      const board = repository.setLeadOrchestratorPrompt(projectPath, '- Watch every lane.').boards?.[projectPath]
+
+      expect(board?.leadOrchestratorPrompt).toBe('- Watch every lane.')
+      expect(reopenedBoard(userDataPath, projectPath).leadOrchestratorPrompt).toBe('- Watch every lane.')
+    })
+
     it('keeps the default across workflow switches', () => {
       const userDataPath = freshUserDataPath()
       const { repository, projectPath, opsId } = opsBoard(userDataPath)

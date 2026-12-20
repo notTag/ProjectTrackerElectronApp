@@ -49,6 +49,12 @@ import {
   withLaneInstructionsInlined,
   orchestratorSessionName,
   orchestratorTabTitle,
+  leadOrchestratorTabTitle,
+  leadOrchestratorSavedPrompt,
+  buildLeadOrchestratorLaunch,
+  leadOrchestratorPrompt,
+  DEFAULT_LEAD_ORCHESTRATOR_PROMPT,
+  isOrchestratorTabTitle,
   steppedOrchestratorPoll
 } from './orchestrator'
 import { rulesEditRewritesPrompt } from './moveRules'
@@ -80,6 +86,56 @@ describe('Auto Run orchestrator', () => {
     terminalId,
     terminalLabel,
     appDefaultPrompt: CURRENT_ORCHESTRATOR_DEFAULT_PROMPT
+  })
+
+  describe('Lead orchestrator (#254)', () => {
+    const leadContext = {
+      projectPath: '/Users/me/work/app',
+      projectName: 'app',
+      lanes: [
+        { id: 'dev', name: 'In Development', agentPrompt: 'Build it.' },
+        { id: 'done', name: 'Done', agentPrompt: '' }
+      ] as SwimLane[],
+      terminalId: 'ghostty',
+      terminalLabel: 'Ghostty',
+      appDefaultPrompt: ''
+    }
+
+    it('titles the Lead per board, so two boards never share it, and keeps it in the orchestrator window', () => {
+      const workTitle = leadOrchestratorTabTitle('/Users/me/work/app')
+      const ossTitle = leadOrchestratorTabTitle('/Users/me/oss/app')
+
+      expect(workTitle).toMatch(/^AUTORUN-LEAD-ORCHESTRATOR · app#[0-9a-f]{6}$/)
+      expect(workTitle).not.toBe(ossTitle)
+      expect(isOrchestratorTabTitle(workTitle)).toBe(true)
+      expect(Array.from(leadOrchestratorTabTitle(`/code/${'🚀'.repeat(300)}`)).length).toBeLessThanOrEqual(100)
+    })
+
+    it('falls back to the app default for a blank saved prompt', () => {
+      expect(leadOrchestratorSavedPrompt({ leadOrchestratorPrompt: '  ' })).toBe(DEFAULT_LEAD_ORCHESTRATOR_PROMPT)
+      expect(leadOrchestratorSavedPrompt({ leadOrchestratorPrompt: '- Mine.' })).toBe('- Mine.')
+    })
+
+    it('launches the saved prompt plus the board context and the app safety rules', () => {
+      const launch = buildLeadOrchestratorLaunch({ agent: DEFAULT_AGENT }, leadContext, '- Post a board summary.')
+
+      expect(launch.title).toBe(leadOrchestratorTabTitle(leadContext.projectPath))
+      expect(launch.command).toContain('Post a board summary.')
+      expect(launch.command).toContain(`dev — In Development — "${orchestratorTabTitle({ name: 'In Development' }, leadContext.projectPath)}"`)
+      expect(launch.command).toContain('sqlite3 -readonly')
+      expect(launch.command).toContain('done — Done — no agent work')
+      expect(launch.command).toContain('get name of every tab of every window')
+      expect(launch.command).toContain('Never close any tab')
+    })
+
+    it('points a Lead on another machine at the lane orchestrators, not the local ticket DB', () => {
+      const remoteContext = { ...leadContext, placement: { orchestratorHost: 'build-box' } }
+
+      const prompt = leadOrchestratorPrompt(remoteContext, '- Post a board summary.')
+
+      expect(prompt).not.toContain('sqlite3')
+      expect(prompt).toContain("the ticket DB lives on the user's Mac")
+    })
   })
 
   describe('orchestratorTabTitle', () => {

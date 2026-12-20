@@ -2637,6 +2637,85 @@ PRAGMA integrity_check;
 - `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/331', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';`, `PRAGMA integrity_check;`
 - `bun run test-app --ticket 7b302c9a-a4df-41e6-bd49-2270db43f5f9` — isolated `.backup` copy; lane width pref saved on the copy only by the drag test
 
+### #254 Idea (session 63ba0165)
+- `SELECT * FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `PRAGMA table_info(swim_lanes);`
+- `SELECT count(*), group_concat(number) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='cffece34-be63-4b6f-8a1b-911363e78c72';`
+- `SELECT labels_json, checklist_json, branch_name, worktree_path, substr(description,1,900) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=297;`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t254-desc.md') AS TEXT), labels_json='["feature","agents","ui"]', branch_name='t254-add-a-lead', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t254', updated_at='<now>' WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, branch_name, labels_json, typeof(description), length(description) FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `PRAGMA integrity_check;`
+
+### #254 Product Requirements Document (session d823ed4d)
+- `PRAGMA table_info(tickets);`
+- `SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY updated_at DESC LIMIT 2;`
+- `SELECT lane_id, move_to_lane_id, worktree_path, external_links_json FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `SELECT external_links_json, substr(description, -400) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=297;`
+- `SELECT description FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('85cbe823-60ff-4ab2-9268-6e025800da00','prd');`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc2.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id, move_to_lane_id, worktree_path, branch_name, typeof(description) FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+- `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2' AND lane_id='prd';`
+- `PRAGMA integrity_check;`
+- `SELECT lane_id FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';`
+
+## 2026-12-19 — Ticket #254 Design lane (session 2bacfda1)
+- Stitch generation (project 11619235795664756494) timed out, no screen created → in-house HTML mock `Design/t254-lead-orchestrator.html`, rendered with headless Chrome
+```sql
+SELECT lane_id, move_to_lane_id, images_json FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';
+SELECT substr(images_json,1,400) FROM tickets WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json = CAST(readfile('<scratchpad>/images.json') AS TEXT), updated_at = '<now>' WHERE id = 'b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2' AND (images_json IS NULL OR images_json IN ('','[]'));  -- Design 1
+SELECT lane_id, typeof(images_json), images_json FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = 'b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00';  -- Design → In Development
+SELECT lane_id FROM tickets WHERE id='b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';
+PRAGMA integrity_check;
+```
+
+## 2026-12-19 — Ticket #254 In Development (session 02044eb0)
+- App code (new): `UPDATE projects SET lead_orchestrator_prompt = ? WHERE path = ?;` (setLeadOrchestratorPrompt) and `SELECT path, lead_orchestrator_prompt FROM projects WHERE lead_orchestrator_prompt IS NOT NULL AND path IN (<visible projects>);` (board load); column added via the schema migration list: `ALTER TABLE projects ADD COLUMN lead_orchestrator_prompt TEXT;`
+- Generated in the Lead orchestrator prompt (agent runs it read-only): `SELECT number, id, title, lane_id, json_extract(agent_run_json, '$.status') FROM tickets WHERE project_path = '<project>';`
+- Isolated test-app DB copy only (`bun run test-app`, scratch deleted after):
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT kind, path FROM user_paths;
+SELECT lead_orchestrator_prompt FROM projects WHERE path LIKE '%pt-test-app%test-board';
+SELECT id, name, length(agent_prompt), auto_run_terminal_id FROM swim_lanes WHERE project_path='<test-board>' ORDER BY position;
+SELECT number, lane_id, title FROM tickets WHERE project_path='<test-board>';
+SELECT selected_open_in_id FROM app_settings;  -- failed: no such table
+```
+- Real DB, lane move (backup to scratchpad first, deleted after integrity ok):
+```sql
+SELECT id, lane_id, title FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 254;
+SELECT id, name FROM swim_lanes WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id = 'in-pr', pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/335', updated_at = '<now>' WHERE id = 'b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2' AND lane_id = 'in-development';  -- In Development → Merge Request Review
+SELECT lane_id, pull_request_url FROM tickets WHERE id = 'b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';
+PRAGMA integrity_check;
+```
+
+## 2026-12-19 — Ticket #254 Merge Request Review (session 6479811f)
+```sql
+SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=254;  -- failed: no such column pr_url
+SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=254;  -- ownership check
+PRAGMA table_info(tickets);
+SELECT pull_request_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=254;
+```
+- Isolated test-app DB copy only (`bun run test-app`, scratch deleted after):
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name, length(agent_prompt) FROM swim_lanes WHERE project_path LIKE '%test-board%' ORDER BY position;
+SELECT lead_orchestrator_prompt FROM projects WHERE path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT quote(lead_orchestrator_prompt) FROM projects WHERE path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+```
 ## 2026-12-19 — Ticket #300 Idea lane (session 58147d92)
 ```sql
 SELECT * FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';

@@ -66,6 +66,7 @@ export const IPC_CHANNELS = [
   'workflow:delete',
   'workflow:setDefault',
   'project:set-global-rules',
+  'project:set-lead-orchestrator-prompt',
   'workflow:rename',
   'workflow:summaries',
   'lane-store:list',
@@ -190,6 +191,7 @@ export interface ProjectTrackerBridge {
   deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<ProjectTrackerState>
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<ProjectTrackerState>
+  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<ProjectTrackerState>
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState>
   addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>
@@ -219,7 +221,8 @@ export interface ProjectTrackerBridge {
     useWorktrees: boolean,
     orchestrator?: TerminalTab,
     orchestratorMachine?: string,
-    remotePaths?: Record<string, string>
+    remotePaths?: Record<string, string>,
+    leadOrchestrator?: TerminalTab
   ): Promise<{ runDirectories: string[] }>
   listMachines(): Promise<MachineSettings>
   saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }): Promise<MachineSettings>

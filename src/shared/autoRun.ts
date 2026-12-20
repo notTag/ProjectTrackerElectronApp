@@ -25,7 +25,7 @@ export type AutoRunPicks = {
   orchestratorMachine: string
 }
 
-export type AutoRunChoice = AutoRunPicks & { autoApprove: boolean }
+export type AutoRunChoice = AutoRunPicks & { autoApprove: boolean; startsLeadOrchestrator: boolean }
 
 export type BoardAutoRunDefaults = Partial<AutoRunPicks>
 
