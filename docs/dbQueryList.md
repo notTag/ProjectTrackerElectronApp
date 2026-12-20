@@ -2815,3 +2815,17 @@ PRAGMA integrity_check;
 - `bun run test-app --ticket 80fbe4d7-d11a-407f-9bdc-3cd4b70e1547` — isolated `.backup` copy, read-only checks
 - `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547' AND lane_id='in-pr';`, `PRAGMA integrity_check;`
 - Moved in-pr (Merge Request Review) → in-dev (In Dev Env)
+
+### #300 — Merge Request Review (session 914053c9)
+- `SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=300;` (failed: no such column `pr_url`, no effect)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=300;` · `PRAGMA table_info(tickets);`
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT id, pull_request_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=300;` (PR link already set)
+- `bun run test-app --ticket 38fee721-8040-432e-80f3-3b9e5fa44937` — isolated `.backup` copy only:
+	- `SELECT id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND name='Design';`
+	- `SELECT instr(lanes_json,'Design-t300') FROM workflows WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND name='Development Workflow';` (before/after lane rename)
+	- `SELECT id, store_entry_id FROM workflows WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND name='Development Workflow';`
+	- `UPDATE tickets SET agent_run_json=NULL WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';` (copy only, to unblock workflow switching)
+- `SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=300;` (pre-merge ownership recheck)
+- `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937' AND lane_id='in-pr';`, `PRAGMA integrity_check;`
+- Moved in-pr (Merge Request Review) → in-dev (In Dev Env)
