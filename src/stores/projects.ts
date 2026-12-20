@@ -88,16 +88,7 @@ interface ProjectsStoreState {
   laneStoreEntries: LaneStoreEntry[]
   workflowStoreEntries: WorkflowStoreEntry[]
   databasePath?: string
-  pendingWorkflowChange: PendingWorkflowChange | null
   boardsOpenedThisSession: string[]
-}
-
-export type WorkflowChangeChoice = 'save' | 'discard' | 'cancel'
-
-export interface PendingWorkflowChange {
-  projectPath: string
-  workflowName: string
-  apply: (saveFirst: boolean) => Promise<boolean>
 }
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
@@ -320,7 +311,6 @@ export const useProjectsStore = defineStore('projects', {
     autoRunning: {},
     laneStoreEntries: [],
     workflowStoreEntries: [],
-    pendingWorkflowChange: null,
     boardsOpenedThisSession: []
   }),
 
@@ -481,24 +471,6 @@ export const useProjectsStore = defineStore('projects', {
       return this.boardRunningItems(projectPath).length > 0
     },
 
-    async requestWorkflowChange(projectPath: string, apply: PendingWorkflowChange['apply']) {
-      await saveQueue.catch(() => undefined)
-      await this.refreshWorkflowSummaries(projectPath)
-      const active = activeWorkflow(this.board(projectPath))
-      if (!active.unsaved) return apply(false)
-      this.pendingWorkflowChange = { projectPath, workflowName: active.name, apply }
-      return false
-    },
-
-    async resolveWorkflowChange(choice: WorkflowChangeChoice) {
-      const pending = this.pendingWorkflowChange
-      this.pendingWorkflowChange = null
-      if (!pending || choice === 'cancel') return false
-      const saveBlocked = choice === 'save' && this.boardAgentsRunning(pending.projectPath)
-      if (saveBlocked) return false
-      return pending.apply(choice === 'save')
-    },
-
     markBoardOpened(projectPath: string) {
       if (!this.boardsOpenedThisSession.includes(projectPath)) this.boardsOpenedThisSession.push(projectPath)
     },
@@ -506,9 +478,8 @@ export const useProjectsStore = defineStore('projects', {
     async switchWorkflow(projectPath: string, workflowId: string) {
       this.markBoardOpened(projectPath)
       if (workflowId === activeWorkflow(this.board(projectPath)).id) return false
-      return this.requestWorkflowChange(projectPath, (saveFirst) =>
-        this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, workflowId, saveFirst))
-      )
+      await saveQueue.catch(() => undefined)
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, workflowId))
     },
 
     async setDefaultWorkflow(projectPath: string, workflowId: string | null) {
@@ -531,10 +502,8 @@ export const useProjectsStore = defineStore('projects', {
         activeWorkflow(this.board(projectPath)).id === openedOnId && !this.boardAgentsRunning(projectPath)
       if (!defaultId || defaultId === openedOnId || !canSwitch()) return false
       await saveQueue.catch(() => undefined)
-      await this.refreshWorkflowSummaries(projectPath)
-      const active = activeWorkflow(this.board(projectPath))
-      if (active.unsaved || !canSwitch()) return false
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, defaultId, false))
+      if (!canSwitch()) return false
+      return this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, defaultId))
     },
 
     async openAllOnDefaultWorkflow() {
@@ -555,13 +524,6 @@ export const useProjectsStore = defineStore('projects', {
       const added = await this.writeWorkflow(projectPath, send)
       if (added) this.notice = `${doneMessage}. Board stays on ${activeWorkflow(this.board(projectPath)).name}.`
       return added
-    },
-
-    async saveWorkflow(projectPath: string) {
-      const workflowName = activeWorkflow(this.board(projectPath)).name
-      const saved = await this.writeWorkflow(projectPath, () => projectTrackerApi.saveWorkflow(projectPath))
-      if (saved) this.notice = `Saved workflow ${workflowName}.`
-      return saved
     },
 
     async refreshWorkflowSummaries(projectPath: string) {

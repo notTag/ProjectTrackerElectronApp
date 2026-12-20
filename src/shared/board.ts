@@ -126,7 +126,6 @@ export interface WorkflowSummary {
   id: string
   name: string
   lanes: WorkflowLane[]
-  unsaved: boolean
   storeEntryId?: string
   publishedAt?: string
   updatePending?: boolean
@@ -220,7 +219,7 @@ const liveWorkflowLanes = (board: ProjectBoard): WorkflowLane[] =>
 
 export const boardWorkflows = (board: ProjectBoard): WorkflowSummary[] => {
   if (board.workflows?.length) return board.workflows
-  return [{ id: DEFAULT_WORKFLOW_ID, name: DEFAULT_WORKFLOW_NAME, lanes: liveWorkflowLanes(board), unsaved: false }]
+  return [{ id: DEFAULT_WORKFLOW_ID, name: DEFAULT_WORKFLOW_NAME, lanes: liveWorkflowLanes(board) }]
 }
 
 export const activeWorkflow = (board: ProjectBoard): WorkflowSummary => {

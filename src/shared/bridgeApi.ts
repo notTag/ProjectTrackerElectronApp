@@ -62,7 +62,6 @@ export const IPC_CHANNELS = [
   'lane:trash-prompt-folder',
   'workflow:activate',
   'workflow:createEmpty',
-  'workflow:save',
   'workflow:clone',
   'workflow:delete',
   'workflow:setDefault',
@@ -172,9 +171,8 @@ export interface ProjectTrackerBridge {
   lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null>
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
-  activateWorkflow(projectPath: string, workflowId: string, saveFirst: boolean): Promise<ProjectTrackerState>
+  activateWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
   createEmptyWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
-  saveWorkflow(projectPath: string): Promise<ProjectTrackerState>
   cloneWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
   workflowSummaries(projectPath: string): Promise<WorkflowSummary[]>
   listLaneStore(): Promise<LaneStoreEntry[]>

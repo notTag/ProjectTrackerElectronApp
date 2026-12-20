@@ -108,7 +108,6 @@ defineExpose({
   <section class="board-filters">
     <button type="button" class="workflow-label" title="Browse, switch and create workflows" @click="emit('openWorkflows')">
       {{ activeWorkflowSummary.name }}
-      <span v-if="activeWorkflowSummary.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
     </button>
     <input
       v-if="showsFilterControl('query')"

@@ -5,7 +5,6 @@ import { onBeforeUnmount, watch } from 'vue'
 
 import PageFind from '@/components/PageFind.vue'
 import TitleTooltip from '@/components/TitleTooltip.vue'
-import UnsavedWorkflowPrompt from '@/components/UnsavedWorkflowPrompt.vue'
 import { projectTrackerApi } from '@/services/projectTrackerApi'
 import { useProjectsStore } from '@/stores/projects'
 import { useThemePersistence, useThemeStore } from '@/stores/theme'
@@ -77,5 +76,4 @@ watch(
   <PageFind v-if="hasPageFind" />
   <TitleTooltip />
   <RouterView />
-  <UnsavedWorkflowPrompt />
 </template>

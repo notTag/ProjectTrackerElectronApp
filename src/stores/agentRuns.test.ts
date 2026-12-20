@@ -55,8 +55,8 @@ describe('full auto handoff', () => {
       const developmentLanes = developmentBoard.lanes.map(({ id, name }) => ({ id, name }))
       const hotfixLane = { id: 'hotfix', name: 'Hotfix', agentPrompt: '', agentFilePath: '' }
       const workflows = [
-        { id: 'default', name: 'Development', lanes: developmentLanes, unsaved: false },
-        { id: 'hotfix', name: 'Hotfix', lanes: [{ id: hotfixLane.id, name: hotfixLane.name }], unsaved: false }
+        { id: 'default', name: 'Development', lanes: developmentLanes },
+        { id: 'hotfix', name: 'Hotfix', lanes: [{ id: hotfixLane.id, name: hotfixLane.name }] }
       ]
       const lanes = activeWorkflowId === 'default' ? developmentBoard.lanes : [hotfixLane]
       const board = { ...developmentBoard, lanes, workflows, activeWorkflowId }
@@ -89,8 +89,8 @@ describe('full auto handoff', () => {
       const developmentLanes = developmentBoard.lanes.map(({ id, name }) => ({ id, name }))
       const hotfixLane = { id: 'hotfix', name: 'Hotfix', agentPrompt: '', agentFilePath: '' }
       const workflows = [
-        { id: 'default', name: 'Development', lanes: developmentLanes, unsaved: false },
-        { id: 'hotfix', name: 'Hotfix', lanes: [{ id: hotfixLane.id, name: hotfixLane.name }], unsaved: false }
+        { id: 'default', name: 'Development', lanes: developmentLanes },
+        { id: 'hotfix', name: 'Hotfix', lanes: [{ id: hotfixLane.id, name: hotfixLane.name }] }
       ]
       const lanes = activeWorkflowId === 'default' ? developmentBoard.lanes : [hotfixLane]
       const board = { ...developmentBoard, lanes, workflows, activeWorkflowId }

@@ -25,7 +25,6 @@ const boardNameOf = (boardPath: string) => {
 
 const restoreBlockedReason = computed(() => {
   if (agentsRunning.value) return workflowBlockedTitle('Restore', runningItems.value)
-  if (props.workflow.unsaved) return "Save this workflow's lane edits first"
   if (props.workflow.updatePending) return 'Get the update first'
   return ''
 })

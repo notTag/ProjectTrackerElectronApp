@@ -66,6 +66,7 @@ import {
 import {
   ADDED_COLUMNS,
   APP_DEFAULT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION,
+  AUTO_SAVED_WORKFLOWS_SCHEMA_VERSION,
   CLOSED_AT_TRIGGERS_SQL,
   CLOSING_LANES_SCHEMA_VERSION,
   CURRENT_ORCHESTRATOR_PROMPT_SCHEMA_VERSION,
@@ -228,7 +229,6 @@ const sharedLaneRow = (laneRow: Row): Row => {
   return withBlankPromptPaths(portableRow)
 }
 
-const WORKFLOW_ROW_PATH_COLUMNS = ['project_path', 'agent_file_path', 'orchestrator_file_path']
 
 const withPreV9FingerprintShape = (row: Row): Row => ({ [LEGACY_DEFAULT_ORCHESTRATOR_PROMPT_COLUMN]: '', ...row })
 
@@ -297,6 +297,7 @@ export class StateRepository {
       this.foldLaneOrchestratorDefaultsOnce()
       this.renameLegacyDefaultWorkflowOnce()
       this.moveTicketNextLaneIntoRulesOnce()
+      this.autoSaveActiveWorkflowsOnce()
       this.removeRowsOfDeletedProjects()
       this.backfillLaneStoreVersions()
       this.removeLaneVisitsOfDeletedTickets()
@@ -471,6 +472,12 @@ export class StateRepository {
     )
   }
 
+  private autoSaveActiveWorkflowsOnce() {
+    if (this.storedSchemaVersion() >= AUTO_SAVED_WORKFLOWS_SCHEMA_VERSION) return
+    const projectRows = this.select('SELECT path FROM projects WHERE active_workflow_id IS NOT NULL')
+    for (const project of projectRows) this.autoSaveActiveWorkflow(String(project.path))
+  }
+
   private recordSchemaVersion() {
     this.run('DELETE FROM schema_meta')
     this.run('INSERT INTO schema_meta (version) VALUES (?)', [SCHEMA_VERSION])
@@ -626,6 +633,7 @@ export class StateRepository {
         [projectPath]
       )
       this.upsertLaneRow(projectPath, lane, Number(row.next))
+      this.autoSaveActiveWorkflow(projectPath)
       return this.readLane(projectPath, lane.id)
     })
     this.spliceBaselineLane(projectPath, created)
@@ -642,6 +650,7 @@ export class StateRepository {
       const position = row ? Number(row.position) : -1
       const merged = { ...current, ...patch, id: laneId } as SwimLane
       this.upsertLaneRow(projectPath, merged, position)
+      this.autoSaveActiveWorkflow(projectPath)
       return this.readLane(projectPath, laneId)
     })
     this.spliceBaselineLane(projectPath, updated)
@@ -661,6 +670,7 @@ export class StateRepository {
       order.forEach((laneId, position) => {
         this.run('UPDATE swim_lanes SET position = ? WHERE project_path = ? AND id = ?', [position, projectPath, laneId])
       })
+      this.autoSaveActiveWorkflow(projectPath)
     })
     this.patchBaselineBoard(projectPath, (board) => {
       const laneById = keyBy(board.lanes, (lane) => lane.id)
@@ -670,19 +680,18 @@ export class StateRepository {
   }
 
   deleteSwimLane(projectPath: string, laneId: string) {
-    this.transaction(() => this.deleteLaneRow(projectPath, laneId))
+    this.transaction(() => {
+      this.deleteLaneRow(projectPath, laneId)
+      this.autoSaveActiveWorkflow(projectPath)
+    })
     this.patchBaselineBoard(projectPath, (board) => ({
       ...board,
       lanes: board.lanes.filter((lane) => lane.id !== laneId)
     }))
   }
 
-  // Live swim_lanes rows are the active workflow's working copy; its lanes_json
-  // is the stored copy, written only by saveFirst or saveActiveWorkflow. A
-  // swap without saveFirst discards the working copy's edits. Tickets are never
-  // touched: one whose lane the target lacks is hidden until it swaps back.
   // The insert trigger only fills a NULL closed_at, so swaps never re-date one.
-  activateWorkflow(projectPath: string, workflowId: string, saveFirst = false): ProjectTrackerState {
+  activateWorkflow(projectPath: string, workflowId: string): ProjectTrackerState {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
       if (workflowId === activeId) return
@@ -691,8 +700,7 @@ export class StateRepository {
         workflowId
       ])
       if (!target) throw new Error(`Workflow ${workflowId} does not exist.`)
-      if (saveFirst) this.snapshotLanesInto(projectPath, activeId)
-      else this.keepLiveMachinesIn(projectPath, activeId)
+      this.snapshotLanesInto(projectPath, activeId)
       this.replaceLiveLanes(projectPath, workflowId, String(target.lanes_json))
     })
     return this.getState()
@@ -705,14 +713,6 @@ export class StateRepository {
       this.assertWorkflowNameFree(projectPath, trimmedName)
       const noStatusOnlyJson = this.unassignedLaneRowJson(projectPath)
       this.insertWorkflowRow(projectPath, randomUUID(), trimmedName, noStatusOnlyJson)
-    })
-    return this.getState()
-  }
-
-  saveActiveWorkflow(projectPath: string): ProjectTrackerState {
-    this.transaction(() => {
-      const activeId = this.ensureActiveWorkflow(projectPath)
-      this.snapshotLanesInto(projectPath, activeId)
     })
     return this.getState()
   }
@@ -837,7 +837,6 @@ export class StateRepository {
         id: String(row.id),
         name: String(row.name),
         lanes: workflowLanesOf(isActive ? liveRows : storedRows),
-        unsaved: isActive && !sameLaneRows(liveRows, storedRows),
         ...this.storeLinkOf(row)
       }
     })
@@ -924,17 +923,14 @@ export class StateRepository {
     return this.select('SELECT * FROM swim_lanes WHERE project_path = ?', [projectPath])
   }
 
-  private keepLiveMachinesIn(projectPath: string, workflowId: string) {
-    const [workflow] = this.select('SELECT lanes_json FROM workflows WHERE project_path = ? AND id = ?', [projectPath, workflowId])
-    const snapshotRows = parseLaneRows(String(workflow?.lanes_json ?? ''))
-    if (snapshotRows.length === 0) return
-    const liveMachinesByLaneId = machinesByLaneId(this.liveLaneRows(projectPath))
-    const rowsWithLiveMachines = snapshotRows.map((row) => ({ ...row, ...liveMachinesByLaneId.get(String(row.id)) }))
-    this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [
-      JSON.stringify(rowsWithLiveMachines),
-      projectPath,
-      workflowId
-    ])
+  private autoSaveActiveWorkflow(projectPath: string) {
+    const [activeWorkflow] = this.select(
+      `SELECT workflow.id FROM workflows workflow
+       JOIN projects project ON project.path = workflow.project_path AND project.active_workflow_id = workflow.id
+       WHERE workflow.project_path = ?`,
+      [projectPath]
+    )
+    if (activeWorkflow) this.snapshotLanesInto(projectPath, String(activeWorkflow.id))
   }
 
   private snapshotLanesInto(projectPath: string, workflowId: string): string {
@@ -1061,6 +1057,7 @@ export class StateRepository {
         auto_run_remote_paths_json: null,
         orchestrator_host: ''
       })
+      this.autoSaveActiveWorkflow(projectPath)
       const addedRow = this.liveLaneRow(projectPath, laneId)
       const fingerprint = this.writeStorePrompts(projectPath, addedRow, payload, [], promptFiles)
       if (addsLinkedLane) {
@@ -1256,8 +1253,7 @@ export class StateRepository {
   private markLaneSynced(
     projectPath: string,
     laneId: string,
-    link: { entryId: string; syncedAt: string; fingerprint: string } | undefined,
-    rowBeforeChange: Row = this.liveLaneRow(projectPath, laneId)
+    link: { entryId: string; syncedAt: string; fingerprint: string } | undefined
   ) {
     const linkColumns: Row = {
       store_entry_id: link?.entryId ?? null,
@@ -1268,28 +1264,7 @@ export class StateRepository {
       'UPDATE swim_lanes SET store_entry_id = ?, synced_at = ?, synced_fingerprint = ? WHERE project_path = ? AND id = ?',
       [linkColumns.store_entry_id, linkColumns.synced_at, linkColumns.synced_fingerprint, projectPath, laneId] as SQLInputValue[]
     )
-    this.copyLaneIntoUnchangedActiveWorkflow(projectPath, rowBeforeChange)
-  }
-
-  private copyLaneIntoUnchangedActiveWorkflow(projectPath: string, rowBeforeChange: Row) {
-    const laneId = String(rowBeforeChange.id)
-    const [workflow] = this.select(
-      `SELECT workflow.id, workflow.lanes_json FROM workflows workflow
-       JOIN projects project ON project.path = workflow.project_path AND project.active_workflow_id = workflow.id
-       WHERE workflow.project_path = ?`,
-      [projectPath]
-    )
-    if (!workflow) return
-    const storedRows = parseLaneRows(String(workflow.lanes_json))
-    const storedRow = storedRows.find((row) => String(row.id) === laneId)
-    if (!storedRow || !sameLaneRows([rowBeforeChange], [storedRow])) return
-    const liveColumns = withoutColumns(this.liveLaneRow(projectPath, laneId), WORKFLOW_ROW_PATH_COLUMNS)
-    const patchedRows = storedRows.map((row) => (row === storedRow ? { ...row, ...liveColumns } : row))
-    this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [
-      JSON.stringify(patchedRows),
-      projectPath,
-      String(workflow.id)
-    ])
+    this.autoSaveActiveWorkflow(projectPath)
   }
 
   private unlinkStoredWorkflowLanes(entryId: string) {
@@ -1327,7 +1302,7 @@ export class StateRepository {
     const replacedLanes = [laneFromRow(laneRow)]
     const fingerprint = this.writeStorePrompts(projectPath, appliedRow, entry, replacedLanes, promptFiles)
     const link = { entryId: String(entry.id), syncedAt: String(entry.updated_at), fingerprint }
-    this.markLaneSynced(projectPath, laneId, link, laneRow)
+    this.markLaneSynced(projectPath, laneId, link)
   }
 
   private writeStorePrompts(
@@ -1377,9 +1352,9 @@ export class StateRepository {
   ): ProjectTrackerState {
     this.transaction(() => {
       this.ensureActiveWorkflow(projectPath)
+      this.autoSaveActiveWorkflow(projectPath)
       const workflow = this.workflowRow(projectPath, workflowId)
       const summary = this.workflowSummaries(projectPath).find((candidate) => candidate.id === workflowId)
-      if (summary?.unsaved) throw new Error("Save this workflow's lane edits before publishing it.")
       if (summary?.updatePending) throw new Error('The store has a newer version of this workflow. Get the update first.')
       const storedRows = parseLaneRows(String(workflow.lanes_json))
       const sharedLanes = sharedWorkflowLanes(storedRows)
@@ -1418,6 +1393,7 @@ export class StateRepository {
   ): ProjectTrackerState {
     this.transaction(() => {
       const activeId = this.ensureActiveWorkflow(projectPath)
+      this.autoSaveActiveWorkflow(projectPath)
       const workflow = this.workflowRow(projectPath, workflowId)
       const entryId = asText(workflow.store_entry_id)
       if (!entryId) throw new Error('This workflow is not published.')
@@ -1427,7 +1403,7 @@ export class StateRepository {
       if (summary?.updatePending) throw new Error('The store has a newer version of this workflow. Get the update first.')
       const isActive = workflowId === activeId
       if (this.hasUnpublishedEdits(projectPath, workflow, isActive, promptFiles)) {
-        throw new Error("Save or publish this workflow's edits before restoring.")
+        throw new Error("Publish this workflow's edits before restoring.")
       }
       const restored = this.workflowVersionPayload(versionId)
       const restoredAt = new Date().toISOString()
@@ -2091,13 +2067,12 @@ export class StateRepository {
     const lanes = positionedLanes(board)
     const baselineLanes = keyBy(positionedLanes(baselineBoard), (entry) => entry.lane.id)
     const keptLaneIds = new Set(lanes.map((entry) => entry.lane.id))
-    for (const entry of lanes) {
-      const laneChanged = !sameRow(entry, baselineLanes.get(entry.lane.id))
-      if (laneChanged) this.upsertLaneRow(projectPath, entry.lane, entry.position)
-    }
-    for (const laneId of baselineLanes.keys()) {
-      if (!keptLaneIds.has(laneId)) this.deleteLaneRow(projectPath, laneId)
-    }
+    const changedLanes = lanes.filter((entry) => !sameRow(entry, baselineLanes.get(entry.lane.id)))
+    const removedLaneIds = [...baselineLanes.keys()].filter((laneId) => !keptLaneIds.has(laneId))
+    for (const entry of changedLanes) this.upsertLaneRow(projectPath, entry.lane, entry.position)
+    for (const laneId of removedLaneIds) this.deleteLaneRow(projectPath, laneId)
+    const lanesChanged = changedLanes.length > 0 || removedLaneIds.length > 0
+    if (lanesChanged) this.autoSaveActiveWorkflow(projectPath)
 
     const baselineTickets = keyBy(baselineBoard.tickets, (ticket) => ticket.id)
     const keptTicketIds = new Set(board.tickets.map((ticket) => ticket.id))

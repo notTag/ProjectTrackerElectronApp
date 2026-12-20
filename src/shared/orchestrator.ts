@@ -305,7 +305,7 @@ const tabSection = (context: OrchestratorPromptContext, laneId: string): string 
     '',
     recipes.focusCheck ? focusedTabGuard(context.terminalLabel, recipes.focusCheck) : FOCUS_STEALING_CLOSE_GUARD,
     '',
-    'Close this lane\'s tab once the ticket has left this lane, and its handoff tabs only once the ticket is done; skip any title more than one open tab matches (replace <TAB> with its tab title, " written as \\" and \' as \'\\\'\'; rerun until it is gone):',
+    'Close this lane\'s tab once the ticket has left this lane, and its handoff tabs only once the ticket is done; skip any title more than one open tab matches (replace <TAB> with its tab title escaped in this order: \\ as \\\\, then " as \\", then \' as \'\\\'\', so a "b" \\c becomes a \\"b\\" \\\\c; rerun until it is gone):',
     recipes.closeTab
   ].join('\n')
 }

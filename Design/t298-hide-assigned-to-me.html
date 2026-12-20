@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<!-- #298 Design 1: "Assigned to me" is hidden from the board filter bar by default; Display Settings → Ticket Dashboard lists it unchecked (Solarized Light tokens from DESIGN.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#298 Hide Assigned to me</title>
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --removed: #B58900;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; height: 480px; font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; color: var(--color-text); background: var(--color-surface); overflow: hidden; }
+  .strip { height: 48px; background: var(--color-header-bg); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; padding: 0 16px; font-weight: 600; }
+  .frame { padding: 18px 24px 0; }
+  .frame h3, .panel h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }
+  .frame h3.before { color: var(--removed); }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; font-size: 13px; }
+  .workflow { font-weight: 600; border: 1px solid var(--color-border); background: var(--color-surface-raised); border-radius: 8px; padding: 4px 10px; }
+  .query { width: 220px; border: 1px solid var(--color-border); border-radius: 8px; padding: 4px 10px; color: var(--color-text-muted); background: #fff8; }
+  .btn { border: 1px solid var(--color-border); border-radius: 8px; padding: 4px 10px; background: var(--color-surface-raised); white-space: nowrap; }
+  .btn.active { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-on-accent); }
+  .btn.removed { position: relative; outline: 2px dashed var(--removed); outline-offset: 2px; }
+  .btn.removed::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 2px; background: var(--removed); transform: rotate(-8deg); }
+  .count { color: var(--color-text-muted); font-size: 12px; }
+  .switch { margin-left: auto; display: flex; border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; }
+  .switch span { padding: 3px 10px; }
+  .switch span.on { background: var(--color-surface-raised); }
+  .row { display: grid; grid-template-columns: 360px 1fr; gap: 24px; padding: 20px 24px 0; }
+  .panel { background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; padding: 14px 18px; }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .info { width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--color-text-muted); color: var(--color-text-muted); font-size: 10px; display: inline-grid; place-items: center; text-transform: none; }
+  ul.fields { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  ul.fields li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .box { width: 15px; height: 15px; border: 1px solid var(--color-text-muted); border-radius: 3px; background: var(--color-surface); display: inline-grid; place-items: center; font-size: 11px; color: var(--color-text-on-accent); }
+  .box.on { background: var(--color-accent); border-color: var(--color-accent); }
+  li.focus { outline: 1px dashed var(--color-accent); outline-offset: 2px; border-radius: 4px; }
+  .notes { font-size: 13px; margin: 0; padding-left: 18px; }
+  .notes li { margin: 3px 0; }
+  code { font: 12px ui-monospace, SFMono-Regular, monospace; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+  <div class="strip">acme-web · Board</div>
+
+  <div class="frame">
+    <h3 class="before">Before — every filter control shown</h3>
+    <div class="bar">
+      <span class="workflow">Default workflow</span>
+      <span class="query">Filter tickets…</span>
+      <span class="btn">All swim lanes</span>
+      <span class="btn removed">Assigned to me</span>
+      <span class="btn">No status (2)</span>
+      <span class="btn active">GitHub Issues (3)</span>
+      <span class="count">9 of 9</span>
+      <span class="switch"><span>⋔</span><span class="on">≡</span></span>
+    </div>
+  </div>
+
+  <div class="frame">
+    <h3>After — "Assigned to me" hidden by default</h3>
+    <div class="bar">
+      <span class="workflow">Default workflow</span>
+      <span class="query">Filter tickets…</span>
+      <span class="btn">All swim lanes</span>
+      <span class="btn">No status (2)</span>
+      <span class="btn active">GitHub Issues (3)</span>
+      <span class="count">9 of 9</span>
+      <span class="switch"><span>⋔</span><span class="on">≡</span></span>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="panel">
+      <div class="eyebrow">Ticket Dashboard <span class="info">i</span></div>
+      <ul class="fields">
+        <li><span class="box on">✓</span>Ticket filter box</li>
+        <li><span class="box on">✓</span>Swim lane filter</li>
+        <li class="focus"><span class="box"></span>Assigned to me</li>
+        <li><span class="box on">✓</span>No status toggle</li>
+        <li><span class="box on">✓</span>GitHub Issues toggle</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>Spec</h3>
+      <ul class="notes">
+        <li>Filter bar: "Assigned to me" not rendered by default; neighbours close the gap with the existing 8px flex gap. No placeholder, no layout shift.</li>
+        <li>Display Settings → Ticket Dashboard: row stays in place, checkbox <b>unchecked</b>. Dashed box marks it here only.</li>
+        <li>Checking it brings the button back between "Swim lane filter" and "No status"; choice persists across reloads.</li>
+        <li>While hidden, "only mine" never filters: count reads the full total.</li>
+        <li>No new copy, colors, styles or controls. Unchecked state = standard checkbox, no extra hint.</li>
+        <li>Unchanged: query box, lane menu, No status / GitHub Issues toggles, count, Clear, view switch.</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>

@@ -13,8 +13,7 @@ const projectPath = seed.snapshot.projects[0].path
 const workflowSummary = (id: string, name: string): WorkflowSummary => ({
   id,
   name,
-  lanes: [{ id: 'idea', name: 'Idea' }],
-  unsaved: false
+  lanes: [{ id: 'idea', name: 'Idea' }]
 })
 
 const devFlow = workflowSummary('default', 'dev flow')
@@ -240,7 +239,7 @@ describe('WorkflowsSettings republish choice', () => {
     const store = useProjectsStore()
     const board = store.board(projectPath)
     const linkedRelease = { ...releaseFlow, storeEntryId: 'entry-1', publishedAt: '2026-12-01T00:00:00.000Z' }
-    store.state = { ...store.state, boards: { [projectPath]: { ...board, workflows: [devFlow, linkedRelease] } } }
+    store.state = { ...store.state, boards: { [projectPath]: { ...board, workflows: [devFlow, linkedRelease], activeWorkflowId: linkedRelease.id } } }
     const publishWorkflow = vi.spyOn(store, 'publishWorkflow').mockResolvedValue(true)
     await mounted.settings.vm.$nextTick()
     return { ...mounted, publishWorkflow }
@@ -252,13 +251,6 @@ describe('WorkflowsSettings republish choice', () => {
     [...document.querySelectorAll<HTMLButtonElement>('.republish-option')].find((option) =>
       option.textContent?.includes(label)
     )!
-
-  it('publishes an unlinked workflow without asking', async () => {
-    const { settings, publishWorkflow } = await mountWithReleasePublished()
-    await settings.get('button[aria-label="Publish dev flow"]').trigger('click')
-    expect(dialogOf()).toBeNull()
-    expect(publishWorkflow).toHaveBeenCalledWith(projectPath, devFlow.id, 'overwrite')
-  })
 
   it.each([
     ['Overwrite existing workflow?', 'overwrite'],
@@ -287,5 +279,18 @@ describe('WorkflowsSettings republish choice', () => {
     expect(settingsPanelEscapes).not.toHaveBeenCalled()
     expect(dialogOf()).toBeNull()
     expect(publishWorkflow).not.toHaveBeenCalled()
+  })
+})
+
+describe('WorkflowsSettings publish tile', () => {
+  it('publishes the active, unlinked workflow straight away, with no Save step or republish choice', async () => {
+    const { settings } = mountSettings()
+    const publishWorkflow = vi.spyOn(useProjectsStore(), 'publishWorkflow').mockResolvedValue(true as never)
+
+    await settings.get('button[aria-label="Publish dev flow"]').trigger('click')
+
+    expect(document.querySelector('.republish-choice')).toBeNull()
+    expect(publishWorkflow).toHaveBeenCalledWith(projectPath, devFlow.id, 'overwrite')
+    expect(settings.find('button[aria-label="Publish Release Flow"]').exists()).toBe(false)
   })
 })

@@ -58,12 +58,6 @@ const draftNameTaken = computed(() => Boolean(draftName.value.trim()) && Boolean
 const newWorkflowId = ref<string | null>(null)
 const isNewWorkflow = (workflowId: string) => workflowId === newWorkflowId.value
 
-const saveTitle = computed(() => {
-  if (agentsRunning.value) return workflowBlockedTitle('Save', runningItems.value)
-  if (!active.value.unsaved) return 'No unsaved changes to save'
-  return `Save the current lanes into ${active.value.name}`
-})
-
 const workflowTitle = (workflowId: string) => {
   if (workflowId === active.value.id) return 'Active workflow'
   return 'Switch to this workflow'
@@ -77,7 +71,6 @@ const ticketCountOf = (workflowId: string) => ticketCounts.value.get(workflowId)
 const publishLabel = (workflow: WorkflowSummary) => (workflow.storeEntryId ? 'Republish' : 'Publish')
 
 const publishBlockedReason = (workflow: WorkflowSummary): string => {
-  if (workflow.unsaved) return "Save this workflow's lane edits first"
   if (workflow.lanes.length === 0) return 'Add lanes before publishing'
   if (workflow.updatePending) {
     return `The store has a newer version (${formatDateTime(workflow.publishedAt ?? '')}). Get the update first.`
@@ -85,12 +78,8 @@ const publishBlockedReason = (workflow: WorkflowSummary): string => {
   return ''
 }
 
-const publishTitle = (workflow: WorkflowSummary) => {
-  const blockedReason = publishBlockedReason(workflow)
-  if (blockedReason) return blockedReason
-  if (!workflow.publishedAt) return 'Copy this workflow to the Workflow Store'
-  return `Published ${formatDateTime(workflow.publishedAt)}. Publish again to update the store copy.`
-}
+const PUBLISH_TITLE = 'Publishing makes this workflow available to all projects.'
+const publishTitle = computed(() => publishBlockedReason(active.value) || PUBLISH_TITLE)
 
 const republishingWorkflow = ref<WorkflowSummary | null>(null)
 
@@ -236,11 +225,6 @@ const startDraft = async (action: DraftAction) => {
   nameInputRef.value?.focus()
 }
 
-const saveActiveWorkflow = async () => {
-  if (!active.value.unsaved || agentsRunning.value) return
-  await store.saveWorkflow(props.projectPath)
-}
-
 const submitDraft = async () => {
   const action = draftAction.value
   if (!action || draftProblem.value) return
@@ -307,7 +291,6 @@ const submitDraft = async () => {
           >
             <span class="theme-name">
               {{ workflow.name }}
-              <span v-if="workflow.unsaved" class="unsaved-dot" title="Unsaved lane edits" aria-label="unsaved" />
               <span v-if="isNewWorkflow(workflow.id)" class="new-workflow-pill">New</span>
             </span>
             <span v-if="ticketCountOf(workflow.id) > 0" class="workflow-ticket-count">{{ ticketCountOf(workflow.id) }}</span>
@@ -340,16 +323,6 @@ const submitDraft = async () => {
               Get update
             </button>
           </template>
-          <button
-            type="button"
-            class="secondary workflow-row-button"
-            :aria-label="`${publishLabel(workflow)} ${workflow.name}`"
-            :title="publishTitle(workflow)"
-            :disabled="Boolean(publishBlockedReason(workflow))"
-            @click="publish(workflow)"
-          >
-            {{ publishLabel(workflow) }}
-          </button>
           <button
             type="button"
             class="secondary workflow-row-button"
@@ -429,11 +402,12 @@ const submitDraft = async () => {
       <button
         type="button"
         class="image-dropzone create-tile"
-        :disabled="agentsRunning || !active.unsaved"
-        :title="saveTitle"
-        @click="saveActiveWorkflow"
+        :aria-label="`${publishLabel(active)} ${active.name}`"
+        :title="publishTitle"
+        :disabled="Boolean(publishBlockedReason(active))"
+        @click="publish(active)"
       >
-        Save
+        {{ publishLabel(active) }}
       </button>
       <button
         type="button"

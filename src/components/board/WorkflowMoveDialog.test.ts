@@ -10,10 +10,9 @@ const ship: WorkflowSummary = {
   lanes: [
     { id: 'qa', name: 'QA' },
     { id: 'prod', name: 'Prod' }
-  ],
-  unsaved: false
+  ]
 }
-const build: WorkflowSummary = { id: 'build', name: 'Build', lanes: [], unsaved: false }
+const build: WorkflowSummary = { id: 'build', name: 'Build', lanes: [] }
 const board = { lanes: [], tickets: [], workflows: [build, ship], activeWorkflowId: 'build' } as unknown as ProjectBoard
 const ticket = (number: number) => ({ id: `t${number}`, number }) as Ticket
 

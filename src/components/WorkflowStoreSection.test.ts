@@ -33,7 +33,6 @@ const workflowSummary = (overrides: Partial<WorkflowSummary>): WorkflowSummary =
   id: 'default',
   name: 'Development Workflow',
   lanes: [{ id: 'idea', name: 'Idea' }],
-  unsaved: false,
   ...overrides
 })
 
@@ -63,7 +62,7 @@ const renderWith = async (
 describe('WorkflowStoreSection', () => {
   it('shows the empty state', async () => {
     const html = await renderWith(WorkflowStoreSection, {})
-    expect(html).toContain('No published workflows yet. Use Publish next to a workflow.')
+    expect(html).toContain('No published workflows yet. Use Publish above.')
   })
 
   it('lists each entry with its origin and lane count, and enables + for a free name', async () => {
@@ -97,23 +96,33 @@ describe('WorkflowsSettings publish buttons', () => {
     expect(html).toContain('Publish shares a workflow with every project.')
   })
 
-  it('shows Publish on a never-published workflow and Republish with its time once published', async () => {
-    const fresh = workflowSummary({})
-    const published = workflowSummary({ id: 'release', name: 'Release', storeEntryId: 'entry-1', publishedAt: '2026-01-02T00:00:00.000Z' })
-    const html = await renderWith(WorkflowsSettings, { workflows: [fresh, published] })
-    expect(html).toMatch(/aria-label="Publish Development Workflow" title="Copy this workflow to the Workflow Store"(?! disabled)/)
-    expect(html).toMatch(/aria-label="Republish Release" title="Published [^"]+\. Publish again to update the store copy\."(?! disabled)/)
+  const PUBLISH_TITLE = 'Publishing makes this workflow available to all projects.'
+  const published = workflowSummary({ id: 'release', name: 'Release', storeEntryId: 'entry-1', publishedAt: '2026-01-02T00:00:00.000Z' })
+
+  it('shows one Publish tile, between Create and Clone, for the active workflow', async () => {
+    const html = await renderWith(WorkflowsSettings, { workflows: [workflowSummary({}), published] })
+    expect(html).toMatch(new RegExp(`>\\s*Create\\s*</button>.*aria-label="Publish Development Workflow" title="${PUBLISH_TITLE}"(?! disabled)[^>]*>\\s*Publish\\s*</button>.*>\\s*Clone\\s*</button>`, 's'))
+    expect(html).not.toContain('aria-label="Republish Release"')
+    expect(html).not.toMatch(/>\s*Save\s*<\/button>/)
   })
 
-  it('disables Publish while unsaved or empty, and offers Get update when the store is newer', async () => {
-    const unsaved = workflowSummary({ unsaved: true })
+  it('labels the tile Republish once the active workflow is published', async () => {
+    const html = await renderWith(WorkflowsSettings, { workflows: [published] })
+    expect(html).toMatch(new RegExp(`aria-label="Republish Release" title="${PUBLISH_TITLE}"(?! disabled)`))
+  })
+
+  it('disables the tile with the blocked reason as its title, and offers Get update when the store is newer', async () => {
     const empty = workflowSummary({ id: 'blank', name: 'Blank', lanes: [] })
-    const behind = workflowSummary({ id: 'release', name: 'Release', storeEntryId: 'entry-1', publishedAt: '2026-01-02T00:00:00.000Z', updatePending: true })
-    const html = await renderWith(WorkflowsSettings, { workflows: [unsaved, empty, behind] })
-    expect(html).toMatch(/aria-label="Publish Development Workflow" title="Save this workflow&#39;s lane edits first" disabled/)
-    expect(html).toMatch(/aria-label="Publish Blank" title="Add lanes before publishing" disabled/)
-    expect(html).toMatch(/aria-label="Republish Release" title="The store has a newer version \([^)]+\)\. Get the update first\." disabled/)
-    expect(html).toMatch(/aria-label="Get update for Release" title="Replace this board&#39;s lanes and prompts[^"]*"(?! disabled)/)
+    const behind = { ...published, updatePending: true }
+    expect(await renderWith(WorkflowsSettings, { workflows: [empty] })).toMatch(/aria-label="Publish Blank" title="Add lanes before publishing" disabled/)
+    const behindHtml = await renderWith(WorkflowsSettings, { workflows: [behind] })
+    expect(behindHtml).toMatch(/aria-label="Republish Release" title="The store has a newer version \([^)]+\)\. Get the update first\." disabled/)
+    expect(behindHtml).toMatch(/aria-label="Get update for Release" title="Replace this board&#39;s lanes and prompts[^"]*"(?! disabled)/)
+  })
+
+  it('keeps Publish enabled while agents run', async () => {
+    const html = await renderWith(WorkflowsSettings, { workflows: [workflowSummary({})], agentRunning: true })
+    expect(html).toMatch(new RegExp(`aria-label="Publish Development Workflow" title="${PUBLISH_TITLE}"(?! disabled)`))
   })
 
   it('disables History until a workflow is published (#205)', async () => {
@@ -151,10 +160,7 @@ describe('WorkflowHistoryList (#205)', () => {
     expect(html).toMatch(/aria-label="Copy v2 to this board" title="Add this version to this board as a new workflow"(?! disabled)/)
   })
 
-  it('disables Restore while unsaved or behind, and Restore and Copy while agents run', async () => {
-    expect(await renderHistory({ ...linked, unsaved: true })).toMatch(
-      /aria-label="Restore v1" title="Save this workflow&#39;s lane edits first" disabled/
-    )
+  it('disables Restore while behind, and Restore and Copy while agents run', async () => {
     expect(await renderHistory({ ...linked, updatePending: true })).toMatch(/aria-label="Restore v1" title="Get the update first" disabled/)
     const running = await renderHistory(linked, true)
     expect(running).toMatch(/aria-label="Restore v1" title="Restore is unavailable while agents are running[^"]*" disabled/)
