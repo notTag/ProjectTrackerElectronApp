@@ -2695,3 +2695,16 @@ UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='47aec0aa-1ff4-4
 SELECT lane_id FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';
 PRAGMA integrity_check;
 ```
+
+### #298 Merge Request Review (session 041802fd)
+```sql
+-- live DB
+SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=298;  -- ownership check, at start and before merge
+PRAGMA table_info(tickets);
+SELECT pull_request_url FROM tickets WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/333', updated_at='<now>' WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';
+PRAGMA integrity_check;
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='47aec0aa-1ff4-4f1d-a0b8-eac10e1c497e';  -- post-merge: Merge Request Review → In Dev Env
+```
