@@ -2636,3 +2636,17 @@ PRAGMA integrity_check;
 - `SELECT id, pull_request_url, pull_request_state FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=297;`
 - `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/331', updated_at='<now>' WHERE id='7b302c9a-a4df-41e6-bd49-2270db43f5f9';`, `PRAGMA integrity_check;`
 - `bun run test-app --ticket 7b302c9a-a4df-41e6-bd49-2270db43f5f9` — isolated `.backup` copy; lane width pref saved on the copy only by the drag test
+
+## 2026-12-19 — Ticket #300 Idea lane (session 58147d92)
+```sql
+SELECT * FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT labels_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND labels_json NOT IN ('','[]') AND labels_json IS NOT NULL LIMIT 3;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t300-desc.md') AS TEXT), branch_name='t300-workflows-auto-save', worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t300', labels_json='["workflows","settings","ux"]', updated_at='<now>' WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937' AND lane_id='idea';
+SELECT lane_id, branch_name, worktree_path, labels_json, typeof(description) FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937' AND lane_id='idea';  -- Idea → Product Requirements Document
+SELECT lane_id FROM tickets WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937';
+PRAGMA integrity_check;
+```
