@@ -2701,3 +2701,18 @@ UPDATE tickets SET lane_id = 'in-pr', pull_request_url = 'https://github.com/not
 SELECT lane_id, pull_request_url FROM tickets WHERE id = 'b6473b93-bf4b-4ee4-9e2b-2f34f3e81ef2';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-19 — Ticket #254 Merge Request Review (session 6479811f)
+```sql
+SELECT agent_run_json, pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=254;  -- failed: no such column pr_url
+SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=254;  -- ownership check
+PRAGMA table_info(tickets);
+SELECT pull_request_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=254;
+```
+- Isolated test-app DB copy only (`bun run test-app`, scratch deleted after):
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id, name, length(agent_prompt) FROM swim_lanes WHERE project_path LIKE '%test-board%' ORDER BY position;
+SELECT lead_orchestrator_prompt FROM projects WHERE path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT quote(lead_orchestrator_prompt) FROM projects WHERE path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+```
