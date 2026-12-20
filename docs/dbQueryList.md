@@ -2666,3 +2666,13 @@ PRAGMA integrity_check;
 - `UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr-url>', updated_at='<now>' WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547' AND lane_id='in-development';`
 - `PRAGMA integrity_check;` · `SELECT lane_id, pull_request_url FROM tickets WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547';`
 - Moved in-development (In Development) → in-pr (Merge Request Review)
+
+### #299 — Merge Request Review (session 94d29cbd)
+- `SELECT agent_run_json, github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=299;` (failed: no such column `github_pr_url`, no effect)
+- `SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=299;` · `PRAGMA table_info(tickets);`
+- `SELECT pull_request_url, lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=299;`
+- `SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=299;` (pre-merge ownership recheck)
+- `SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `bun run test-app --ticket 80fbe4d7-d11a-407f-9bdc-3cd4b70e1547` — isolated `.backup` copy, read-only checks
+- `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547' AND lane_id='in-pr';`, `PRAGMA integrity_check;`
+- Moved in-pr (Merge Request Review) → in-dev (In Dev Env)
