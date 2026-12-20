@@ -2646,3 +2646,15 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/t299-desc.md') AS TEX
 SELECT lane_id, branch_name, worktree_path, typeof(description) FROM tickets WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547';
 PRAGMA integrity_check;
 ```
+
+### #299 — Product Requirements Document (session e52719b1)
+- `SELECT lane_id, move_to_lane_id, branch, worktree_path, substr(description,1,100) FROM tickets WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547';` (failed: no such column `branch`, no effect) · `.schema tickets` · `.tables`
+- `SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND external_links_json LIKE '%prd%' ORDER BY number DESC LIMIT 2;`
+- `SELECT lane_id, move_to_lane_id, external_links_json FROM tickets WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547';`
+- `SELECT number, external_links_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (297,296);`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='in-development';`
+- `SELECT description FROM tickets WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `BEGIN; UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547' AND lane_id='prd'; UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547' AND lane_id='prd'; COMMIT;`
+- `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id, typeof(description), length(description) FROM tickets WHERE id='80fbe4d7-d11a-407f-9bdc-3cd4b70e1547';`
+- Moved prd (Product Requirements Document) → in-development (In Development)
