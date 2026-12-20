@@ -123,14 +123,32 @@ describe('board preferences', () => {
 
   it('hides a filter bar control and shows it again', () => {
     const original = createDefaultBoardPreferences()
-    const hidden = toggleFilterControl(original, 'mine')
-    expect(hidden.hiddenFilterControls).toEqual(['mine'])
-    expect(toggleFilterControl(hidden, 'mine').hiddenFilterControls).toEqual([])
+    const hidden = toggleFilterControl(original, 'lanes')
+    expect(hidden.hiddenFilterControls).toEqual(['mine', 'lanes'])
+    expect(toggleFilterControl(hidden, 'lanes').hiddenFilterControls).toEqual(['mine'])
   })
 
-  it('reads preferences saved before filter controls could be hidden as all shown', () => {
+  it('hides the Assigned to me filter by default', () => {
+    expect(createDefaultBoardPreferences().hiddenFilterControls).toEqual(['mine'])
+    expect(getBoardPreferences(stateWith({}), '/other-repo').hiddenFilterControls).toEqual(['mine'])
+  })
+
+  it('reads preferences saved before filter controls could be hidden with only Assigned to me hidden', () => {
     const savedBeforeFilterControls = getBoardPreferences(stateWith({ hiddenLaneIds: [] }), '/repo')
-    expect(savedBeforeFilterControls.hiddenFilterControls).toEqual([])
+    expect(savedBeforeFilterControls.hiddenFilterControls).toEqual(['mine'])
+  })
+
+  it('hides Assigned to me once on preferences saved before it was hidden by default', () => {
+    const legacy = getBoardPreferences(stateWith({ hiddenFilterControls: ['noStatus'] }), '/repo')
+    expect(legacy.hiddenFilterControls).toEqual(['noStatus', 'mine'])
+    expect(legacy.knownFilterControls).toContain('mine')
+  })
+
+  it('keeps Assigned to me shown after the user turns it back on', () => {
+    const legacy = getBoardPreferences(stateWith({ hiddenFilterControls: [] }), '/repo')
+    const reshown = toggleFilterControl(legacy, 'mine')
+    const reloaded = getBoardPreferences(stateWith(reshown), '/repo')
+    expect(reloaded.hiddenFilterControls).toEqual([])
   })
 
   it('hides a lane settings field on the whole board and shows it again', () => {
