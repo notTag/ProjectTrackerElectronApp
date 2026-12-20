@@ -36,6 +36,7 @@ export const useBoardFilters = ({ board, laneColumns, laneIsHidden, projectPath,
 
   watch(projectPath, () => {
     filterLaneIds.value = []
+    showOnlyMine.value = false
   })
 
   const pickedLanes = computed(() => {
