@@ -35,6 +35,12 @@ Project id: /Users/me/Code/it's-mine
 
   Close this lane's tab once the ticket has left this lane, and its handoff tabs only once the ticket is done; skip any title more than one open tab matches (replace <TAB> with its tab title escaped in this order: \\ as \\\\, then " as \\", then ' as '\\'', so a "b" \\c becomes a \\"b\\" \\\\c; rerun until it is gone):
   osascript -e 'tell application "Ghostty"' -e 'repeat with w in windows' -e 'repeat with t in tabs of w' -e 'if name of t is "<TAB>" then' -e 'close tab t' -e 'return' -e 'end if' -e 'end repeat' -e 'end repeat' -e 'end tell'
+- Duplicate check: on start, before anything else, and again whenever a ticket agent messages you while you are idle. List this lane's orchestrators, each with its start time:
+  for pid in $(pgrep -a -f -- '--nam[e] AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · it's-mine#177f3d'); do ps -o pid=,lstart= -p "$pid"; done
+  Your own process is $PPID in that same shell. The oldest one (earliest start, then lowest pid) watches this lane.
+  If that is not you, you are a duplicate: print "Duplicate orchestrator: pid <oldest pid> already watches this lane. Idle; this tab is safe to close.", then go idle.
+  Idle = no polling or wake-ups, no tab closes, no reports: end your turn and wait. The oldest one picks up your tickets with its next ticket query.
+  If the check errors or lists only you, you watch this lane: carry on.
 - Loop:
 1. On start, then every 2 minutes (sleep 120), gather the state above.
 2. On the first pass, and whenever a ticket changed or joined since the last one, print one line per followed ticket:
@@ -48,7 +54,7 @@ Project id: /Users/me/Code/it's-mine
    A merged ticket still in this lane keeps its tab: report it instead. Never close when more than one open tab matches the title.
 5. When no ticket is left in the in-dev lane and every followed ticket is done, print a final summary (each ticket: final lane, PR url and state) once.
    Then stay on watch: keep running the ticket query on the same schedule, printing nothing until a ticket enters this lane again, then carry on from step 2.
-   You are this lane's only orchestrator: while your tab is open the app hands later tickets to you instead of opening another.
+   While your tab is open the app should hand later tickets to you, but it can open a duplicate: the duplicate check leaves only the oldest watching.
    Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen."
 `;
 
@@ -89,6 +95,12 @@ Project id: /code/app
   "Its tab is gone while it is still in this lane" means its run status is not running while it is still in this lane.
   Ignore any rule to keep your own tab open or never exit: you run in the background and stay reachable after your turn ends.
   Once no ticket is left in this lane and every followed ticket is done, print the final summary and end your turn.
+- Duplicate check: on start, before anything else, and again whenever a ticket agent messages you while you are idle. List this lane's orchestrators, each with its start time:
+  for pid in $(pgrep -a -f -- '--nam[e] AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94'); do ps -o pid=,lstart= -p "$pid"; done
+  Your own process is $PPID in that same shell. The oldest one (earliest start, then lowest pid) watches this lane.
+  If that is not you, you are a duplicate: print "Duplicate orchestrator: pid <oldest pid> already watches this lane. Idle; this tab is safe to close.", then go idle.
+  Idle = no polling or wake-ups, no tab closes, no reports: end your turn and wait. The oldest one picks up your tickets with its next ticket query.
+  If the check errors or lists only you, you watch this lane: carry on.
 - Loop:
 1. On start, then every 2 minutes (sleep 120), gather the state above.
 2. On the first pass, and whenever a ticket changed or joined since the last one, print one line per followed ticket:
@@ -102,6 +114,6 @@ Project id: /code/app
    A merged ticket still in this lane keeps its tab: report it instead. Never close when more than one open tab matches the title.
 5. When no ticket is left in the in-dev lane and every followed ticket is done, print a final summary (each ticket: final lane, PR url and state) once.
    Then stay on watch: keep running the ticket query on the same schedule, printing nothing until a ticket enters this lane again, then carry on from step 2.
-   You are this lane's only orchestrator: while your tab is open the app hands later tickets to you instead of opening another.
+   While your tab is open the app should hand later tickets to you, but it can open a duplicate: the duplicate check leaves only the oldest watching.
    Never exit, kill your own process or close your own tab, even when nothing needs the user. Keep any open questions as the last thing on screen."
 `;
