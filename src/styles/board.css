@@ -22,8 +22,17 @@
 }
 
 .filter-query {
-  flex: 0 1 320px;
+  flex: 1 1 180px;
+  max-width: 320px;
   min-width: 0;
+}
+
+.lane-chip-name {
+  display: inline-block;
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 
 /* The toolbar's compact trigger, grown to the height of its neighbours here.

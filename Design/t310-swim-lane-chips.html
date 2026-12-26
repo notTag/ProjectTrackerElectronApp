@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<!-- #310 Design 1: swim lane chips in the filter bar and their checkboxes in Display settings, on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#310 Swim lane chips</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Theme values copied from @nick_tag_tech/themes for the mock only */
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #073642; --color-text: #839496; --color-text-muted: #657B83;
+    --color-accent: #2AA198; --color-border: #2B3C41; --color-hover: #073642CC;
+  }
+  body { width: 1280px; min-height: 0; }
+  .frame { padding: 14px 20px; color: var(--color-text); background: var(--color-surface); }
+  .frame-name { margin: 0 0 8px; font-size: 12px; font-weight: 700; }
+  .split { display: grid; grid-template-columns: 690px 1fr; gap: 28px; padding: 14px 20px 24px; }
+  .split .ui-demo-panel { position: static; width: 690px; height: auto; max-height: none; }
+  .notes { margin: 0; padding-left: 18px; font-size: 14px; }
+  .notes li { margin-bottom: 8px; }
+
+  /* Proposed CSS starts here */
+  .filter-query { flex: 1 1 180px; max-width: 320px; }
+  .lane-chip-name {
+    display: inline-block;
+    max-width: 24ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+  }
+</style>
+</head>
+<body>
+<script>
+  const chip = ([name, count, shown]) =>
+    `<button class="secondary ${shown ? 'active' : ''}" title="${shown ? 'Hide' : 'Show'} the ${name} column"><span class="lane-chip-name">${name}</span> (${count})</button>`
+  const bar = (chips) => `<section class="board-filters">
+    <button class="workflow-label">Development Workflow</button>
+    <input type="search" class="filter-query" placeholder="Filter tickets…">
+    <div class="filter-menu"><button class="filter-trigger">All swim lanes</button></div>
+    ${chips.map(chip).join('')}
+    <span class="filter-count">9 of 9</span>
+    <div class="board-view-switch"><span class="view-switch-slider"></span>
+      <button aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 7L17 12L6 18"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="12" r="3"/><circle cx="5" cy="19" r="3"/></svg></button>
+      <button aria-pressed="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    </div></section>`
+  const frame = (name, chips, theme = '') => `<div class="frame ${theme}"><p class="frame-name">${name}</p>${bar(chips)}</div>`
+  const checkbox = ([label, checked]) => `<li><label><input type="checkbox" ${checked ? 'checked' : ''}> ${label}</label></li>`
+  const list = (rows) => `<ul class="card-field-list">${rows.map(checkbox).join('')}</ul>`
+  const heading = (text) => `<summary class="eyebrow">${text} <span class="info-tip"><button class="info-tip-button">ⓘ</button></span></summary>`
+
+  const EXISTING = [['No status', 1, true], ['GitHub Issues', 3, false]]
+  const PICKED = [['PRD', 1, true], ['In PR', 1, false]]
+  const MANY = [['Idea', 2, true], ['PRD', 1, true], ['In Development', 2, true], ['In PR', 1, false], ['Waiting on security and compliance sign-off', 4, true], ['In QA', 1, true], ['In Production', 1, false]]
+  const LANES = ['Idea', 'PRD', 'In Development', 'In PR', 'In Dev', 'In QA', 'In Production']
+
+  const panel = `<section class="ui-demo-panel">
+    <header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong></span><button class="secondary">✕</button></header>
+    <div class="settings-layout">
+      <nav class="settings-sidebar"><div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">Board settings</span>
+        <button class="settings-sidebar-item selected"><span class="settings-sidebar-icon">👁️</span>Display</button>
+        <button class="settings-sidebar-item"><span class="settings-sidebar-icon">📊</span>Metrics</button></div></nav>
+      <div class="ui-demo-body">
+        <details class="modal-section" open>${heading('Ticket Dashboard')}
+          <div class="modal-section-body">
+            ${list([['Ticket filter box', 1], ['Swim lane filter', 1], ['Assigned to me', 0], ['No status toggle', 1], ['GitHub Issues toggle', 1]])}
+            <div><strong id="lane-chips-heading">Swim lane chips</strong>
+              <div class="field-hint">Adds a button to the filter bar that shows or hides the lane's column.</div></div>
+            ${list(LANES.map((name) => [name, PICKED.some(([picked]) => picked === name)]))}
+          </div></details>
+        <hr>
+        <details class="modal-section" open>${heading('Swimlane')}
+          <div class="modal-section-body">${list([['No status (1)', 1], ['GitHub Issues (3)', 0], ['Idea (2)', 1], ['PRD (1)', 1], ['In Development (2)', 1], ['In PR (1)', 0], ['…', 1]])}</div></details>
+      </div></div></section>`
+
+  const notes = `<div><p class="frame-name">Spec</p><ul class="notes">
+    <li>Swim lane chips is a group inside Ticket Dashboard, below the five existing checkboxes. Bold body text, not an uppercase eyebrow, so it doesn't read as a new section.</li>
+    <li>Rows show the lane name only. Rows in Swimlane keep their count.</li>
+    <li>The Swimlane tooltip becomes "Show/Hide columns on the board".</li>
+    <li>All off by default. PRD and In PR are checked here as an example.</li>
+    <li>In PR is checked above but its column is hidden: its chip shows without the accent ring. The two settings are independent.</li>
+    <li>Chips sit after No status and GitHub Issues, in workflow order. Same button, ring, hover and tooltip.</li>
+    <li>The search box shrinks from 320px to 180px before anything wraps, so a few chips don't push the view switch onto its own row.</li>
+    <li>Many chips wrap to the next row. No scrolling, no "more" menu.</li>
+    <li>Names over 24ch end in "…". The count always shows and the tooltip has the full name.</li>
+    <li>No lanes besides No status and GitHub Issues: heading, hint and list are not shown.</li>
+  </ul></div>`
+
+  document.body.innerHTML =
+    frame('Default: no lane picked, bar unchanged', EXISTING) +
+    frame('PRD and In PR picked (In PR column hidden)', [...EXISTING, ...PICKED]) +
+    frame('Every lane picked, one long name: wraps', [...EXISTING, ...MANY]) +
+    frame('Solarized Dark', [...EXISTING, ...PICKED], 'dark') +
+    `<div class="split">${panel}${notes}</div>`
+</script>
+</body>
+</html>

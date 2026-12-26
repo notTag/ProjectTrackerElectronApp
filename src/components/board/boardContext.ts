@@ -16,6 +16,7 @@ import {
   orchestratorPromptContext,
   toggleHiddenLane,
   type BoardFilterControl,
+  GITHUB_IMPORT_LANE_ID,
   UNASSIGNED_LANE_ID,
   type Agent,
   type SwimLane,
@@ -41,6 +42,9 @@ export const useBoardContext = () => {
   // The unassigned column is prepended for rendering but kept out of board.lanes,
   // so it carries its own agent prompt without ever becoming deletable.
   const laneColumns = computed(() => boardLaneColumns(board.value))
+  const optionalChipLanes = computed(() =>
+    laneColumns.value.filter((lane) => lane.id !== UNASSIGNED_LANE_ID && lane.id !== GITHUB_IMPORT_LANE_ID)
+  )
 
   const users = computed<User[]>(() => store.state.users ?? [])
   const assigneeName = (assigneeId?: string) =>
@@ -116,6 +120,7 @@ export const useBoardContext = () => {
     project,
     board,
     laneColumns,
+    optionalChipLanes,
     users,
     assigneeName,
     agents,
