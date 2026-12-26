@@ -18,7 +18,7 @@ Showing or hiding any other column takes ⚙ Settings → Display → Swimlane e
 - The count is every ticket in the lane, ignoring the other filters, as on the existing chips.
 - Checking or unchecking a lane never changes whether its column is shown. A column left hidden can be shown again from Display → Swimlane.
 - Renaming a lane renames its chip and checkbox. Deleting a lane removes both, with no error.
-- Switching workflow shows the chips picked for that workflow's lanes. Switching back brings the earlier ones back.
+- Switching workflow shows the chips picked for that workflow's lanes. Switching back brings the earlier ones back. Picks are saved by lane id, so workflows with the same lane id (a clone and its original) share that pick.
 - Choices are saved per user, per board, like the other Display settings, and survive a restart.
 
 Two different things share similar names: the Swimlane section shows or hides the **column**; the new list shows or hides the **chip**. The UI has to make that clear (see Design).
@@ -49,7 +49,7 @@ Ids of deleted lanes, or of lanes in another workflow, stay in the saved list an
 - [ ] Checking a lane adds its chip; unchecking removes it; neither changes the column's visibility
 - [ ] The chip shows the lane name and ticket count, is active while the column is shown, and toggles the column
 - [ ] Hiding the No status or GitHub Issues chip does not affect lane chips
-- [ ] Switching workflow and back keeps each workflow's chips
+- [ ] Switching workflow and back keeps the picks; workflows with the same lane id share that lane's pick
 - [ ] A deleted lane's chip and checkbox disappear without error
 - [ ] Choices survive a restart, per board
 - [ ] `feature-map.md` matches the new behavior

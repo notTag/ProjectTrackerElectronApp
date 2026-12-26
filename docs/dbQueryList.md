@@ -3536,3 +3536,22 @@ SELECT changes();
 SELECT lane_id,move_to_lane_id,pull_request_url FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #310 Merge Request Review (session 2a0c6715)
+```sql
+-- Project999/project999.sqlite
+SELECT number,lane_id,move_to_lane_id,pull_request_url,full_auto,agent_run_json,checklist_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=310;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+-- Isolated test-app copy
+SELECT path FROM projects;
+SELECT project_path,id,name FROM workflows;
+SELECT id,name,length(lanes_json) FROM workflows WHERE project_path LIKE '%test-board';
+-- Before merge
+SELECT lane_id,agent_run_json FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
+-- Move Merge Request Review → Release (in-dev) after merge
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8' AND lane_id='in-pr';
+SELECT changes();
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
+PRAGMA integrity_check;
+```
