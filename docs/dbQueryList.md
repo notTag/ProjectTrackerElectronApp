@@ -3233,3 +3233,19 @@ SELECT lane_id,updated_at FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e
 -- isolated test-app copy only
 SELECT name FROM sqlite_master WHERE sql LIKE '%lead_orch%';
 ```
+
+## 2026-12-26 — ticket #305 Merge Request Review (session 2c46a99c)
+```sql
+SELECT id,lane_id,agent_run_json FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT pull_request_url,pull_request_state,move_on_complete,checklist_json FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/340', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+SELECT lane_id,pull_request_url FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+SELECT agent_run_json FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411' AND lane_id='in-pr';
+PRAGMA integrity_check;
+-- isolated test-app copy only
+SELECT name,sql FROM sqlite_master WHERE sql LIKE '%lead_orch%';
+```
