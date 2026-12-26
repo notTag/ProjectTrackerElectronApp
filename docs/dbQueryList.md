@@ -2985,3 +2985,30 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/t302-description.md')
 PRAGMA integrity_check;
 SELECT lane_id, branch_name, worktree_path, labels_json, length(description) FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
 ```
+
+## 2026-12-26 — ticket #302 Product Requirements Document (session 2e216c96)
+```sql
+.schema tickets
+SELECT id,lane_id,title,move_to_lane_id,updated_at FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.tables
+SELECT count(*) FROM tickets WHERE images_json LIKE '%Application Support%';
+SELECT count(*) FROM tickets WHERE images_json IS NOT NULL;
+SELECT count(*) FROM tickets WHERE description LIKE '%Application Support/Project Tracker%';
+-- every table and column, counting old folder / DB file / app name / env var references
+SELECT name FROM sqlite_master WHERE type='table';
+PRAGMA table_info(<table>);
+SELECT sum(cast(<column> AS text) LIKE '<pattern>') FROM <table>;
+SELECT images_json,worktree_path,branch_name,full_auto,length(description) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=301;
+SELECT substr(description,-1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=301;
+SELECT images_json,worktree_path,branch_name,full_auto,move_on_complete,checklist_json,length(description) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=302;
+SELECT images_json FROM tickets WHERE images_json IS NOT NULL LIMIT 2;
+SELECT count(*) FROM user_settings WHERE cast(value AS text) LIKE '%Project Tracker%';
+SELECT <prompt column> FROM <swim_lanes|workflows|lane_store|workflow_store> WHERE <prompt column> IS NOT NULL;
+SELECT key,length(value) FROM user_settings;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/t302-prd-section.md') AS TEXT), images_json=json_array('<userData>/attachments/<ticket id>/<uuid>/t302-rename-to-project999.md'), move_to_lane_id='in-development', updated_at='<now>' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c' AND lane_id='prd' AND images_json IS NULL;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c' AND lane_id='prd';
+PRAGMA integrity_check;
+SELECT lane_id,move_to_lane_id,branch_name,worktree_path,images_json,length(description) FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+```
