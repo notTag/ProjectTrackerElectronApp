@@ -574,6 +574,8 @@ const autoRunConfirmSplit = (lane: SwimLane) => {
   return splitRunnable(requestedTickets, lane.id)
 }
 
+const isSingleTicketRun = computed(() => autoRunConfirmRequest.value?.ticketIds !== undefined)
+
 const confirmAutoRunForTicket = (ticket: Ticket) => {
   closeModals()
   autoRunConfirmRequest.value = { laneId: ticket.laneId, ticketIds: [ticket.id] }
@@ -597,6 +599,7 @@ const remoteHostLabel = (machineRef: string) => (isRemoteMachine(machineRef) ? m
 const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const lane = autoRunConfirmLane.value
   const split = lane && autoRunConfirmSplit(lane)
+  const runsSingleTicket = isSingleTicketRun.value
   autoRunConfirmRequest.value = null
   if (!lane || !split) return
   rememberMachines(lane, picks)
@@ -604,7 +607,7 @@ const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const useWorktrees = autoRunUsesWorktrees(lane)
   const { runnable, skipped } = split
   const skippedNotice = skippedRunsNotice(skipped, lane.name)
-  if (runnable.length === 0) {
+  if (runnable.length === 0 && runsSingleTicket) {
     if (skippedNotice) store.notice = skippedNotice
     return
   }
@@ -913,6 +916,7 @@ const launchTerminalAutoRun = async (
     v-if="autoRunConfirmLane"
     :lane="autoRunConfirmLane"
     :tickets="autoRunConfirmSplit(autoRunConfirmLane).runnable"
+    :is-single-ticket-run="isSingleTicketRun"
     @close="autoRunConfirmRequest = null"
     @confirm="confirmAutoRunLane"
   />

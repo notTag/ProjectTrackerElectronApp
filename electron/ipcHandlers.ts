@@ -1062,10 +1062,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         leadOrchestrator?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
-      if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
+      if (!Array.isArray(tickets)) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
       const leadOrchestratorLaunch = orchestratorTab(leadOrchestrator)
+      const opensOrchestrator = Boolean(orchestratorLaunch || leadOrchestratorLaunch)
+      if (tickets.length === 0 && !opensOrchestrator) throw new Error('No tickets to run.')
       const orchestratorMachineRef = orchestratorMachine ?? LOCAL_MACHINE
       if (typeof orchestratorMachineRef !== 'string') throw new Error('Invalid Auto Run orchestrator.')
       const isOrchestratorRemote = isRemoteMachine(orchestratorMachineRef)

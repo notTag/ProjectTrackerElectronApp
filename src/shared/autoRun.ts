@@ -2,6 +2,7 @@ import type { SwimLane, Ticket, TicketAgentRun } from './tickets.js'
 import {
   type Agent,
   type TicketPromptContext,
+  canRunInBackground,
   findAgent,
   newAgentSessionId,
   singleLineText,
@@ -128,6 +129,23 @@ export const autoRunOrchestratorFor = (
   const laneModel = laneModelFits ? lane.orchestratorModel : undefined
   const boardModel = boardModelFits ? defaults.orchestratorModel : undefined
   return { orchestratorAgentId, orchestratorModel: laneModel || boardModel || '' }
+}
+
+export const orchestratorOnlyRunTooltip = (
+  lane: Pick<SwimLane, 'autoRunAgentId' | 'autoRunTerminalId' | 'orchestratorAgentId' | 'orchestratorModel'>,
+  defaults: BoardAutoRunDefaults,
+  agents: Agent[],
+  terminalLabel: string
+): string => {
+  const { orchestratorAgentId } = autoRunOrchestratorFor(lane, defaults, agents)
+  const ticketAgent = autoRunAgentFor(lane, defaults, agents)
+  const orchestratorAgent = findAgent(agents, orchestratorAgentId || ticketAgent.id)
+  if (!autoRunStartsHeadless(lane, defaults)) {
+    return `Auto Run — opens the orchestrator in ${terminalLabel}, running ${orchestratorAgent.name}`
+  }
+  const canStartHeadless = orchestratorAgentId !== '' && canRunInBackground(orchestratorAgent)
+  if (!canStartHeadless) return 'Auto Run — pick an orchestrator agent to start'
+  return `Auto Run — starts the headless orchestrator, running ${orchestratorAgent.name}`
 }
 
 export const autoRunStartPicks = (

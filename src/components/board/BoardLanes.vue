@@ -14,7 +14,7 @@ import {
   type SwimLane,
   type Ticket
 } from '@/shared/projectTypes'
-import { autoRunStartsHeadless } from '@/shared/autoRun'
+import { autoRunStartsHeadless, orchestratorOnlyRunTooltip } from '@/shared/autoRun'
 import { useBoardContext } from './boardContext'
 import { isContextMenuKey, keyboardMenuPoint, laneMenuPoint } from './contextMenuTrigger'
 import type { MenuPoint } from './useFloatingMenu'
@@ -47,6 +47,7 @@ const {
   board,
   preferences,
   savePreferences,
+  agents,
   assigneeName,
   laneName,
   laneOfTicket,
@@ -159,9 +160,15 @@ const handleHeadingKey = (lane: SwimLane, event: KeyboardEvent) => {
 const autoRunTooltip = (lane: SwimLane) => {
   const agentName = autoRunAgent(lane).name
   const ticketCount = props.autoRunTicketCount(lane)
-  if (autoRunStartsHeadless(lane, autoRunDefaults.value)) return `Auto Run ${ticketCount} — headless, running ${agentName}`
   const terminalLabel = autoRunTerminal(lane).label
+  if (ticketCount === 0) return orchestratorOnlyRunTooltip(lane, autoRunDefaults.value, agents.value, terminalLabel)
+  if (autoRunStartsHeadless(lane, autoRunDefaults.value)) return `Auto Run ${ticketCount} — headless, running ${agentName}`
   return `Auto Run ${ticketCount} — one ${terminalLabel} tab per ticket, running ${agentName}`
+}
+
+const autoRunLabel = (lane: SwimLane) => {
+  const ticketCount = props.autoRunTicketCount(lane)
+  return ticketCount === 0 ? `Start ${lane.name} orchestrator` : `Auto Run ${ticketCount} in ${lane.name}`
 }
 
 const {
@@ -271,7 +278,7 @@ defineExpose({
           <button
             class="icon-button auto-run-button"
             :title="autoRunTooltip(lane)"
-            :aria-label="`Auto Run ${autoRunTicketCount(lane)} in ${lane.name}`"
+            :aria-label="autoRunLabel(lane)"
             @click="emit('autoRun', lane)"
             @dblclick.stop
           >

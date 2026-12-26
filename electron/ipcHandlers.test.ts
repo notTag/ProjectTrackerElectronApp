@@ -723,6 +723,46 @@ describe('orchestrator machine payload (#165)', () => {
   })
 })
 
+describe('Auto Run with no tickets (#301)', () => {
+  const laneTab = { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-IDEA' }
+  const leadTab = { command: 'claude lead', title: 'AUTORUN-LEAD-ORCHESTRATOR' }
+  const setUpEmptyRun = () => {
+    const { repository, sourcePath } = setUp()
+    const openTabs = vi.fn(async () => undefined)
+    const handlers = createIpcHandlers({
+      homeDirectory: tmpdir(),
+      attachmentsRoot: tmpdir(),
+      startedAt: new Date().toISOString(),
+      databasePath: '',
+      tabExitMarkerDirectory: path.join(tmpdir(), 'pt-ipc-test-tab-exits'),
+      pickDirectory: async () => null,
+      writeClipboard: () => undefined,
+      openPath: async () => '',
+      trashItem: async () => undefined,
+      commandRunners: { iterm2: openTabs }
+    })
+    const caller = { repository } as unknown as CallContext
+    const run = (extra: Record<string, unknown>) =>
+      handlers['lane:auto-run']({ projectPath: sourcePath, targetId: 'iterm2', tickets: [], useWorktrees: true, ...extra }, caller)
+    return { run, openTabs, sourcePath }
+  }
+
+  it.each([
+    ['the lane orchestrator', { orchestrator: laneTab }, laneTab],
+    ['the Lead', { leadOrchestrator: leadTab }, leadTab]
+  ])('opens only %s', async (_case, launches, openedTab) => {
+    const { run, openTabs, sourcePath } = setUpEmptyRun()
+    expect(await run(launches)).toEqual({ runDirectories: [] })
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [openedTab])
+  })
+
+  it.each([{}, { tickets: undefined, orchestrator: laneTab }])('refuses a run with nothing to open: %j', async (payload) => {
+    const { run, openTabs } = setUpEmptyRun()
+    await expect(run(payload)).rejects.toThrow('No tickets to run.')
+    expect(openTabs).not.toHaveBeenCalled()
+  })
+})
+
 describe('Auto Run keeps the window in front of Ghostty (#290)', () => {
   const setUpLaunch = () => {
     const { repository, sourcePath } = setUp()

@@ -19,7 +19,7 @@ import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice } from '@/s
 import { useMachinesStore } from '@/stores/machines'
 import { useBoardContext } from './boardContext'
 
-const props = defineProps<{ lane: SwimLane; tickets: Ticket[] }>()
+const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; isSingleTicketRun?: boolean }>()
 const emit = defineEmits<{ close: []; confirm: [choice: AutoRunChoice] }>()
 
 const { agents, autoRunDefaults, openInStore, projectPath, store } = useBoardContext()
@@ -39,9 +39,11 @@ const isHeadless = computed(() => terminalId.value === HEADLESS_AUTO_RUN_ID)
 const autoApprove = ref(false)
 const offersAutoApprove = computed(() => !isHeadless.value && canAutoApprove(findAgent(agents.value, agentId.value)))
 const ticketCount = computed(() => props.tickets.length)
-const runTitle = computed(() =>
-  ticketCount.value === 1 ? 'Run 1 ticket agent' : `Run ${ticketCount.value} ticket agents, one per ticket`
-)
+const startsOrchestratorOnly = computed(() => !props.isSingleTicketRun && ticketCount.value === 0)
+const runTitle = computed(() => {
+  if (startsOrchestratorOnly.value) return `Start ${props.lane.name} orchestrator`
+  return ticketCount.value === 1 ? 'Run 1 ticket agent' : `Run ${ticketCount.value} ticket agents, one per ticket`
+})
 
 const laneMachine = ref(startPicks.machine)
 const orchestratorMachine = ref(startPicks.orchestratorMachine)
@@ -52,7 +54,17 @@ const orchestratorAgentOptions = computed(() => (isHeadless.value ? backgroundAg
 const runsHeadlessOrchestrator = computed(() => backgroundAgents.value.some((agent) => agent.id === orchestratorAgentId.value))
 const runsOrchestrator = computed(() => !isHeadless.value || runsHeadlessOrchestrator.value)
 const orchestratorMachinesInRun = computed(() => (runsOrchestrator.value ? [orchestratorMachine.value] : []))
-const splitsMachines = computed(() => isHeadless.value && runsOrchestrator.value && orchestratorMachine.value !== laneMachine.value)
+const inheritedAgentLabel = computed(() => {
+  if (isHeadless.value) return 'None'
+  if (!startsOrchestratorOnly.value) return 'Same as ticket agent'
+  return `${findAgent(agents.value, agentId.value).name} (default)`
+})
+const inheritedModelLabel = computed(() => {
+  if (orchestratorAgentId.value) return 'CLI default'
+  if (!startsOrchestratorOnly.value) return 'Same as ticket model'
+  return model.value ? `${model.value} (default)` : 'CLI default'
+})
+const splitsMachines = computed(() => !startsOrchestratorOnly.value && isHeadless.value && runsOrchestrator.value && orchestratorMachine.value !== laneMachine.value)
 const remoteMachinesInRun = computed(() => {
   const ticketMachines = props.tickets.map(machineOf)
   const machinesInRun = new Set([...ticketMachines, ...orchestratorMachinesInRun.value])
@@ -71,7 +83,8 @@ const pathFieldErrors = computed(() =>
 )
 const blockersOutsidePathFields = computed(() => runBlockers.value.filter((blocker) => !pathFieldErrors.value.includes(blocker)))
 const machinesReady = computed(() => machines.loaded || remoteMachinesInRun.value.length === 0)
-const canRun = computed(() => machinesReady.value && runBlockers.value.length === 0)
+const needsOrchestratorAgent = computed(() => startsOrchestratorOnly.value && !runsOrchestrator.value)
+const canRun = computed(() => machinesReady.value && runBlockers.value.length === 0 && !needsOrchestratorAgent.value)
 
 onMounted(() => void machines.loadOnce().catch(() => undefined))
 
@@ -80,6 +93,13 @@ const leadAlreadyRunning = ref(false)
 const wantsLeadOrchestrator = ref(false)
 const leadNeedsMessageableAgent = computed(() => isHeadless.value && !runsHeadlessOrchestrator.value)
 const leadLocked = computed(() => leadAlreadyRunning.value || leadNeedsMessageableAgent.value)
+const sessionLead = computed(() => {
+  if (startsOrchestratorOnly.value) return isHeadless.value ? 'Runs' : 'Opens in its own'
+  return isHeadless.value ? 'Each runs' : 'Each opens in its own'
+})
+const leadSourceHint = computed(() =>
+  startsOrchestratorOnly.value ? 'Uses the agent, model and machine above.' : 'Uses the Orchestrator agent, model and machine.'
+)
 const leadChecked = computed(() => leadAlreadyRunning.value || (wantsLeadOrchestrator.value && !leadLocked.value))
 
 onMounted(async () => {
@@ -115,11 +135,11 @@ const confirm = () =>
 
 <template>
   <div class="modal-backdrop" @click.self="emit('close')">
-    <section class="modal auto-run-modal is-two-column" role="alertdialog" aria-labelledby="auto-run-confirm-question">
+    <section class="modal auto-run-modal" :class="{ 'is-two-column': !startsOrchestratorOnly }" role="alertdialog" aria-labelledby="auto-run-confirm-question">
       <p class="eyebrow">Auto Run · {{ lane.name }}</p>
       <p id="auto-run-confirm-question" class="auto-run-title">{{ runTitle }}</p>
       <div class="auto-run-columns">
-        <section class="auto-run-column">
+        <section v-if="!startsOrchestratorOnly" class="auto-run-column">
           <p class="eyebrow">Ticket agents</p>
           <label>
             Agent
@@ -144,11 +164,14 @@ const confirm = () =>
           </label>
         </section>
         <section class="auto-run-column">
-          <p class="eyebrow">Orchestrator</p>
+          <p v-if="startsOrchestratorOnly" class="field-hint">
+            No tickets to run in this lane. The orchestrator starts alone and picks up tickets handed to it later.
+          </p>
+          <p v-else class="eyebrow">Orchestrator</p>
           <label>
             Agent
             <select v-model="orchestratorAgentId" @change="orchestratorModel = ''">
-              <option value="">{{ isHeadless ? 'None' : 'Same as ticket agent' }}</option>
+              <option value="">{{ inheritedAgentLabel }}</option>
               <option v-for="agent in orchestratorAgentOptions" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
             </select>
           </label>
@@ -158,7 +181,7 @@ const confirm = () =>
             <ModelField
               v-model="orchestratorModel"
               :agent="findAgent(agents, orchestratorAgentId || agentId)"
-              :placeholder="orchestratorAgentId ? 'CLI default' : 'Same as ticket model'"
+              :placeholder="inheritedModelLabel"
             />
           </label>
           <label v-if="runsOrchestrator">
@@ -169,9 +192,9 @@ const confirm = () =>
         </section>
       </div>
       <section class="auto-run-sessions">
-        <p class="eyebrow">Sessions</p>
+        <p class="eyebrow">{{ startsOrchestratorOnly ? 'Session' : 'Sessions' }}</p>
         <label>
-          Each {{ isHeadless ? 'runs' : 'opens in its own' }}
+          {{ sessionLead }}
           <span class="auto-run-shell">
             <select v-model="terminalId" aria-label="Shell">
               <option v-for="terminal in TERMINAL_TARGETS" :key="terminal.id" :value="terminal.id">
@@ -182,7 +205,7 @@ const confirm = () =>
             {{ isHeadless ? 'in the background.' : 'tab.' }}
           </span>
         </label>
-        <p class="field-hint">{{ placementHint }}</p>
+        <p v-if="!startsOrchestratorOnly" class="field-hint">{{ placementHint }}</p>
         <label class="checkbox-label">
           <input
             type="checkbox"
@@ -195,11 +218,11 @@ const confirm = () =>
         <p v-if="leadAlreadyRunning" class="field-hint">
           Lead orchestrator already running: {{ leadOrchestratorTitle }}
         </p>
-        <p v-else-if="leadNeedsMessageableAgent" class="field-hint">
+        <p v-else-if="leadNeedsMessageableAgent && !startsOrchestratorOnly" class="field-hint">
           Headless needs an orchestrator agent that can be messaged. Pick one under Orchestrator → Agent.
         </p>
         <p v-else class="field-hint">
-          One board-wide session that watches every lane orchestrator. Uses the Orchestrator agent, model and machine.
+          One board-wide session that watches every lane orchestrator. {{ leadSourceHint }}
           Prompt: Settings → Lead Orchestrator.
         </p>
       </section>
@@ -212,10 +235,17 @@ const confirm = () =>
         />
         <p v-if="remoteMachinesInRun.length" class="field-hint">A remote repo path that doesn't exist yet is cloned from origin first.</p>
         <p v-for="blocker in blockersOutsidePathFields" :key="blocker" class="field-hint field-error">{{ blocker }}</p>
+        <p v-if="needsOrchestratorAgent" id="auto-run-needs-orchestrator-agent" class="field-hint">Pick an orchestrator agent to start.</p>
       </div>
       <div class="modal-actions">
         <button class="secondary" @click="emit('close')">Cancel</button>
-        <button :disabled="!canRun" @click="confirm">Run</button>
+        <button
+          :disabled="!canRun"
+          :aria-describedby="needsOrchestratorAgent ? 'auto-run-needs-orchestrator-agent' : undefined"
+          @click="confirm"
+        >
+          Run
+        </button>
       </div>
     </section>
   </div>
