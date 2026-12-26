@@ -3180,3 +3180,30 @@ SELECT agent_run_json FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a558
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584' AND lane_id='in-pr';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #305 Idea (session d4c1a33b)
+```sql
+SELECT * FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, labels_json, substr(description,1,600) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id IN ('prd','in-production') AND title LIKE 'BUG%' ORDER BY updated_at DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t305-description.md') AS TEXT), labels_json='["bug","orchestrator","settings"]', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411' AND lane_id='idea';
+SELECT lane_id, labels_json, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — ticket #305 PRD (session b3bbcf4f)
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,substr(description,max(1,instr(description,'PRD')-150),400) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number BETWEEN 298 AND 304 AND description LIKE '%PRD%';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/new.md') AS TEXT), updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411' AND lane_id='prd';
+SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+PRAGMA integrity_check;
+```
