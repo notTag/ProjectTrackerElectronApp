@@ -3353,3 +3353,40 @@ PRAGMA integrity_check;
 -- isolated test-app copy only
 SELECT name,sql FROM sqlite_master WHERE sql LIKE '%lead_orch%';
 ```
+
+## 2026-12-26 — ticket #309 Idea (session aa03c37e)
+```sql
+-- legacy DB (Project Tracker/project-tracker.sqlite) — ticket not there; app migrated to Project999/project999.sqlite
+SELECT * FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT id,number,lane_id,title,description,branch_name FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=309;
+SELECT id,project_path,number,lane_id,title,description,branch_name,worktree_path,labels_json,checklist_json FROM tickets WHERE id LIKE '6bca0877%' OR (number=309);
+SELECT max(number), max(updated_at) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+-- Project999/project999.sqlite
+SELECT id,number,lane_id,title,description,branch_name,worktree_path,labels_json,checklist_json FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT DISTINCT labels_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND labels_json LIKE '%bug%' LIMIT 3;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t309-desc.md') AS TEXT), labels_json='["bug","lane-store","workflows"]', lane_id='prd', updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333' AND lane_id='idea';
+SELECT lane_id,labels_json,typeof(description),length(description) FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — ticket #309 Product Requirements Document (session f8c35bca)
+```sql
+-- Project999/project999.sqlite
+PRAGMA table_info(tickets);
+SELECT lane_id,move_to_lane_id,attachments_json,checklist_json,move_on_complete,worktree_path,branch_name,updated_at FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333'; -- failed: no attachments_json column
+SELECT number,lane_id,attachments_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number BETWEEN 303 AND 308; -- failed: same
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.tables
+SELECT lane_id,move_to_lane_id,move_rules,move_on_complete,worktree_path,branch_name,checklist_json,images_json,updated_at FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT number,lane_id,move_to_lane_id,title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number>=285 ORDER BY number;
+SELECT description FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=307;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || <heading> || CAST(readfile('docs/prd/t309-add-published-lane-while-agents-run.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333' AND lane_id='prd';
+SELECT typeof(description),length(description),move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333' AND lane_id='prd';
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+PRAGMA integrity_check;
+```
