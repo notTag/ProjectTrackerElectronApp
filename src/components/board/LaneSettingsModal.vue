@@ -261,6 +261,15 @@ const getUpdateConfirm = useRowConfirm()
 
 const focusMountedButton = ({ el }: VNode) => el?.focus()
 
+const ignoreHeldKey = (event: KeyboardEvent) => {
+  if (event.repeat) event.preventDefault()
+}
+
+const confirmLaneUpdate = (event: MouseEvent, lane: SwimLane) => {
+  const isDoubleClick = event.detail > 1
+  if (!isDoubleClick) return getLaneUpdate(lane)
+}
+
 const isUnassignedLane = computed(() => props.lane.id === UNASSIGNED_LANE_ID)
 const hasHeaderStatus = computed(() => {
   const { error, savedMessage } = laneStoreStatus.value
@@ -428,8 +437,9 @@ defineExpose({
                 class="secondary danger lane-get-update"
                 :aria-label="`Confirm get update for ${lane.name}`"
                 title="Replace this lane's settings and prompts with the store version. Local edits are lost."
-                @click="getLaneUpdate(lane)"
+                @click="confirmLaneUpdate($event, lane)"
                 @vue:mounted="focusMountedButton"
+                @keydown="ignoreHeldKey"
                 @blur="getUpdateConfirm.cancel"
                 @keydown.escape.stop="getUpdateConfirm.cancel"
               >

@@ -4040,3 +4040,29 @@ UPDATE lane_store SET updated_at='2027-01-01T00:00:00.000Z' WHERE id=(SELECT sto
 UPDATE swim_lanes SET agent_prompt='local edit' WHERE project_path='<test-board>' AND name='Idea';
 SELECT changes();
 ```
+
+## 2026-12-26 — Ticket #317 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT lane_id, move_to_lane_id, agent_run_json FROM tickets WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3';
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%url%' OR name LIKE '%link%';
+SELECT id,name,closes_ticket FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT pull_request_url, external_links_json, move_on_complete, full_auto FROM tickets WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/349', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3' RETURNING number, pull_request_url;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT id,name,project_path FROM swim_lanes WHERE project_path LIKE '%test-board%';
+SELECT kind,path FROM user_paths;
+SELECT sql FROM sqlite_master WHERE name LIKE 'lane_store%';
+UPDATE lane_store SET updated_at='2027-01-01T00:00:00.000Z' WHERE id=(SELECT store_entry_id FROM swim_lanes WHERE project_path LIKE '%/test-board' AND name='Idea');
+UPDATE swim_lanes SET agent_prompt='local edit' WHERE project_path LIKE '%/test-board' AND name='Idea';
+SELECT agent_prompt FROM swim_lanes WHERE project_path LIKE '%/test-board' AND name='Idea';
+```

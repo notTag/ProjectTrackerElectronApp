@@ -15,6 +15,7 @@ const updateWorkflowLane = vi.fn()
 const shownProjectPath = ref('/project')
 const saveDefaultOrchestratorPrompt = vi.fn(async () => true)
 const publishLane = vi.fn(async () => true)
+const getLaneUpdate = vi.fn(async () => true)
 const APP_DEFAULT = 'App default {{tickets}} {{ticket_numbers}}'
 const emptyBoard = { lanes: [], tickets: [] }
 const shownBoard = ref<ProjectBoard>(emptyBoard)
@@ -23,7 +24,7 @@ const preferences = ref({ hiddenLaneModalFields: [] as string[], hiddenLaneModal
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { projectPath: '/project' } }) }))
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
-    store: new Proxy({ publishLane, saveDefaultOrchestratorPrompt, updateWorkflowLane }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }),
+    store: new Proxy({ getLaneUpdate, publishLane, saveDefaultOrchestratorPrompt, updateWorkflowLane }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }),
     projectPath: shownProjectPath,
     board: shownBoard,
     agents: computed(() => []),
@@ -116,6 +117,21 @@ describe('LaneSettingsModal header actions', () => {
     await confirm.trigger('keydown', { key: 'Escape' })
     expect(modal.find('[aria-label="Get update for Build"]').exists()).toBe(true)
     modal.unmount()
+  })
+
+  it('confirms Get update only on a deliberate click', async () => {
+    const pendingLink = { storeEntryId: 'entry', publishedAt: '', updatePending: true }
+    shownBoard.value = { ...emptyBoard, laneStoreLinks: { build: pendingLink } }
+    const modal = mountLane(laneWith(false))
+    await modal.get('[aria-label="Get update for Build"]').trigger('click')
+    const confirm = modal.get('[aria-label="Confirm get update for Build"]')
+    const heldEnter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true })
+    confirm.element.dispatchEvent(heldEnter)
+    expect(heldEnter.defaultPrevented).toBe(true)
+    await confirm.trigger('click', { detail: 2 })
+    expect(getLaneUpdate).not.toHaveBeenCalled()
+    await confirm.trigger('click', { detail: 1 })
+    expect(getLaneUpdate).toHaveBeenCalledOnce()
   })
 
   it('shows the status line only once there is a store message', async () => {
