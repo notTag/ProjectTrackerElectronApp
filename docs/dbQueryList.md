@@ -3397,6 +3397,27 @@ SELECT lane_id,move_to_lane_id FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9
 PRAGMA integrity_check;
 ```
 
+## 2026-12-26 — ticket #307 Merge Request Review (session fd2f48cb)
+```sql
+-- both DBs, read-only
+SELECT id,lane_id,updated_at,agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=307;
+SELECT max(updated_at) FROM tickets;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+-- Project999 DB
+SELECT group_concat(name) FROM pragma_table_info('tickets');
+SELECT id,name,next_lane_id,full_auto,next_lane_rules_json,substr(agent_prompt,1,1500) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id IN ('in-pr','in-dev','383018b4-53a8-4cf2-9de1-d4fe7e094017','34cd791f-316b-41d6-973d-a59f26f7cb99');
+SELECT pull_request_url,pull_request_state,move_to_lane_id,move_on_complete,full_auto,checklist_json,move_rules FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+SELECT number,lane_id,title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (311,312,313);
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA busy_timeout=5000;
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/346', updated_at='<now>' WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+SELECT pull_request_url,lane_id FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+SELECT agent_run_json FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb' AND lane_id='in-pr';
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+PRAGMA integrity_check;
+```
+
 ## 2026-12-26 — ticket #309 Idea (session aa03c37e)
 ```sql
 -- legacy DB (Project Tracker/project-tracker.sqlite) — ticket not there; app migrated to Project999/project999.sqlite
