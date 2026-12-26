@@ -5,6 +5,7 @@ import {
   BOARD_FILTER_CONTROLS,
   toggleCardField,
   toggleFilterControl,
+  toggleLaneFilterChip,
   toggleLaneModalField,
   LANE_MODAL_FIELDS,
   TICKET_CARD_FIELDS,
@@ -18,6 +19,7 @@ const emit = defineEmits<{ filterControlHidden: [control: BoardFilterControl] }>
 
 const {
   laneColumns,
+  optionalChipLanes,
   preferences,
   savePreferences,
   laneIsHidden,
@@ -31,6 +33,9 @@ const toggleFilterControlOnBoard = (control: BoardFilterControl) => {
   if (showsFilterControl(control)) emit('filterControlHidden', control)
   savePreferences(toggleFilterControl(preferences.value, control))
 }
+
+const showsLaneChip = (laneId: string) => preferences.value.laneFilterChipIds.includes(laneId)
+const toggleLaneChip = (laneId: string) => savePreferences(toggleLaneFilterChip(preferences.value, laneId))
 
 const showsField = (field: TicketCardField) => preferences.value.cardFields.includes(field)
 const toggleField = (field: TicketCardField) => savePreferences(toggleCardField(preferences.value, field))
@@ -89,6 +94,20 @@ const toggleLaneFieldOnBoard = (field: LaneModalField) => savePreferences(toggle
           </label>
         </li>
       </ul>
+      <template v-if="optionalChipLanes.length">
+        <div>
+          <strong id="lane-chips-heading">Swim lane chips</strong>
+          <div class="field-hint">Adds a button to the filter bar that shows or hides the lane's column.</div>
+        </div>
+        <ul class="card-field-list" aria-labelledby="lane-chips-heading">
+          <li v-for="lane in optionalChipLanes" :key="lane.id">
+            <label>
+              <input type="checkbox" :checked="showsLaneChip(lane.id)" @change="toggleLaneChip(lane.id)" />
+              {{ lane.name }}
+            </label>
+          </li>
+        </ul>
+      </template>
     </div>
   </details>
 
@@ -97,7 +116,7 @@ const toggleLaneFieldOnBoard = (field: LaneModalField) => savePreferences(toggle
   <details class="modal-section" :open="sectionsOpen.swimlane" @toggle="rememberSectionOpen('swimlane', $event)">
     <summary class="eyebrow">
       Swimlane
-      <InfoTip text="Show/Hide Swimlane's" />
+      <InfoTip text="Show/Hide columns on the board" />
     </summary>
     <div class="modal-section-body">
       <ul class="card-field-list">

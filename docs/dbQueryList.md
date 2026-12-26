@@ -3523,3 +3523,16 @@ SELECT changes();
 SELECT lane_id,move_to_lane_id FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #310 In Development (session 694b1dd1)
+```sql
+-- Project999/project999.sqlite
+SELECT lane_id,move_to_lane_id,pull_request_url,checklist_json,full_auto,typeof(description) FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
+SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+-- Move In Development → Merge Request Review
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr-url>', updated_at='<now>' WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8' AND lane_id='in-development';
+SELECT changes();
+SELECT lane_id,move_to_lane_id,pull_request_url FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
+PRAGMA integrity_check;
+```
