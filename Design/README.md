@@ -1,6 +1,6 @@
 # Design
 
-Record of the Project Tracker app as it looks today, for the "Design - Google Stitch" lane.
+Record of the Project999 app as it looks today, for the "Design - Google Stitch" lane.
 
 - `DESIGN.md`: design system (tokens read from source) + screen inventory
 - `screenshots/`: one PNG per screen, modal and nested view, named `<feature-map section>-<view>.png`
@@ -63,7 +63,7 @@ Stitch screens are placeholders generated from a one-line prompt, then given the
 
 ## How the shots were made
 
-- Built app from this branch (`bun run build`), launched with a fresh empty `PROJECT_TRACKER_USER_DATA` dir, never the real database
+- Built app from this branch (`bun run build`), launched with a fresh empty `PROJECT999_USER_DATA` dir, never the real database
 - Demo data only: three throwaway git repos (`acme-web`, `data-pipeline`, `mobile-app`) under `/tmp/pt-demo/Code`, scanned through the first-launch modal; nine generic tickets created through the New ticket modal
 - Driven over the Chrome DevTools Protocol; captured at 1440px wide, device scale 2, height grown to fit the page or the open modal/panel (internal scroll containers lifted for full-height shots); board and graph shots widened to show every lane
 - Default theme (Solarized Light) for every shot except `theme-solarized-dark.png`

@@ -17,7 +17,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import electronBinary from 'electron'
 
 import {
-  LIVE_DB,
   backupLiveDb,
   makeScratch,
   makeThrowawayProject,
@@ -25,6 +24,7 @@ import {
   ticketCountOf,
   withoutDevServer
 } from './lib/isolated-app.mjs'
+import { LIVE_DB } from './lib/live-data.mjs'
 
 export const THRESHOLD_SECONDS = 5
 export const TICKET_CAP = 20_000
@@ -155,7 +155,7 @@ const scanForProject = (cdp, projectDir) =>
       scan.click()
       await waitFor(() => buttonByText('Scanning...'), 5000, 'scan start').catch(() => null)
       await waitFor(() => buttonByText('Scan'), 120000, 'scan end')
-      const state = await window.projectTracker.getProjectState()
+      const state = await window.project999.getProjectState()
       return state.snapshot.projects.some((project) => project.path === arg.projectDir)
     `),
     { projectDir }
@@ -241,7 +241,7 @@ const fillTickets = (cdp, { projectDir, laneIds, startIndex, count }) =>
     `async (arg) => {
       for (let offset = 0; offset < arg.count; offset += 1) {
         const index = arg.startIndex + offset
-        await window.projectTracker.createTicket(arg.projectDir, {
+        await window.project999.createTicket(arg.projectDir, {
           id: crypto.randomUUID(),
           laneId: arg.laneIds[index % arg.laneIds.length],
           title: 'Fill ' + index,
@@ -278,7 +278,7 @@ const reloadAndWaitForCards = async (cdp, expectedCards) => {
 }
 
 const boardOf = async (cdp, projectDir) => {
-  const state = await cdp.evaluate(`async () => window.projectTracker.getProjectState()`)
+  const state = await cdp.evaluate(`async () => window.project999.getProjectState()`)
   return state.boards?.[projectDir]
 }
 
@@ -310,7 +310,7 @@ const run = async () => {
   const electronBin = electronBinary
   // Production renderer from out/, never the Vite dev server (HMR skews timings).
   const app = spawn(electronBin, ['.', `--remote-debugging-port=${options.port}`], {
-    env: { ...withoutDevServer(process.env), PROJECT_TRACKER_USER_DATA: userData, PROJECT_TRACKER_TEST_INSTANCE: '1' },
+    env: { ...withoutDevServer(process.env), PROJECT999_USER_DATA: userData, PROJECT999_TEST_INSTANCE: '1' },
     stdio: 'ignore'
   })
   const runStartedAt = Date.now()

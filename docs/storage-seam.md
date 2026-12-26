@@ -9,8 +9,8 @@ Called from `electron/main.ts`, the only caller outside tests:
 | Method | Used by |
 |--------|---------|
 | `new StateRepository(userDataPath, userId = 'local')` | app startup. Throws on a corrupt or unreadable file, and startup then shows an error dialog and quits |
-| `getState(): ProjectTrackerState` | `project-state:get`, `project-state:refresh`, and path checks in every IPC handler that takes a project path (`assertScannedProjectPath`) |
-| `saveState(state): ProjectTrackerState` | `project-state:save` |
+| `getState(): Project999State` | `project-state:get`, `project-state:refresh`, and path checks in every IPC handler that takes a project path (`assertScannedProjectPath`) |
+| `saveState(state): Project999State` | `project-state:save` |
 | `hasExternalChanges(): boolean` | 10-second poll (`EXTERNAL_CHANGE_POLL_MS`) that tells the renderer to refresh |
 | `closedTicketMetrics(projectPaths, windows)` | `metrics:get` |
 | `completedWorkOf(projectPath)` | `metrics:report` |
@@ -21,9 +21,9 @@ Row-level methods exist but only tests call them so far: `createTicket`, `update
 ## What callers assume
 
 - **Synchronous calls.** Every method returns a value directly; nothing is awaited. Path checks call `getState()` inline in the middle of a handler.
-- **One local file.** `<userData>/project-tracker.sqlite`, opened once at startup and held for the life of the process. No connection pool, no reconnect.
+- **One local file.** `<userData>/project999.sqlite`, opened once at startup and held for the life of the process. No connection pool, no reconnect.
 - **Per-user scoping.** The constructor takes a `userId` (`'local'` today). Scan directories and settings belong to that user. Projects, lanes and tickets are shared rows, visible to members of the project.
-- **Whole-state in, changed rows out.** The renderer sends the whole `ProjectTrackerState`. `saveState` compares it with the state it last returned and writes only the differences: changed fields for tickets, changed rows for everything else.
+- **Whole-state in, changed rows out.** The renderer sends the whole `Project999State`. `saveState` compares it with the state it last returned and writes only the differences: changed fields for tickets, changed rows for everything else.
 
 ## Outside writers
 

@@ -11,7 +11,7 @@ import {
   type RemoteRepoPaths,
   type SavedMachine
 } from '../src/shared/machines.js'
-import type { ProjectTrackerState } from '../src/shared/projectTypes.js'
+import type { Project999State } from '../src/shared/projectTypes.js'
 import { assertRemoteRepoPath, isSafeHostAlias, listSshConfigHosts, listSshHosts, type SshMachine } from './sshHosts.js'
 import { SETTING_MACHINES, SETTING_REMOTE_REPO_PATHS, SETTING_SSH_CONFIG_PATH } from './storage/schema.js'
 
@@ -24,7 +24,7 @@ const USER_PATTERN = /^[A-Za-z0-9._-]+$/
 export interface SettingsStore {
   readSetting: (key: string) => string | undefined
   setSetting: (key: string, value: string) => void
-  getState: () => ProjectTrackerState
+  getState: () => Project999State
 }
 
 export type ConfigHostLister = (sshConfigPath: string) => string[]
@@ -128,7 +128,7 @@ const parseJsonSetting = <T>(text: string | undefined, fallback: T): T => {
   }
 }
 
-export const remotePathsFromLanes = (state: ProjectTrackerState): RemoteRepoPaths => {
+export const remotePathsFromLanes = (state: Project999State): RemoteRepoPaths => {
   const remoteRepoPaths: RemoteRepoPaths = {}
   for (const [projectPath, board] of Object.entries(state.boards ?? {})) {
     for (const lane of board.lanes) {

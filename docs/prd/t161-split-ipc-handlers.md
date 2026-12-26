@@ -11,14 +11,14 @@ Pure move refactor. `electron/ipcHandlers.ts` (now 991 lines, not 804 — the ti
 ## Current layout (checked at `00c1f45`)
 - L117-167 launchers: `openWithApp`, `LAUNCH_TIMEOUT_MS`, `openUri`, `WARP_CONFIG_LIFETIME_MS`, `run`, `openTerminalWithCommands`, `openItermWithCommands`, `ghosttyWindowId` + `ghosttyLaunchQueue` + `openGhosttyWithCommands`
 - L169-208 GitHub: `GH_BIN_CANDIDATES`, `runGhAuthToken`, `cachedGithubToken` + `resolveGithubToken`, `parseGithubRepo`, `requestGithub`
-- L237-257, L269-377 validators: `isAutoRunTicketLaunch`, `isTicketWorktreeRequest`, `isStringArray`, `isProjectTrackerState`, `isPlainObject`, `TICKET_PATCH_FIELDS`, `LANE_PATCH_FIELDS`, `TICKET_PATCH_KEYS`, `LANE_PATCH_KEYS`, `REQUIRED_TEXT_KEYS`, `OPTIONAL_TEXT_KEYS`, `PROJECT_STATUSES`, `PROJECT_PRIORITIES`, `isGraphPosition`, `isPatchFieldValid`, `MAX_QUOTED_KEY_LENGTH`, `patchRejection`, `isPatchOf`, `isTicketPatch`, `isLanePatch`, `invalidPatchError`, `isTicket`, `isSwimLane`, `isProjectPatch`
+- L237-257, L269-377 validators: `isAutoRunTicketLaunch`, `isTicketWorktreeRequest`, `isStringArray`, `isProject999State`, `isPlainObject`, `TICKET_PATCH_FIELDS`, `LANE_PATCH_FIELDS`, `TICKET_PATCH_KEYS`, `LANE_PATCH_KEYS`, `REQUIRED_TEXT_KEYS`, `OPTIONAL_TEXT_KEYS`, `PROJECT_STATUSES`, `PROJECT_PRIORITIES`, `isGraphPosition`, `isPatchFieldValid`, `MAX_QUOTED_KEY_LENGTH`, `patchRejection`, `isPatchOf`, `isTicketPatch`, `isLanePatch`, `invalidPatchError`, `isTicket`, `isSwimLane`, `isProjectPatch`
 - L382 `warpLaunchQueue`, L384 `createIpcHandlers`. Warp helpers (L389-443) live inside it because they read `dependencies.homeDirectory`
 
 ## Changes
 
 ### 1. New `electron/ipcValidators.ts`
 - Move every validator listed above, verbatim, in the same order, with their comments
-- Export only what `ipcHandlers.ts` calls: `isProjectTrackerState`, `isTicket`, `isSwimLane`, `isProjectPatch`, `isAutoRunTicketLaunch`, `isTicketWorktreeRequest`, `isStringArray`, `patchRejection`, `invalidPatchError`, `TICKET_PATCH_KEYS`, `LANE_PATCH_KEYS`
+- Export only what `ipcHandlers.ts` calls: `isProject999State`, `isTicket`, `isSwimLane`, `isProjectPatch`, `isAutoRunTicketLaunch`, `isTicketWorktreeRequest`, `isStringArray`, `patchRejection`, `invalidPatchError`, `TICKET_PATCH_KEYS`, `LANE_PATCH_KEYS`
 - Everything else stays module-private (`isPlainObject`, field records, key sets, `isPatchFieldValid`, `isPatchOf`, `isTicketPatch`, `isLanePatch`)
 - Imports: types only from `../src/shared/projectTypes.js`. No Node, no Electron
 - File header: one line saying these are the trust-boundary guards for IPC / web payloads
@@ -43,7 +43,7 @@ Pure move refactor. `electron/ipcHandlers.ts` (now 991 lines, not 804 — the ti
 
 ## Tests
 - New `electron/ipcValidators.test.ts` (vitest, same style as `terminalLaunch.test.ts`). Smallest set that fails if a rule breaks:
-	- `isProjectTrackerState`: valid seed state (`createSeedState()`) → true; missing `snapshot.projects` / non-string in `hiddenPaths` → false
+	- `isProject999State`: valid seed state (`createSeedState()`) → true; missing `snapshot.projects` / non-string in `hiddenPaths` → false
 	- `patchRejection(TICKET_PATCH_KEYS, …)`: `{ title: 'x' }` → undefined; non-object / array → `'patch must be an object'`; unknown key → `rejected key "<k>"`; key over 64 chars quoted truncated to 64; `title: null` rejected (required text); `outputTarget: null` accepted on lanes (optional text); `graphPosition` `{x:1,y:2}` / null accepted, `{x:'a'}` rejected
 	- `isTicket`: needs `id`, `createdAt`, `laneId`, `title`, `description`; ignores `number`; unknown key → false
 	- `isSwimLane`: needs `id`, `name`, `agentPrompt`, `agentFilePath`

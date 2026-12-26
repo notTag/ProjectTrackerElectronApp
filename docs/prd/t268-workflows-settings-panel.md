@@ -7,7 +7,7 @@ Branch: `t268-workflow-settings-should` (off main @ `c5f07c7`)
 Move the standalone Workflows modal into the Settings panel as a new **Workflows** section under **Board Settings** (after Auto-Run, icon 🔀). The board filter bar's workflow label becomes a shortcut that opens Settings on that section. The modal goes away.
 
 ## Who it's for
-Anyone running a board in Project Tracker who manages workflows: switching boards' workflows, creating, cloning, renaming, publishing, or pulling from the Workflow/Swimlane Stores.
+Anyone running a board in Project999 who manages workflows: switching boards' workflows, creating, cloning, renaming, publishing, or pulling from the Workflow/Swimlane Stores.
 
 ## Problem it solves
 - Workflows are board settings but live in a separate centered modal, so board config is split across two surfaces.

@@ -133,7 +133,7 @@ export const normalizeUiDemoValues = (stored: unknown): UiDemoValues => {
   )
 }
 
-const STORAGE_KEY = 'project-tracker-ui-demo'
+const STORAGE_KEY = 'project999-ui-demo'
 
 type StoredUiDemo = { values?: unknown }
 

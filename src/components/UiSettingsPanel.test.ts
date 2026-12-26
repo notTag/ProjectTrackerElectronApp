@@ -42,7 +42,7 @@ describe('UiSettingsPanel', () => {
     const dashboard = mountPanel()
     expect(uiDemoValues.buttonRadius).toBe(12)
     await dashboard.get('.ui-demo-body button.secondary').trigger('click')
-    const stored = JSON.parse(localStorage.getItem('project-tracker-ui-demo') ?? '{}')
+    const stored = JSON.parse(localStorage.getItem('project999-ui-demo') ?? '{}')
     expect(stored.values).toEqual({ ...defaultUiDemoValues(), laneRadius: 15 })
     dashboard.unmount()
 

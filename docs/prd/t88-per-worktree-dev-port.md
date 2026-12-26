@@ -12,15 +12,15 @@ Every checkout runs its own dev server on its own port, which stays the same fro
 - `electron/main.ts:18-20` `devServerUrl = process.env.VITE_DEV_SERVER_URL`. This is the only dev/packaged switch, and the renderer loads from it.
 - `electron/main.ts:306-308` `window-all-closed` calls quit only when the platform is not darwin. On macOS, closing the last window leaves Electron running, and vite with it.
 - `electron/trustedSender.ts` compares the sender origin with `devServerUrl`, so it follows the new port with no change. The 5173 fixtures in `trustedSender.test.ts` are unit inputs and stay as they are.
-- Web server: `DEFAULT_WEB_PORT = 5174` (`electron/web/server.ts:25`), overridden by `PROJECT_TRACKER_WEB_PORT` (`server.ts:369`).
+- Web server: `DEFAULT_WEB_PORT = 5174` (`electron/web/server.ts:25`), overridden by `PROJECT999_WEB_PORT` (`server.ts:369`).
 - Docs that mention 5173: `README.md:44`, `README.md:230` (mermaid label `Vite :5173 (dev)`), `README.md:302`, `feature-map.md:576`.
 - `concurrently` is 9.2.1, and its Node API ships the `kill-on-signal` and `kill-others` flow controllers. `wait-on` is ^8.0.3.
 
 ## Decisions (resolved, no open questions)
-1. **Env var: `PROJECT_TRACKER_DEV_PORT`. Bare `PORT` is not read.** Many tools and shells export a global `PORT`, which would quietly move this app's dev server. The name matches the existing `PROJECT_TRACKER_WEB_PORT`. The ticket's `PORT=5199` was given as an example ("e.g."), so the README documents `PROJECT_TRACKER_DEV_PORT=5199 bun run dev`.
+1. **Env var: `PROJECT999_DEV_PORT`. Bare `PORT` is not read.** Many tools and shells export a global `PORT`, which would quietly move this app's dev server. The name matches the existing `PROJECT999_WEB_PORT`. The ticket's `PORT=5199` was given as an example ("e.g."), so the README documents `PROJECT999_DEV_PORT=5199 bun run dev`.
 2. **How "main checkout" is detected:** compare `git rev-parse --show-toplevel` with `dirname(git rev-parse --path-format=absolute --git-common-dir)`. If they are equal, it is the main checkout → 5173. A different toplevel means a linked worktree → hashed port. If git is missing or fails (e.g. a tarball checkout), use 5173. This does not depend on directory names such as `.worktrees/`.
 3. **Hash:** `5200 + (first 4 bytes of sha256(toplevel path) as uint32) % 700` → range 5200–5899. That avoids 5173 and the web server's 5174. Only the path goes into the hash, so the port stays the same across runs and branch switches. A collision between two worktrees is possible but rare. `--strictPort` turns it into a clear error, and the error message names the override variable.
-4. **Override validation:** same rule as the web server. The value must be an integer from 1 to 65535. Anything else exits non-zero with `PROJECT_TRACKER_DEV_PORT must be a port number, got "<value>".`
+4. **Override validation:** same rule as the web server. The value must be an integer from 1 to 65535. Anything else exits non-zero with `PROJECT999_DEV_PORT must be a port number, got "<value>".`
 5. **Launcher: `scripts/dev.mjs` uses the `concurrently` Node API**, not a nested shell string. It runs the same two commands with the port filled in, `killOthers: ['failure', 'success']` (same as `-k`), and exits with concurrently's result code. That gives a single place where the port is filled in, and the API's built-in `kill-on-signal` forwards Ctrl+C to both children.
 6. **Where the port flags go: CLI flags only.** vite runs as `vite --host 127.0.0.1 --port <p> --strictPort`. Remove `port: 5173` from `vite.config.ts` and add `strictPort: true`, so a bare `vite` run (default 5173) also refuses to move to another port. The config then holds no port number.
 7. **`wait-on tcp:127.0.0.1:<p>`**, not `tcp:<p>`. Without a host, `wait-on` uses `localhost`, which can resolve to `::1`, while vite binds to 127.0.0.1 only. Spelling out the host matches what vite actually binds.
@@ -29,9 +29,9 @@ Every checkout runs its own dev server on its own port, which stays the same fro
 ## Requirements
 - R1: The main checkout always gets 5173.
 - R2: A linked worktree gets `5200 + hash % 700`, and repeated runs from that worktree return the same value.
-- R3: `PROJECT_TRACKER_DEV_PORT` overrides R1 and R2. An invalid value exits non-zero with the message from decision 4, and no child process starts.
+- R3: `PROJECT999_DEV_PORT` overrides R1 and R2. An invalid value exits non-zero with the message from decision 4, and no child process starts.
 - R4: vite, `wait-on` and `VITE_DEV_SERVER_URL` all get the port from one variable in `scripts/dev.mjs`. No 5173 remains in `package.json` or `vite.config.ts`.
-- R5: vite runs with `--strictPort`. If the port is taken, `bun run dev` exits non-zero, vite reports the port as in use, Electron never starts, and the launcher prints one line: `Port <p> is taken. Set PROJECT_TRACKER_DEV_PORT to use another.` The kill-others behavior then stops the waiting `wait-on` command.
+- R5: vite runs with `--strictPort`. If the port is taken, `bun run dev` exits non-zero, vite reports the port as in use, Electron never starts, and the launcher prints one line: `Port <p> is taken. Set PROJECT999_DEV_PORT to use another.` The kill-others behavior then stops the waiting `wait-on` command.
 - R6: Cmd+Q, or closing the last window in dev, quits Electron. concurrently then stops vite, and the port is freed.
 - R7: Ctrl+C in the terminal stops vite and Electron, and the port is freed.
 - R8: After R6 or R7, `lsof -nP -iTCP:<p> -sTCP:LISTEN` prints nothing, and `pgrep -fl "<worktree>/node_modules/.bin/(vite|electron)"` (or a `ps` check scoped to the checkout path) finds nothing.
@@ -64,13 +64,13 @@ Every checkout runs its own dev server on its own port, which stays the same fro
 - Main checkout path → 5173.
 - Worktree path → a value from 5200 to 5899, the same on two calls.
 - Two different worktree paths → each gets a value in range (no equality assertion, just stability).
-- `PROJECT_TRACKER_DEV_PORT=5199` → 5199 for both the main checkout and a worktree.
-- `PROJECT_TRACKER_DEV_PORT=abc`, `0` and `70000` → `{ error }` containing the variable name.
+- `PROJECT999_DEV_PORT=5199` → 5199 for both the main checkout and a worktree.
+- `PROJECT999_DEV_PORT=abc`, `0` and `70000` → `{ error }` containing the variable name.
 - Bare `PORT=5199` → ignored (decision 1).
 - `null` checkout paths (no git) → 5173.
 
 ### Docs
-- `README.md:44`: explain how the port is picked (main = 5173, worktree = stable 5200–5899 from the path), that the launcher prints the URL, and the `PROJECT_TRACKER_DEV_PORT=5199 bun run dev` override.
+- `README.md:44`: explain how the port is picked (main = 5173, worktree = stable 5200–5899 from the path), that the launcher prints the URL, and the `PROJECT999_DEV_PORT=5199 bun run dev` override.
 - `README.md:230`: change the mermaid label to `Vite :5173+ (dev)`, or `Vite dev server`.
 - `README.md:302` (troubleshooting): a "Port … is taken" error means another process holds this checkout's port. Use `lsof -nP -iTCP:<port> -sTCP:LISTEN` to find it, or set the override.
 - `feature-map.md:576`: replace `http://127.0.0.1:5173` with "the dev server URL (`VITE_DEV_SERVER_URL`, port picked per checkout)".
@@ -83,7 +83,7 @@ Every checkout runs its own dev server on its own port, which stays the same fro
 5. Run again and close the last window (red button) → same checks (R6).
 6. Run again and press Ctrl+C in the terminal → same checks (R7).
 7. Occupy the port (`python3 -m http.server <p> --bind 127.0.0.1`), then run `bun run dev` → it exits non-zero with the "taken" message, and no Electron window appears (R5). Stop the http server afterwards.
-8. `PROJECT_TRACKER_DEV_PORT=5199 bun run dev` → vite is on 5199 and Electron loads it. `PROJECT_TRACKER_DEV_PORT=abc bun run dev` → error, nothing starts (R3).
+8. `PROJECT999_DEV_PORT=5199 bun run dev` → vite is on 5199 and Electron loads it. `PROJECT999_DEV_PORT=abc bun run dev` → error, nothing starts (R3).
 9. Use the isolated DB copy from the drive-app-via-cdp memory, so dev runs don't touch the real tracker DB.
 
 ## Out of scope

@@ -5,7 +5,7 @@ Branch: `t226-audit-the-db`
 Worktree: `.worktrees/t226` (recorded on the ticket)
 
 ## Context
-This audit covers the Project Tracker SQLite schema (`electron/storage/schema.ts`, `rowMappers.ts`, `stateRepository.ts`). It looks for:
+This audit covers the Project999 SQLite schema (`electron/storage/schema.ts`, `rowMappers.ts`, `stateRepository.ts`). It looks for:
 - **Normalization candidates:** the same fact stored in two places that can drift apart.
 - **Denormalization candidates:** hot-path work (board load, poll, refresh after an outside write) that a stored copy would make simpler or faster.
 

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Seed Google Stitch with an accurate record of the app as it is today, so tickets in the "Design - Google Stitch" lane start from one shared master project (`ProjectTracker`) instead of from scratch. Record only. No redesign.
+Seed Google Stitch with an accurate record of the app as it is today, so tickets in the "Design - Google Stitch" lane start from one shared master project (`Project999`) instead of from scratch. Record only. No redesign.
 
 ## Deliverables
 
@@ -11,7 +11,7 @@ Seed Google Stitch with an accurate record of the app as it is today, so tickets
 | `Design/DESIGN.md` | Design system + screen inventory, Stitch project id |
 | `Design/screenshots/*.png` | Full-height captures, named `<section>-<view>.png` |
 | `Design/README.md` | Index: screenshot → feature-map section → Stitch screen id |
-| Stitch project `ProjectTracker` | DESIGN.md as design system, one screen per screenshot |
+| Stitch project `Project999` | DESIGN.md as design system, one screen per screenshot |
 | PR on `t195-google-sitch-project` | All of the above |
 
 ## Requirements
@@ -64,9 +64,9 @@ Capture list (feature-map numbering; sub-views get a suffix):
 Planned list. The shipped files, split views (`3.5a–c`, `3.8a–h`, `3.12a–b`) and skipped ones (`2.7`, `3.10`) are recorded in `Design/README.md`, which is authoritative.
 
 Rules:
-- **Privacy**: fresh, empty `PROJECT_TRACKER_USER_DATA=<scratch>/userdata` — do NOT `.backup` the real DB (the usual CDP recipe copies it; here that would leak real ticket text). Fresh userdata also gives the first-launch modal for free.
-- Demo data: throwaway repos under `/tmp/pt-demo/Code/` (`git init`, package.json, README, a few commits), added via dashboard Scan. Board tickets/lanes/labels created through the UI or `window.projectTracker` IPC so they persist; generic text only ("Add login form", "Fix flaky test").
-- Launch: `bun install` (worktree has no `node_modules`), `bun run build`, `env -u VITE_DEV_SERVER_URL PROJECT_TRACKER_USER_DATA=… ./node_modules/.bin/electron . --remote-debugging-port=<free port>`. Before any capture, assert `location.href` contains `.worktrees/t195`.
+- **Privacy**: fresh, empty `PROJECT999_USER_DATA=<scratch>/userdata` — do NOT `.backup` the real DB (the usual CDP recipe copies it; here that would leak real ticket text). Fresh userdata also gives the first-launch modal for free.
+- Demo data: throwaway repos under `/tmp/pt-demo/Code/` (`git init`, package.json, README, a few commits), added via dashboard Scan. Board tickets/lanes/labels created through the UI or `window.project999` IPC so they persist; generic text only ("Add login form", "Fix flaky test").
+- Launch: `bun install` (worktree has no `node_modules`), `bun run build`, `env -u VITE_DEV_SERVER_URL PROJECT999_USER_DATA=… ./node_modules/.bin/electron . --remote-debugging-port=<free port>`. Before any capture, assert `location.href` contains `.worktrees/t195`.
 - Capture via CDP `Page.captureScreenshot` with `captureBeyondViewport: true` + clip to `document.scrollingElement` size; for modals/panels whose content scrolls internally, either temporarily lift the scroll container's `max-height`/`overflow` via `Runtime.evaluate` for the shot, or stitch multiple viewport shots. Fixed window size (e.g. 1440×900, DPR 2) for all shots.
 - Default theme for all main shots.
 - Capture script lives in the scratchpad, not the repo (one-off tool).
@@ -77,8 +77,8 @@ Table: file → feature-map section → one-line description → Stitch screen i
 
 ### R4 — Stitch project
 
-1. `list_projects` → confirm no `ProjectTracker` exists (reuse if it does, don't duplicate).
-2. `create_project(title: "ProjectTracker")` → record id in DESIGN.md, README, and the ticket.
+1. `list_projects` → confirm no `Project999` exists (reuse if it does, don't duplicate).
+2. `create_project(title: "Project999")` → record id in DESIGN.md, README, and the ticket.
 3. `upload_design_md` (base64 of DESIGN.md) → `create_design_system_from_design_md` with the screen instance the upload returns (`get_project` if needed), `deviceType: DESKTOP`.
 4. Screens: Stitch MCP has no "create empty screen" or "upload image". Per screenshot: `generate_screen_from_text` with a minimal placeholder prompt that names the screen after its file (e.g. `"Placeholder screen titled 3.8a-ticket-modal-overview"`), cheapest model (`GEMINI_3_5_FLASH_LITE`), `DESKTOP`; then `update_screen` with `screenshotBase64` + `updateMask: ["screenshot"]`. Generation can take minutes: don't retry on timeout, poll `get_screen`.
 5. Verify with `list_screens`: count = PNG count, each title matches a file. Where Stitch's generated title ≠ filename and no rename call exists, the README mapping (screen id ↔ file) is the source of truth — note it there.
@@ -93,7 +93,7 @@ Commit `Design/` + this PRD on `t195-google-sitch-project`; PR body in TOF-GH. S
 - `Design/DESIGN.md`, `Design/README.md`, `Design/screenshots/` exist; every screenshot in README and vice versa.
 - Every UI heading in feature-map §1–3 maps to ≥1 screenshot or an explicit "not capturable: why" line in README.
 - No real project names, paths or ticket text visible in any PNG (spot-check every image before upload).
-- Stitch: project titled exactly `ProjectTracker`; design system present; `list_screens` count = PNG count; every screen shows the uploaded screenshot.
+- Stitch: project titled exactly `Project999`; design system present; `list_screens` count = PNG count; every screen shows the uploaded screenshot.
 - Project id present in DESIGN.md, README and ticket description.
 
 ## Risks

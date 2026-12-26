@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
 
-import type { ProjectTrackerBridge } from './shared/bridgeApi'
+import type { Project999Bridge } from './shared/bridgeApi'
 
 declare global {
   interface Window {
-    projectTracker?: ProjectTrackerBridge
+    project999?: Project999Bridge
   }
 }

@@ -130,7 +130,7 @@ All channels that take a `projectPath` call `assertScannedProjectPath`. Restore 
 - Pull: call `pullSharedLaneUpdates` next to `pullSharedWorkflowUpdates` at both hooks (state load ~L397, `workflow:switch` ~L538), *after* the workflow pull. Better still, generalise the function to `pullSharedUpdates(repository, paths, pull)` and pass it the repository method, so both use one loop.
 
 ### Bridge + store
-`electron/preload.cts`, `src/shared/bridgeApi.ts`, `src/services/webBridge.ts`, `src/services/projectTrackerApi.ts`: `publishLane`, `laneStoreHistory`, `restoreLaneStoreVersion`, `getLaneUpdate`, and `addLaneFromStore(…, versionId?)`. `src/stores/projects.ts`: matching actions; refresh the board state and the lane store after each.
+`electron/preload.cts`, `src/shared/bridgeApi.ts`, `src/services/webBridge.ts`, `src/services/project999Api.ts`: `publishLane`, `laneStoreHistory`, `restoreLaneStoreVersion`, `getLaneUpdate`, and `addLaneFromStore(…, versionId?)`. `src/stores/projects.ts`: matching actions; refresh the board state and the lane store after each.
 
 ## Acceptance criteria
 1. The modal shows Publish on an unlinked lane and Republish (with the last-published time in its title) on a linked lane.

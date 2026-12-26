@@ -7,8 +7,8 @@ Nobody knows how many tickets one board can hold before creating or opening a ti
 A repeatable harness that grows one board on an isolated DB copy, times **Ticket Creation Time** and **Ticket Access Time** at each checkpoint, and stops at the first checkpoint where creation takes more than 5s. Output is a PDF report plus the raw CSV.
 
 ## Current behaviour (verified in code)
-- `electron/main.ts:32`: `PROJECT_TRACKER_USER_DATA` → `app.setPath('userData', …)` before anything reads userData. The DB is `<userData>/project-tracker.sqlite`.
-- Bulk path: `window.projectTracker.createTicket(projectPath, ticket)` (`electron/preload.cts:43`) → `'ticket:create'` (`electron/ipcHandlers.ts:352`) → `StateRepository.createTicket` (`electron/storage/stateRepository.ts:521`). It numbers the ticket inside the transaction, so callers leave `number` out.
+- `electron/main.ts:32`: `PROJECT999_USER_DATA` → `app.setPath('userData', …)` before anything reads userData. The DB is `<userData>/project999.sqlite`.
+- Bulk path: `window.project999.createTicket(projectPath, ticket)` (`electron/preload.cts:43`) → `'ticket:create'` (`electron/ipcHandlers.ts:352`) → `StateRepository.createTicket` (`electron/storage/stateRepository.ts:521`). It numbers the ticket inside the transaction, so callers leave `number` out.
 - **The renderer does not see bulk-created tickets.** `store.refresh()` (`src/stores/projects.ts:589`) calls `project-state:refresh`, which returns `null` unless `hasExternalChanges()`. That flag is `PRAGMA data_version`, and data_version only moves when a *different* connection commits. IPC writes go through the app's own connection, so they never move it. After each bulk fill the harness must reload the page (`Page.reload`) before it touches the UI. Otherwise the board stays stale, and a whole-state `project-state:save` from the stale store could diff the bulk tickets away.
 - UI path (`src/views/BoardView.vue`):
   - `+ Ticket` button (`:1539`, `class="secondary"`, title "What you want to build") → `startTicketDraft()` → draft modal `.modal.ticket-modal` with eyebrow "New ticket" (`:1880`).
@@ -22,15 +22,15 @@ A repeatable harness that grows one board on an isolated DB copy, times **Ticket
 - Machine for the run: Apple M2, 16 GB, macOS 26.6.2, Node 22.23.1, app `0.7.0` (package.json), Electron ^35.4.
 
 ## Decisions (defaulted under full auto; flip here if wrong)
-- D1 — **Build under test**: `bun run build`, then `PROJECT_TRACKER_USER_DATA=<scratch>/userdata ./node_modules/.bin/electron . --remote-debugging-port=9333`. That is the production renderer from `out/`, not the Vite dev server (dev HMR/devtools skew timings). Not the signed `.app`: the `dist` build needs notarize env and doesn't change renderer perf.
+- D1 — **Build under test**: `bun run build`, then `PROJECT999_USER_DATA=<scratch>/userdata ./node_modules/.bin/electron . --remote-debugging-port=9333`. That is the production renderer from `out/`, not the Vite dev server (dev HMR/devtools skew timings). Not the signed `.app`: the `dist` build needs notarize env and doesn't change renderer perf.
 - D2 — **Isolation** (acceptance criterion 1):
-  1. `sqlite3 "<live db>" ".backup '<scratch>/userdata/project-tracker.sqlite'"`. Never `cp`, because of WAL.
+  1. `sqlite3 "<live db>" ".backup '<scratch>/userdata/project999.sqlite'"`. Never `cp`, because of WAL.
   2. Verify: `PRAGMA integrity_check` on the copy = `ok`, and `SELECT count(*) FROM tickets` on the copy = the same query on the live DB, read back-to-back. The harness aborts on mismatch. A mismatch can be a live agent write between the two reads, so retry the backup once before failing.
   3. In the copy, point `user_paths` rows with kind='scan' at `<scratch>/projects`, so a Scan never walks real repos.
-  4. The harness refuses to start if the resolved userData equals the real `~/Library/Application Support/Project Tracker`.
+  4. The harness refuses to start if the resolved userData equals the real `~/Library/Application Support/Project999`.
 - D3 — **Throwaway project**: `<scratch>/projects/scale-board` with `git init` + `package.json` + `README.md` (the scanner skips bare dirs). Added by clicking the dashboard **Scan** button over CDP. Raw `scanProjectDirectories` does not persist. The board's default lanes come from that.
 - D4 — **Scratch dir**: `$TMPDIR/pt-scale-<timestamp>`, created by the harness and removed at the end unless `--keep`.
-- D5 — **Bulk fill** goes through `window.projectTracker.createTicket` in a `Runtime.evaluate` loop. Tickets are spread round-robin across the board's lanes, which is more realistic than one 20k-card lane and puts the load on the board render either way. Each gets a title `Fill <n>` and a fixed ~500-char description, about the size of a real ticket. Fill time is logged but is not a measured metric. After each fill: `Page.reload`, then wait for `article.ticket` count = DB count before timing.
+- D5 — **Bulk fill** goes through `window.project999.createTicket` in a `Runtime.evaluate` loop. Tickets are spread round-robin across the board's lanes, which is more realistic than one 20k-card lane and puts the load on the board render either way. Each gets a title `Fill <n>` and a fixed ~500-char description, about the size of a real ticket. Fill time is logged but is not a measured metric. After each fill: `Page.reload`, then wait for `article.ticket` count = DB count before timing.
 - D6 — **Timing runs in the renderer**: `performance.now()` around a `Runtime.evaluate` (awaitPromise) that clicks through `element.click()`, so the real Vue handlers run. It waits on a DOM condition (rAF poll), then waits two more rAFs so the result has been painted.
   - Creation: start → click `+ Ticket` → set the title input value to a unique `Sample <checkpoint>-<k>` + dispatch `input` → wait for Save to be enabled → click Save → stop when an `article.ticket` containing that title exists.
   - Access: start → click that card → stop when `.ticket-modal` exists and its eyebrow contains `#<number>`. Then close via the backdrop and wait for the modal to be gone (untimed).

@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { createSeedState, type MachineSettings, type ProjectTrackerState } from '../src/shared/projectTypes.js'
+import { createSeedState, type MachineSettings, type Project999State } from '../src/shared/projectTypes.js'
 import { readMachineSettings, remotePathsFromLanes, resolveMachine, resolveRemoteRun, type SettingsStore } from './machines.js'
 import { SETTING_REMOTE_REPO_PATHS } from './storage/schema.js'
 
@@ -51,7 +51,7 @@ describe('resolveMachine', () => {
 })
 
 describe('remote repo paths carried over from #167 lanes', () => {
-  const stateWithLanePaths = (): ProjectTrackerState => {
+  const stateWithLanePaths = (): Project999State => {
     const lane = (id: string, autoRunRemotePaths?: Record<string, string>) => ({
       id,
       name: id,

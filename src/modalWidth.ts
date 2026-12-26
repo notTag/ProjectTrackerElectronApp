@@ -43,7 +43,7 @@ export function clampGraphPanelWidth(width: number, graphWidth: number) {
 // scrollbar, so there only the outer half is grabbable.
 const EDGE_GRAB_PX = 6
 
-const WIDTHS_STORAGE_KEY = 'project-tracker-modal-widths'
+const WIDTHS_STORAGE_KEY = 'project999-modal-widths'
 
 export type ModalWidthKind = 'ticket' | 'lane'
 

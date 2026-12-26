@@ -13,6 +13,7 @@ import { resolveGithubToken } from './github.js'
 import { createGithubAssetUpload, createGithubRequest } from './githubRequest.js'
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { detectModels } from './modelDetection.js'
+import { appVariable } from './legacyNames.js'
 import { watchPageGone } from './pageGone.js'
 import { createReleaseService } from './release.js'
 import { isReleaseCommandRunning, readBuildFile, readPackageJson, runGit, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
@@ -21,6 +22,7 @@ import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } 
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
 import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
 import { addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
+import { assertDatabaseRenamed, migrateLegacyUserData } from './userDataMigration.js'
 import { API_KEY_PROVIDERS } from '../src/shared/apiKeys.js'
 import { ATTACHMENT_EXTENSIONS } from '../src/shared/attachments.js'
 import { IPC_CHANNELS } from '../src/shared/bridgeApi.js'
@@ -41,11 +43,20 @@ app.setName(APP_NAME)
 
 // Point a test run at a throwaway database instead of the user's real one
 // (smoke test, corrupt-DB check). Must run before anything reads userData.
-const userDataOverride = process.env.PROJECT_TRACKER_USER_DATA
+const userDataOverride = appVariable(process.env, 'USER_DATA')
 if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride))
 const testInstance = isTestInstance(process.env)
 if (testInstance && isLiveUserData(app.getPath('userData'), app.getPath('home'))) {
   console.error(`Test instance refused: userData is the live database folder (${app.getPath('userData')}).`)
+  process.exit(1)
+}
+try {
+  if (userDataOverride) assertDatabaseRenamed(app.getPath('userData'))
+  else migrateLegacyUserData(app.getPath('userData'), app.isPackaged)
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error)
+  console.error(message)
+  dialog.showErrorBox(`${APP_NAME} could not open your data`, message)
   process.exit(1)
 }
 const attachmentsRoot = attachmentsRootOf(app.getPath('userData'))
@@ -104,7 +115,7 @@ const createWindow = async () => {
     height: 840,
     minWidth: 960,
     minHeight: 680,
-    title: 'Project Tracker',
+    title: APP_NAME,
     icon: getIconPath(),
     backgroundColor: '#f7f7f2',
     // Hide the native title bar so the renderer paints a themed strip into that
@@ -376,7 +387,7 @@ const registerIpc = () => {
         height: 1200,
         webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false }
       })
-      const reportDirectory = mkdtempSync(path.join(os.tmpdir(), 'project-tracker-report-'))
+      const reportDirectory = mkdtempSync(path.join(os.tmpdir(), 'project999-report-'))
       const reportHtmlPath = path.join(reportDirectory, 'report.html')
       try {
         writeFileSync(reportHtmlPath, html, 'utf8')

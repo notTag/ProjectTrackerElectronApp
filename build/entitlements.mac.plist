@@ -7,7 +7,7 @@
 
   apple-events is the addition. Handing tickets to Terminal, iTerm2 or Ghostty
   goes through osascript, and under the hardened runtime an un-entitled app
-  cannot send Apple Events at all — TCC attributes the event to Project Tracker,
+  cannot send Apple Events at all — TCC attributes the event to Project999,
   not to osascript. Warp is launched through Launch Services and needs none of
   this.
 -->

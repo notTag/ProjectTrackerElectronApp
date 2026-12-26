@@ -1,4 +1,4 @@
-import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, type ProjectTrackerState, type Ticket } from '@/shared/projectTypes'
+import { createSeedState, CURRENT_ORCHESTRATOR_DEFAULT_PROMPT, type Project999State, type Ticket } from '@/shared/projectTypes'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/stores/projectsApiMock'
 
@@ -33,7 +33,7 @@ export const mockEntityWrites = () => {
 
 export const PROJECT_PATH = '/code/app'
 
-export const stateWithTicketIn = (laneId: string): ProjectTrackerState => {
+export const stateWithTicketIn = (laneId: string): Project999State => {
   const ticket: Ticket = {
     id: 'ticket-1',
     number: 7,

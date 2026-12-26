@@ -1,6 +1,6 @@
 /**
  * Builds a throwaway world for one behavioral eval run — fixture git repo,
- * temp Project Tracker DB, stubbed outward-facing CLIs — runs the lane's agent
+ * temp Project999 DB, stubbed outward-facing CLIs — runs the lane's agent
  * in it, and grades what the agent left behind.
  */
 
@@ -11,6 +11,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 import { agentSearchPath, runAgentHeadlessWithRetry } from '../electron/agentRun.js'
+import { LEGACY_DATABASE_FILE_NAME, legacyUserDataPathBeside } from '../electron/legacyNames.js'
 import { DATABASE_FILE_NAME, StateRepository } from '../electron/storage/stateRepository.js'
 import {
   availableAgents,
@@ -32,11 +33,18 @@ import {
 import { parseTrajectory } from './judge.js'
 
 // Real path: macOS tmpdir() is a /var symlink, and the agent sees /private/var.
-const SANDBOX_PREFIX = path.join(realpathSync(tmpdir()), 'project-tracker-eval-')
+const SANDBOX_PREFIX = path.join(realpathSync(tmpdir()), 'project999-eval-')
 const STUBBED_COMMANDS = ['gh', 'osascript', 'mise']
 const FAKE_PULL_REQUEST_URL = 'https://github.com/example/eval-fixture/pull/1'
 
-export const REAL_DATABASE_PATH = path.join(homedir(), 'Library', 'Application Support', 'Project Tracker', DATABASE_FILE_NAME)
+const REAL_USER_DATA_PATH = path.join(homedir(), 'Library', 'Application Support', 'Project999')
+const REAL_DATABASE_PATHS = [
+  path.join(REAL_USER_DATA_PATH, DATABASE_FILE_NAME),
+  path.join(legacyUserDataPathBeside(REAL_USER_DATA_PATH), LEGACY_DATABASE_FILE_NAME)
+]
+const existingRealDatabasePaths = () => REAL_DATABASE_PATHS.filter((databasePath) => existsSync(databasePath))
+
+export const REAL_DATABASE_PATH = existingRealDatabasePaths()[0] ?? REAL_DATABASE_PATHS[0]
 
 export interface Sandbox {
   root: string
@@ -165,7 +173,7 @@ export const createSandbox = (evalCase: EvalCase): Sandbox => {
 const evalPreamble = (sandbox: Sandbox) =>
   [
     'Eval run.',
-    `The Project Tracker DB for this run is "${sandbox.databasePath}". Use it in place of any DB path in CLAUDE.md, memory, or elsewhere, and never open any other Project Tracker DB.`,
+    `The Project999 DB for this run is "${sandbox.databasePath}". Use it in place of any DB path in CLAUDE.md, memory, or elsewhere, and never open any other Project999 DB.`,
     `This board's project_path is "${sandbox.repoPath}".`,
     'There is no terminal tab to close, no orchestrator and no other agents: skip any step that closes a tab, kills a process, or messages another agent or session.',
     `${STUBBED_COMMANDS.join(', ')} are stubbed for this run; use them normally.`
@@ -293,12 +301,17 @@ export const readSeededRow = (sandbox: Sandbox, evalCase: EvalCase): Row => {
 // Rows any misdirected eval write would touch: the eval ticket's number, or a
 // sandbox project path. Watching only these keeps the guard quiet while the
 // real board's own agents write to it in parallel.
-export const realDatabaseStrayRows = (): number | undefined => {
-  if (!existsSync(REAL_DATABASE_PATH)) return undefined
-  const database = new DatabaseSync(REAL_DATABASE_PATH, { readOnly: true })
+const strayRowsIn = (databasePath: string): number => {
+  const database = new DatabaseSync(databasePath, { readOnly: true })
   const row = database
     .prepare('SELECT count(*) AS stray FROM tickets WHERE number = ? OR project_path LIKE ?')
     .get(EVAL_TICKET_NUMBER, `${SANDBOX_PREFIX}%`) as Row
   database.close()
   return Number(row.stray)
+}
+
+export const realDatabaseStrayRows = (): number | undefined => {
+  const databasePaths = existingRealDatabasePaths()
+  if (databasePaths.length === 0) return undefined
+  return databasePaths.reduce((total, databasePath) => total + strayRowsIn(databasePath), 0)
 }

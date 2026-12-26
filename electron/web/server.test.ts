@@ -6,7 +6,7 @@ import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { createSeedState, UNASSIGNED_LANE_ID, type ProjectTrackerState } from '../../src/shared/projectTypes.js'
+import { createSeedState, UNASSIGNED_LANE_ID, type Project999State } from '../../src/shared/projectTypes.js'
 import { startWebServer, type RunningWebServer } from './server.js'
 
 interface Reply {
@@ -52,16 +52,16 @@ describe('web server', () => {
   const defaultClient = randomUUID()
 
   const projectPath = createSeedState().snapshot.projects[0].path
-  const seededState = (): ProjectTrackerState => ({
+  const seededState = (): Project999State => ({
     ...createSeedState(),
     scanDirectories: [path.dirname(projectPath)],
     boards: { [projectPath]: { lanes: [{ id: 'idea', name: 'Idea', agentPrompt: '', agentFilePath: '' }], tickets: [] } }
   })
 
   beforeEach(async () => {
-    userDataPath = mkdtempSync(path.join(tmpdir(), 'project-tracker-web-test-'))
-    staticDirectory = mkdtempSync(path.join(tmpdir(), 'project-tracker-web-static-'))
-    writeFileSync(path.join(staticDirectory, 'index.html'), '<!doctype html><title>Project Tracker</title>')
+    userDataPath = mkdtempSync(path.join(tmpdir(), 'project999-web-test-'))
+    staticDirectory = mkdtempSync(path.join(tmpdir(), 'project999-web-static-'))
+    writeFileSync(path.join(staticDirectory, 'index.html'), '<!doctype html><title>Project999</title>')
     pickedDirectory = '/Users/example/Code'
     running = await startWebServer({ userDataPath, staticDirectory, port: 0, pickDirectory: async () => pickedDirectory })
     await invoke('project-state:get')
@@ -75,13 +75,13 @@ describe('web server', () => {
   })
 
   it('reports the database it opened under its user data folder', async () => {
-    expect(await invoke('app:database-path')).toBe(path.join(userDataPath, 'project-tracker.sqlite'))
+    expect(await invoke('app:database-path')).toBe(path.join(userDataPath, 'project999.sqlite'))
   })
 
   it('serves the built renderer with anti-framing headers', async () => {
     const reply = await send(running.url, { path: '/', headers: { Host: new URL(running.url).host } })
     expect(reply.status).toBe(200)
-    expect(reply.body).toContain('Project Tracker')
+    expect(reply.body).toContain('Project999')
     expect(reply.headers['x-frame-options']).toBe('DENY')
   })
 
@@ -107,7 +107,7 @@ describe('web server', () => {
         ticket: { id: 'from-other-tab', laneId: 'idea', title: 'Other tab', description: '', createdAt: '2026-11-16T00:00:00.000Z' }
       }, otherTab)
 
-      const refreshed = (await invoke('project-state:refresh')) as ProjectTrackerState
+      const refreshed = (await invoke('project-state:refresh')) as Project999State
       expect(refreshed.boards?.[projectPath].tickets.map((ticket) => ticket.id)).toEqual(['from-other-tab'])
     })
 
@@ -140,7 +140,7 @@ describe('web server', () => {
       await expect(invoke('ticket:update', { id: 't1', patch: { number: 9 } })).rejects.toThrow('Invalid ticket update payload')
 
       expect(await invoke('ticket:delete', { id: 't1' })).toBeUndefined()
-      const state = (await invoke('project-state:get')) as ProjectTrackerState
+      const state = (await invoke('project-state:get')) as Project999State
       expect(state.boards?.[projectPath].tickets).toEqual([])
     })
   })
@@ -186,11 +186,11 @@ describe('web server', () => {
       expect(await invoke('lane:update', { projectPath, laneId: 'qa', patch: { name: 'In QA' } })).toMatchObject({ name: 'In QA' })
       await invoke('lane:reorder', { projectPath, laneIds: ['qa', 'idea'] })
 
-      const reordered = (await invoke('project-state:get')) as ProjectTrackerState
+      const reordered = (await invoke('project-state:get')) as Project999State
       expect(reordered.boards?.[projectPath].lanes.map((lane) => lane.id)).toEqual(['qa', 'idea'])
 
       await invoke('lane:delete', { projectPath, laneId: 'qa' })
-      const afterDelete = (await invoke('project-state:get')) as ProjectTrackerState
+      const afterDelete = (await invoke('project-state:get')) as Project999State
       expect(afterDelete.boards?.[projectPath].lanes.map((lane) => lane.id)).toEqual(['idea'])
     })
 
@@ -199,7 +199,7 @@ describe('web server', () => {
       ['the unassigned lane', UNASSIGNED_LANE_ID]
     ])('saves and clears graphPosition on %s', async (_label, laneId) => {
       const readLane = async () => {
-        const state = (await invoke('project-state:get')) as ProjectTrackerState
+        const state = (await invoke('project-state:get')) as Project999State
         const board = state.boards?.[projectPath]
         if (laneId === UNASSIGNED_LANE_ID) return board?.unassignedLane
         return board?.lanes.find((lane) => lane.id === laneId)
@@ -235,13 +235,13 @@ describe('web server', () => {
 
   describe('orchestrator context', () => {
     it("reads the lane's file inside the scan directories and skips one that is missing, not markdown or outside", async () => {
-      const scanDirectory = mkdtempSync(path.join(tmpdir(), 'project-tracker-web-context-'))
+      const scanDirectory = mkdtempSync(path.join(tmpdir(), 'project999-web-context-'))
       const contextProjectPath = path.join(scanDirectory, 'app')
       const defaultContextPath = path.join(contextProjectPath, 'SwimlaneAgentPrompt', 'Idea', 'AgentOrchestratorPrompt.md')
       mkdirSync(path.dirname(defaultContextPath), { recursive: true })
       writeFileSync(defaultContextPath, 'Ping me on Slack.')
       writeFileSync(path.join(contextProjectPath, 'blank.md'), '  \n')
-      const outsideDirectory = mkdtempSync(path.join(tmpdir(), 'project-tracker-web-outside-'))
+      const outsideDirectory = mkdtempSync(path.join(tmpdir(), 'project999-web-outside-'))
       writeFileSync(path.join(outsideDirectory, 'secret.md'), 'outside')
       symlinkSync(path.join(outsideDirectory, 'secret.md'), path.join(contextProjectPath, 'linked.md'))
       await invoke('project-state:save', { ...seededState(), scanDirectories: [scanDirectory] })

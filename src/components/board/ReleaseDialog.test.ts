@@ -58,7 +58,7 @@ beforeEach(async () => {
   setActivePinia(createPinia())
   checkRelease.mockReset().mockResolvedValue(readyCheck)
   runRelease.mockReset().mockResolvedValue(undefined)
-  window.projectTracker = {
+  window.project999 = {
     releaseStatus: async () => ({ available: true, run: null }),
     checkRelease,
     runRelease,
@@ -66,7 +66,7 @@ beforeEach(async () => {
       reportProgress = callback
       return () => undefined
     }
-  } as unknown as typeof window.projectTracker
+  } as unknown as typeof window.project999
   await useReleaseStore().load(PROJECT_PATH)
 })
 

@@ -38,7 +38,7 @@ Save a configured lane once and reuse it: a global "Swimlane Store" of lane pres
   - Lands in the live lanes, so it belongs to the active workflow (#133 R9).
 - R6 Conflict: `+` is disabled, with a tooltip "Already in this workflow", when the active workflow already has a lane with that `lane_id`.
 - R7 Disable `+` while a lane agent or orchestrator for this board is running (same rule as workflow swap, #133 R10).
-- R8 IPC: `lane-store:list`, `lane-store:save`, `lane-store:delete`, `lane-store:add`. Payload validation in `ipcHandlers.ts` like `lane:*`. Bridge + preload + `webBridge.ts` + `projectTrackerApi.ts` pass-through.
+- R8 IPC: `lane-store:list`, `lane-store:save`, `lane-store:delete`, `lane-store:add`. Payload validation in `ipcHandlers.ts` like `lane:*`. Bridge + preload + `webBridge.ts` + `project999Api.ts` pass-through.
 
 ## Acceptance criteria
 - [ ] "Save to Store" button in every lane settings modal except No status; saving creates or updates one store entry

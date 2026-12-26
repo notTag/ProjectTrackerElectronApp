@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 
-import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { project999Api } from '@/services/project999Api'
 import { API_KEY_PROVIDERS, type ApiKeyProvider, type ApiKeyStatus } from '@/shared/apiKeys'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import { useModelsStore } from '@/stores/models'
@@ -45,18 +45,18 @@ const runAction = async (action: () => Promise<ApiKeyStatus[]>) => {
 }
 
 const saveKey = async (provider: ApiKeyProvider) => {
-  const saved = await runAction(() => projectTrackerApi.setApiKey(provider, drafts[provider]))
+  const saved = await runAction(() => project999Api.setApiKey(provider, drafts[provider]))
   if (!saved) return
   drafts[provider] = ''
   await models.refresh()
 }
 
 const clearKey = async (provider: ApiKeyProvider) => {
-  const cleared = await runAction(() => projectTrackerApi.clearApiKey(provider))
+  const cleared = await runAction(() => project999Api.clearApiKey(provider))
   if (cleared) await models.refresh()
 }
 
-onMounted(() => runAction(() => projectTrackerApi.apiKeyStatuses()))
+onMounted(() => runAction(() => project999Api.apiKeyStatuses()))
 </script>
 
 <template>

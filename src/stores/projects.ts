@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 
-import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { project999Api } from '@/services/project999Api'
 import { projectFolderName } from '@/components/board/boardFormat'
 import * as agentRuns from '@/stores/agentRuns'
 import * as githubSync from '@/stores/githubSync'
@@ -52,7 +52,7 @@ import {
   type ProjectPriority,
   type ProjectRecord,
   type ProjectStatus,
-  type ProjectTrackerState,
+  type Project999State,
   type LaneStoreEntry,
   type LaneStoreVersion,
   type WorkflowStoreEntry,
@@ -66,7 +66,7 @@ import {
 } from '@/shared/projectTypes'
 
 interface ProjectsStoreState {
-  state: ProjectTrackerState
+  state: Project999State
   // False while `state` is still the seed: saving then would write seed state over the DB.
   loaded: boolean
   loading: boolean
@@ -110,13 +110,13 @@ const parkOffViewMoves = (projectPath: string, moves: OffViewMove[]) => {
   if (newMoves.length > 0) parkedOffViewMoves.set(projectPath, [...parked, ...newMoves])
 }
 
-const parkOffViewMovesBetween = (before: ProjectTrackerState, after: ProjectTrackerState) => {
+const parkOffViewMovesBetween = (before: Project999State, after: Project999State) => {
   for (const projectPath of Object.keys(after.boards ?? {})) {
     parkOffViewMoves(projectPath, offViewMoves(getBoard(before, projectPath), getBoard(after, projectPath)))
   }
 }
 
-const resumeParkedHandoffs = (state: ProjectTrackerState): ProjectHandoffs[] =>
+const resumeParkedHandoffs = (state: Project999State): ProjectHandoffs[] =>
   [...parkedOffViewMoves].flatMap(([projectPath, parked]) => {
     const { handoffs, stillParked } = resumeOffViewMoves(getBoard(state, projectPath), parked)
     parkedOffViewMoves.set(projectPath, stillParked)
@@ -126,7 +126,7 @@ const resumeParkedHandoffs = (state: ProjectTrackerState): ProjectHandoffs[] =>
 // A ticket whose lane differs between what this window last held (or just
 // wrote) and a fresh read was moved by someone else: an agent writing to the
 // DB. Moves made in this window are already in `before`, so they never count.
-const handoffsBetween = (before: ProjectTrackerState, after: ProjectTrackerState): ProjectHandoffs[] => {
+const handoffsBetween = (before: Project999State, after: Project999State): ProjectHandoffs[] => {
   // A workflow swap by another writer reshuffles which tickets sit in real
   // lanes; that is not a move, so it must not start Full auto lanes.
   const sameWorkflow = (projectPath: string) =>
@@ -148,10 +148,10 @@ interface ProjectCompletionMoves {
 // Returns `after` itself when no ticket completed with Move to armed, so
 // callers can tell whether there is anything extra to write.
 const withCompletionMoves = (
-  before: ProjectTrackerState,
-  after: ProjectTrackerState,
+  before: Project999State,
+  after: Project999State,
   alsoCompletedIds: string[] = []
-): { state: ProjectTrackerState; moved: ProjectCompletionMoves[] } => {
+): { state: Project999State; moved: ProjectCompletionMoves[] } => {
   let state = after
   const moved: ProjectCompletionMoves[] = []
   for (const projectPath of Object.keys(after.boards ?? {})) {
@@ -171,7 +171,7 @@ const completionMovesNotice = (moved: ProjectCompletionMoves[]): string | null =
   return allMoves.map(({ ticket, toLane }) => `Moved #${ticket.number} to ${toLane.name}.`).join(' ')
 }
 
-type StateUpdate = (currentState: ProjectTrackerState) => ProjectTrackerState
+type StateUpdate = (currentState: Project999State) => Project999State
 
 const boardUpdate =
   (projectPath: string, mutate: (board: ProjectBoard) => ProjectBoard): StateUpdate =>
@@ -187,7 +187,7 @@ const laneOrderIds = (tickets: Ticket[], laneId: string) => {
   return laneOrder.map((ticket) => ticket.id).join(',')
 }
 
-const withoutStaleLanePositions =(state: ProjectTrackerState, projectPath: string): ProjectTrackerState => {
+const withoutStaleLanePositions =(state: Project999State, projectPath: string): Project999State => {
   const board = state.boards?.[projectPath]
   if (!board) return state
   const clearedBoard = clearStaleLanePositions(board)
@@ -197,7 +197,7 @@ const withoutStaleLanePositions =(state: ProjectTrackerState, projectPath: strin
 
 // The board as stored, not getBoard's normalized default: a board that was
 // never saved diffs as empty, so its default lanes are written on first edit.
-const storedBoard = (state: ProjectTrackerState, projectPath: string): ProjectBoard =>
+const storedBoard = (state: Project999State, projectPath: string): ProjectBoard =>
   state.boards?.[projectPath] ?? { lanes: [], tickets: [] }
 
 type WrittenEntity = Ticket | SwimLane | void
@@ -205,19 +205,19 @@ type WrittenEntity = Ticket | SwimLane | void
 const sendBoardWrite = (projectPath: string, write: BoardWrite): Promise<WrittenEntity> => {
   switch (write.kind) {
     case 'lane:create':
-      return projectTrackerApi.createLane(projectPath, write.lane)
+      return project999Api.createLane(projectPath, write.lane)
     case 'lane:update':
-      return projectTrackerApi.updateLane(projectPath, write.laneId, write.patch)
+      return project999Api.updateLane(projectPath, write.laneId, write.patch)
     case 'ticket:create':
-      return projectTrackerApi.createTicket(projectPath, write.ticket)
+      return project999Api.createTicket(projectPath, write.ticket)
     case 'ticket:update':
-      return projectTrackerApi.updateTicket(write.id, write.patch)
+      return project999Api.updateTicket(write.id, write.patch)
     case 'lane:reorder':
-      return projectTrackerApi.reorderLanes(projectPath, write.laneIds)
+      return project999Api.reorderLanes(projectPath, write.laneIds)
     case 'ticket:delete':
-      return projectTrackerApi.deleteTicket(write.id)
+      return project999Api.deleteTicket(write.id)
     case 'lane:delete':
-      return projectTrackerApi.deleteLane(projectPath, write.laneId)
+      return project999Api.deleteLane(projectPath, write.laneId)
   }
 }
 
@@ -241,13 +241,13 @@ const patchTicketInPlace = (board: ProjectBoard, written: Ticket) => {
   Object.assign(row, changed)
 }
 
-const onlyTicketsDiffer = (current: ProjectTrackerState, next: ProjectTrackerState, projectPath: string) => {
+const onlyTicketsDiffer = (current: Project999State, next: Project999State, projectPath: string) => {
   const currentBoard = current.boards?.[projectPath]
   const nextBoard = next.boards?.[projectPath]
   if (!currentBoard || !nextBoard) return false
   const keysOfEither = (first: object, second: object) => new Set([...Object.keys(first), ...Object.keys(second)])
   const sameOtherState = [...keysOfEither(current, next)].every(
-    (key) => key === 'boards' || next[key as keyof ProjectTrackerState] === current[key as keyof ProjectTrackerState]
+    (key) => key === 'boards' || next[key as keyof Project999State] === current[key as keyof Project999State]
   )
   const sameOtherBoards = [...keysOfEither(current.boards!, next.boards!)].every(
     (path) => path === projectPath || next.boards?.[path] === current.boards?.[path]
@@ -259,8 +259,8 @@ const onlyTicketsDiffer = (current: ProjectTrackerState, next: ProjectTrackerSta
 }
 
 const applyTicketWritesInPlace = (
-  current: ProjectTrackerState,
-  next: ProjectTrackerState,
+  current: Project999State,
+  next: Project999State,
   projectPath: string,
   writes: BoardWrite[]
 ) => {
@@ -389,7 +389,7 @@ export const useProjectsStore = defineStore('projects', {
     async readLaneMarkdownContext(projectPath: string, lane: SwimLane, kind: LaneMarkdownKind) {
       try {
         const filePath = kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
-        const markdownContext = await projectTrackerApi.readLaneMarkdownContext(kind, projectPath, lane.name, filePath)
+        const markdownContext = await project999Api.readLaneMarkdownContext(kind, projectPath, lane.name, filePath)
         return markdownContext ?? undefined
       } catch {
         return undefined
@@ -408,7 +408,7 @@ export const useProjectsStore = defineStore('projects', {
       const hasBothPaths = Boolean(laneBefore?.agentFilePath.trim() && laneBefore.orchestratorFilePath?.trim())
       if (!laneBefore || hasBothPaths) return
       try {
-        const writtenLane = await projectTrackerApi.ensureLaneMarkdownFiles(projectPath, laneId)
+        const writtenLane = await project999Api.ensureLaneMarkdownFiles(projectPath, laneId)
         const currentBoard = storedBoard(this.state, projectPath)
         const currentLane = boardLaneById(currentBoard, laneId)
         if (!writtenLane || !currentLane) return
@@ -479,19 +479,19 @@ export const useProjectsStore = defineStore('projects', {
       this.markBoardOpened(projectPath)
       if (workflowId === activeWorkflow(this.board(projectPath)).id) return false
       await saveQueue.catch(() => undefined)
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, workflowId))
+      return this.writeWorkflow(projectPath, () => project999Api.activateWorkflow(projectPath, workflowId))
     },
 
     async setDefaultWorkflow(projectPath: string, workflowId: string | null) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.setDefaultWorkflow(projectPath, workflowId))
+      return this.writeWorkflow(projectPath, () => project999Api.setDefaultWorkflow(projectPath, workflowId))
     },
 
     async setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.setGlobalRules(projectPath, kind, rules))
+      return this.writeWorkflow(projectPath, () => project999Api.setGlobalRules(projectPath, kind, rules))
     },
 
     async setLeadOrchestratorPrompt(projectPath: string, prompt: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.setLeadOrchestratorPrompt(projectPath, prompt))
+      return this.writeWorkflow(projectPath, () => project999Api.setLeadOrchestratorPrompt(projectPath, prompt))
     },
 
     async openOnDefaultWorkflow(projectPath: string) {
@@ -503,7 +503,7 @@ export const useProjectsStore = defineStore('projects', {
       if (!defaultId || defaultId === openedOnId || !canSwitch()) return false
       await saveQueue.catch(() => undefined)
       if (!canSwitch()) return false
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, defaultId))
+      return this.writeWorkflow(projectPath, () => project999Api.activateWorkflow(projectPath, defaultId))
     },
 
     async openAllOnDefaultWorkflow() {
@@ -513,14 +513,14 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async createEmptyWorkflow(projectPath: string, name: string) {
-      return this.addWorkflow(projectPath, `Created “${name}”`, () => projectTrackerApi.createEmptyWorkflow(projectPath, name))
+      return this.addWorkflow(projectPath, `Created “${name}”`, () => project999Api.createEmptyWorkflow(projectPath, name))
     },
 
     async cloneWorkflow(projectPath: string, name: string) {
-      return this.addWorkflow(projectPath, `Cloned “${name}”`, () => projectTrackerApi.cloneWorkflow(projectPath, name))
+      return this.addWorkflow(projectPath, `Cloned “${name}”`, () => project999Api.cloneWorkflow(projectPath, name))
     },
 
-    async addWorkflow(projectPath: string, doneMessage: string, send: () => Promise<ProjectTrackerState>) {
+    async addWorkflow(projectPath: string, doneMessage: string, send: () => Promise<Project999State>) {
       const added = await this.writeWorkflow(projectPath, send)
       if (added) this.notice = `${doneMessage}. Board stays on ${activeWorkflow(this.board(projectPath)).name}.`
       return added
@@ -528,95 +528,95 @@ export const useProjectsStore = defineStore('projects', {
 
     async refreshWorkflowSummaries(projectPath: string) {
       if (!this.state.boards?.[projectPath]?.workflows?.length) return
-      const workflows = await projectTrackerApi.workflowSummaries(projectPath)
+      const workflows = await project999Api.workflowSummaries(projectPath)
       const board = { ...storedBoard(this.state, projectPath), workflows }
       this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
     },
 
     async publishLane(projectPath: string, laneId: string) {
-      return this.writeLaneStore(projectPath, () => projectTrackerApi.publishLane(projectPath, laneId))
+      return this.writeLaneStore(projectPath, () => project999Api.publishLane(projectPath, laneId))
     },
 
     async loadLaneStore() {
-      this.laneStoreEntries = await projectTrackerApi.listLaneStore()
+      this.laneStoreEntries = await project999Api.listLaneStore()
     },
 
     async deleteLaneStoreEntry(projectPath: string, entryId: string) {
-      return this.writeLaneStore(projectPath, () => projectTrackerApi.deleteLaneStoreEntry(entryId))
+      return this.writeLaneStore(projectPath, () => project999Api.deleteLaneStoreEntry(entryId))
     },
 
     async addLaneFromStore(projectPath: string, entryId: string, versionId?: string) {
-      return this.writeLaneStore(projectPath, () => projectTrackerApi.addLaneFromStore(projectPath, entryId, versionId))
+      return this.writeLaneStore(projectPath, () => project999Api.addLaneFromStore(projectPath, entryId, versionId))
     },
 
     async laneStoreHistory(entryId: string): Promise<LaneStoreVersion[]> {
-      return projectTrackerApi.laneStoreHistory(entryId)
+      return project999Api.laneStoreHistory(entryId)
     },
 
     async restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string) {
-      return this.writeLaneStore(projectPath, () => projectTrackerApi.restoreLaneStoreVersion(projectPath, entryId, versionId))
+      return this.writeLaneStore(projectPath, () => project999Api.restoreLaneStoreVersion(projectPath, entryId, versionId))
     },
 
     async getLaneUpdate(projectPath: string, laneId: string) {
-      return this.writeLaneStore(projectPath, () => projectTrackerApi.getLaneUpdate(projectPath, laneId))
+      return this.writeLaneStore(projectPath, () => project999Api.getLaneUpdate(projectPath, laneId))
     },
 
-    async writeLaneStore(projectPath: string, send: () => Promise<ProjectTrackerState>) {
+    async writeLaneStore(projectPath: string, send: () => Promise<Project999State>) {
       const written = await this.writeWorkflow(projectPath, send)
       await this.loadLaneStore()
       return written
     },
 
     async loadWorkflowStore() {
-      this.workflowStoreEntries = await projectTrackerApi.listWorkflowStore()
+      this.workflowStoreEntries = await project999Api.listWorkflowStore()
     },
 
     async publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode = 'overwrite') {
       const published = await this.writeWorkflow(projectPath, () =>
-        projectTrackerApi.publishWorkflow(projectPath, workflowId, mode)
+        project999Api.publishWorkflow(projectPath, workflowId, mode)
       )
       await this.loadWorkflowStore()
       return published
     },
 
     async deleteWorkflowStoreEntry(projectPath: string, entryId: string) {
-      const deleted = await this.writeWorkflow(projectPath, () => projectTrackerApi.deleteWorkflowStoreEntry(entryId))
+      const deleted = await this.writeWorkflow(projectPath, () => project999Api.deleteWorkflowStoreEntry(entryId))
       await this.loadWorkflowStore()
       return deleted
     },
 
     async addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.addWorkflowFromStore(projectPath, entryId, versionId))
+      return this.writeWorkflow(projectPath, () => project999Api.addWorkflowFromStore(projectPath, entryId, versionId))
     },
 
     async listWorkflowStoreHistory(entryId: string) {
-      return projectTrackerApi.listWorkflowStoreHistory(entryId)
+      return project999Api.listWorkflowStoreHistory(entryId)
     },
 
     async restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string) {
       const restored = await this.writeWorkflow(projectPath, () =>
-        projectTrackerApi.restoreWorkflowStoreVersion(projectPath, workflowId, versionId)
+        project999Api.restoreWorkflowStoreVersion(projectPath, workflowId, versionId)
       )
       await this.loadWorkflowStore()
       return restored
     },
 
     async getWorkflowUpdate(projectPath: string, workflowId: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.getWorkflowUpdate(projectPath, workflowId))
+      return this.writeWorkflow(projectPath, () => project999Api.getWorkflowUpdate(projectPath, workflowId))
     },
 
     async deleteWorkflow(projectPath: string, workflowId: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.deleteWorkflow(projectPath, workflowId))
+      return this.writeWorkflow(projectPath, () => project999Api.deleteWorkflow(projectPath, workflowId))
     },
 
     async renameWorkflow(projectPath: string, workflowId: string, name: string) {
-      return this.writeWorkflow(projectPath, () => projectTrackerApi.renameWorkflow(projectPath, workflowId, name))
+      return this.writeWorkflow(projectPath, () => project999Api.renameWorkflow(projectPath, workflowId, name))
     },
 
     // The identity board write first stores a never-saved board's default
     // lanes, so the workflow snapshot has lanes to copy. The swap returns a
     // fresh read, which main also took as its diff baseline.
-    async writeWorkflow(projectPath: string, send: () => Promise<ProjectTrackerState>) {
+    async writeWorkflow(projectPath: string, send: () => Promise<Project999State>) {
       return this.persist(async () => {
         await this.writeBoard(projectPath, boardUpdate(projectPath, (board) => board))
         saveQueue = saveQueue
@@ -739,14 +739,14 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async ensureDatabasePath() {
-      this.databasePath ??= await projectTrackerApi.getDatabasePath().catch(() => undefined)
+      this.databasePath ??= await project999Api.getDatabasePath().catch(() => undefined)
     },
 
     async load() {
       this.loading = true
       this.error = null
       try {
-        const [state] = await Promise.all([projectTrackerApi.getProjectState(), this.ensureDatabasePath()])
+        const [state] = await Promise.all([project999Api.getProjectState(), this.ensureDatabasePath()])
         this.state = state
         this.loaded = true
       } catch (error) {
@@ -770,7 +770,7 @@ export const useProjectsStore = defineStore('projects', {
       saveQueue = saveQueue
         .catch(() => undefined)
         .then(async () => {
-          const freshState = await projectTrackerApi.refreshProjectState()
+          const freshState = await project999Api.refreshProjectState()
           if (!freshState) return
           await this.ensureDatabasePath()
           const previousState = this.state
@@ -849,7 +849,7 @@ export const useProjectsStore = defineStore('projects', {
     async reloadAfterFailedWrite(undo?: StateUpdate) {
       if (undo) this.state = undo(this.state)
       try {
-        const freshState = await projectTrackerApi.getProjectState()
+        const freshState = await project999Api.getProjectState()
         if (freshState) this.state = freshState
       } catch {
         // The failed write's error is the one worth showing.
@@ -899,7 +899,7 @@ export const useProjectsStore = defineStore('projects', {
         .then(async () => {
           let updated: ProjectRecord
           try {
-            updated = await projectTrackerApi.updateProject(path, patch)
+            updated = await project999Api.updateProject(path, patch)
           } catch (error) {
             await this.reloadAfterFailedWrite()
             throw error
@@ -921,7 +921,7 @@ export const useProjectsStore = defineStore('projects', {
     // after the candidate is built, so full auto treats them like any move.
     // A checklist an agent completed in that fresh read gets one more write.
     async writeState(
-      nextState?: ProjectTrackerState | StateUpdate,
+      nextState?: Project999State | StateUpdate,
       undo?: StateUpdate,
       alsoCompletedIds: string[] = []
     ): Promise<ProjectHandoffs[]> {
@@ -931,9 +931,9 @@ export const useProjectsStore = defineStore('projects', {
         .then(async () => {
           const candidate = typeof nextState === 'function' ? nextState(this.state) : nextState ?? this.state
           const ownMoves = withCompletionMoves(this.state, candidate, alsoCompletedIds)
-          let savedState: ProjectTrackerState
+          let savedState: Project999State
           try {
-            savedState = await projectTrackerApi.saveProjectState(ownMoves.state)
+            savedState = await project999Api.saveProjectState(ownMoves.state)
           } catch (error) {
             if (undo) this.state = undo(this.state)
             throw error
@@ -945,7 +945,7 @@ export const useProjectsStore = defineStore('projects', {
           // The edit is in the DB now, so a failed follow-up write must not undo it.
           const outsideMoves = withCompletionMoves(ownMoves.state, savedState)
           if (outsideMoves.state === savedState) return
-          const settledState = await projectTrackerApi.saveProjectState(outsideMoves.state)
+          const settledState = await project999Api.saveProjectState(outsideMoves.state)
           handoffs = handoffsBetween(candidate, settledState)
           this.state = settledState
           this.notice = completionMovesNotice([...ownMoves.moved, ...outsideMoves.moved]) ?? this.notice
@@ -954,7 +954,7 @@ export const useProjectsStore = defineStore('projects', {
       return handoffs
     },
 
-    async save(nextState?: ProjectTrackerState | StateUpdate, undo?: StateUpdate, alsoCompletedIds: string[] = []) {
+    async save(nextState?: Project999State | StateUpdate, undo?: StateUpdate, alsoCompletedIds: string[] = []) {
       return this.persist(() => this.writeState(nextState, undo, alsoCompletedIds))
     },
 
@@ -978,7 +978,7 @@ export const useProjectsStore = defineStore('projects', {
 
     async pickDirectory() {
       try {
-        return await projectTrackerApi.pickScanDirectory()
+        return await project999Api.pickScanDirectory()
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error)
         return null
@@ -986,7 +986,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     async createProject(request: NewProjectRequest) {
-      const created = await projectTrackerApi.createProject(request)
+      const created = await project999Api.createProject(request)
       const rescanned = await this.scan()
       if (!rescanned) this.notice = `Created ${created.path}. Run Scan to show it.`
       return created
@@ -1006,7 +1006,7 @@ export const useProjectsStore = defineStore('projects', {
       this.scanCancelRequested = false
       this.error = null
       this.notice = null
-      const unsubscribeProgress = projectTrackerApi.onScanProgress((progress) => {
+      const unsubscribeProgress = project999Api.onScanProgress((progress) => {
         this.scanProgress = progress
       })
       const markScanCancelled = () => {
@@ -1017,7 +1017,7 @@ export const useProjectsStore = defineStore('projects', {
       const scanDirectories = unique(extraDirectory ? [...this.state.scanDirectories, extraDirectory] : this.state.scanDirectories)
 
       try {
-        const result = await projectTrackerApi.scanProjectDirectories(
+        const result = await project999Api.scanProjectDirectories(
           scanDirectories,
           this.state.hiddenPaths,
           this.state.thirdPartyPaths
@@ -1053,7 +1053,7 @@ export const useProjectsStore = defineStore('projects', {
     async cancelScan() {
       if (!this.scanning) return
       this.scanCancelRequested = true
-      await projectTrackerApi.cancelScan()
+      await project999Api.cancelScan()
     },
 
     async updateProject(path: string, patch: Partial<Pick<ProjectRecord, 'notes' | 'priority' | 'status'>>) {
@@ -1121,7 +1121,7 @@ export const useProjectsStore = defineStore('projects', {
       // MessageBanners' auto-dismiss timer (its watch skips same-value writes).
       this.notice = null
       try {
-        const result = await projectTrackerApi.openProjectIn(path, targetId, command, title, remote)
+        const result = await project999Api.openProjectIn(path, targetId, command, title, remote)
         if (result.fallbackCommand) {
           this.notice = `${result.appLabel} could not be opened. Copied ${result.fallbackCommand} to the clipboard.`
           return false
@@ -1230,7 +1230,7 @@ export const useProjectsStore = defineStore('projects', {
       if (this.readmes[path]?.content || this.readmes[path]?.loading) return
       this.readmes[path] = { loading: true, content: null, fileName: null, error: null }
       try {
-        this.readmes[path] = { loading: false, error: null, ...(await projectTrackerApi.readProjectReadme(path)) }
+        this.readmes[path] = { loading: false, error: null, ...(await project999Api.readProjectReadme(path)) }
       } catch (error) {
         this.readmes[path] = {
           loading: false,

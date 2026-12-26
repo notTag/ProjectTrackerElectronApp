@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 
-import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { project999Api } from '@/services/project999Api'
 import type { ReleaseRun } from '@/shared/release'
 
 export const useReleaseStore = defineStore('release', {
@@ -22,23 +22,23 @@ export const useReleaseStore = defineStore('release', {
     followProgress() {
       if (this.isFollowingProgress) return
       this.isFollowingProgress = true
-      projectTrackerApi.onReleaseProgress((run) => this.keepRun(run))
+      project999Api.onReleaseProgress((run) => this.keepRun(run))
     },
 
     async load(projectPath: string) {
-      if (!projectTrackerApi.canRelease()) return
+      if (!project999Api.canRelease()) return
       this.followProgress()
-      const { available, run } = await projectTrackerApi.releaseStatus(projectPath)
+      const { available, run } = await project999Api.releaseStatus(projectPath)
       this.availableByProject[projectPath] = available
       if (run) this.keepRun(run)
     },
 
     check(projectPath: string) {
-      return projectTrackerApi.checkRelease(projectPath)
+      return project999Api.checkRelease(projectPath)
     },
 
     async start(projectPath: string) {
-      await projectTrackerApi.runRelease(projectPath)
+      await project999Api.runRelease(projectPath)
     }
   }
 })

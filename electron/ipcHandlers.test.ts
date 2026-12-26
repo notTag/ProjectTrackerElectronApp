@@ -61,7 +61,7 @@ const setUp = (sourceLanes: SwimLane[] = [reviewLane]) => {
     homeDirectory: root,
     attachmentsRoot: path.join(root, 'attachments'),
     startedAt: new Date().toISOString(),
-    databasePath: path.join(root, 'project-tracker.sqlite'),
+    databasePath: path.join(root, 'project999.sqlite'),
     tabExitMarkerDirectory: path.join(root, 'tab-exits'),
     pickDirectory: async () => null,
     writeClipboard: () => undefined,

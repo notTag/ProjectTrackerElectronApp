@@ -9,18 +9,18 @@ Record what you tested on:
 
 ## Use a throwaway userData
 
-Steps 3 to 8 write to the app's database. Point the app at an empty folder with `PROJECT_TRACKER_USER_DATA` so your real data is never touched. `open` doesn't pass environment variables through, so run the binary inside the bundle directly:
+Steps 3 to 8 write to the app's database. Point the app at an empty folder with `PROJECT999_USER_DATA` so your real data is never touched. `open` doesn't pass environment variables through, so run the binary inside the bundle directly:
 
 ```bash
 DATA=$(mktemp -d)
-APP=$(ls -d dist/mac*/Project\ Tracker.app | head -1)
-launch() { PROJECT_TRACKER_USER_DATA="$DATA" "$APP/Contents/MacOS/Project Tracker"; }
+APP=$(ls -d dist/mac*/Project999.app | head -1)
+launch() { PROJECT999_USER_DATA="$DATA" "$APP/Contents/MacOS/Project999"; }
 ```
 
 ## Checklist
 
 1. Build: `bun run dist`. It must finish without errors and leave a `.dmg` and `.zip` in `dist/`.
-2. Launch: quit any running Project Tracker, then run `launch`. The window opens with readable text and no blank screen.
+2. Launch: quit any running Project999, then run `launch`. The window opens with readable text and no blank screen.
 3. First run: the app asks for a scan directory. Pick a folder that contains a few git projects. They appear in the list with names, package managers and GitHub links.
 4. Edit: change a project's status or notes. Open its board, create a ticket, move it to another lane.
 5. Persist: quit with ⌘Q, then `launch` again. The edits from step 4 are still there.
@@ -29,8 +29,8 @@ launch() { PROJECT_TRACKER_USER_DATA="$DATA" "$APP/Contents/MacOS/Project Tracke
 8. Corrupt database: quit, overwrite the DB with junk, relaunch:
 
    ```bash
-   echo junk > "$DATA/project-tracker.sqlite"
-   rm -f "$DATA"/project-tracker.sqlite-*
+   echo junk > "$DATA/project999.sqlite"
+   rm -f "$DATA"/project999.sqlite-*
    launch
    ```
 

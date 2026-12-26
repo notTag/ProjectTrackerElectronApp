@@ -30,12 +30,12 @@ Labels: testing, dx, agents · Design needed: no (no UI; window placement + a de
 - Primary: `defaults read com.apple.spaces SpacesDisplayConfiguration` → `Management Data › Monitors[] › Current Space › ManagedSpaceID`. Verified readable on this machine with no native code: two monitors report `4` and `36`.
 - Spike must answer:
   - Does the plist update as soon as the Space changes, or only lazily? If it lags more than ~1 s, use the fallback.
-  - Multiple displays: which monitor is "the" Space? Rule: the monitor holding the Project Tracker window at run start (match by `Display Identifier`), or the main display when it can't be matched. With "Displays have separate Spaces" off there is only one entry.
+  - Multiple displays: which monitor is "the" Space? Rule: the monitor holding the Project999 window at run start (match by `Display Identifier`), or the main display when it can't be matched. With "Displays have separate Spaces" off there is only one entry.
 - Fallback: tiny native helper calling `CGSGetActiveSpace` (private, read-only, no SIP change).
 - Out: moving windows between Spaces after creation (needs SIP changes).
 
 ### 3. Show the window only on the origin Space (test instances only)
-Trigger: env `PROJECT_TRACKER_TEST_INSTANCE=1` (set by the launcher). Optional `PROJECT_TRACKER_ORIGIN_SPACE=<id>`.
+Trigger: env `PROJECT999_TEST_INSTANCE=1` (set by the launcher). Optional `PROJECT999_ORIGIN_SPACE=<id>`.
 - `createWindow` in `electron/main.ts` passes `show: false` under the flag. The window gets its Space when first shown.
 - Origin Space set and active → `showInactive()` at once.
 - Origin Space set, not active → stay hidden. Poll the active Space every 1 s (`ponytail:` polling; event-based if the spike finds a cheap notification). Call `showInactive()` on the first match, then stop polling.
@@ -48,17 +48,17 @@ Reuse, don't copy: `scripts/scale-test.mjs` already has `backupLiveDb`, `pointSc
 - Args: `--ticket <ticket-id>` (optional), `--port <n>` (optional), `--dev` (optional; use the worktree's own Vite server instead of `out/`. The default is a build from `out/`).
 - Steps:
   1. Scratch dir under `os.tmpdir()` → `<scratch>/userdata`, `<scratch>/projects`.
-  2. `.backup` the live DB into `<scratch>/userdata/project-tracker.sqlite`. The live DB is only read, never written.
+  2. `.backup` the live DB into `<scratch>/userdata/project999.sqlite`. The live DB is only read, never written.
   3. Point scan paths at `<scratch>/projects`.
-  4. Origin Space: `--ticket` → read `agent_run_json.spaceId` for that ticket id from the DB copy. Otherwise use inherited `PROJECT_TRACKER_ORIGIN_SPACE`, otherwise none.
+  4. Origin Space: `--ticket` → read `agent_run_json.spaceId` for that ticket id from the DB copy. Otherwise use inherited `PROJECT999_ORIGIN_SPACE`, otherwise none.
   5. Free CDP port: `--port`, otherwise ask the OS for a free port (listen on port 0, read it, close). Never default to 9333.
-  6. Spawn `electron . --remote-debugging-port=<port>` with `VITE_DEV_SERVER_URL` removed (unless `--dev`), `PROJECT_TRACKER_USER_DATA`, `PROJECT_TRACKER_TEST_INSTANCE=1`, `PROJECT_TRACKER_ORIGIN_SPACE`.
+  6. Spawn `electron . --remote-debugging-port=<port>` with `VITE_DEV_SERVER_URL` removed (unless `--dev`), `PROJECT999_USER_DATA`, `PROJECT999_TEST_INSTANCE=1`, `PROJECT999_ORIGIN_SPACE`.
   7. Print one machine-readable line: `TEST_APP port=<port> pid=<pid> userData=<path> scratch=<path> space=<id|none>`. Detach so the agent's shell returns, and stop with `kill <pid>`.
-- Guard (fail fast, exit non-zero): resolved userData equals `~/Library/Application Support/Project Tracker`. The same guard goes in `electron/main.ts` under `PROJECT_TRACKER_TEST_INSTANCE`, so a hand-rolled launch can't open the real DB either.
+- Guard (fail fast, exit non-zero): resolved userData equals `~/Library/Application Support/Project999`. The same guard goes in `electron/main.ts` under `PROJECT999_TEST_INSTANCE`, so a hand-rolled launch can't open the real DB either.
 
 ### 5. Docs + agent notes
 - README testing section: `bun run test-app`, its output line, how to stop it, and the Space behavior.
-- `feature-map.md`: add to the testing/isolation entry, near the existing `PROJECT_TRACKER_USER_DATA` line (~713). Write it as a rebuild spec, no ticket numbers.
+- `feature-map.md`: add to the testing/isolation entry, near the existing `PROJECT999_USER_DATA` line (~713). Write it as a rebuild spec, no ticket numbers.
 - Update the agent memory notes `run-app-before-merge` and `drive-app-via-cdp` to say "run `bun run test-app --ticket <id>`" instead of the manual recipe.
 
 ## Acceptance criteria

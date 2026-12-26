@@ -149,7 +149,7 @@ Renderer
 		cwd = typed path before launch; replaced after with worktree path or remoteRoot (both worktree modes)
 		failure path unchanged → no ticket left running
 	Store resumeTicketAgent: pass run.host to openIn (D7)
-	bridgeApi.ts, preload.cts, webBridge.ts, projectTrackerApi.ts: remote, ssh:hosts, open-in host
+	bridgeApi.ts, preload.cts, webBridge.ts, project999Api.ts: remote, ssh:hosts, open-in host
 	TicketCard worktree chip title: <host>:<path> when agentRun.host set
 
 Unchanged (verify, don't rebuild)

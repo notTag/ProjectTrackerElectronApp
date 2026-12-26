@@ -17,8 +17,10 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, createIpcHandlers, type IpcHandler } from '../ipcHandlers.js'
+import { appVariable } from '../legacyNames.js'
 import { DATABASE_FILE_NAME, StateRepository } from '../storage/stateRepository.js'
 import { attachmentsRootOf, resolveAttachmentPath } from '../ticketImages.js'
+import { assertDatabaseRenamed, migrateLegacyUserData } from '../userDataMigration.js'
 import { IPC_CHANNELS, type IpcChannel } from '../../src/shared/bridgeApi.js'
 import { isUuid, type AgentRetryEvent } from '../../src/shared/projectTypes.js'
 
@@ -375,16 +377,22 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
 }
 
 const userDataPathFromEnv = () => {
-  const override = process.env.PROJECT_TRACKER_USER_DATA
-  if (override) return path.resolve(override)
-  return path.join(homedir(), 'Library', 'Application Support', APP_NAME)
+  const override = appVariable(process.env, 'USER_DATA')
+  if (override) {
+    const overridePath = path.resolve(override)
+    assertDatabaseRenamed(overridePath)
+    return overridePath
+  }
+  const userDataPath = path.join(homedir(), 'Library', 'Application Support', APP_NAME)
+  migrateLegacyUserData(userDataPath, false)
+  return userDataPath
 }
 
 const runFromCommandLine = async () => {
-  const portSetting = process.env.PROJECT_TRACKER_WEB_PORT
+  const portSetting = appVariable(process.env, 'WEB_PORT')
   const port = portSetting ? Number(portSetting) : DEFAULT_WEB_PORT
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    console.error(`PROJECT_TRACKER_WEB_PORT must be a port number, got "${portSetting}".`)
+    console.error(`PROJECT999_WEB_PORT must be a port number, got "${portSetting}".`)
     process.exit(1)
   }
   // out/main/electron/web/server.js → <repo>/out/web
@@ -395,7 +403,7 @@ const runFromCommandLine = async () => {
   } catch (error) {
     const isPortTaken = (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
     const message = isPortTaken
-      ? `Port ${port} is already in use. Stop whatever is on it, or set PROJECT_TRACKER_WEB_PORT.`
+      ? `Port ${port} is already in use. Stop whatever is on it, or set PROJECT999_WEB_PORT.`
       : error instanceof Error ? error.message : String(error)
     console.error(message)
     process.exit(1)

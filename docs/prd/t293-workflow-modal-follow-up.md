@@ -45,7 +45,7 @@ Full auto off-view (decision):
   - **Publish as a new workflow**: INSERT a new `workflow_store` row (new id, `workflow_id` = this workflow, `origin_project_path` = this project), record its first version, then `markWorkflowSynced` relinks this workflow's `store_entry_id` to the new entry. The old entry and other projects' links stay as they are.
   - Cancel / Esc / backdrop: no-op.
 - Guards apply to both paths before the dialog result is sent: unsaved edits, `updatePending`, no lanes. Errors show as today.
-- Plumbing: `mode: 'overwrite' | 'new'` (default `'overwrite'`) on `publishWorkflow`, through store action → `projectTrackerApi` → preload/bridge → `workflow:publish` IPC (`ipcHandlers.ts:810`) → `stateRepository.publishWorkflow` → `upsertWorkflowStoreEntry` (skip the UPDATE branch when `'new'`). Validate `mode` in the IPC handler (trust boundary). Mirror it in `projectsApiMock.ts` and `webBridge.ts`.
+- Plumbing: `mode: 'overwrite' | 'new'` (default `'overwrite'`) on `publishWorkflow`, through store action → `project999Api` → preload/bridge → `workflow:publish` IPC (`ipcHandlers.ts:810`) → `stateRepository.publishWorkflow` → `upsertWorkflowStoreEntry` (skip the UPDATE branch when `'new'`). Validate `mode` in the IPC handler (trust boundary). Mirror it in `projectsApiMock.ts` and `webBridge.ts`.
 - Dialog: reuse the app's existing confirm/choice dialog component if one fits. Otherwise keep it minimal and keyboard accessible (focus the first action, Esc cancels).
 
 ## Acceptance criteria

@@ -114,7 +114,7 @@ List returns metadata only (no lanes/prompts) — renderer never needs the paylo
 - `workflow-store:add {projectPath, entryId}` — check prompt-folder clash (differing content → throw), then write published prompts per lane, roll back written files on throw (same try/catch as `lane-store:add`).
 
 ### Bridge
-`electron/preload.cts`, `src/shared/bridgeApi.ts`, `src/services/webBridge.ts`, `src/services/projectTrackerApi.ts`: `listWorkflowStore`, `publishWorkflow`, `deleteWorkflowStoreEntry`, `addWorkflowFromStore`.
+`electron/preload.cts`, `src/shared/bridgeApi.ts`, `src/services/webBridge.ts`, `src/services/project999Api.ts`: `listWorkflowStore`, `publishWorkflow`, `deleteWorkflowStoreEntry`, `addWorkflowFromStore`.
 
 ### Store (`src/stores/projects.ts`)
 - `workflowStoreEntries` state, loaded with the lane store.

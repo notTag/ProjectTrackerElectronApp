@@ -10,7 +10,7 @@ Labels: bug, ui · Branch `t244-titlebar-overflow` · Worktree `.worktrees/t244`
 A CSS-only narrow-width mode for the window's title strip, so every control on the board titlebar (and the Dashboard titlebar) stays visible and clickable down to the 960px minimum window width.
 
 ## Who it's for
-Anyone running Project Tracker in a narrow window: split-screen, a small laptop display, or a window snapped to half of a 1920px screen (960px, which is the minimum width).
+Anyone running Project999 in a narrow window: split-screen, a small laptop display, or a window snapped to half of a 1920px screen (960px, which is the minimum width).
 
 ## Problem
 - Min window size is 960×680 (`electron/main.ts:58-59`). The titlebar pads 80px left (traffic lights) and 12px right, leaving ~868px for content.

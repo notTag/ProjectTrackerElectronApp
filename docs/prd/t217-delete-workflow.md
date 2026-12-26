@@ -17,7 +17,7 @@ No. The change adds one row button that follows the existing inline confirm patt
 - `deleteWorkflowStoreEntry` (`stateRepository.ts:859`) deletes the store entry and nulls `workflows.store_entry_id` / `synced_at` / `synced_fingerprint`. The link goes from board → store (`workflows.store_entry_id`), so deleting a board row leaves the entry alone.
 - Running-agent guard: `assertNoAgentsRunning(projectPath, action: WorkflowAction)` (`ipcHandlers.ts:264`). Renderer tooltips use `workflowBlockedTitle(action, runningItems)`. `WorkflowAction` is a union in `board.ts:76`.
 - Renderer write path: `store.writeWorkflow(projectPath, send)` (`stores/projects.ts:526`) flushes the board, then applies the returned state.
-- Bridge chain for every workflow call: `electron/preload.cts` → `src/shared/bridgeApi.ts` (type) → `src/services/webBridge.ts` (remote/web) → `src/services/projectTrackerApi.ts` → `src/stores/projects.ts`.
+- Bridge chain for every workflow call: `electron/preload.cts` → `src/shared/bridgeApi.ts` (type) → `src/services/webBridge.ts` (remote/web) → `src/services/project999Api.ts` → `src/stores/projects.ts`.
 - Modal render tests already exist in `src/components/WorkflowStoreSection.test.ts` (`renderWith(WorkflowsModal, { workflows })`).
 
 ## Decisions
@@ -29,7 +29,7 @@ No. The change adds one row button that follows the existing inline confirm patt
 
 ## Requirements
 
-### R1 — Repository: `deleteWorkflow(projectPath, workflowId): ProjectTrackerState`
+### R1 — Repository: `deleteWorkflow(projectPath, workflowId): Project999State`
 In `electron/storage/stateRepository.ts`, all in one `this.transaction`:
 1. `workflowId === DEFAULT_WORKFLOW_ID` → throw `The default workflow can't be deleted.`
 2. `activeId = ensureActiveWorkflow(projectPath)`.
@@ -53,10 +53,10 @@ In `electron/ipcHandlers.ts`, next to `workflow:clone`:
 
 ### R3 — Bridge wiring
 - `electron/preload.cts`: `deleteWorkflow: (projectPath, workflowId) => invokePlain('workflow:delete', { projectPath, workflowId })`
-- `src/shared/bridgeApi.ts`: `deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>`
+- `src/shared/bridgeApi.ts`: `deleteWorkflow(projectPath: string, workflowId: string): Promise<Project999State>`
 - `src/services/webBridge.ts`: `deleteWorkflow: (projectPath, workflowId) => invoke('workflow:delete', { projectPath, workflowId })`
-- `src/services/projectTrackerApi.ts`: `deleteWorkflow` → `bridge().deleteWorkflow(...)`, the same shape as `getWorkflowUpdate`.
-- `src/stores/projects.ts`: `deleteWorkflow(projectPath, workflowId)` → `this.writeWorkflow(projectPath, () => projectTrackerApi.deleteWorkflow(projectPath, workflowId))`
+- `src/services/project999Api.ts`: `deleteWorkflow` → `bridge().deleteWorkflow(...)`, the same shape as `getWorkflowUpdate`.
+- `src/stores/projects.ts`: `deleteWorkflow(projectPath, workflowId)` → `this.writeWorkflow(projectPath, () => project999Api.deleteWorkflow(projectPath, workflowId))`
 
 ### R4 — Modal UI (`WorkflowsModal.vue`)
 - Each row whose `workflow.id !== DEFAULT_WORKFLOW_ID` gets a `Delete` button (`secondary danger workflow-row-button`) after Publish.

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 
 import { ipcErrorMessage } from '@/shared/ipcError'
-import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { project999Api } from '@/services/project999Api'
 import {
   isKnownMachine,
   isRemoteMachine,
@@ -33,7 +33,7 @@ export const useMachinesStore = defineStore('machines', {
 
   actions: {
     async load() {
-      this.settings = await projectTrackerApi.listMachines()
+      this.settings = await project999Api.listMachines()
       this.loaded = true
     },
 
@@ -77,15 +77,15 @@ export const useMachinesStore = defineStore('machines', {
     },
 
     async saveMachine(machine: Omit<SavedMachine, 'id'> & { id?: string }) {
-      this.settings = await projectTrackerApi.saveMachine(machine)
+      this.settings = await project999Api.saveMachine(machine)
     },
 
     async removeMachine(machineId: string) {
-      this.settings = await projectTrackerApi.removeMachine(machineId)
+      this.settings = await project999Api.removeMachine(machineId)
     },
 
     async setSshConfigPath(configPath: string) {
-      this.settings = await projectTrackerApi.setSshConfigPath(configPath)
+      this.settings = await project999Api.setSshConfigPath(configPath)
     },
 
     async rememberRemotePath(projectPath: string, machineRef: string, remotePath: string) {
@@ -98,7 +98,7 @@ export const useMachinesStore = defineStore('machines', {
       }
       this.remotePathSaveBlockers[saveKey] = SAVING_REMOTE_PATH
       try {
-        this.settings = await projectTrackerApi.setRemoteRepoPath(projectPath, machineRef, trimmedPath)
+        this.settings = await project999Api.setRemoteRepoPath(projectPath, machineRef, trimmedPath)
         delete this.remotePathSaveBlockers[saveKey]
       } catch (error) {
         this.remotePathSaveBlockers[saveKey] = ipcErrorMessage(error)
@@ -106,7 +106,7 @@ export const useMachinesStore = defineStore('machines', {
     },
 
     testMachine(machineRef: string) {
-      return projectTrackerApi.testMachine(machineRef)
+      return project999Api.testMachine(machineRef)
     }
   }
 })

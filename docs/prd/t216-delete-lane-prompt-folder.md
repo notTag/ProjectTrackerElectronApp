@@ -32,7 +32,7 @@ the classes the modal already has (`field-hint`, checkbox label). It does not go
 | Confirm UI | `src/views/BoardView.vue`: `ConfirmDeleteModal` (eyebrow "Delete lane"), `confirmDeleteLane` → `store.removeLane` |
 | Modal | `src/components/board/ConfirmDeleteModal.vue`: the default slot holds the question and detail lines; it emits only `confirm` / `cancel` |
 | Store | `src/stores/projects.ts:398` `removeLane` → `updateBoard(removeLaneFromBoard)` → diffed `BoardWrite` `'lane:delete'` (`projects.ts:191`) |
-| API / bridges | `projectTrackerApi.deleteLane`, `bridgeApi.ts:122`, `preload.cts:62`, `webBridge.ts:108` |
+| API / bridges | `project999Api.deleteLane`, `bridgeApi.ts:122`, `preload.cts:62`, `webBridge.ts:108` |
 | IPC | `electron/ipcHandlers.ts:523` `'lane:delete'` → `repository.deleteSwimLane` (`stateRepository.ts:549`, DB only) |
 | Folder path | `resolveAgentMarkdownPath` (`electron/agentMarkdown.ts`) = `<project>/SWIMLANE_PROMPT_DIRECTORY/laneFolderName(name)/` (`src/shared/agents.ts:344,373`) |
 | Workflows | `repository.workflowSummaries(projectPath)` (`stateRepository.ts:611`): each workflow's lanes. The active workflow's come from live rows, the others from `lanes_json` |
@@ -69,7 +69,7 @@ IPC call made after `removeLane` resolves**. That keeps `'lane:delete'` and the 
   - `'lane:promptFolderStatus'` `{ projectPath, laneId }` → reads the lane's name from the live row
   - `'lane:trashPromptFolder'` `{ projectPath, laneName }` → the lane row is already gone by now, so it takes the name.
     The server-side shared check covers a stale name.
-- Bridges: add both to `bridgeApi.ts`, `preload.cts`, `webBridge.ts`, `projectTrackerApi.ts`.
+- Bridges: add both to `bridgeApi.ts`, `preload.cts`, `webBridge.ts`, `project999Api.ts`.
 - `BoardView.vue`:
   - When `lanePendingDeletionId` is set, fetch the status and keep it in a ref.
   - Put a checkbox (`v-model` ref, reset to `false` each time the modal opens) in the modal slot.
