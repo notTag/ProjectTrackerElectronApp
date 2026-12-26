@@ -3390,3 +3390,34 @@ UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<
 SELECT lane_id,move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #309 Design (session d280dfb5)
+```sql
+-- legacy DB (Project Tracker/project-tracker.sqlite), read-only; ticket not there
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT sql FROM sqlite_master WHERE name IN ('swim_lanes','tickets');
+SELECT * FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (id LIKE '%design%' OR name LIKE '%Design%');
+SELECT lane_id,labels_json,substr(images_json,1,300),checklist_json,move_to_lane_id,move_on_complete,full_auto,next_lane_rules_json,move_rules FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT number,substr(images_json,1,500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design%' ORDER BY number DESC LIMIT 4;
+SELECT id,name,updated_at FROM lane_store_entries; -- failed: no such table
+.tables
+SELECT id,number,project_path,lane_id,title,images_json,next_lane_rules_json,move_to_lane_id,full_auto FROM tickets WHERE number=309 OR id LIKE '6bca0877%';
+SELECT id,name,lane_id FROM lane_store;
+SELECT count(*),store_entry_id FROM lane_store_versions GROUP BY 2; -- failed: no store_entry_id column
+-- both DBs
+SELECT max(number),max(updated_at),count(*) FROM tickets WHERE project_path LIKE '%electron-app';
+SELECT project_path,number,lane_id,title FROM tickets WHERE number IN (308,309,310);
+-- Project999/project999.sqlite
+SELECT lane_id,move_to_lane_id,move_on_complete,full_auto,images_json,next_lane_rules_json,checklist_json,agent_run_json FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT id,name,next_lane_id,full_auto,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design %' ORDER BY number DESC LIMIT 2;
+-- bun run test-app --ticket <ticket-id>: isolated .backup copy, deleted afterwards
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA busy_timeout=5000;
+UPDATE tickets SET images_json=json_insert(coalesce(images_json,'[]'),'$[#]','<attachments>/6bca0877-1512-4ce8-8d18-b70be1f62333/45b90a48-cced-449f-a464-901ae4116c11/Design 1.png'), updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT images_json,typeof(images_json),lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT number,lane_id,move_to_lane_id FROM tickets WHERE project_path LIKE '%electron-app' AND number>=296;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+PRAGMA integrity_check;
+```
