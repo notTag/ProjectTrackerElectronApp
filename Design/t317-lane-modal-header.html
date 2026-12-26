@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<!-- #317 Design 1: lane settings actions in a two-row sticky header, on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#317 Lane settings sticky header</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Theme values copied from @nick_tag_tech/themes for the mock only */
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847; --color-text: #839496; --color-text-muted: #657B83;
+    --color-accent: #2AA198; --color-destructive: #DC322F; --color-border: #2B3C41; --color-hover: #073642CC;
+  }
+  body { width: 1280px; min-height: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .frame { padding: 14px 24px 22px; color: var(--color-text); background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .frame.wide { grid-column: 1 / -1; }
+  .frame-name { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #fff; }
+  .notes { height: 390px; background: color-mix(in srgb, var(--color-surface) 58%, #000); color: #fff; font-size: 14px; }
+  .notes ul { width: 560px; margin: 0; padding: 14px 0 0 58px; }
+  .notes li { margin-bottom: 8px; }
+  .frame .modal { width: 560px; min-width: 0; height: var(--mock-height, 330px); margin: 0 auto; }
+  .frame.wide .modal { width: 1088px; }
+
+  /* Proposed CSS starts here */
+  .lane-modal {
+    /* Tallest header down to a 400px modal: three rows plus the status line */
+    scroll-padding-top: 212px;
+  }
+  .lane-modal > .ticket-modal-header {
+    position: sticky;
+    top: -24px;
+    z-index: 1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin: -24px -24px 0;
+    padding: 24px 24px 12px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface-raised);
+  }
+  .lane-modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+  .lane-modal-actions .danger { color: var(--color-destructive); }
+  .lane-modal-actions .lane-delete { margin-right: 12px; }
+  .lane-modal-actions .lane-get-update { min-width: 116px; }
+  .lane-modal-status { flex-basis: 100%; }
+  .lane-modal-status > .field-hint { display: block; overflow-wrap: anywhere; }
+  /* Fixed, so neither a short modal nor its scroll box can cut the menu off */
+  .lane-modal > .ticket-modal-header > .filter-menu { anchor-name: --lane-fields-menu; }
+  .lane-modal > .ticket-modal-header .filter-popover {
+    position: fixed;
+    inset: auto;
+    position-anchor: --lane-fields-menu;
+    position-area: bottom span-left;
+    margin-top: 6px;
+    max-height: calc(100% - 18px);
+    overflow-y: auto;
+  }
+</style>
+</head>
+<body>
+<script>
+  const svg = (paths) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
+  const EYE_OFF = svg('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>')
+  const EXPAND = svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')
+  const FIELDS = ['Agent prompt', 'Agent markdown file', 'Output', 'Orchestrator prompt', 'Agent Orchestrator markdown file', 'Orchestrator poll', 'Orchestrator agent', 'Orchestrator model', 'Agent', 'Shell', 'Model', 'Machine', 'Worktree and branch per ticket', 'Full auto', 'Next Lane', 'Agent sets semantic version', 'Counts as closed']
+  const popover = `<div class="filter-popover">${FIELDS.map((label) => `<label><input type="checkbox" checked><span>${label}</span></label>`).join('')}</div>`
+
+  const laneActions = ({ publish, update }) => `
+    <button class="secondary danger lane-delete">Delete lane</button>
+    <button class="secondary" ${update ? 'disabled' : ''}>${publish}</button>
+    ${update ? `<button class="secondary danger lane-get-update">${update}</button>` : ''}`
+
+  const modal = ({ lane, publish, update, status, error, fullAuto, menu }) => `<section class="modal lane-modal resizable">
+    <div class="ticket-modal-header">
+      <p class="eyebrow">Swim lane</p>
+      <button class="full-auto-toggle" aria-pressed="${Boolean(fullAuto)}">Full auto: ${fullAuto ? 'On' : 'Off'}</button>
+      <div class="filter-menu"><button class="icon-button">${EYE_OFF}</button>${menu ? popover : ''}</div>
+      <button class="icon-button">${EXPAND}</button>
+      <div class="lane-modal-actions">${publish ? laneActions({ publish, update }) : ''}<button>Done</button></div>
+      ${status ? `<div class="lane-modal-status"><span class="field-hint ${error ? 'field-error' : ''}">${status}</span></div>` : ''}
+    </div>
+    <input class="ticket-title-input" value="${lane}">
+    <details class="modal-section" open><summary class="eyebrow">Agent</summary><div class="modal-section-body">
+      <label>Agent prompt<textarea rows="7">Work on the ticket in its own worktree.
+Keep the diff small and run the tests before you
+open a pull request.
+
+Report blockers as open questions.
+Move the ticket when the checklist is complete.</textarea></label>
+      <label>Agent markdown file<input class="agent-file-path" value="SwimlaneAgentPrompt/In-Development/AgentPrompt.md"></label>
+      <label>Output<textarea rows="8">docs/</textarea></label>
+    </div></details>
+  </section>`
+
+  const frame = (name, options) => `<div class="frame ${options.theme ?? ''}" style="--mock-height:${options.height ?? 330}px"><p class="frame-name">${name}</p>${modal(options)}</div>`
+
+  document.body.innerHTML = `<div class="grid">
+    ${frame('560px, at the top, update waiting', { lane: 'In Development', publish: 'Republish', update: 'Get update' })}
+    ${frame('560px, scrolled: header stays, body passes under it', { lane: 'In Development', publish: 'Republish', update: 'Get update', theme: 'scrolled' })}
+    ${frame('Get update asks for ✓ without moving its neighbors (dark)', { lane: 'In Development', publish: 'Republish', update: '✓', fullAuto: true, theme: 'dark scrolled' })}
+    ${frame('Store error in the status line (dark)', { lane: 'In Development', publish: 'Publish', status: 'Could not save this lane to the store.', error: true, theme: 'dark' })}
+    ${frame('Expanded: one row when it fits', { lane: 'In Development', publish: 'Republish', update: 'Get update', theme: 'wide scrolled', height: 230 })}
+    ${frame('No status lane: hint and Done only', { lane: 'No status', status: 'This column always exists — it holds tickets with no status.' })}
+    ${frame('Fields menu can extend past a short modal', { lane: 'In Development', publish: 'Publish', menu: true })}
+  </div>
+  <div class="notes"><ul>
+    <li>View controls stay where they are today. The old footer becomes one group, so it drops to row 2 as a unit.</li>
+    <li>Delete lane is red, has a double gap after it, and never sits next to Done.</li>
+    <li>✓ keeps the width of Get update, so nothing moves under the pointer.</li>
+    <li>The header is opaque, with a 1px border at every scroll position.</li>
+    <li>The status line appears only when there is a message.</li>
+    <li>The fields menu isn't clipped by the modal, and scrolls when the window is too short.</li>
+  </ul></div>`
+  document.querySelectorAll('.scrolled .modal').forEach((element) => { element.scrollTop = 130 })
+</script>
+</body>
+</html>

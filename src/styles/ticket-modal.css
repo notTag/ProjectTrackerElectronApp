@@ -253,6 +253,64 @@
   overflow-y: auto;
 }
 
+.lane-modal {
+  scroll-padding-top: 212px;
+}
+
+.lane-modal > .ticket-modal-header {
+  position: sticky;
+  top: -24px;
+  z-index: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: -24px -24px 0;
+  padding: 24px 24px 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.lane-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.lane-modal-actions .danger {
+  color: var(--color-destructive);
+}
+
+.lane-modal-actions .lane-delete {
+  margin-right: 12px;
+}
+
+.lane-modal-actions .lane-get-update {
+  min-width: 116px;
+}
+
+.lane-modal-status {
+  flex-basis: 100%;
+}
+
+.lane-modal-status > .field-hint {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.lane-modal > .ticket-modal-header > .filter-menu {
+  anchor-name: --lane-fields-menu;
+}
+
+.lane-modal > .ticket-modal-header .filter-popover {
+  position: fixed;
+  inset: auto;
+  position-anchor: --lane-fields-menu;
+  position-area: bottom span-left;
+  margin-top: 6px;
+  max-height: calc(100% - 18px);
+  overflow-y: auto;
+}
+
 .modal p.go-to-tab-error {
   flex-basis: 100%;
   margin: 0;
