@@ -3931,3 +3931,22 @@ App check on an isolated copy, deleted afterwards:
 ```sql
 UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t314-review-no-such-tab') WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' RETURNING number;
 ```
+
+## 2026-12-26 — Ticket #316 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3';
+SELECT id,number,lane_id,title FROM tickets WHERE number IN (314,316) AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT branch_name,pull_request_url,description FROM tickets WHERE number=314 AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT substr(description,1,2500) FROM tickets WHERE number=315 AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT number, substr(images_json,1,500) FROM tickets WHERE number IN (314,315,310) AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT description FROM tickets WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t316-description.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='prd' RETURNING number, typeof(description), length(description);
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

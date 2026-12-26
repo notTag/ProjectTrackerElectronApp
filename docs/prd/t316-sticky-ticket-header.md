@@ -1,0 +1,86 @@
+# #316 — Sticky ticket header
+
+## What
+The ticket modal's header (Delete, Expand, Clone, Ticket fields, `#N`, Full auto, Run, Go to tab) stays pinned to the top of the modal while everything else scrolls under it.
+
+## Who
+Anyone working in a long ticket, on the board or in the graph side panel.
+
+## Problem
+#314 moved the main actions into the header, but the header scrolls away. Partway down a long description or checklist, running the agent or jumping to its tab means scrolling back up first.
+
+## How it should work
+- **At rest:** looks exactly as today, including on tickets too short to scroll. No background, border or added height.
+- **Scrolled:** the header sits flush with the modal's top edge, full width, with an opaque background and a subtle bottom line. Content passes underneath and never shows through or beside it.
+- **Modal opacity:** the pinned header is always solid `--color-surface-raised`, even when the user's modal opacity is below 100. At rest it shows the modal's own translucent surface.
+- **Controls:** all behave the same pinned or not. The fields menu opens above the content and fully in view.
+- **Go to tab error:** pinned with the header. **This is not in the ticket.** The button now works from anywhere in the ticket, so a message left in the scrolling content would be off screen when the click fails.
+- **Keyboard:** a field reached with Tab or Shift+Tab is never left hidden behind the header.
+- **Wrapped header:** in the graph panel the header is two or three rows, and all of it pins.
+
+## Implementation
+CSS, plus one move in the template. No scroll listener or new state.
+
+1. `src/styles/ticket-modal.css`, on `.ticket-modal-actions-header` only. `.ticket-modal-header` is shared with the New ticket and Lane settings modals, which must not change.
+   ```css
+   position: sticky;
+   top: -24px;
+   z-index: 5;
+   margin: -24px -24px -4px;
+   padding: 24px 24px 8px;
+   animation: pin-ticket-header linear both;
+   animation-timeline: scroll(nearest);
+   animation-range: 0 8px;
+   ```
+   - The negative margins and matching padding cover the modal's 24px padding on three sides. The 8px bottom padding is offset by the bottom margin (4px today, now -4px), so nothing shifts.
+   - `pin-ticket-header` animates to the solid background and a `0 1px 0 var(--color-border)` shadow. It is tied to scroll position, not time, and has no effect when the modal can't scroll. Declare `animation-timeline` after the `animation` shorthand, which resets it.
+2. Same file: `scroll-padding-top` on `.ticket-modal`, 80px on the board and 180px in `.graph-ticket-panel`, to clear the wrapped header. This is what keeps focused fields visible.
+3. `src/components/board/TicketModal.vue`: move the `goToTabError` paragraph inside the header as its last child, with `flex-basis: 100%` so it takes its own row.
+4. Don't put `transform`, `filter`, `backdrop-filter`, `contain` or `will-change: transform` on the header. Any of them would make the `position: fixed` fields menu position itself against the header.
+5. `feature-map.md`, section 3.8: replace "The header scrolls with the modal". No ticket numbers in that file.
+
+### Prototype results
+Run in the repo's Electron (Chromium 134) with the app's real stylesheets and mock markup, not the running app:
+
+| Case | Header | Result |
+|---|---|---|
+| Short ticket | 40px of controls | Modal height same as before (306px), no background |
+| Long ticket, 760px | 72px with padding | Flush when scrolled, background on, fields menu on top |
+| Graph panel, 440px | 120px, two rows | Same |
+| Graph panel, 280px | 168px, three rows | Same. Covers 27% of a 622px panel |
+| Focus a field under the header, 760px | 72px | Hidden without `scroll-padding-top`, visible with 80px |
+
+The 180px graph value was not tested.
+
+## Tests
+- `TicketModal.test.ts`: the Go to tab error renders inside the header. happy-dom has no layout, so pinning can't be unit tested.
+- `bun run test` and `bun run typecheck` pass.
+- In the running app, on an isolated database copy, check the acceptance criteria below.
+
+## Acceptance criteria
+- [ ] The header stays flush with the modal's top edge while title, sections, footer and timestamps scroll beneath it
+- [ ] Nothing shows through or around the pinned header, in light and dark themes, at modal opacity 100 and 50
+- [ ] The background and bottom line appear only when scrolled. A short ticket looks the same as before
+- [ ] Every header control works while pinned, and the fields menu opens fully in view above the content
+- [ ] Works at normal, expanded and dragged widths, and in the graph panel at 440px and 280px. Edge drag still works beside the header
+- [ ] Shift+Tab up a scrolled ticket never leaves the focused field behind the header, on the board or in the graph panel
+- [ ] A Go to tab failure message is visible while scrolled
+- [ ] New ticket and Lane settings modals are unchanged
+
+## Out of scope
+- Pinning the title or section summaries
+- Sticky headers in the New ticket or Lane settings modals
+- Changing the header's controls or their order
+
+## Design
+Needed: this is a UI change, so Next Lane rule 1 matches. Design should settle:
+- Bottom line or soft shadow. This PRD assumes a 1px line
+- Whether the pinned header keeps the full 24px above the controls or tightens as it pins. This PRD assumes it keeps 24px
+- Whether three pinned rows are acceptable at the 280px panel width. This PRD assumes yes
+
+## Branch / worktree
+- Branch: `t316-make-the-ticket`, with `main` merged in, including #314
+- Worktree: `/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t316`
+
+## Open questions
+None
