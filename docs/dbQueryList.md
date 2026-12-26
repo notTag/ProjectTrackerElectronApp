@@ -3842,3 +3842,16 @@ UPDATE swim_lanes SET next_lane_id='in-production' WHERE project_path LIKE '%/te
 UPDATE tickets SET checklist_json='[{"text":"a","done":false}]' WHERE project_path LIKE '%/test-board';
 UPDATE tickets SET checklist_json='[{"text":"a","done":true}]' WHERE project_path LIKE '%/test-board' AND (title LIKE 'A %' OR title LIKE 'Q %');
 ```
+
+## 2026-12-26 — Ticket #316 · Idea
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=316;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, labels_json, substr(description,1,1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (314,315);
+SELECT number,lane_id,branch_name FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=314;
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t316-description.md') AS TEXT), labels_json='["ui","ticket-modal"]', lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='idea' RETURNING number, lane_id, typeof(description), labels_json;
+PRAGMA integrity_check;
+SELECT labels_json FROM tickets WHERE labels_json<>'' AND labels_json IS NOT NULL AND id<>'25dca4bf-f4fa-43f5-b6f7-853cb20823d3' LIMIT 3;
+```
