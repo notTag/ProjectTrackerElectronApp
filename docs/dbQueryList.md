@@ -3180,3 +3180,15 @@ SELECT agent_run_json FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a558
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584' AND lane_id='in-pr';
 PRAGMA integrity_check;
 ```
+
+## Ticket #304 — Idea agent (2026-12-26)
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t304-desc.md') AS TEXT), lane_id = 'prd', updated_at = '2026-12-26T18:56:51.000Z' WHERE id = '1ceade28-ba81-4cb4-bc20-04e87e03b908';
+PRAGMA integrity_check;
+SELECT lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+```
