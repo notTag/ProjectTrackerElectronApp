@@ -601,10 +601,10 @@ describe('remote run prompt (#167)', () => {
     name: 'In Development',
     agentPrompt: 'Build it.',
     agentFilePath: '',
-    agentSetsVersion: true,
-    fullAuto: true
+    agentSetsVersion: true
   }
   const remoteTicket: Ticket = {
+    fullAuto: true,
     id: 'ticket-7',
     number: 7,
     laneId: 'dev',

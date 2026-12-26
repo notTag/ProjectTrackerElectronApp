@@ -1,6 +1,6 @@
 import type { SwimLane } from './tickets.js'
 import { type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
-import { laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
+import { isFullAuto, laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
 import { plural } from './github.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
@@ -423,7 +423,6 @@ const orchestratorPromptParts = (
   entries: AutoRunLaunchEntry[],
   context: OrchestratorPromptContext
 ): OrchestratorPromptParts => {
-  const fullAutoLanes = context.lanes.filter((boardLane) => boardLane.fullAuto)
   // Warp is watched by the full session id (warpTabSection); isUuid keeps
   // anything else out of the shell recipe it is pasted into. Other terminals
   // match tab titles, which carry only the short suffix.
@@ -438,8 +437,7 @@ const orchestratorPromptParts = (
   const ticketLines = entries.map(({ ticket, launch, sessionId }) => {
     const tabTitle = launch.title ?? `#${launch.number}`
     const line = `- #${launch.number} ${ticket.title} — id ${ticket.id}${sessionPartFor(sessionId)} — ${runPlaceWord} "${tabTitle}" — branch ${launch.branchName}`
-    const handsOff = ticket.fullAuto || fullAutoLanes.length > 0
-    if (!handsOff) return line
+    if (!isFullAuto(ticket)) return line
     // ponytail: every agent lane, not the exact handoff path; closing an absent tab is a no-op.
     const handoffTitles = context.lanes
       .filter(boardLaneHasAgentWork)

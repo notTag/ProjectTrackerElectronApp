@@ -67,8 +67,10 @@ describe('TicketModal Full auto', () => {
     expect(toggle.text()).toContain(label)
     expect(toggle.text()).not.toMatch(/[●○]/)
     expect(toggle.attributes('title')).toContain(hoverState)
-    expect(toggle.attributes('title')).toContain("Same as a lane's Full auto")
-    expect(explanation.text()).toMatch(/^Same as a lane's Full auto/)
+    expect(toggle.attributes('title')).toContain("When an agent moves this ticket on, the next lane's agent starts on it.")
+    expect(explanation.text()).toBe(
+      "When an agent moves this ticket on, the next lane's agent starts on it. Applies in every lane, whatever the lane's own Full auto says."
+    )
   })
 
   it('is absent when the field is hidden', () => {
@@ -291,10 +293,10 @@ describe('TicketModal sections', () => {
       expect(hintOf(routedWith(true)).text()).toMatch(/^Full auto is on: moves to Build when the checklist completes\.$/)
     })
 
-    it('says the ticket moves when the lane\'s Full auto is on', () => {
+    it('says the ticket stays when only the lane\'s Full auto is on', () => {
       Object.assign(buildLane, { fullAuto: true })
       try {
-        expect(hintOf(routedWith(false)).text()).toMatch(/^Full auto is on/)
+        expect(hintOf(routedWith(false)).text()).toMatch(/^Full auto is off/)
       } finally {
         Object.assign(buildLane, { fullAuto: undefined })
       }
