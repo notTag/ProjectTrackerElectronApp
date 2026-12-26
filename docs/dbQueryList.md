@@ -4028,3 +4028,18 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #316 · In Development
+Isolated test copy only (`bun run test-app`), so Go to tab fails instead of focusing the real tab:
+
+```sql
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t316-no-such-tab') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' RETURNING number, json_extract(agent_run_json,'$.terminalId');
+```
+
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT number,length(description) l,lane_id,json_extract(agent_run_json,'$.tabTitle') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (number IN (314,316,317) OR l<150) ORDER BY l LIMIT 12;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,full_auto,pull_request_url,branch_name,checklist_json,next_lane_rules_json FROM tickets WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3';
+```

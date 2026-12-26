@@ -168,6 +168,34 @@
 .ticket-modal-actions-header {
   flex-wrap: wrap;
   gap: 8px 16px;
+  position: sticky;
+  top: -36px;
+  z-index: 5;
+  margin: -24px -24px -4px;
+  padding: 24px 24px 8px;
+  animation: pin-ticket-header linear both;
+  animation-timeline: scroll(nearest);
+  animation-range: 12px 20px;
+}
+
+@keyframes pin-ticket-header {
+  from {
+    background: transparent;
+    box-shadow: 0 1px 0 transparent;
+  }
+
+  to {
+    background: var(--color-surface-raised);
+    box-shadow: 0 1px 0 var(--color-border);
+  }
+}
+
+.ticket-modal:has(> .ticket-modal-actions-header:not(:focus-within)) {
+  scroll-padding-top: 120px;
+}
+
+.graph-ticket-panel .ticket-modal:has(> .ticket-modal-actions-header:not(:focus-within)) {
+  scroll-padding-top: 220px;
 }
 
 .ticket-modal-header-group {
@@ -226,6 +254,7 @@
 }
 
 .modal p.go-to-tab-error {
+  flex-basis: 100%;
   margin: 0;
   color: var(--color-destructive);
 }
@@ -839,7 +868,7 @@ span.ticket-image-thumb {
 .graph-rule.drop-before::before { top: 2px; }
 .graph-rule.drop-after::after { bottom: -4px; }
 .graph-rule-add { margin-top: 8px; }
-.next-lane-rules { display: grid; }
+.next-lane-rules { display: grid; grid-template-columns: minmax(0, 1fr); }
 .next-lane-rules > .graph-rule-add { justify-self: start; }
 .next-lane-rules-header { display: flex; gap: 6px; padding-right: 36px; font-size: 12px; color: var(--color-text-muted); }
 .next-lane-rules-header span, .next-lane-rule textarea, .next-lane-rule select { flex: 1; min-width: 0; }

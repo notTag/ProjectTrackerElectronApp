@@ -34,11 +34,13 @@ CSS, plus one move in the template. No scroll listener or new state.
    ```
    - The negative margins and matching padding cover the modal's 24px padding on three sides. The 8px bottom padding is offset by the bottom margin (4px today, now -4px), so nothing shifts. `top: -36px` instead of -24px lets the space above the controls shrink from 24px to 12px as the header pins.
    - `pin-ticket-header` animates to the solid background and a `0 1px 0 var(--color-border)` shadow. It is tied to scroll position, not time, and has no effect when the modal can't scroll. Declare `animation-timeline` after the `animation` shorthand, which resets it.
-2. Same file: `scroll-padding-top` on `.ticket-modal`, 120px on the board and 220px in `.graph-ticket-panel`, to clear the tallest wrapped header. This is what keeps focused fields visible. It also needs this rule, or focusing any pinned header control scrolls the ticket back to the top:
+2. Same file: `scroll-padding-top`, 120px on the board and 220px in `.graph-ticket-panel`, to clear the tallest wrapped header. This is what keeps focused fields visible. It is off while a header control has focus, or focusing one would scroll the ticket back to the top. It is scoped by the ticket header because the New ticket modal also uses `.ticket-modal`:
    ```css
-   .ticket-modal:has(> .ticket-modal-actions-header:focus-within) { scroll-padding-top: 0; }
+   .ticket-modal:has(> .ticket-modal-actions-header:not(:focus-within)) { scroll-padding-top: 120px; }
+   .graph-ticket-panel .ticket-modal:has(> .ticket-modal-actions-header:not(:focus-within)) { scroll-padding-top: 220px; }
    ```
    `scroll-margin-top` on the fields is not a substitute: it left some focused fields hidden.
+   Also `grid-template-columns: minmax(0, 1fr)` on `.next-lane-rules`. Its rows overflowed the 280px graph panel by 134px, and scrolling sideways showed content beside the pinned header.
 3. `src/components/board/TicketModal.vue`: move the `goToTabError` paragraph inside the header as its last child, with `flex-basis: 100%` so it takes its own row.
 4. Don't put `transform`, `filter`, `backdrop-filter`, `contain` or `will-change: transform` on the header. Any of them would make the `position: fixed` fields menu position itself against the header.
 5. `feature-map.md`, section 3.8: replace "The header scrolls with the modal". No ticket numbers in that file.

@@ -284,6 +284,12 @@ describe('TicketModal header actions', () => {
     expect(modal.emitted('delete')).toEqual([[ticketWith(false)]])
   })
 
+  it('emits autoRun from the header Run button', async () => {
+    const modal = mountTicket(ticketWith(false))
+    await modal.get('.ticket-modal-actions-header .is-actions button').trigger('click')
+    expect(modal.emitted('autoRun')).toEqual([[ticketWith(false)]])
+  })
+
   it('puts Delete ticket, Clone ticket, Ticket fields, the number and Full auto on the left', () => {
     const left = mountTicket(ticketWith(false)).get('.ticket-modal-header-group:not(.is-actions)')
     expect(left.find('[aria-label="Clone ticket"]').exists()).toBe(true)
@@ -299,13 +305,13 @@ describe('TicketModal header actions', () => {
     expect(graph.find('.ticket-modal-header-group expand-toggle-stub').exists()).toBe(false)
   })
 
-  it('shows a Go to tab failure directly under the header', async () => {
+  it('shows a Go to tab failure inside the header, after its controls', async () => {
     vi.spyOn(project999Api, 'focusTerminalTab').mockResolvedValue('missing' as never)
     const modal = mountTicket(ticketWithTab)
     const goToTab = modal.findAll('.is-actions button').find((button) => button.text() === '↗ Go to tab')
     await goToTab!.trigger('click')
     await flushPromises()
-    const error = modal.get('.ticket-modal-header + .go-to-tab-error')
+    const error = modal.get('.ticket-modal-actions-header > .go-to-tab-error:last-child')
     expect(error.text()).toContain("Couldn't find that tab")
   })
 })
