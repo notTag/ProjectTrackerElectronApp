@@ -3868,3 +3868,15 @@ UPDATE tickets SET description=description || <heading> || CAST(readfile('docs/p
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #317 · Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `append.md` held the Design section now at the end of the ticket description.
+
+```sql
+SELECT number, images_json, substr(description, instr(description,'## Design')) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (310,315,306);
+SELECT lane_id,full_auto,move_on_complete,move_to_lane_id,next_lane_rules_json,images_json,external_links_json,checklist_json,updated_at FROM tickets WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3';
+SELECT id,name,full_auto,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+UPDATE tickets SET images_json=json_array('/Users/nicktag/Library/Application Support/Project999/attachments/fe8b6133-6102-42bf-9d7e-579fde63dca3/04608c1e-0cb3-4c7b-ac8b-1ba1b15720b4/Design 1.png'), description=description || CAST(readfile('append.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND images_json IS NULL RETURNING number, lane_id, images_json, typeof(description);
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

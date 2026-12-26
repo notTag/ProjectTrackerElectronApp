@@ -37,10 +37,20 @@ The modal is long. Done, Delete lane, Publish and Get update sit at the very bot
 - **Wrapping will probably be common.** The default modal is 560px wide, leaving 512px for up to seven controls plus the eyebrow, so treat two rows as a normal state. [~85% confidence, estimated; measure in the app]
 - `.ticket-modal-header` is shared with TicketModal and NewTicketModal, and `.lane-modal` with the new-lane dialog in `BoardView.vue`. Only the combined selector is safe.
 
-## For Design
-- One-row and two-row layouts at 560px, including Get update and its ✓ state
-- Separation between Delete lane and Done, now that they share a row
-- Status line, header border, and the opaque header over a translucent modal, in light and dark themes
+## Design
+Design 1: `Design/t317-lane-modal-header.html`, attached to the ticket as "Design 1". It uses the app's real CSS, and its `<style>` block marks the proposed CSS. Stitch (project 11619235795664756494) timed out without producing a screen. Where this section differs from the implementation notes, this section wins.
+
+- **Two rows at 560px:** row 1 is today's header, unchanged. Row 2 is Delete lane · Publish · Get update · Done, right-aligned. From 821px wide everything fits on one row (measured with Republish and Get update showing).
+- **One group, not loose buttons:** wrap the moved buttons in `<div class="lane-modal-actions">`, a direct child of the header after `ExpandToggle`. Loose buttons would leave Delete lane next to Expand on row 1. Below 560px the group itself wraps; checked down to 320px with no clipping or sideways scroll.
+- **Delete lane apart from Done:** `lane-delete` class with 12px extra right margin, and Publish always sits between them. `.danger` buttons in the group use `--color-destructive`; today `button.secondary` overrides their red.
+- **Get update ↔ ✓:** both buttons get `lane-get-update` with `min-width: 116px`, so ✓ appears where the pointer already is and nothing shifts.
+- **Status line:** `<div class="lane-modal-status">` last in the header, left-aligned, existing `field-hint` / `field-error` text. Not rendered when empty. Unassigned lane with a store message: hint first, message on the next line.
+- **Header:** opaque `--color-surface-raised`, always-on 1px `--color-border` bottom border, no shadow, `z-index: 1`.
+- **Fields menu:** it has 17 rows, and inside a pinned header its bottom would be cut off by a short modal with no way to scroll to it. Make it `position: fixed` with CSS anchor positioning (`position-area: bottom span-left`), scrolling inside when the window is too short. Put `anchor-name` on `.filter-menu`, not on the eye button: `TitleTooltip.vue` rewrites the button's inline `anchor-name` on hover.
+- **Keyboard:** `scroll-padding-top: 212px`, enough for three rows plus the status line.
+- **No new colors, motion or scroll listeners.**
+
+Checked in headless Chrome only. Still to check in the running app: the fixed menu, edge-resize, Shift+Tab, and `--ui-alpha-modal` below 100.
 
 ## Acceptance criteria
 - [ ] No footer; all actions are in the header in the order above, Done last
