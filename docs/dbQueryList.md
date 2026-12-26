@@ -3394,3 +3394,22 @@ UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_
 SELECT lane_id,move_to_lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26T20:38:36.000Z — ticket #306 (Design agent, session f9c1e40f)
+```sql
+-- ~/Library/Application Support/Project999/project999.sqlite
+SELECT id,name,position,next_lane_id,full_auto,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,images_json,checklist_json,next_lane_rules_json,typeof(description),length(description) FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+SELECT number,images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 2;
+SELECT description FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(images_json,'$[#]','<attachments>/efe0c80c-8205-4625-8918-e1d52852376e/4d8aba79-14de-4fdd-98f8-e42a88619f35/Design 1.png'), description=description||'<Design section>', updated_at='2026-12-26T20:38:36.000Z' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT changes();
+SELECT lane_id,move_to_lane_id,images_json,typeof(images_json),typeof(description),length(description) FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+-- Move Design → In Development
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT changes();
+SELECT lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+```

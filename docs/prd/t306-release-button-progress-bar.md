@@ -1,6 +1,6 @@
 # T306 — Release button progress bar
 
-Labels: ui, release · Branch: `t306-add-a-semi` · Worktree: `.worktrees/t306` · Next lane: Design
+Labels: ui, release · Branch: `t306-add-a-semi` · Worktree: `.worktrees/t306` · Next lane: In Development
 
 PRD required: yes. Needs design: yes, it is a visible UI element.
 
@@ -45,11 +45,19 @@ Accessibility: the bar is decorative, so it gets `aria-hidden="true"`. The label
 - Existing patterns to follow: `agent-status-pulse` and its reduced-motion block in `src/styles/board.css`.
 - No new dependency and no main-process or IPC change. `onReleaseProgress` already sends every step change to the store.
 
-## For Design to settle
+## Design
 
-- Exact opacity in each theme. Label contrast must be at least 4.5:1 over both the filled and unfilled parts, including the failed state, where destructive text sits on a destructive tint.
-- Pulse on the whole fill or only on the current step's segment. Default: the whole fill, because it needs no extra element.
-- How the bar looks with the button's hover wash and accent ring.
+Design 1: `Design/t306-release-progress-bar.html`, attached to the ticket as "Design 1". It uses the app's real CSS, and its `<style>` block marks the proposed CSS. Stitch (project 11619235795664756494) timed out without producing a screen. Where this section differs from the implementation notes, this section wins.
+
+- **Fill:** flat, 25% of `--color-accent` (running) or `--color-destructive` (failed), in every theme. No gradient, stripes, edge line or percentage.
+- **Label color while the bar shows:** 40% of the current label color mixed with black in light themes or white in dark themes (`data-theme-type`). This is needed: today's label is already only 3.6:1 (running) and 3.8:1 (failed) in Solarized Light, before any fill. The text, size and weight stay the same, and the idle label keeps its color.
+- **Contrast:** calculated for all 17 themes over the filled and unfilled parts, with and without hover. Lowest: 5.7:1 running, 4.9:1 failed (both Noctis).
+- **Stacking:** `isolation: isolate` on the button and `z-index: -1` on the bar put it above the button background and below the label, so the label needs no wrapper element.
+- **Width:** `inset: 0` with `transform: scaleX(fraction)` and `transform-origin: left`, not `width`. `transition: transform 300ms ease-in-out`. The component test should check the transform.
+- **Pulse:** the whole fill, opacity 1 → 0.55 → 1 over 2s, `ease-in-out`. Slower than the agent dot because the area is larger. None when failed.
+- **Hover:** the existing wash and accent ring stay. The bar tints the ring where they overlap.
+- **Reduced motion:** no transition and no pulse. The fill still updates at once.
+- **Size:** the bar sits inside the 1px border and the button keeps its 40px height. The rounded corners clip it, including with a custom `--ui-radius-button`.
 
 ## Out of scope
 
