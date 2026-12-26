@@ -182,13 +182,13 @@ describe('Move to on completion', () => {
     mockEntityWrites()
   })
 
-  const armedStore = ({ laneFullAuto = false } = {}) => {
+  const armedStore = ({ laneFullAuto = false, ticketFullAuto = true } = {}) => {
     const store = useProjectsStore()
     const state = stateWithTicketIn('prd')
     const prdLane = getBoard(state, PROJECT_PATH).lanes.find((lane) => lane.id === 'prd')!
     prdLane.fullAuto = laneFullAuto
     const ticket = getBoard(state, PROJECT_PATH).tickets[0]
-    Object.assign(ticket, { moveToLaneId: 'dev', fullAuto: !laneFullAuto, checklist: [{ text: 'a', done: false }] })
+    Object.assign(ticket, { moveToLaneId: 'dev', fullAuto: ticketFullAuto, checklist: [{ text: 'a', done: false }] })
     store.state = state
     return { store, ticket }
   }
@@ -272,8 +272,9 @@ describe('Move to on completion', () => {
       const store = useProjectsStore()
       const state = stateWithTicketIn('prd')
       const prdLane = getBoard(state, PROJECT_PATH).lanes.find((lane) => lane.id === 'prd')!
-      Object.assign(prdLane, { fullAuto, nextLaneId: 'dev', nextLaneRules: [{ rule: 'needs rethinking', laneId: 'idea' }] })
+      Object.assign(prdLane, { nextLaneId: 'dev', nextLaneRules: [{ rule: 'needs rethinking', laneId: 'idea' }] })
       const ticket = getBoard(state, PROJECT_PATH).tickets[0]
+      ticket.fullAuto = fullAuto
       store.state = state
       return { store, ticket }
     }
@@ -335,7 +336,7 @@ describe('Move to on completion', () => {
   })
 
   it('moves on a checklist ticked done in this window, and full auto hands the move off', async () => {
-    const { store } = armedStore({ laneFullAuto: true })
+    const { store } = armedStore()
 
     await store.updateTicket(PROJECT_PATH, 'ticket-1', { checklist: [{ text: 'a', done: true }] })
     await flushLaunches()
@@ -344,6 +345,16 @@ describe('Move to on completion', () => {
     expect(api.autoRunLane).toHaveBeenCalledTimes(1)
     expect(api.refreshProjectState).not.toHaveBeenCalled()
     expect(api.getProjectState).not.toHaveBeenCalled()
+  })
+
+  it('leaves a completed ticket with Full auto off in its Full auto lane', async () => {
+    const { store } = armedStore({ laneFullAuto: true, ticketFullAuto: false })
+
+    await store.updateTicket(PROJECT_PATH, 'ticket-1', { checklist: [{ text: 'a', done: true }] })
+    await flushLaunches()
+
+    expect(storedTicket(store)).toMatchObject({ laneId: 'prd', readyLaneId: 'prd' })
+    expect(api.autoRunLane).not.toHaveBeenCalled()
   })
 
   it('moves on a checklist an agent completed in the DB, picked up by refresh', async () => {

@@ -53,7 +53,6 @@ const {
   agents,
   assigneeName,
   laneName,
-  laneOfTicket,
   autoRunTerminal,
   autoRunAgent,
   autoRunDefaults
@@ -314,7 +313,7 @@ defineExpose({
             :selected="selectedTicketIds.has(ticket.id)"
             :carried="isCarriedBehind(ticket.id)"
             :agent-running="Boolean(store.agentRunning[ticket.id])"
-            :full-auto="isFullAuto(ticket, laneOfTicket(ticket))"
+            :full-auto="isFullAuto(ticket)"
             :ready-lane-name="readyLaneNameByTicketId.get(ticket.id)"
             :assignee-name="assigneeName(ticket.assigneeId)"
             @open="emit('openTicket', $event)"

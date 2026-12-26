@@ -2256,8 +2256,15 @@ export class StateRepository {
     ])
   }
 
+  private laneFullAuto(projectPath: string, laneId: string): boolean {
+    const [lane] = this.select('SELECT full_auto FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, laneId])
+    return asBool(lane?.full_auto)
+  }
+
   private insertTicketRow(projectPath: string, ticket: Ticket) {
     this.ensureAssignee(ticket)
+    const fullAuto = ticket.fullAuto ?? this.laneFullAuto(projectPath, ticket.laneId)
+    const ticketWithFullAuto = { ...ticket, fullAuto }
     this.run(
       `INSERT INTO tickets (
          project_path, lane_id, assignee_id, number, title, description, created_at, updated_at,
@@ -2266,7 +2273,7 @@ export class StateRepository {
          agent_id, model, images_json, move_rules, move_rules_passed_lane_id, ready_lane_id,
          lane_position, lane_position_lane_id, machine, next_lane_rules_json, id
        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [...ticketValues(projectPath, ticket), ticket.id]
+      [...ticketValues(projectPath, ticketWithFullAuto), ticket.id]
     )
   }
 
