@@ -75,8 +75,17 @@ The ticket said a lane with `orchestratorPollActive === false` has its orchestra
 - Existing reuse limits: terminals that can't list tabs (Warp) and remote machines still get a new orchestrator on every run.
 - A headless orchestrator still ends its turn when it has nothing to follow and resumes when an agent messages it.
 
-## Design needed
-Yes: orchestrator-only layout of the dialog (one column in a two-column modal), title, disabled hint, tooltip wording. The strings above are defaults Design may refine.
+## Design (Design 1 — `Design/t301-empty-lane-auto-run.html`, attached to the ticket as "Design 1")
+- Stitch generation (project 11619235795664756494) timed out with no screen; Design 1 is an HTML mock on the app's real CSS (#287/#296 fallback). Where it differs from strings above, this section wins.
+- Layout: drop `is-two-column` when `ticketCount === 0`, so the modal falls back to the 560px default. One `.auto-run-column`, no "Orchestrator" eyebrow (the title says it). No new CSS.
+- Title: `Start <lane> orchestrator`. First line of the column, `field-hint`: `No tickets to run in this lane. The orchestrator starts alone and picks up tickets handed to it later.` True for empty, filtered and all-skipped lanes.
+- Fields: Agent, Model, Machine. The inherit option names what it resolves to: `Claude Code (default)`, `opus (default)`; `CLI default` when no model resolves.
+- Eyebrow `Session` (singular). Label: `Opens in its own [Warp] tab.` / `Runs [Headless] in the background.` No worktree hint.
+- Lead hint: `One board-wide session that watches every lane orchestrator. Uses the agent, model and machine above. Prompt: Settings → Lead Orchestrator.` "Already running" hint unchanged.
+- Headless + Agent None: Model and Machine hidden (as today), Lead box disabled, Run disabled. One hint above the buttons, in `auto-run-launch-checks`: `Pick an orchestrator agent to start.` It replaces the "Headless needs an orchestrator agent…" Lead hint here. Tie it to Run with `aria-describedby`.
+- ▶ tooltip: `Auto Run — opens the orchestrator in <terminal>, running <agent>` / `Auto Run — starts the headless orchestrator, running <agent>`. Headless + None: `Auto Run — pick an orchestrator agent to start`. `<agent>` is the orchestrator's agent, not the ticket agent. `aria-label`: `Start <lane> orchestrator`.
+- Notices: strings in the table above, existing cyan toast.
+- Seen in the mock, not part of this ticket: `.modal p:not(.eyebrow)` outranks `.field-hint.field-error`, so blocker text in this dialog renders muted, not red.
 
 ## Branch / worktree
 - Branch `t301-running-a-lane` · Worktree `.worktrees/t301`
@@ -85,4 +94,4 @@ Yes: orchestrator-only layout of the dialog (one column in a two-column modal), 
 None
 
 ## Next lane
-Design — rule 1 (UI element: dialog, tooltip, notices).
+In Development (Design done).

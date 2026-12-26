@@ -2931,3 +2931,15 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id, length(description), typeof(description) FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
 - `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='prd';` · `PRAGMA integrity_check;`
 - Moved prd (Product Requirements Document) → 85cbe823-60ff-4ab2-9268-6e025800da00 (Design)
+
+### #301 — Design (session 8e8f808d)
+- `SELECT lane_id, move_to_lane_id, images_json, checklist_json, next_lane_rules_json FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;` · `.schema swim_lanes`
+- `SELECT number, images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 2;` (attachment path pattern)
+- `SELECT next_lane_rules_json FROM swim_lanes WHERE id='85cbe823-60ff-4ab2-9268-6e025800da00' AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';` (none)
+- `SELECT next_lane_id, closes_ticket, full_auto FROM swim_lanes WHERE id='85cbe823-60ff-4ab2-9268-6e025800da00' AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';` · `SELECT lane_id, move_to_lane_id, images_json FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), move_to_lane_id=NULL, updated_at='<now>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND (images_json IS NULL OR images_json IN ('','[]'));` -- Design 1; move_to_lane_id pointed at Design itself, cleared so the lane default applies
+- `SELECT changes();` · `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id, typeof(images_json), images_json FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
+- `UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';` · `SELECT changes();` · `PRAGMA integrity_check;` · `SELECT lane_id FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
+- Moved 85cbe823… (Design) → in-development (In Development)
