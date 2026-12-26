@@ -3470,3 +3470,35 @@ UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WH
 SELECT lane_id,move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #310 Idea (session c8578033)
+```sql
+-- Project999/project999.sqlite
+SELECT * FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t310-description.md') AS TEXT), lane_id='prd', move_to_lane_id=NULL, updated_at='<now>' WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8' AND lane_id='idea';
+SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — ticket #310 Product Requirements Document (session 770ae9bf)
+```sql
+-- Project999/project999.sqlite
+.schema tickets
+SELECT * FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, substr(description, instr(description,'PRD')-60, 200) FROM tickets WHERE project_path LIKE '%ProjectTracker/electron-app' AND description LIKE '%docs/prd/%' ORDER BY number DESC LIMIT 2;
+SELECT name FROM sqlite_master WHERE type='table';
+.schema swim_lanes
+.schema workflows
+SELECT * FROM workflows WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' LIMIT 5;
+SELECT next_lane_id,length(next_lane_id) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='prd';
+SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=309;
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t310-description.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8' AND lane_id='prd';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8' AND lane_id='prd';
+SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
+PRAGMA integrity_check;
+```
