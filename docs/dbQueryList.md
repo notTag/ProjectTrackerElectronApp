@@ -3690,3 +3690,15 @@ SELECT changes();
 SELECT lane_id,move_to_lane_id FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #314 In Development to Merge Request Review
+```sql
+-- isolated test-app copy only (pt-test-app-*/userdata/project999.sqlite)
+SELECT group_concat(name) FROM pragma_table_info('tickets') WHERE name LIKE '%agent%';
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t314-no-such-tab-probe') WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' RETURNING json_extract(agent_run_json,'$.terminalId'), json_extract(agent_run_json,'$.tabTitle');
+-- Project999/project999.sqlite
+SELECT lane_id, move_to_lane_id, pull_request_url FROM tickets WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+UPDATE tickets SET description = description || char(10,10) || '---' || char(10) || '<trash top-left correction + PR link>', pull_request_url = 'https://github.com/notTag/ProjectTrackerElectronApp/pull/348', lane_id = 'in-pr', move_to_lane_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' AND project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id = 'in-development' RETURNING lane_id, pull_request_url;
+PRAGMA integrity_check;
+```
