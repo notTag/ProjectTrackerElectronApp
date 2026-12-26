@@ -3439,3 +3439,34 @@ UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHE
 SELECT lane_id,move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #309 Merge Request Review (session 40095504)
+```sql
+-- bun run test-app --ticket <ticket-id>: isolated .backup copy, deleted afterwards
+SELECT id,name,lane_id FROM lane_store;
+SELECT entry_id,count(*) FROM lane_store_versions GROUP BY 1;
+SELECT id,name,position,length(agent_prompt),agent_file_path FROM swim_lanes WHERE project_path LIKE '%test-board' ORDER BY position;
+SELECT number,title,lane_id,move_to_lane_id,full_auto FROM tickets WHERE project_path LIKE '%test-board';
+UPDATE tickets SET full_auto=1, move_to_lane_id='in-qa', checklist_json='<one done item>' WHERE project_path LIKE '%test-board' AND number=1;
+PRAGMA integrity_check;
+-- Project999/project999.sqlite
+SELECT lane_id,move_to_lane_id,move_on_complete,agent_run_json,checklist_json FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('tickets');
+SELECT number,lane_id,title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (description LIKE '%agents are running%' OR description LIKE '%Error invoking remote%' OR description LIKE '%assertNoAgentsRunning%') ORDER BY number;
+SELECT max(number) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT number,substr(description,1,700) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (239,263,277);
+SELECT number,lane_id,title FROM tickets WHERE project_path LIKE '%ProjectTracker/electron-app' AND (description LIKE '%ipcErrorMessage%' OR description LIKE '%boardRunningItems%' OR title LIKE '%IPC%');
+SELECT * FROM tickets WHERE number=310 AND project_path LIKE '%ProjectTracker/electron-app';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA busy_timeout=5000;
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,updated_at,labels_json) SELECT '<uuid>','/Users/nicktag/Code/Projects/ProjectTracker/electron-app','af61e99e-30c1-407c-a215-d9b479ab84f9',max(number)+1,'<title>',CAST(readfile('<scratchpad>/<file>.md') AS TEXT),'<now>','<now>','<labels>' FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app'; -- run twice: #311, #312
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/342', updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT number,lane_id,title,typeof(description) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number>=309;
+SELECT pull_request_url,lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=309; -- ownership re-check before merge
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333' AND lane_id='in-pr'; -- after merge
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+PRAGMA integrity_check;
+```
