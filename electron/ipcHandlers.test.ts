@@ -26,6 +26,7 @@ const openedTerminalTabs = vi.fn(async () => undefined)
 afterEach(() => {
   expect(openedTerminalTabs).not.toHaveBeenCalled()
   openedTerminalTabs.mockClear()
+  vi.mocked(runningAgentsByProject).mockReset()
   for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -421,6 +422,38 @@ describe('lane-store:* handlers (#146, #206)', () => {
     await expect(call('lane-store:add', { projectPath: '/etc', entryId: 'e' })).rejects.toThrow('outside configured scan directories')
     await expect(call('lane-store:restore', { projectPath: '/etc', entryId: 'e', versionId: 'v' })).rejects.toThrow(
       'outside configured scan directories'
+    )
+  })
+
+  it.each(['linked lane', 'version copy'])('adds a %s last while agents run, leaving the board as it was (#309)', async (kind) => {
+    const { call, repository, sourcePath, targetPath } = setUp()
+    const { entry } = publishReview(call, sourcePath)
+    const [version] = call('lane-store:history', { entryId: entry.id }) as { id: string }[]
+    const versionId = kind === 'version copy' ? version.id : undefined
+    const ticket = { id: 't1', number: 1, laneId: 'idea', title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+    const state = repository.getState()
+    const targetBoard = state.boards![targetPath]
+    repository.saveState({ ...state, boards: { ...state.boards, [targetPath]: { ...targetBoard, tickets: [ticket] } } })
+    vi.mocked(runningAgentsByProject).mockResolvedValue({ [targetPath]: 1 })
+
+    const added = (await call('lane-store:add', { projectPath: targetPath, entryId: entry.id, versionId })) as State
+
+    const board = added.boards![targetPath]
+    expect(board.lanes.map((lane) => lane.id)).toEqual(['idea', 'review'])
+    expect(board.tickets.map((boardTicket) => boardTicket.laneId)).toEqual(['idea'])
+    expect(Boolean(board.laneStoreLinks?.review)).toBe(kind === 'linked lane')
+  })
+
+  it('still refuses Restore and Get update while agents run', async () => {
+    const { call, sourcePath } = setUp()
+    const { entry } = publishReview(call, sourcePath)
+    vi.mocked(runningAgentsByProject).mockResolvedValue({ [sourcePath]: 1 })
+
+    await expect(call('lane-store:restore', { projectPath: sourcePath, entryId: entry.id, versionId: 'v' })).rejects.toThrow(
+      'Restore is unavailable while agents are running'
+    )
+    await expect(call('lane-store:get-update', { projectPath: sourcePath, laneId: 'review' })).rejects.toThrow(
+      'Get update is unavailable while agents are running'
     )
   })
 
@@ -1054,5 +1087,75 @@ describe('workflow:clone prompt copies (#295)', () => {
     expect(() => call('workflow:clone', { projectPath: sourcePath, name: 'review flow' })).toThrow('already exists')
 
     expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow-2'))).toBe(false)
+  })
+})
+
+describe('lane text across a workflow switch (#308)', () => {
+  type State = ReturnType<StateRepository['getState']>
+  const promptOf = (state: State, projectPath: string) =>
+    state.boards?.[projectPath].lanes.find((lane) => lane.id === 'review')?.agentPrompt
+  const setUpCopy = async () => {
+    const context = setUp()
+    const { call, sourcePath } = context
+    const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'Copy' }) as State
+    const copyId = cloned.boards?.[sourcePath].workflows?.find((workflow) => workflow.name === 'Copy')?.id
+    const activate = async (workflowId?: string) =>
+      (await call('workflow:activate', { projectPath: sourcePath, workflowId })) as State
+    return { ...context, copyId, activate }
+  }
+
+  it('lane:update writes to the named workflow, or to the board without one', async () => {
+    const { call, sourcePath, copyId, activate } = await setUpCopy()
+    await activate(copyId)
+    const update = (agentPrompt: string, workflowId?: unknown) =>
+      call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentPrompt }, workflowId })
+    update('typed in A', 'default')
+    update('typed in B')
+    expect(promptOf(await activate('default'), sourcePath)).toBe('typed in A')
+    expect(promptOf(await activate(copyId), sourcePath)).toBe('typed in B')
+    expect(() => update('x', 7)).toThrow('Invalid lane update payload.')
+    expect(() => update('x', null)).toThrow('Invalid lane update payload.')
+  })
+
+  it('workflow:activate keeps prompt edits on a linked workflow with an update waiting', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    call('workflow:rename', { projectPath: sourcePath, workflowId: 'default', name: 'Shared Flow' })
+    const published = call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' }) as State
+    expect(published.boards?.[sourcePath].workflows?.[0].storeEntryId).toBeTruthy()
+    const [entry] = call('workflow-store:list') as { id: string }[]
+    const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+    const linkedId = added.boards?.[targetPath].workflows?.find((workflow) => workflow.storeEntryId === entry.id)?.id
+    const activate = async (workflowId?: string) =>
+      (await call('workflow:activate', { projectPath: targetPath, workflowId })) as State
+    const updateReview = (projectPath: string, agentPrompt: string, workflowId: string | undefined) =>
+      call('lane:update', { projectPath, laneId: 'review', patch: { agentPrompt }, workflowId })
+
+    updateReview(targetPath, 'local edit', linkedId)
+    updateReview(sourcePath, 'store edit', 'default')
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' })
+
+    expect(promptOf(await activate(linkedId), targetPath)).toBe('local edit')
+    await activate('default')
+    expect(promptOf(await activate(linkedId), targetPath)).toBe('local edit')
+  })
+
+  it('workflow:activate keeps prompt edits on a linked lane with an update waiting', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    const [entry] = call('lane-store:list') as { id: string }[]
+    await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
+    const cloned = call('workflow:clone', { projectPath: targetPath, name: 'Copy' }) as State
+    const copyId = cloned.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'Copy')?.id
+    const activate = async (workflowId?: string) =>
+      (await call('workflow:activate', { projectPath: targetPath, workflowId })) as State
+
+    await activate(copyId)
+    call('lane:update', { projectPath: targetPath, laneId: 'review', patch: { agentPrompt: 'local edit' }, workflowId: 'default' })
+    call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentPrompt: 'store edit' } })
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+
+    expect(promptOf(await activate('default'), targetPath)).toBe('local edit')
   })
 })

@@ -15,6 +15,7 @@ import {
   toggleCardField,
   toggleFilterControl,
   toggleHiddenLane,
+  toggleLaneFilterChip,
   toggleLaneModalField,
   toggleLaneModalFieldInLane,
   toggleModalField,
@@ -95,6 +96,22 @@ describe('board preferences', () => {
     const hidden = toggleHiddenLane(createDefaultBoardPreferences(), 'github-issues')
     expect(hidden.hiddenLaneIds).toEqual(['github-issues'])
     expect(toggleHiddenLane(hidden, 'github-issues').hiddenLaneIds).toEqual([])
+  })
+
+  it('starts with no lane chips, on new boards and on preferences saved before they existed', () => {
+    expect(createDefaultBoardPreferences().laneFilterChipIds).toEqual([])
+    expect(getBoardPreferences(stateWith({ hiddenLaneIds: ['prd'] }), '/repo').laneFilterChipIds).toEqual([])
+  })
+
+  it('adds and removes a lane chip without changing which columns are hidden', () => {
+    const original = toggleHiddenLane(createDefaultBoardPreferences(), 'prd')
+    const added = toggleLaneFilterChip(original, 'prd')
+    expect(added.laneFilterChipIds).toEqual(['prd'])
+    expect(added.hiddenLaneIds).toEqual(['prd'])
+
+    const removed = toggleLaneFilterChip(added, 'prd')
+    expect(removed.laneFilterChipIds).toEqual([])
+    expect(removed.hiddenLaneIds).toEqual(['prd'])
   })
 
   it('toggles a card field off without touching the others', () => {

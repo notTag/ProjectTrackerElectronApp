@@ -108,6 +108,7 @@ export interface BoardPreferences {
   hiddenLaneModalFieldsByLane: Record<string, LaneModalField[]>
   hiddenFilterControls: BoardFilterControl[]
   knownFilterControls?: BoardFilterControl[]
+  laneFilterChipIds: string[]
   autoRunDefaults?: BoardAutoRunDefaults
   headlessOrchestrators?: Record<string, HeadlessOrchestratorRun>
 }
@@ -142,7 +143,8 @@ export const createDefaultBoardPreferences = (): BoardPreferences => ({
   hiddenLaneModalFields: [],
   hiddenLaneModalFieldsByLane: {},
   hiddenFilterControls: [...FILTER_CONTROLS_HIDDEN_BY_DEFAULT],
-  knownFilterControls: [...ALL_FILTER_CONTROLS]
+  knownFilterControls: [...ALL_FILTER_CONTROLS],
+  laneFilterChipIds: []
 })
 
 const hideNewDefaultHidden = <Id>(
@@ -222,6 +224,11 @@ export const toggleFilterControl = (
 ): BoardPreferences => ({
   ...preferences,
   hiddenFilterControls: toggleInList(preferences.hiddenFilterControls, control)
+})
+
+export const toggleLaneFilterChip = (preferences: BoardPreferences, laneId: string): BoardPreferences => ({
+  ...preferences,
+  laneFilterChipIds: toggleInList(preferences.laneFilterChipIds, laneId)
 })
 
 export const toggleLaneModalField = (preferences: BoardPreferences, field: LaneModalField): BoardPreferences => ({

@@ -186,7 +186,6 @@ export type WorkflowAction =
   | 'Clone'
   | 'Get update'
   | 'Adding a workflow'
-  | 'Adding a lane'
   | 'Deleting a workflow'
   | 'Restore'
 
@@ -228,9 +227,11 @@ export const boardWorkflows = (board: ProjectBoard): WorkflowSummary[] => {
   return [{ id: DEFAULT_WORKFLOW_ID, name: DEFAULT_WORKFLOW_NAME, lanes: liveWorkflowLanes(board) }]
 }
 
+export const activeWorkflowId = (board: ProjectBoard): string => board.activeWorkflowId ?? DEFAULT_WORKFLOW_ID
+
 export const activeWorkflow = (board: ProjectBoard): WorkflowSummary => {
   const workflows = boardWorkflows(board)
-  const activeId = board.activeWorkflowId ?? DEFAULT_WORKFLOW_ID
+  const activeId = activeWorkflowId(board)
   return workflows.find((workflow) => workflow.id === activeId) ?? workflows[0]
 }
 

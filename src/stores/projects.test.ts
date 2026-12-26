@@ -593,6 +593,16 @@ describe('per-entity writes', () => {
     expect(store.board(PROJECT_PATH).tickets[0].laneId).toBe('prd')
   })
 
+  it('shows a refused write without the IPC prefix', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('idea')
+    api.updateTicket.mockRejectedValue(new Error("Error invoking remote method 'ticket:update': Error: Restore is unavailable."))
+
+    await store.updateTicket(PROJECT_PATH, 'ticket-1', { title: 'Retitled' })
+
+    expect(store.error).toBe('Restore is unavailable.')
+  })
+
   it('scans and board preferences still save the whole state', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('idea')

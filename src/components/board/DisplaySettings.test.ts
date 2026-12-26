@@ -4,11 +4,17 @@ import { computed } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import DisplaySettings from './DisplaySettings.vue'
 
+const context = vi.hoisted(() => ({
+  optionalChipLanes: [] as { id: string; name: string }[],
+  savePreferences: vi.fn()
+}))
+
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
     laneColumns: computed(() => []),
-    preferences: computed(() => ({ cardFields: [], hiddenLaneModalFields: [], hiddenFilterControls: [] })),
-    savePreferences: vi.fn(),
+    optionalChipLanes: computed(() => context.optionalChipLanes),
+    preferences: computed(() => ({ cardFields: [], hiddenLaneModalFields: [], hiddenFilterControls: [], laneFilterChipIds: [] })),
+    savePreferences: context.savePreferences,
     laneIsHidden: () => false,
     toggleLaneVisibility: vi.fn(),
     showsFilterControl: () => true,
@@ -50,5 +56,41 @@ describe('DisplaySettings sections', () => {
     await ticketCard.trigger('toggle')
     expect(localStorage.getItem('display-settings-open:ticketCard')).toBe('0')
     expect(localStorage.getItem('display-settings-open:dashboard')).toBeNull()
+  })
+})
+
+describe('Swim lane chips', () => {
+  const chipList = (wrapper: ReturnType<typeof mount>) => wrapper.find('[aria-labelledby="lane-chips-heading"]')
+
+  beforeEach(() => {
+    context.savePreferences.mockClear()
+    context.optionalChipLanes = [
+      { id: 'idea', name: 'Idea' },
+      { id: 'prd', name: 'PRD' }
+    ]
+  })
+
+  it('lists the lanes in order, all unchecked', () => {
+    const rows = chipList(mount(DisplaySettings)).findAll('li')
+    const checkedStates = rows.map((row) => row.find('input').element.checked)
+
+    expect(rows.map((row) => row.text())).toEqual(['Idea', 'PRD'])
+    expect(checkedStates).toEqual([false, false])
+  })
+
+  it('saves the id of a checked lane', async () => {
+    const prdCheckbox = chipList(mount(DisplaySettings)).findAll('input')[1]
+
+    await prdCheckbox.trigger('change')
+
+    expect(context.savePreferences).toHaveBeenCalledWith(expect.objectContaining({ laneFilterChipIds: ['prd'] }))
+  })
+
+  it('shows no heading or list without lanes', () => {
+    context.optionalChipLanes = []
+    const wrapper = mount(DisplaySettings)
+
+    expect(chipList(wrapper).exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Swim lane chips')
   })
 })
