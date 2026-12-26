@@ -4,6 +4,8 @@ import { laneModalExpanded, laneModalSectionsOpen, lanePromptView, vEdgeResize }
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
 import InfoTip from '@/components/InfoTip.vue'
+import OrchestratorPollStepper from './OrchestratorPollStepper.vue'
+import { contextFileError, markdownFileTip } from './markdownFileField'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 import EyeOffIcon from '@/components/icons/EyeOffIcon.vue'
 import FullAutoToggle from './FullAutoToggle.vue'
@@ -17,7 +19,6 @@ import {
   boardGlobalRules,
   boardLaneById,
   findAgent,
-  isContextFilePath,
   isRemoteMachine,
   orchestratorPollActive,
   orchestratorPollMinutes,
@@ -73,12 +74,8 @@ const orchestratorPromptTip =
   "Instructions for this lane's orchestrator session, which dispatches and monitors ticket agents. A lane without its own prompt uses the app default, one prompt shared by every lane in every project. Editing the text gives this lane its own prompt; Save as app default makes the text the app default for every lane without its own prompt, and Restore app default drops this lane's own prompt." +
   '\n\nThe Agent Orchestrator markdown file below (default SwimlaneAgentPrompt/<lane>/AgentOrchestratorPrompt.md) is additional prompt context added after this text at launch. It does not replace it.' +
   `\n\n${orchestratorPromptTokenHelp()}`
-const markdownFileTip = 'Additional context, added after the prompt at launch. It does not replace the prompt. Supports .md or .txt file extensions.'
 const LANE_FULL_AUTO_EXPLANATION =
   "Full auto: start the next lane's agent when this lane's agent moves a ticket on. Covers every ticket in this lane. A ticket's own Full auto turns it on for that ticket in every lane. Next Lane rules (and their Otherwise lane) set where a ticket moves when its checklist is done."
-
-const contextFileError = (filePath: string | undefined) =>
-  isContextFilePath(filePath ?? '') ? '' : 'Must end in .md or .txt, or it is skipped at launch.'
 
 // Lane settings modal fields. The Display modal's list is every lane's default;
 // a lane's eye button can only hide further. Display-only: values still reach the agent.
@@ -104,16 +101,6 @@ const closeLaneFieldsMenuOnOutsideClick = (event: PointerEvent) => {
 }
 onMounted(() => window.addEventListener('pointerdown', closeLaneFieldsMenuOnOutsideClick))
 onBeforeUnmount(() => window.removeEventListener('pointerdown', closeLaneFieldsMenuOnOutsideClick))
-
-const editOrchestratorPollMinutes = (lane: SwimLane, input: HTMLInputElement) => {
-  const minutes = input.valueAsNumber
-  const isWholeMinutes = Number.isInteger(minutes) && minutes >= 1
-  if (!isWholeMinutes) {
-    input.value = String(orchestratorPollMinutes(lane))
-    return
-  }
-  editLane(lane, { orchestratorPollMinutes: minutes })
-}
 
 // Steps inside the queued mutate, not from the view's lane: the view only sees
 // a click's result once its write lands, so fast clicks would repeat a step.
@@ -528,47 +515,15 @@ defineExpose({
           </label>
 
           <div class="field-row">
-            <!-- Caption uses for=, not a wrapping label: a <button> is labelable, so
-                 clicking a wrapping caption would fire − and switch the lane off. -->
-            <div v-if="showsLaneField('orchestratorPoll', lane.id)" class="orchestrator-poll-row">
-              <label
-                id="orchestrator-poll-caption"
-                :for="orchestratorPollActive(lane) ? 'orchestrator-poll-minutes' : undefined"
-              >Poll (minutes)</label>
-              <div
-                class="poll-stepper"
-                role="group"
-                aria-labelledby="orchestrator-poll-caption"
-                :title="orchestratorPollTooltip(lane)"
-              >
-                <button
-                  type="button"
-                  aria-label="Decrease orchestrator poll"
-                  :aria-disabled="!orchestratorPollActive(lane)"
-                  @click="stepOrchestratorPoll(lane.id, -1)"
-                >−</button>
-                <span class="poll-stepper-value">
-                  <input
-                    v-if="orchestratorPollActive(lane)"
-                    id="orchestrator-poll-minutes"
-                    type="number"
-                    min="1"
-                    step="1"
-                    :value="orchestratorPollMinutes(lane)"
-                    @change="editOrchestratorPollMinutes(lane, $event.target as HTMLInputElement)"
-                  />
-                  <span v-else role="img" aria-label="Orchestrator never polls">∞</span>
-                </span>
-                <span class="poll-stepper-status" aria-live="polite">{{
-                  orchestratorPollActive(lane) ? plural(orchestratorPollMinutes(lane), 'minute') : 'Never polls'
-                }}</span>
-                <button
-                  type="button"
-                  aria-label="Increase orchestrator poll"
-                  @click="stepOrchestratorPoll(lane.id, 1)"
-                >+</button>
-              </div>
-            </div>
+            <OrchestratorPollStepper
+              v-if="showsLaneField('orchestratorPoll', lane.id)"
+              :settings="lane"
+              id-prefix="orchestrator"
+              poller="orchestrator"
+              :tooltip="orchestratorPollTooltip(lane)"
+              @step="stepOrchestratorPoll(lane.id, $event)"
+              @set-minutes="editLane(lane, { orchestratorPollMinutes: $event })"
+            />
             <label v-if="showsLaneField('orchestratorAgent', lane.id)">
               Agent
               <select

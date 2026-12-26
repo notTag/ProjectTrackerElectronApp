@@ -2,6 +2,7 @@ import {
   isNextLaneRule,
   type AutoRunTicketLaunch,
   type LaneWritePatch,
+  type LeadOrchestratorSettings,
   type NewProjectRequest,
   type ProjectPriority,
   type ProjectStatus,
@@ -151,6 +152,20 @@ export const isSwimLane = (value: unknown): value is SwimLane => {
   return typeof id === 'string' && isLanePatch(fields) &&
     typeof fields.name === 'string' && typeof fields.agentPrompt === 'string' && typeof fields.agentFilePath === 'string'
 }
+
+const isText = (value: unknown): boolean => typeof value === 'string'
+const LEAD_SETTING_VALIDATORS: Record<keyof LeadOrchestratorSettings, (value: unknown) => boolean> = {
+  orchestratorFilePath: isText,
+  orchestratorPollMinutes: (value) => Number.isInteger(value) && Number(value) >= 1,
+  orchestratorPollActive: (value) => typeof value === 'boolean',
+  orchestratorAgentId: isText,
+  orchestratorModel: isText
+}
+const leadSettingValidators = new Map(Object.entries(LEAD_SETTING_VALIDATORS))
+
+export const isLeadOrchestratorSettingsPatch = (value: unknown): value is LeadOrchestratorSettings =>
+  isPlainObject(value) &&
+  Object.entries(value).every(([key, fieldValue]) => leadSettingValidators.get(key)?.(fieldValue) ?? false)
 
 export const isProjectPatch = (value: unknown): value is ProjectWritePatch => {
   if (!isPlainObject(value)) return false

@@ -94,6 +94,11 @@ const withoutRulesToLane = <T extends { nextLaneRules?: NextLaneRule[] }>(owner:
   return { ...owner, nextLaneRules: keptRules }
 }
 
+export type LeadOrchestratorSettings = Pick<
+  SwimLane,
+  'orchestratorFilePath' | 'orchestratorPollMinutes' | 'orchestratorPollActive' | 'orchestratorAgentId' | 'orchestratorModel'
+>
+
 export interface ProjectBoard {
   lanes: SwimLane[]
   tickets: Ticket[]
@@ -108,6 +113,7 @@ export interface ProjectBoard {
   globalAgentRules?: string[]
   globalOrchestratorRules?: string[]
   leadOrchestratorPrompt?: string
+  leadOrchestratorSettings?: LeadOrchestratorSettings
   laneStoreLinks?: Record<string, LaneStoreLink>
 }
 

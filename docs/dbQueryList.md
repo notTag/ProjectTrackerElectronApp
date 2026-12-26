@@ -3181,6 +3181,110 @@ UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='0783a5ff-c8f0-
 PRAGMA integrity_check;
 ```
 
+## Ticket #304 — Idea agent (2026-12-26)
+
+```sql
+PRAGMA table_info(tickets);
+SELECT * FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t304-desc.md') AS TEXT), lane_id = 'prd', updated_at = '2026-12-26T18:56:51.000Z' WHERE id = '1ceade28-ba81-4cb4-bc20-04e87e03b908';
+PRAGMA integrity_check;
+SELECT lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+```
+
+## 2026-12-26 — ticket #304 Product Requirements Document (session 0a24270e)
+```sql
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, full_auto, images_json FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT description FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT number, substr(description,-500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description LIKE '%docs/prd/%' ORDER BY number DESC LIMIT 2;
+SELECT number, images_json FROM tickets WHERE project_path LIKE '%ProjectTracker/electron-app' AND number IN (303,302,254);
+SELECT length(lead_orchestrator_prompt) FROM projects WHERE path LIKE '%ProjectTracker/electron-app';
+SELECT lead_orchestrator_prompt FROM projects WHERE path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/t304-prd-section.md') AS TEXT), images_json = json_insert(images_json, '$[#]', '<attachments>/1ceade28-ba81-4cb4-bc20-04e87e03b908/<uuid>/t304-lead-orchestrator-panel-settings.md'), move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id = 'prd';
+COMMIT;
+PRAGMA integrity_check;
+SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-420), images_json FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id = 'prd';
+SELECT lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+```
+
+## 2026-12-26 — ticket #304 Design (session 407c7aad)
+```sql
+SELECT lane_id, move_to_lane_id, full_auto, images_json FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (301,303,305);
+SELECT next_lane_id,full_auto,next_lane_rules_json FROM swim_lanes WHERE id='85cbe823-60ff-4ab2-9268-6e025800da00' AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT substr(description,-420), checklist_json, updated_at FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+.backup '<scratchpad>/db-backup.sqlite'
+-- Attach Design 1; move_to_lane_id pointed at Design itself, cleared so the lane default applies
+UPDATE tickets SET images_json=json_insert(images_json,'$[#]','<attachments>/1ceade28-ba81-4cb4-bc20-04e87e03b908/<uuid>/Design 1.png'), move_to_lane_id=NULL, description=replace(description,'- Next lane: Design (UI), then In Development on the same branch and worktree.','- Design done: "Design 1" attached; spec in the PRD''s Design section. Next lane: In Development, same branch and worktree.'), updated_at='<now>' WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT changes();
+SELECT lane_id,move_to_lane_id,typeof(images_json),images_json,instr(description,'Design done') FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+PRAGMA integrity_check;
+-- Move Design → In Development
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT changes();
+SELECT lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+PRAGMA integrity_check;
+```
+
+## 2026-12-26 — ticket #304 In Development (session c11ddc68)
+App code (new):
+```sql
+ALTER TABLE projects ADD COLUMN lead_orchestrator_file_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN lead_orchestrator_poll_minutes INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE projects ADD COLUMN lead_orchestrator_poll_active INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE projects ADD COLUMN lead_orchestrator_agent_id TEXT;
+ALTER TABLE projects ADD COLUMN lead_orchestrator_model TEXT NOT NULL DEFAULT '';
+-- updateLeadOrchestratorSettings: only the patched columns are listed
+UPDATE projects SET lead_orchestrator_file_path = ?, lead_orchestrator_poll_minutes = ?, lead_orchestrator_poll_active = ?, lead_orchestrator_agent_id = ?, lead_orchestrator_model = ? WHERE path = ?;
+-- readBoards
+SELECT path, lead_orchestrator_file_path, lead_orchestrator_poll_minutes, lead_orchestrator_poll_active, lead_orchestrator_agent_id, lead_orchestrator_model FROM projects WHERE path IN (SELECT project_path FROM project_members WHERE user_id = ?);
+```
+Test (older database): `ALTER TABLE projects DROP COLUMN lead_orchestrator_<file_path|poll_minutes|poll_active|agent_id|model>;`
+
+Ticket move:
+```sql
+SELECT id, lane_id, move_to_lane_id, move_on_complete, pull_request_url FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id='in-development';
+SELECT changes();
+PRAGMA integrity_check;
+SELECT lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+```
+
+## 2026-12-26 — ticket #304 Merge Request Review (session 07146cc6)
+```sql
+SELECT agent_run_json, lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+PRAGMA table_info(tickets);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/341', updated_at='<now>' WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT changes();
+PRAGMA integrity_check;
+SELECT lane_id, pull_request_url, json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+-- Ownership check before the merge
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+-- After the merge
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id='in-pr';
+SELECT changes();
+PRAGMA integrity_check;
+SELECT lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+```
+Isolated app copy (test run, read-only):
+```sql
+SELECT path, lead_orchestrator_file_path, lead_orchestrator_poll_minutes, lead_orchestrator_poll_active, lead_orchestrator_agent_id, lead_orchestrator_model FROM projects WHERE lead_orchestrator_agent_id IS NOT NULL;
+SELECT count(*) FROM projects WHERE lead_orchestrator_poll_minutes=2;
+SELECT path, lead_orchestrator_file_path FROM projects WHERE path LIKE '%test-board%';
+SELECT * FROM user_paths WHERE kind='scan';
+SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%test-board';
+```
+
 ## 2026-12-26 — ticket #305 Idea (session d4c1a33b)
 ```sql
 SELECT * FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';

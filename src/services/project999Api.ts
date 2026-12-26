@@ -10,6 +10,7 @@ import type {
   TicketWorktreeRequest,
   Clearable,
   LaneMarkdownKind,
+  LeadOrchestratorSettings,
   LaneStoreEntry,
   LaneStoreVersion,
   NewProjectRequest,
@@ -190,6 +191,10 @@ export const project999Api = {
 
   setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Project999State> {
     return bridge().setLeadOrchestratorPrompt(projectPath, prompt)
+  },
+
+  updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Promise<Project999State> {
+    return bridge().updateLeadOrchestratorSettings(projectPath, patch)
   },
 
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Project999State> {

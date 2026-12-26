@@ -44,8 +44,8 @@ import {
   buildHeadlessOrchestratorLaunch,
   buildHeadlessLeadOrchestratorLaunch,
   buildLeadOrchestratorLaunch,
-  leadOrchestratorSavedPrompt,
   canRunInBackground,
+  knownLeadOrchestratorSettings,
   headlessOrchestratorEntries,
   type HeadlessAutoRunEntry,
   buildOrchestratorLaunch,
@@ -69,7 +69,9 @@ import {
   UNASSIGNED_LANE_ID,
   UNASSIGNED_LANE_NAME,
   type Agent,
+  type AgentChoice,
   type GraphPosition,
+  type OrchestratorPromptContext,
   type SwimLane,
   type Ticket,
   type WorkflowSummary
@@ -674,11 +676,21 @@ const launchHeadlessAutoRun = async (
   const orchestrator =
     orchestratorContext &&
     buildHeadlessOrchestratorLaunch(lane, headlessOrchestratorEntries(entries), orchestratorChoice, orchestratorContext, picks.orchestratorMachine)
-  const leadOrchestrator =
+  const lead =
     picks.startsLeadOrchestrator && orchestratorContext
-      ? buildHeadlessLeadOrchestratorLaunch(orchestratorChoice, orchestratorContext, leadOrchestratorSavedPrompt(board.value), picks.orchestratorMachine)
+      ? await leadLaunchInputs(boardPath, orchestratorChoice, orchestratorContext)
       : undefined
+  const leadOrchestrator =
+    lead && buildHeadlessLeadOrchestratorLaunch(lead.choice, lead.context, lead.board, picks.orchestratorMachine)
   return store.autoRunLaneHeadless(boardPath, lane.id, agent.id, picks.model, entries, useWorktrees, orchestrator, leadOrchestrator)
+}
+
+const leadLaunchInputs = async (boardPath: string, columnChoice: AgentChoice, laneContext: OrchestratorPromptContext) => {
+  const additionalContext = await store.readLeadMarkdownContext(boardPath)
+  const leadBoard = store.board(boardPath)
+  const leadSettings = knownLeadOrchestratorSettings(leadBoard.leadOrchestratorSettings, agents.value)
+  const choice = orchestratorAgentChoice(leadSettings, columnChoice, agents.value)
+  return { choice, context: { ...laneContext, additionalContext }, board: leadBoard }
 }
 
 const headlessOrchestratorChoice = (agent: Agent, picks: AutoRunPicks) => {
@@ -751,9 +763,10 @@ const launchTerminalAutoRun = async (
     orchestratorContext,
     orchestratorChoice.model
   )
-  const leadOrchestrator = picks.startsLeadOrchestrator
-    ? buildLeadOrchestratorLaunch(orchestratorChoice, orchestratorContext, leadOrchestratorSavedPrompt(board.value))
+  const lead = picks.startsLeadOrchestrator
+    ? await leadLaunchInputs(boardPath, orchestratorChoice, orchestratorContext)
     : undefined
+  const leadOrchestrator = lead && buildLeadOrchestratorLaunch(lead.choice, lead.context, lead.board)
   return store.autoRunLane(
     boardPath,
     lane.id,

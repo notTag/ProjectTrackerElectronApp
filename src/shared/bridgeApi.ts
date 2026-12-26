@@ -11,6 +11,7 @@ import type {
   LaneWritePatch,
   LaneMarkdownContext,
   LaneMarkdownKind,
+  LeadOrchestratorSettings,
   MachineSettings,
   NewProjectRequest,
   MachineTestResult,
@@ -68,6 +69,7 @@ export const IPC_CHANNELS = [
   'workflow:setDefault',
   'project:set-global-rules',
   'project:set-lead-orchestrator-prompt',
+  'project:update-lead-orchestrator-settings',
   'workflow:rename',
   'workflow:summaries',
   'lane-store:list',
@@ -197,6 +199,7 @@ export interface Project999Bridge {
   setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Project999State>
   setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Project999State>
   setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Project999State>
+  updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Promise<Project999State>
   renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Project999State>
   addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<Project999State>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>

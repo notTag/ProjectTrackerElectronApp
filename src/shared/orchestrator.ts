@@ -1,25 +1,28 @@
 import type { SwimLane } from './tickets.js'
-import { type ProjectBoard, getUnassignedLane } from './board.js'
+import { type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
 import { laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
+import { plural } from './github.js'
 import { ORCHESTRATOR_DEFAULT_PROMPT_VERSIONS } from './orchestratorDefaultPrompts.js'
 import { type AutoRunLaunchEntry, type HeadlessOrchestratorLaunch, type TerminalTab, HEADLESS_AUTO_RUN_ID, tabSessionSuffix, ticketTabTitle } from './autoRun.js'
 
 export const DEFAULT_ORCHESTRATOR_POLL_MINUTES = 2
 
+export type OrchestratorPollSettings = Pick<SwimLane, 'orchestratorPollMinutes' | 'orchestratorPollActive'>
+
 // Agents write the DB with sqlite3, so a stored 0, fraction or text must not
 // reach the prompt as `sleep 0` / `sleep NaN`.
-export const orchestratorPollMinutes = (lane: SwimLane): number => {
+export const orchestratorPollMinutes = (lane: OrchestratorPollSettings): number => {
   const storedMinutes = lane.orchestratorPollMinutes ?? 0
   const isWholeMinutes = Number.isInteger(storedMinutes) && storedMinutes >= 1
   return isWholeMinutes ? storedMinutes : DEFAULT_ORCHESTRATOR_POLL_MINUTES
 }
 
-export const orchestratorPollActive = (lane: SwimLane): boolean => lane.orchestratorPollActive !== false
+export const orchestratorPollActive = (lane: OrchestratorPollSettings): boolean => lane.orchestratorPollActive !== false
 
 // Never polls (shown as ∞) sits below 1: stepping down from 1 stops polling
 // and leaves the stored minutes alone; stepping up from off lands on 1.
-export const steppedOrchestratorPoll = (lane: SwimLane, step: -1 | 1): Partial<SwimLane> | undefined => {
+export const steppedOrchestratorPoll = (lane: OrchestratorPollSettings, step: -1 | 1): OrchestratorPollSettings | undefined => {
   if (!orchestratorPollActive(lane)) {
     return step === 1 ? { orchestratorPollActive: true, orchestratorPollMinutes: 1 } : undefined
   }
@@ -603,7 +606,7 @@ export const LEAD_ORCHESTRATOR_RUN_KEY = '#lead-orchestrator'
 
 export const DEFAULT_LEAD_ORCHESTRATOR_PROMPT = [
   '- You are the Lead orchestrator: you watch every lane orchestrator on this board and keep the board moving as a whole.',
-  '- On start, then every 5 minutes (sleep 300), read the board state and check which lane orchestrators are running (ListAgents).',
+  '- At each check, read the board state and check which lane orchestrators are running (ListAgents).',
   "- When a ticket sits in an agent lane with no running agent, or a handoff stalls for more than 15 minutes, message that lane's orchestrator and ask why.",
   '- Talk to lane orchestrators, never to ticket agents directly.',
   '- Keep a short board summary up to date for the user: tickets per lane, blocked tickets, open questions.'
@@ -660,18 +663,51 @@ const leadTicketStateSource = (context: OrchestratorPromptContext): string => {
   return ['Ticket state (read-only; number, ticket id, title, lane id, run status):', boardQuery].join('\n')
 }
 
-export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, savedPrompt: string): string => {
+const leadPollStep = (settings: OrchestratorPollSettings): string => {
+  const heading = 'Polling (from the app; replaces any other polling interval in the prompt above):'
+  if (!orchestratorPollActive(settings)) {
+    return [
+      heading,
+      'On start, check the board once and ask each running lane orchestrator to message you when a ticket stalls, is blocked or is handed off.',
+      'Then do not poll, sleep, loop or schedule wake-ups: end your turn and wait.',
+      'Check again only when a message from a lane orchestrator or the user arrives.'
+    ].join('\n')
+  }
+  const pollMinutes = orchestratorPollMinutes(settings)
+  const pollInterval = plural(pollMinutes, 'minute')
+  const pollSeconds = pollMinutes * 60
+  return [heading, `On start, then every ${pollInterval} (sleep ${pollSeconds}), check the board.`].join('\n')
+}
+
+export const knownLeadOrchestratorSettings = (
+  settings: LeadOrchestratorSettings | undefined,
+  agents: Agent[]
+): LeadOrchestratorSettings => {
+  const agentId = settings?.orchestratorAgentId
+  const agentIsMissing = Boolean(agentId) && !agents.some((agent) => agent.id === agentId)
+  return agentIsMissing ? { ...settings, orchestratorAgentId: undefined, orchestratorModel: undefined } : { ...settings }
+}
+
+export type LeadOrchestratorBoard = Pick<ProjectBoard, 'leadOrchestratorPrompt' | 'leadOrchestratorSettings'>
+
+export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board: LeadOrchestratorBoard): string => {
   const projectName = context.projectName || context.projectPath
   const identity = [`Project: ${projectName}`, `Project id: ${context.projectPath}`].join('\n')
-  return [identity, savedPrompt.trim(), leadBoardContext(context), LEAD_SAFETY_RULES].join('\n\n')
+  const savedPrompt = leadOrchestratorSavedPrompt(board).trim()
+  const promptWithFile = withAdditionalContext([identity, savedPrompt].join('\n\n'), context.additionalContext)
+  const savedPoll = board.leadOrchestratorSettings ?? {}
+  const runsOnAnotherMachine = Boolean(context.placement?.orchestratorHost)
+  const poll = runsOnAnotherMachine ? { ...savedPoll, orchestratorPollActive: true } : savedPoll
+  const pollStep = leadPollStep(poll)
+  return [promptWithFile, leadBoardContext(context), pollStep, LEAD_SAFETY_RULES].join('\n\n')
 }
 
 export const buildLeadOrchestratorLaunch = (
   choice: AgentChoice,
   context: OrchestratorPromptContext,
-  savedPrompt: string
+  board: LeadOrchestratorBoard
 ): TerminalTab => {
-  const prompt = leadOrchestratorPrompt(context, savedPrompt)
+  const prompt = leadOrchestratorPrompt(context, board)
   const title = leadOrchestratorTabTitle(context.projectPath)
   return { command: agentShellCommand(choice.agent, prompt, { model: choice.model, sessionName: title }), title }
 }
@@ -679,12 +715,12 @@ export const buildLeadOrchestratorLaunch = (
 export const buildHeadlessLeadOrchestratorLaunch = (
   choice: AgentChoice,
   context: OrchestratorPromptContext,
-  savedPrompt: string,
+  board: LeadOrchestratorBoard,
   machine: string
 ): HeadlessOrchestratorLaunch => ({
   agentId: choice.agent.id,
   model: choice.model,
-  prompt: leadOrchestratorPrompt(context, savedPrompt),
+  prompt: leadOrchestratorPrompt(context, board),
   sessionName: leadOrchestratorTabTitle(context.projectPath),
   machine
 })

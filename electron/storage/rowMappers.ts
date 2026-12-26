@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite'
 
-import { isNextLaneRule, legacySavedDefaultIsTemplate, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
+import { isNextLaneRule, legacySavedDefaultIsTemplate, type LeadOrchestratorSettings, type NextLaneRule, type ProjectRecord, type SwimLane, type Ticket } from '../../src/shared/projectTypes.js'
 
 export type Row = Record<string, unknown>
 
@@ -121,6 +121,14 @@ export const ticketFromRow = (row: Row): Ticket => ({
   lanePositionLaneId: asText(row.lane_position_lane_id),
   machine: asNonEmptyText(row.machine),
   nextLaneRules: nextLaneRulesFromJson(row.next_lane_rules_json)
+})
+
+export const leadOrchestratorSettingsFromRow = (row: Row): LeadOrchestratorSettings => ({
+  orchestratorFilePath: String(row.lead_orchestrator_file_path),
+  orchestratorPollMinutes: Number(row.lead_orchestrator_poll_minutes),
+  orchestratorPollActive: asBool(row.lead_orchestrator_poll_active),
+  orchestratorAgentId: asNonEmptyText(row.lead_orchestrator_agent_id),
+  orchestratorModel: asNonEmptyText(row.lead_orchestrator_model)
 })
 
 export const laneFromRow = (row: Row): SwimLane => ({

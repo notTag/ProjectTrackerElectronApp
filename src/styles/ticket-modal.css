@@ -172,6 +172,7 @@
 
 .ticket-modal label,
 .lane-modal label,
+.lead-orchestrator-settings label,
 .auto-run-column label {
   display: flex;
   flex-direction: column;
@@ -614,6 +615,7 @@ span.ticket-image-thumb {
 }
 
 .lane-modal .field-row > *,
+.lead-orchestrator-settings .field-row > *,
 .ticket-modal .field-row > label {
   flex: 1 1 0;
   min-width: 140px;

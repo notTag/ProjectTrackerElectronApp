@@ -7,6 +7,7 @@ import type {
   TicketWorktreeRequest,
   LaneMarkdownKind,
   LaneWritePatch,
+  LeadOrchestratorSettings,
   Project999State,
   ProjectWritePatch,
   RemoteTarget,
@@ -103,6 +104,8 @@ contextBridge.exposeInMainWorld('project999', {
     invokePlain('project:set-global-rules', { projectPath, kind, rules }),
   setLeadOrchestratorPrompt: (projectPath: string, prompt: string) =>
     invokePlain('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
+  updateLeadOrchestratorSettings: (projectPath: string, patch: LeadOrchestratorSettings) =>
+    invokePlain('project:update-lead-orchestrator-settings', { projectPath, patch }),
   renameWorkflow: (projectPath: string, workflowId: string, name: string) =>
     invokePlain('workflow:rename', { projectPath, workflowId, name }),
   updateProject: (path: string, patch: ProjectWritePatch) => invokePlain('project:update', { path, patch }),

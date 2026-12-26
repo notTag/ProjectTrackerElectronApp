@@ -41,7 +41,8 @@ export const api = {
   cloneWorkflow: vi.fn(),
   publishWorkflow: vi.fn(),
   listWorkflowStore: vi.fn(),
-  workflowSummaries: vi.fn()
+  workflowSummaries: vi.fn(),
+  updateLeadOrchestratorSettings: vi.fn()
 }
 
 export const offlineError = new Error(

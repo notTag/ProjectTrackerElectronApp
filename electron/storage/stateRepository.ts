@@ -36,6 +36,7 @@ import {
   type LaneStoreVersion,
   type LaneWritePatch,
   type LaneMarkdownKind,
+  type LeadOrchestratorSettings,
   type ProjectWritePatch,
   type User,
   type PublishMode,
@@ -53,6 +54,7 @@ import {
   decodeBlobs,
   jsonOrNull,
   laneFromRow,
+  leadOrchestratorSettingsFromRow,
   nextLaneRulesFromJson,
   nextLaneRulesJson,
   parseJson,
@@ -98,6 +100,14 @@ import { legacyUserDataPathBeside } from '../legacyNames.js'
 import { attachmentsRootOf } from '../ticketImages.js'
 
 export const DATABASE_FILE_NAME = 'project999.sqlite'
+
+const LEAD_ORCHESTRATOR_COLUMNS: Record<keyof LeadOrchestratorSettings, string> = {
+  orchestratorFilePath: 'lead_orchestrator_file_path',
+  orchestratorPollMinutes: 'lead_orchestrator_poll_minutes',
+  orchestratorPollActive: 'lead_orchestrator_poll_active',
+  orchestratorAgentId: 'lead_orchestrator_agent_id',
+  orchestratorModel: 'lead_orchestrator_model'
+}
 
 type PositionedLane = { lane: SwimLane; position: number }
 
@@ -775,6 +785,19 @@ export class StateRepository {
 
   setLeadOrchestratorPrompt(projectPath: string, prompt: string): Project999State {
     this.run('UPDATE projects SET lead_orchestrator_prompt = ? WHERE path = ?', [prompt, projectPath])
+    return this.getState()
+  }
+
+  updateLeadOrchestratorSettings(projectPath: string, patch: LeadOrchestratorSettings): Project999State {
+    const settingKeys = Object.keys(LEAD_ORCHESTRATOR_COLUMNS) as (keyof LeadOrchestratorSettings)[]
+    const patchedKeys = settingKeys.filter((key) => patch[key] !== undefined)
+    if (patchedKeys.length === 0) return this.getState()
+    const assignments = patchedKeys.map((key) => `${LEAD_ORCHESTRATOR_COLUMNS[key]} = ?`).join(', ')
+    const values = patchedKeys.map((key) => {
+      const value = patch[key]!
+      return typeof value === 'boolean' ? Number(value) : value
+    })
+    this.run(`UPDATE projects SET ${assignments} WHERE path = ?`, [...values, projectPath])
     return this.getState()
   }
 
@@ -2051,6 +2074,15 @@ export class StateRepository {
       [this.userId]
     )
     for (const row of leadPromptRows) boardFor(String(row.path)).leadOrchestratorPrompt = String(row.lead_orchestrator_prompt)
+    const leadColumns = Object.values(LEAD_ORCHESTRATOR_COLUMNS).join(', ')
+    const leadSettingsRows = this.select(
+      `SELECT path, ${leadColumns} FROM projects WHERE path IN (${visibleProjects})`,
+      [this.userId]
+    )
+    for (const row of leadSettingsRows) {
+      const storedBoard = boards[String(row.path)]
+      if (storedBoard) storedBoard.leadOrchestratorSettings = leadOrchestratorSettingsFromRow(row)
+    }
 
     return boards
   }

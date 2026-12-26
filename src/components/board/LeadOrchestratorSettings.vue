@@ -10,6 +10,7 @@ import {
 } from '@/shared/projectTypes'
 import { useBoardContext } from './boardContext'
 import HeadlessOrchestratorStatus from './HeadlessOrchestratorStatus.vue'
+import LeadOrchestratorLaunchSettings from './LeadOrchestratorLaunchSettings.vue'
 
 const { board, projectPath, store } = useBoardContext()
 
@@ -79,6 +80,7 @@ onBeforeUnmount(commitDraft)
     </p>
     <button v-if="!usesAppDefault" type="button" class="secondary" @click="save('')">Reset to default</button>
     <HeadlessOrchestratorStatus :lane-id="LEAD_ORCHESTRATOR_RUN_KEY" />
+    <LeadOrchestratorLaunchSettings />
   </div>
 </template>
 

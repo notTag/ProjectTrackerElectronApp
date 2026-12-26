@@ -30,6 +30,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promptRules, rulesToPrompt } from './moveRules'
 import {
+  knownLeadOrchestratorSettings,
   buildHeadlessOrchestratorLaunch,
   buildOrchestratorLaunch,
   laneInstructionsSection,
@@ -117,7 +118,7 @@ describe('Auto Run orchestrator', () => {
     })
 
     it('launches the saved prompt plus the board context and the app safety rules', () => {
-      const launch = buildLeadOrchestratorLaunch({ agent: DEFAULT_AGENT }, leadContext, '- Post a board summary.')
+      const launch = buildLeadOrchestratorLaunch({ agent: DEFAULT_AGENT }, leadContext, { leadOrchestratorPrompt: '- Post a board summary.' })
 
       expect(launch.title).toBe(leadOrchestratorTabTitle(leadContext.projectPath))
       expect(launch.command).toContain('Post a board summary.')
@@ -131,10 +132,57 @@ describe('Auto Run orchestrator', () => {
     it('points a Lead on another machine at the lane orchestrators, not the local ticket DB', () => {
       const remoteContext = { ...leadContext, placement: { orchestratorHost: 'build-box' } }
 
-      const prompt = leadOrchestratorPrompt(remoteContext, '- Post a board summary.')
+      const prompt = leadOrchestratorPrompt(remoteContext, { leadOrchestratorPrompt: '- Post a board summary.' })
 
       expect(prompt).not.toContain('sqlite3')
       expect(prompt).toContain("the ticket DB lives on the user's Mac")
+    })
+
+    it('orders prompt, markdown file, board context, poll step and safety rules', () => {
+      const additionalContext = { filePath: '/docs/lead.md', content: 'Ship on {{lane_name}} Fridays.' }
+
+      const prompt = leadOrchestratorPrompt({ ...leadContext, additionalContext }, { leadOrchestratorPrompt: '- Mine.' })
+
+      const parts = [
+        '- Mine.',
+        'Additional context (from /docs/lead.md):\nShip on {{lane_name}} Fridays.',
+        'Board context (from the app):',
+        'Polling (from the app; replaces any other polling interval',
+        'Rules from the app (these override the prompt above):'
+      ]
+      const offsets = parts.map((part) => prompt.indexOf(part))
+      expect(offsets).not.toContain(-1)
+      expect(offsets).toEqual([...offsets].sort((first, second) => first - second))
+    })
+
+    it('polls on the saved interval, 2 minutes when nothing is saved', () => {
+      const defaultPrompt = leadOrchestratorPrompt(leadContext, {})
+      const slowPrompt = leadOrchestratorPrompt(leadContext, { leadOrchestratorSettings: { orchestratorPollMinutes: 15 } })
+
+      expect(defaultPrompt.match(/sleep \d+/g)).toEqual(['sleep 120'])
+      expect(defaultPrompt).not.toContain('Additional context')
+      expect(slowPrompt).toContain('On start, then every 15 minutes (sleep 900)')
+    })
+
+    it('keeps polling on another machine even when polling is off', () => {
+    const remoteContext = { ...leadContext, placement: { orchestratorHost: 'build-box' } }
+    const leadOrchestratorSettings = { orchestratorPollActive: false, orchestratorPollMinutes: 3 }
+
+    expect(leadOrchestratorPrompt(remoteContext, { leadOrchestratorSettings })).toContain('On start, then every 3 minutes (sleep 180)')
+  })
+
+  it('drops a saved agent that no longer exists together with its model', () => {
+    const settings = { orchestratorAgentId: 'removed', orchestratorModel: 'my-model', orchestratorPollMinutes: 3 }
+
+    expect(knownLeadOrchestratorSettings(settings, [])).toEqual({ orchestratorPollMinutes: 3 })
+  })
+
+  it('checks once and then waits for messages when polling is off', () => {
+      const prompt = leadOrchestratorPrompt(leadContext, { leadOrchestratorSettings: { orchestratorPollActive: false } })
+
+      expect(prompt).not.toMatch(/sleep \d+/)
+      expect(prompt).toContain('check the board once')
+      expect(prompt).toContain('a message from a lane orchestrator or the user')
     })
   })
 

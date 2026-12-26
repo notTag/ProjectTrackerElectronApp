@@ -3,6 +3,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, nextTick, ref } from 'vue'
 import { leadPromptView } from '@/modalWidth'
+import { DEFAULT_AGENT } from '@/shared/projectTypes'
 import LeadOrchestratorSettings from './LeadOrchestratorSettings.vue'
 
 const PROJECT_PATH = '/code/app'
@@ -15,6 +16,8 @@ vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
     board,
     projectPath: computed(() => PROJECT_PATH),
+    agents: computed(() => [DEFAULT_AGENT]),
+    autoRunDefaults: computed(() => ({})),
     store: { setLeadOrchestratorPrompt, headlessOrchestratorRun: () => undefined }
   })
 }))

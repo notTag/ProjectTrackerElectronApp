@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!-- #304 Design 1: markdown file, poll, agent and model for the Lead orchestrator, on the app's real CSS. Open from the repo so ../src/styles resolves. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#304 Lead Orchestrator settings</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  /* Mock layout only */
+  body { width: 1488px; margin: 0; padding: 24px; box-sizing: border-box; background: var(--color-surface); }
+  .frames { display: grid; grid-template-columns: 688px 688px; gap: 48px; align-items: start; }
+  .frames > div { display: grid; gap: 24px; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #657B83; }
+  .ui-demo-panel { position: relative; height: auto; min-height: 0; }
+  /* Already in LeadOrchestratorSettings.vue (scoped) */
+  .lead-orchestrator-settings, .lead-orchestrator-prompt { display: flex; flex-direction: column; gap: 8px; }
+  .lead-orchestrator-settings > p { margin: 0; }
+  .lead-orchestrator-settings > button { align-self: flex-start; }
+  /* NEW CSS: add .lead-orchestrator-settings to the two .lane-modal selectors in ticket-modal.css */
+  .lead-orchestrator-settings label { display: flex; flex-direction: column; gap: 6px; color: var(--color-text-muted); font-size: 0.85rem; }
+  .lead-orchestrator-settings .field-row > * { flex: 1 1 0; min-width: 140px; }
+</style>
+</head>
+<body><div class="frames"><div><div class="frame "><p class="frame-name">1 · Default (settings panel, 688px)</p><section class="ui-demo-panel" style="width:688px"><header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><button class="secondary">✕</button></header>
+<div class="settings-layout"><nav class="settings-sidebar"><div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">Board Settings</span><button class="settings-sidebar-item selected"><span class="settings-sidebar-icon">🧭</span>Lead Orchestrator</button></div></nav>
+<div class="ui-demo-body"><div class="lead-orchestrator-settings"><p class="field-hint">One session per board, started from the Auto Run modal. It coordinates the lane orchestrators; this prompt says how. Synced with the board.</p>
+<div class="lead-orchestrator-prompt"><span class="lane-prompt-label-row"><span>Lead orchestrator prompt</span><span class="prompt-view-toggle"><button class="secondary" aria-pressed="true">Text</button><button class="secondary" aria-pressed="false">Rules</button></span></span>
+<span class="field-hint">This board's own prompt</span><textarea class="agent-prompt orchestrator-prompt">- You are the Lead orchestrator: you watch every lane orchestrator on this board and keep the board moving as a whole.
+- At each check, read the board state and check which lane orchestrators are running (ListAgents).
+- When a ticket sits in an agent lane with no running agent, or a handoff stalls for more than 15 minutes, message that lane's orchestrator and ask why.
+- Talk to lane orchestrators, never to ticket agents directly.
+- Keep a short board summary up to date for the user: tickets per lane, blocked tickets, open questions.</textarea></div>
+<p class="field-hint">Added at launch, not editable here: project path and name, DB path, lane list with each lane orchestrator's session, shell tab recipes, and the app's safety rules. Blank prompt → app default.</p>
+<button class="secondary">Reset to default</button><hr>
+<p class="eyebrow">Launch settings</p>
+<p class="field-hint">Used the next time a Lead starts. One that is already running keeps its settings.</p>
+<label><span class="label-with-tip"><span>Agent Orchestrator markdown file</span><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><input class="agent-file-path" value="" placeholder="/Users/you/Projects/thing/docs/orchestrator.md"></label>
+<div class="field-row">
+<div class="orchestrator-poll-row"><label>Poll (minutes)</label><div class="poll-stepper"><button type="button" aria-disabled="false">−</button><span class="poll-stepper-value"><input type="number" value="2"></span><button type="button">+</button></div></div>
+<label>Agent<select><option>Same as ticket agent</option></select></label>
+<label>Model<select><option>Same as ticket model</option></select></label>
+</div></div></div></div></section></div><div class="frame dark"><p class="frame-name">2 · Dark, custom agent and model</p><section class="ui-demo-panel" style="width:688px"><header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><button class="secondary">✕</button></header>
+<div class="settings-layout"><nav class="settings-sidebar"><div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">Board Settings</span><button class="settings-sidebar-item selected"><span class="settings-sidebar-icon">🧭</span>Lead Orchestrator</button></div></nav>
+<div class="ui-demo-body"><div class="lead-orchestrator-settings"><p class="field-hint">One session per board, started from the Auto Run modal. It coordinates the lane orchestrators; this prompt says how. Synced with the board.</p>
+<div class="lead-orchestrator-prompt"><span class="lane-prompt-label-row"><span>Lead orchestrator prompt</span><span class="prompt-view-toggle"><button class="secondary" aria-pressed="true">Text</button><button class="secondary" aria-pressed="false">Rules</button></span></span>
+<span class="field-hint">Uses the app default</span><textarea class="agent-prompt orchestrator-prompt">- You are the Lead orchestrator: you watch every lane orchestrator on this board and keep the board moving as a whole.
+- At each check, read the board state and check which lane orchestrators are running (ListAgents).
+- When a ticket sits in an agent lane with no running agent, or a handoff stalls for more than 15 minutes, message that lane's orchestrator and ask why.
+- Talk to lane orchestrators, never to ticket agents directly.
+- Keep a short board summary up to date for the user: tickets per lane, blocked tickets, open questions.</textarea></div>
+<p class="field-hint">Added at launch, not editable here: project path and name, DB path, lane list with each lane orchestrator's session, shell tab recipes, and the app's safety rules. Blank prompt → app default.</p>
+<hr>
+<p class="eyebrow">Launch settings</p>
+<p class="field-hint">Used the next time a Lead starts. One that is already running keeps its settings.</p>
+<label><span class="label-with-tip"><span>Agent Orchestrator markdown file</span><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><input class="agent-file-path" value="/Users/you/Projects/thing/docs/lead.md" placeholder="/Users/you/Projects/thing/docs/orchestrator.md"></label>
+<div class="field-row">
+<div class="orchestrator-poll-row"><label>Poll (minutes)</label><div class="poll-stepper"><button type="button" aria-disabled="false">−</button><span class="poll-stepper-value"><input type="number" value="15"></span><button type="button">+</button></div></div>
+<label>Agent<select><option>Codex</option></select></label>
+<label>Model<select><option>gpt-6.3-astra</option></select></label>
+</div></div></div></div></section></div></div><div><div class="frame "><p class="frame-name">3 · Never polls</p><section class="ui-demo-panel" style="width:688px"><header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><button class="secondary">✕</button></header>
+<div class="settings-layout"><nav class="settings-sidebar"><div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">Board Settings</span><button class="settings-sidebar-item selected"><span class="settings-sidebar-icon">🧭</span>Lead Orchestrator</button></div></nav>
+<div class="ui-demo-body"><div class="lead-orchestrator-settings"><hr>
+<p class="eyebrow">Launch settings</p>
+<p class="field-hint">Used the next time a Lead starts. One that is already running keeps its settings.</p>
+<label><span class="label-with-tip"><span>Agent Orchestrator markdown file</span><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><input class="agent-file-path" value="" placeholder="/Users/you/Projects/thing/docs/orchestrator.md"></label>
+<div class="field-row">
+<div class="orchestrator-poll-row"><label>Poll (minutes)</label><div class="poll-stepper"><button type="button" aria-disabled="true">−</button><span class="poll-stepper-value"><span role="img" aria-label="Lead orchestrator never polls">∞</span></span><button type="button">+</button></div></div>
+<label>Agent<select><option>Same as ticket agent</option></select></label>
+<label>Model<select><option>Same as ticket model</option></select></label>
+</div></div></div></div></section></div><div class="frame "><p class="frame-name">4 · File error</p><section class="ui-demo-panel" style="width:688px"><header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><button class="secondary">✕</button></header>
+<div class="settings-layout"><nav class="settings-sidebar"><div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">Board Settings</span><button class="settings-sidebar-item selected"><span class="settings-sidebar-icon">🧭</span>Lead Orchestrator</button></div></nav>
+<div class="ui-demo-body"><div class="lead-orchestrator-settings"><hr>
+<p class="eyebrow">Launch settings</p>
+<p class="field-hint">Used the next time a Lead starts. One that is already running keeps its settings.</p>
+<label><span class="label-with-tip"><span>Agent Orchestrator markdown file</span><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><input class="agent-file-path" value="/Users/you/Projects/thing/docs/lead.pdf" placeholder="/Users/you/Projects/thing/docs/orchestrator.md"><span class="field-hint field-error">Must end in .md or .txt, or it is skipped at launch.</span></label>
+<div class="field-row">
+<div class="orchestrator-poll-row"><label>Poll (minutes)</label><div class="poll-stepper"><button type="button" aria-disabled="false">−</button><span class="poll-stepper-value"><input type="number" value="2"></span><button type="button">+</button></div></div>
+<label>Agent<select><option>Same as ticket agent</option></select></label>
+<label>Model<select><option>Same as ticket model</option></select></label>
+</div></div></div></div></section></div><div class="frame "><p class="frame-name">5 · Narrowest panel (480px): fields stack</p><section class="ui-demo-panel" style="width:480px"><header class="ui-demo-titlebar"><span class="label-with-tip"><strong>⚙ Settings</strong><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><button class="secondary">✕</button></header>
+<div class="settings-layout"><nav class="settings-sidebar"><div class="settings-sidebar-group"><span class="eyebrow settings-sidebar-group-heading">Board Settings</span><button class="settings-sidebar-item selected"><span class="settings-sidebar-icon">🧭</span>Lead Orchestrator</button></div></nav>
+<div class="ui-demo-body"><div class="lead-orchestrator-settings"><hr>
+<p class="eyebrow">Launch settings</p>
+<p class="field-hint">Used the next time a Lead starts. One that is already running keeps its settings.</p>
+<label><span class="label-with-tip"><span>Agent Orchestrator markdown file</span><span class="info-tip"><button type="button" class="info-tip-button" aria-label="More info">ⓘ</button></span></span><input class="agent-file-path" value="/Users/you/Projects/thing/docs/lead.md" placeholder="/Users/you/Projects/thing/docs/orchestrator.md"></label>
+<div class="field-row">
+<div class="orchestrator-poll-row"><label>Poll (minutes)</label><div class="poll-stepper"><button type="button" aria-disabled="false">−</button><span class="poll-stepper-value"><input type="number" value="15"></span><button type="button">+</button></div></div>
+<label>Agent<select><option>Codex</option></select></label>
+<label>Model<select><option>gpt-6.3-astra</option></select></label>
+</div></div></div></div></section></div><div class="frame "><p class="frame-name">6 · Auto Run dialog, Lead has its own agent</p><section class="modal auto-run-modal"><section class="auto-run-sessions"><p class="eyebrow">Sessions</p>
+<label>Each opens in its own <span class="auto-run-shell"><select><option>Warp</option></select> tab.</span></label>
+<label class="checkbox-label"><input type="checkbox" checked> Start a Lead orchestrator</label><p class="field-hint">One board-wide session that watches every lane orchestrator. Runs Codex (gpt-6.3-astra) on the Orchestrator machine. Agent, model and prompt: Settings → Lead Orchestrator.</p></section></section></div><div class="frame "><p class="frame-name">7 · Auto Run dialog, Headless, Lead's agent can't run in the background</p><section class="modal auto-run-modal"><section class="auto-run-sessions"><p class="eyebrow">Sessions</p>
+<label>Each runs <span class="auto-run-shell"><select><option>Headless</option></select> in the background.</span></label>
+<label class="checkbox-label"><input type="checkbox" disabled> Start a Lead orchestrator</label><p class="field-hint">Headless needs a Lead agent that can be messaged, and Codex can't be. Change it in Settings → Lead Orchestrator → Agent.</p></section></section></div></div></div></body>
+</html>

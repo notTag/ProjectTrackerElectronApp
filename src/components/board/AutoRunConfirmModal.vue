@@ -11,6 +11,7 @@ import {
   effectiveMachine,
   findAgent,
   isRemoteMachine,
+  knownLeadOrchestratorSettings,
   leadOrchestratorTabTitle,
   type SwimLane,
   type Ticket
@@ -22,7 +23,7 @@ import { useBoardContext } from './boardContext'
 const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; startsOrchestratorOnly?: boolean }>()
 const emit = defineEmits<{ close: []; confirm: [choice: AutoRunChoice] }>()
 
-const { agents, autoRunDefaults, openInStore, projectPath, store } = useBoardContext()
+const { agents, autoRunDefaults, board, openInStore, projectPath, store } = useBoardContext()
 const machines = useMachinesStore()
 
 const startPicks = autoRunStartPicks(props.lane, autoRunDefaults.value, agents.value, openInStore.selectedId)
@@ -91,14 +92,42 @@ const leadOrchestratorTitle = computed(() => leadOrchestratorTabTitle(projectPat
 const leadAlreadyRunning = ref(false)
 const wantsLeadOrchestrator = ref(false)
 const leadNeedsMessageableAgent = computed(() => isHeadless.value && !runsHeadlessOrchestrator.value)
-const leadLocked = computed(() => leadAlreadyRunning.value || leadNeedsMessageableAgent.value)
+const leadSettings = computed(() => knownLeadOrchestratorSettings(board.value.leadOrchestratorSettings, agents.value))
+const leadOwnAgent = computed(() => {
+  const leadAgentId = leadSettings.value.orchestratorAgentId
+  return leadAgentId ? findAgent(agents.value, leadAgentId) : undefined
+})
+const unmessageableLeadAgent = computed(() => {
+  const agent = leadOwnAgent.value
+  return isHeadless.value && agent && !canRunInBackground(agent) ? agent : undefined
+})
+const leadLocked = computed(
+  () => leadAlreadyRunning.value || leadNeedsMessageableAgent.value || unmessageableLeadAgent.value !== undefined
+)
 const sessionLead = computed(() => {
   if (props.startsOrchestratorOnly) return isHeadless.value ? 'Runs' : 'Opens in its own'
   return isHeadless.value ? 'Each runs' : 'Each opens in its own'
 })
-const leadSourceHint = computed(() =>
-  props.startsOrchestratorOnly ? 'Uses the agent, model and machine above.' : 'Uses the Orchestrator agent, model and machine.'
-)
+const leadSourceHint = computed(() => {
+  if (!leadOwnAgent.value) {
+    const source = props.startsOrchestratorOnly ? 'Uses the agent, model and machine above.' : 'Uses the Orchestrator agent, model and machine.'
+    return `${source} Prompt: Settings → Lead Orchestrator.`
+  }
+  const leadModel = leadSettings.value.orchestratorModel
+  const agentAndModel = leadModel ? `${leadOwnAgent.value.name} (${leadModel})` : leadOwnAgent.value.name
+  const machine = props.startsOrchestratorOnly ? 'the machine above' : 'the Orchestrator machine'
+  return `Runs ${agentAndModel} on ${machine}. Agent, model and prompt: Settings → Lead Orchestrator.`
+})
+const leadHint = computed(() => {
+  if (leadAlreadyRunning.value) return `Lead orchestrator already running: ${leadOrchestratorTitle.value}`
+  if (leadNeedsMessageableAgent.value && !props.startsOrchestratorOnly) {
+    return 'Headless needs an orchestrator agent that can be messaged. Pick one under Orchestrator → Agent.'
+  }
+  if (unmessageableLeadAgent.value) {
+    return `Headless needs a Lead agent that can be messaged, and ${unmessageableLeadAgent.value.name} can't be. Change it in Settings → Lead Orchestrator → Agent.`
+  }
+  return `One board-wide session that watches every lane orchestrator. ${leadSourceHint.value}`
+})
 const leadChecked = computed(() => leadAlreadyRunning.value || (wantsLeadOrchestrator.value && !leadLocked.value))
 
 onMounted(async () => {
@@ -210,20 +239,12 @@ const confirm = () =>
             type="checkbox"
             :checked="leadChecked"
             :disabled="leadLocked"
+            aria-describedby="auto-run-lead-hint"
             @change="wantsLeadOrchestrator = ($event.target as HTMLInputElement).checked"
           />
           Start a Lead orchestrator
         </label>
-        <p v-if="leadAlreadyRunning" class="field-hint">
-          Lead orchestrator already running: {{ leadOrchestratorTitle }}
-        </p>
-        <p v-else-if="leadNeedsMessageableAgent && !startsOrchestratorOnly" class="field-hint">
-          Headless needs an orchestrator agent that can be messaged. Pick one under Orchestrator → Agent.
-        </p>
-        <p v-else class="field-hint">
-          One board-wide session that watches every lane orchestrator. {{ leadSourceHint }}
-          Prompt: Settings → Lead Orchestrator.
-        </p>
+        <p id="auto-run-lead-hint" class="field-hint">{{ leadHint }}</p>
       </section>
       <div class="auto-run-launch-checks">
         <RemotePathField

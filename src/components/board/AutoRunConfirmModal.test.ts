@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { launchOnMachine, type AutoRunChoice, type BoardAutoRunDefaults } from '@/shared/autoRun'
-import { effectiveMachine, type AutoRunLaunchEntry, type SwimLane, type Ticket } from '@/shared/projectTypes'
+import { effectiveMachine, type AutoRunLaunchEntry, type LeadOrchestratorSettings, type SwimLane, type Ticket } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 import AutoRunConfirmModal from './AutoRunConfirmModal.vue'
 
@@ -13,6 +13,7 @@ const REMOTE_MACHINE = 'pc'
 
 const boardDefaults = ref<BoardAutoRunDefaults>({})
 const isLeadOrchestratorRunning = vi.fn(async () => false)
+const leadOrchestratorSettings = ref<LeadOrchestratorSettings>({})
 
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
@@ -30,6 +31,7 @@ vi.mock('./boardContext', () => ({
       { id: 'hermes', name: 'Hermes', command: 'hermes', autoApprovePromptArgs: ['chat', '--yolo', '-q'] }
     ]),
     autoRunDefaults: boardDefaults,
+    board: computed(() => ({ leadOrchestratorSettings: leadOrchestratorSettings.value })),
     openInStore: { selectedId: 'ghostty' },
     projectPath: computed(() => PROJECT_PATH),
     store: { isLeadOrchestratorRunning }
@@ -247,6 +249,60 @@ describe('AutoRunConfirmModal Lead orchestrator (#254)', () => {
     expect(box.checked).toBe(false)
     expect(sessionsSection(wrapper).text()).toContain('Headless needs an orchestrator agent that can be messaged')
     expect((await emittedPicks(wrapper)).startsLeadOrchestrator).toBe(false)
+  })
+})
+
+describe("AutoRunConfirmModal with the Lead's own agent", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    boardDefaults.value = { agentId: 'claude-code', orchestratorAgentId: 'claude-code', terminalId: 'ghostty' }
+    isLeadOrchestratorRunning.mockResolvedValue(false)
+  })
+  afterEach(() => {
+    leadOrchestratorSettings.value = {}
+  })
+
+  const mountModal = async (startsOrchestratorOnly = false) => {
+    const wrapper = mount(AutoRunConfirmModal, { props: { lane, tickets: [ticketWithoutMachine], startsOrchestratorOnly } })
+    await flushPromises()
+    return wrapper
+  }
+  const hintOf = (wrapper: Awaited<ReturnType<typeof mountModal>>) => wrapper.find('#auto-run-lead-hint').text()
+  const HINT_START = 'One board-wide session that watches every lane orchestrator.'
+
+  it('keeps the column hint without one', async () => {
+    expect(hintOf(await mountModal())).toBe(
+      `${HINT_START} Uses the Orchestrator agent, model and machine. Prompt: Settings → Lead Orchestrator.`
+    )
+  })
+
+  it('names the agent and model the Lead runs on', async () => {
+    leadOrchestratorSettings.value = { orchestratorAgentId: 'codex', orchestratorModel: 'gpt-5' }
+    const settingsNote = 'Agent, model and prompt: Settings → Lead Orchestrator.'
+    expect(hintOf(await mountModal())).toBe(`${HINT_START} Runs Codex (gpt-5) on the Orchestrator machine. ${settingsNote}`)
+
+    leadOrchestratorSettings.value = { orchestratorAgentId: 'codex' }
+    expect(hintOf(await mountModal(true))).toBe(`${HINT_START} Runs Codex on the machine above. ${settingsNote}`)
+  })
+
+  it('locks the box for Headless only when that agent cannot be messaged', async () => {
+    leadOrchestratorSettings.value = { orchestratorAgentId: 'codex' }
+    const wrapper = await mountModal()
+    const box = wrapper.find<HTMLInputElement>('[aria-describedby="auto-run-lead-hint"]')
+    await box.setValue(true)
+    expect(box.element.disabled).toBe(false)
+
+    await wrapper.find('select[aria-label="Shell"]').setValue('headless')
+
+    expect(box.element.disabled).toBe(true)
+    expect(hintOf(wrapper)).toBe(
+      "Headless needs a Lead agent that can be messaged, and Codex can't be. Change it in Settings → Lead Orchestrator → Agent."
+    )
+    expect((await emittedPicks(wrapper)).startsLeadOrchestrator).toBe(false)
+
+    leadOrchestratorSettings.value = { orchestratorAgentId: 'claude-code' }
+    await flushPromises()
+    expect(box.element.disabled).toBe(false)
   })
 })
 
