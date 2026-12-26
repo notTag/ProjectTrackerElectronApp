@@ -3221,3 +3221,15 @@ UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='15e44d
 PRAGMA integrity_check;
 SELECT lane_id,updated_at FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
 ```
+
+## 2026-12-26 — ticket #305 In Development (session 85408d74)
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_on_complete,move_to_lane_id,branch_name,worktree_path,length(checklist_json) FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411' AND lane_id='in-development';
+PRAGMA integrity_check;
+SELECT lane_id,updated_at FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+-- isolated test-app copy only
+SELECT name FROM sqlite_master WHERE sql LIKE '%lead_orch%';
+```

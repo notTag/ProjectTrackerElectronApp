@@ -39,13 +39,13 @@ Only `src/components/board/LeadOrchestratorSettings.vue` changes:
 **Do not drop `row.text` from the row key** in `PromptRulesEditor.vue` (the ticket's optional hardening). Arrow-key reorder relies on the remount: `vFocusWhen` only runs on `mounted`, and that is how focus follows the moved rule. It also wouldn't fix the junk rules.
 
 ## Acceptance criteria
-- [ ] Typing several characters into an existing rule keeps the same focused element and the full text
-- [ ] Typing "abc" into + Add rule and blurring saves the existing rules plus one `abc`
-- [ ] An unsaved rule edit is saved on switch to Text and on unmount
-- [ ] An unsaved new rule is saved once on unmount
-- [ ] After a save or Reset to default, unmounting doesn't write an older draft
-- [ ] Text view edits still save on blur and unmount (existing test)
-- [ ] `PromptRulesEditor.vue` and Lane Settings are unchanged; their tests pass
+- [x] Typing several characters into an existing rule keeps the same focused element and the full text
+- [x] Typing "abc" into + Add rule and blurring saves the existing rules plus one `abc`
+- [x] An unsaved rule edit is saved on switch to Text and on unmount
+- [x] An unsaved new rule is saved once on unmount
+- [x] After a save or Reset to default, unmounting doesn't write an older draft
+- [x] Text view edits still save on blur and unmount (existing test)
+- [x] `PromptRulesEditor.vue` and Lane Settings are unchanged; their tests pass
 
 ## Tests
 Add to `LeadOrchestratorSettings.test.ts`, with `leadPromptView` set to `rules` and the component attached to `document.body`:
