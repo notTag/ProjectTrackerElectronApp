@@ -31,6 +31,7 @@ const saveTypedMinutes = (input: HTMLInputElement) => {
           step="1"
           :value="savedMinutes"
           @change="saveTypedMinutes($event.target as HTMLInputElement)"
+          @keydown.esc="($event.target as HTMLInputElement).blur()"
         />
         <span v-else role="img" :aria-label="neverPollsLabel">∞</span>
       </span>

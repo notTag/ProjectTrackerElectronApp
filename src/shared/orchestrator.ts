@@ -1,5 +1,5 @@
 import type { SwimLane } from './tickets.js'
-import { type ProjectBoard, getUnassignedLane } from './board.js'
+import { type LeadOrchestratorSettings, type ProjectBoard, getUnassignedLane } from './board.js'
 import { laneHasAgentWork, promptRules, rulesToPrompt, withGlobalRules } from './moveRules.js'
 import { type Agent, type LaneMarkdownContext, agentShellCommand, filledMarkdownContext, fillTokens, findAgent, isUuid, NEXT_LANE_TOKENS, nextLaneTokenValues, shellQuote, sqlStringLiteral, quotedTrackerDatabasePath, withAdditionalContext } from './agents.js'
 import { plural } from './github.js'
@@ -668,7 +668,8 @@ const leadPollStep = (settings: OrchestratorPollSettings): string => {
   if (!orchestratorPollActive(settings)) {
     return [
       heading,
-      'On start, check the board once. Then do not poll, sleep, loop or schedule wake-ups: end your turn and wait.',
+      'On start, check the board once and ask each running lane orchestrator to message you when a ticket stalls, is blocked or is handed off.',
+      'Then do not poll, sleep, loop or schedule wake-ups: end your turn and wait.',
       'Check again only when a message from a lane orchestrator or the user arrives.'
     ].join('\n')
   }
@@ -678,6 +679,15 @@ const leadPollStep = (settings: OrchestratorPollSettings): string => {
   return [heading, `On start, then every ${pollInterval} (sleep ${pollSeconds}), check the board.`].join('\n')
 }
 
+export const knownLeadOrchestratorSettings = (
+  settings: LeadOrchestratorSettings | undefined,
+  agents: Agent[]
+): LeadOrchestratorSettings => {
+  const agentId = settings?.orchestratorAgentId
+  const agentIsMissing = Boolean(agentId) && !agents.some((agent) => agent.id === agentId)
+  return agentIsMissing ? { ...settings, orchestratorAgentId: undefined, orchestratorModel: undefined } : { ...settings }
+}
+
 export type LeadOrchestratorBoard = Pick<ProjectBoard, 'leadOrchestratorPrompt' | 'leadOrchestratorSettings'>
 
 export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board: LeadOrchestratorBoard): string => {
@@ -685,7 +695,10 @@ export const leadOrchestratorPrompt = (context: OrchestratorPromptContext, board
   const identity = [`Project: ${projectName}`, `Project id: ${context.projectPath}`].join('\n')
   const savedPrompt = leadOrchestratorSavedPrompt(board).trim()
   const promptWithFile = withAdditionalContext([identity, savedPrompt].join('\n\n'), context.additionalContext)
-  const pollStep = leadPollStep(board.leadOrchestratorSettings ?? {})
+  const savedPoll = board.leadOrchestratorSettings ?? {}
+  const runsOnAnotherMachine = Boolean(context.placement?.orchestratorHost)
+  const poll = runsOnAnotherMachine ? { ...savedPoll, orchestratorPollActive: true } : savedPoll
+  const pollStep = leadPollStep(poll)
   return [promptWithFile, leadBoardContext(context), pollStep, LEAD_SAFETY_RULES].join('\n\n')
 }
 

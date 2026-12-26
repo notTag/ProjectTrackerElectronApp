@@ -11,6 +11,7 @@ import {
   effectiveMachine,
   findAgent,
   isRemoteMachine,
+  knownLeadOrchestratorSettings,
   leadOrchestratorTabTitle,
   type SwimLane,
   type Ticket
@@ -91,8 +92,9 @@ const leadOrchestratorTitle = computed(() => leadOrchestratorTabTitle(projectPat
 const leadAlreadyRunning = ref(false)
 const wantsLeadOrchestrator = ref(false)
 const leadNeedsMessageableAgent = computed(() => isHeadless.value && !runsHeadlessOrchestrator.value)
+const leadSettings = computed(() => knownLeadOrchestratorSettings(board.value.leadOrchestratorSettings, agents.value))
 const leadOwnAgent = computed(() => {
-  const leadAgentId = board.value.leadOrchestratorSettings?.orchestratorAgentId
+  const leadAgentId = leadSettings.value.orchestratorAgentId
   return leadAgentId ? findAgent(agents.value, leadAgentId) : undefined
 })
 const unmessageableLeadAgent = computed(() => {
@@ -111,7 +113,7 @@ const leadSourceHint = computed(() => {
     const source = props.startsOrchestratorOnly ? 'Uses the agent, model and machine above.' : 'Uses the Orchestrator agent, model and machine.'
     return `${source} Prompt: Settings → Lead Orchestrator.`
   }
-  const leadModel = board.value.leadOrchestratorSettings?.orchestratorModel
+  const leadModel = leadSettings.value.orchestratorModel
   const agentAndModel = leadModel ? `${leadOwnAgent.value.name} (${leadModel})` : leadOwnAgent.value.name
   const machine = props.startsOrchestratorOnly ? 'the machine above' : 'the Orchestrator machine'
   return `Runs ${agentAndModel} on ${machine}. Agent, model and prompt: Settings → Lead Orchestrator.`

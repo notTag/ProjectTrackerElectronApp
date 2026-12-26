@@ -4,6 +4,7 @@ import InfoTip from '@/components/InfoTip.vue'
 import ModelField from '@/components/ModelField.vue'
 import {
   findAgent,
+  knownLeadOrchestratorSettings,
   orchestratorPollActive,
   orchestratorPollMinutes,
   plural,
@@ -16,7 +17,7 @@ import OrchestratorPollStepper from './OrchestratorPollStepper.vue'
 
 const { agents, autoRunDefaults, board, projectPath, store } = useBoardContext()
 
-const settings = computed<LeadOrchestratorSettings>(() => board.value.leadOrchestratorSettings ?? {})
+const settings = computed(() => knownLeadOrchestratorSettings(board.value.leadOrchestratorSettings, agents.value))
 const fileError = computed(() => contextFileError(settings.value.orchestratorFilePath))
 const boardOrchestratorAgentId = computed(() => autoRunDefaults.value.orchestratorAgentId || autoRunDefaults.value.agentId)
 const modelAgent = computed(() => findAgent(agents.value, settings.value.orchestratorAgentId || boardOrchestratorAgentId.value))
@@ -62,6 +63,7 @@ const saveModel = (orchestratorModel: string) => {
         :value="settings.orchestratorFilePath ?? ''"
         placeholder="/Users/you/Projects/thing/docs/orchestrator.md"
         @change="save({ orchestratorFilePath: ($event.target as HTMLInputElement).value })"
+        @keydown.esc="($event.target as HTMLInputElement).blur()"
       />
       <span v-if="fileError" id="lead-orchestrator-file-error" class="field-hint field-error">{{ fileError }}</span>
     </label>

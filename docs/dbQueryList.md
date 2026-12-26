@@ -3258,6 +3258,33 @@ PRAGMA integrity_check;
 SELECT lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
 ```
 
+## 2026-12-26 — ticket #304 Merge Request Review (session 07146cc6)
+```sql
+SELECT agent_run_json, lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+PRAGMA table_info(tickets);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/341', updated_at='<now>' WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT changes();
+PRAGMA integrity_check;
+SELECT lane_id, pull_request_url, json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+-- Ownership check before the merge
+SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt'), lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+-- After the merge
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id='in-pr';
+SELECT changes();
+PRAGMA integrity_check;
+SELECT lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+```
+Isolated app copy (test run, read-only):
+```sql
+SELECT path, lead_orchestrator_file_path, lead_orchestrator_poll_minutes, lead_orchestrator_poll_active, lead_orchestrator_agent_id, lead_orchestrator_model FROM projects WHERE lead_orchestrator_agent_id IS NOT NULL;
+SELECT count(*) FROM projects WHERE lead_orchestrator_poll_minutes=2;
+SELECT path, lead_orchestrator_file_path FROM projects WHERE path LIKE '%test-board%';
+SELECT * FROM user_paths WHERE kind='scan';
+SELECT count(*) FROM swim_lanes WHERE project_path LIKE '%test-board';
+```
+
 ## 2026-12-26 — ticket #305 Idea (session d4c1a33b)
 ```sql
 SELECT * FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';

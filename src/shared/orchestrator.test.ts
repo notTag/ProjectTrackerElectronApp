@@ -30,6 +30,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promptRules, rulesToPrompt } from './moveRules'
 import {
+  knownLeadOrchestratorSettings,
   buildHeadlessOrchestratorLaunch,
   buildOrchestratorLaunch,
   laneInstructionsSection,
@@ -163,7 +164,20 @@ describe('Auto Run orchestrator', () => {
       expect(slowPrompt).toContain('On start, then every 15 minutes (sleep 900)')
     })
 
-    it('checks once and then waits for messages when polling is off', () => {
+    it('keeps polling on another machine even when polling is off', () => {
+    const remoteContext = { ...leadContext, placement: { orchestratorHost: 'build-box' } }
+    const leadOrchestratorSettings = { orchestratorPollActive: false, orchestratorPollMinutes: 3 }
+
+    expect(leadOrchestratorPrompt(remoteContext, { leadOrchestratorSettings })).toContain('On start, then every 3 minutes (sleep 180)')
+  })
+
+  it('drops a saved agent that no longer exists together with its model', () => {
+    const settings = { orchestratorAgentId: 'removed', orchestratorModel: 'my-model', orchestratorPollMinutes: 3 }
+
+    expect(knownLeadOrchestratorSettings(settings, [])).toEqual({ orchestratorPollMinutes: 3 })
+  })
+
+  it('checks once and then waits for messages when polling is off', () => {
       const prompt = leadOrchestratorPrompt(leadContext, { leadOrchestratorSettings: { orchestratorPollActive: false } })
 
       expect(prompt).not.toMatch(/sleep \d+/)

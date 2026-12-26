@@ -45,6 +45,7 @@ import {
   buildHeadlessLeadOrchestratorLaunch,
   buildLeadOrchestratorLaunch,
   canRunInBackground,
+  knownLeadOrchestratorSettings,
   headlessOrchestratorEntries,
   type HeadlessAutoRunEntry,
   buildOrchestratorLaunch,
@@ -687,7 +688,8 @@ const launchHeadlessAutoRun = async (
 const leadLaunchInputs = async (boardPath: string, columnChoice: AgentChoice, laneContext: OrchestratorPromptContext) => {
   const additionalContext = await store.readLeadMarkdownContext(boardPath)
   const leadBoard = store.board(boardPath)
-  const choice = orchestratorAgentChoice(leadBoard.leadOrchestratorSettings ?? {}, columnChoice, agents.value)
+  const leadSettings = knownLeadOrchestratorSettings(leadBoard.leadOrchestratorSettings, agents.value)
+  const choice = orchestratorAgentChoice(leadSettings, columnChoice, agents.value)
   return { choice, context: { ...laneContext, additionalContext }, board: leadBoard }
 }
 
