@@ -7,6 +7,7 @@ import {
   RELEASE_STEP_IDS,
   releaseCheckSummary,
   releaseCheckTitle,
+  releaseProgressFraction,
   releaseRunSummary,
   releaseRunTitle,
   releaseStepDetail,
@@ -49,6 +50,28 @@ const failedAtPublish = run({
   status: 'failed',
   reached: 'tagged',
   steps: RELEASE_STEP_IDS.map((id, index) => ({ id, state: index < 3 ? 'done' : index === 3 ? 'failed' : 'todo' }))
+})
+
+describe('releaseProgressFraction', () => {
+  const stepsInStates = (...states: ReleaseRun['steps'][number]['state'][]) =>
+    RELEASE_STEP_IDS.map((id, index) => ({ id, state: states[index] ?? 'todo' }))
+
+  it('counts done steps plus half of the current one', () => {
+    expect(releaseProgressFraction(run({ steps: stepsInStates('current') }))).toBeCloseTo(1 / 12)
+    expect(releaseProgressFraction(run())).toBeCloseTo(5 / 12)
+    expect(releaseProgressFraction(run({ steps: stepsInStates('done', 'done') }))).toBeCloseTo(4 / 12)
+    expect(releaseProgressFraction(run({ steps: stepsInStates('done', 'done', 'done', 'done', 'done', 'done') }))).toBe(1)
+  })
+
+  it('counts steps a resumed run already finished once', () => {
+    const resumed = run({ stepsAlreadyDone: ['feature-map', 'build'], steps: stepsInStates('current', 'done', 'done') })
+    expect(releaseProgressFraction(resumed)).toBeCloseTo(5 / 12)
+  })
+
+  it('stays where it was when the current step fails', () => {
+    const publishing = run({ steps: stepsInStates('done', 'done', 'done', 'current') })
+    expect(releaseProgressFraction(failedAtPublish)).toBe(releaseProgressFraction(publishing))
+  })
 })
 
 describe('release wording', () => {

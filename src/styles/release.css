@@ -1,11 +1,54 @@
 .lane-release {
+  --release-tone: var(--color-text);
+  --release-fill: var(--color-accent);
+  --release-label-pole: black;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   width: 100%;
   border: 1px solid var(--color-border);
   font-size: 0.875rem;
 }
 
 .lane-release.is-failed {
-  color: var(--color-destructive);
+  --release-tone: var(--color-destructive);
+  --release-fill: var(--color-destructive);
+}
+
+[data-theme-type='dark'] .lane-release {
+  --release-label-pole: white;
+}
+
+.lane-release:has(.lane-release-progress) {
+  color: color-mix(in srgb, var(--release-tone) 40%, var(--release-label-pole));
+}
+
+.lane-release-progress {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--release-fill) 25%, transparent);
+  pointer-events: none;
+  transform-origin: left;
+  transition: transform 300ms ease-in-out;
+  animation: release-progress-pulse 2s ease-in-out infinite;
+}
+
+.is-failed > .lane-release-progress {
+  animation: none;
+}
+
+@keyframes release-progress-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lane-release-progress {
+    transition: none;
+    animation: none;
+  }
 }
 
 .modal .release-summary {

@@ -3413,3 +3413,16 @@ SELECT changes();
 SELECT lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26T21:53:14.000Z — ticket #306 (In Development agent, session 88c51d68)
+```sql
+-- ~/Library/Application Support/Project999/project999.sqlite
+SELECT lane_id,move_to_lane_id,move_on_complete,json_array_length(checklist_json) FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+SELECT id,name,next_lane_id,full_auto FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+-- Move In Development → Merge Request Review
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='2026-12-26T21:53:14.000Z' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='in-development';
+SELECT changes();
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+```

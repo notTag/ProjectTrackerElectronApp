@@ -168,6 +168,27 @@ describe('LaneReleaseButton', () => {
     expect(mount(LaneReleaseButton, { props: { projectPath: '/other' } }).find('button').exists()).toBe(false)
   })
 
+  it('fills with the run and shows no bar without an unfinished one', async () => {
+    const button = mount(LaneReleaseButton, { props: { projectPath: PROJECT_PATH } })
+    const bar = () => button.find<HTMLElement>('.lane-release-progress')
+    const filledFraction = () => Number(bar().element.style.transform.slice('scaleX('.length, -1))
+    expect(bar().exists()).toBe(false)
+
+    reportProgress(runAt(2))
+    await flushPromises()
+    expect(filledFraction()).toBeCloseTo(5 / 12)
+    expect(bar().attributes('aria-hidden')).toBe('true')
+    expect(button.text()).toBe('Releasing v0.13.0 · 3 of 6')
+
+    reportProgress(failedRun)
+    await flushPromises()
+    expect(filledFraction()).toBeCloseTo(7 / 12)
+
+    reportProgress(runAt(6, { status: 'released' }))
+    await flushPromises()
+    expect(bar().exists()).toBe(false)
+  })
+
   it('keeps clicks and drags from reaching the lane', async () => {
     const onLane = vi.fn()
     const button = mount(LaneReleaseButton, { props: { projectPath: PROJECT_PATH }, attachTo: document.body })
