@@ -37,7 +37,7 @@
     "@vue/tsconfig": "^0.7.0",
     "concurrently": "^9.1.2",
     "electron": "^35.4.0",
-    "electron-builder": "^26.0.12",
+    "electron-builder": "^26.15.5",
     "happy-dom": "^21.0.4",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
@@ -58,7 +58,7 @@
     ],
     "mac": {
       "category": "public.app-category.developer-tools",
-      "icon": "assets/app-icon.png",
+      "icon": "assets/app-icon.icns",
       "artifactName": "Project999-${version}-${arch}-mac.${ext}",
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",

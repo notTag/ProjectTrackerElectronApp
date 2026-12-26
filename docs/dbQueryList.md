@@ -3385,3 +3385,14 @@ PRAGMA integrity_check;
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb' AND lane_id='prd';
 SELECT lane_id,branch_name,worktree_path FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
 ```
+
+## 2026-12-26 — ticket #307 In Development (session 19d0f91f)
+```sql
+-- Project999 DB
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,move_on_complete,branch_name,worktree_path,checklist_json FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb' AND lane_id='in-development';
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+PRAGMA integrity_check;
+```
