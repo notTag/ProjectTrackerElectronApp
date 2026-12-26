@@ -186,7 +186,6 @@ export type WorkflowAction =
   | 'Clone'
   | 'Get update'
   | 'Adding a workflow'
-  | 'Adding a lane'
   | 'Deleting a workflow'
   | 'Restore'
 

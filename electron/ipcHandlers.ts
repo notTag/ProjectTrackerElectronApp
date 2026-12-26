@@ -875,7 +875,6 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         throw new Error('Invalid lane store add payload.')
       }
       const normalized = assertScannedProjectPath(repository, projectPath)
-      await assertNoAgentsRunning(normalized, 'Adding a lane')
       return toPlainJson(
         withPromptFiles(repository, normalized, (promptFiles) =>
           repository.addLaneFromStore(normalized, entryId, promptFiles, versionId)

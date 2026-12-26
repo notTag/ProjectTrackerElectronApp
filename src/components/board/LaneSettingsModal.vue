@@ -60,7 +60,6 @@ const {
   preferences,
   savePreferences,
   editLane,
-  editWorkflowLane,
   autoRunTerminal,
   autoRunAgent,
   orchestratorContextFor,
@@ -179,7 +178,7 @@ const openLaneOrchestratorDiffersFromAppDefault = computed(() => {
 })
 
 type LaneTextPatch = Partial<Omit<SwimLane, 'id'>>
-type HeldLaneEdit = { workflowId: string; lane: SwimLane; patch: LaneTextPatch }
+type HeldLaneEdit = { projectPath: string; workflowId: string; laneId: string; patch: LaneTextPatch; textBeforeTyping: string }
 const heldEdits = reactive<Partial<Record<LaneTextField, HeldLaneEdit>>>({})
 const hasHeldEdits = computed(() => Object.keys(heldEdits).length > 0)
 
@@ -196,6 +195,7 @@ watch(
 )
 
 const shownWorkflowId = computed(() => activeWorkflowId(board.value))
+const shownLaneKey = computed(() => `${projectPath.value}:${shownWorkflowId.value}:${props.lane.id}`)
 
 const laneTextPatch: Record<LaneTextField, (text: string) => LaneTextPatch> = {
   agent: (text) => ({ agentPrompt: text }),
@@ -204,8 +204,21 @@ const laneTextPatch: Record<LaneTextField, (text: string) => LaneTextPatch> = {
   orchestratorFile: (text) => ({ orchestratorFilePath: text })
 }
 
+const textBeforeTyping = (field: LaneTextField) => heldEdits[field]?.textBeforeTyping ?? savedLaneText[field]()
+
 const holdLaneText = (lane: SwimLane, field: LaneTextField, text: string) => {
-  heldEdits[field] = { workflowId: shownWorkflowId.value, lane, patch: laneTextPatch[field](text) }
+  heldEdits[field] = {
+    projectPath: projectPath.value,
+    workflowId: shownWorkflowId.value,
+    laneId: lane.id,
+    patch: laneTextPatch[field](text),
+    textBeforeTyping: textBeforeTyping(field)
+  }
+}
+
+const dropHeldEdit = (field: LaneTextField) => {
+  delete heldEdits[field]
+  laneTextDraft.value[field] = savedLaneText[field]()
 }
 
 const commitHeldEdits = () => {
@@ -213,11 +226,11 @@ const commitHeldEdits = () => {
     const held = heldEdits[field]
     if (!held) continue
     delete heldEdits[field]
-    editWorkflowLane(held.workflowId, held.lane, held.patch)
+    void store.updateWorkflowLane(held.projectPath, held.workflowId, held.laneId, held.patch)
   }
 }
 
-watch([() => props.lane.id, shownWorkflowId], () => {
+watch(shownLaneKey, () => {
   laneFieldsMenuOpen.value = false
   laneStoreStatus.value = idleLaneStoreStatus()
   commitHeldEdits()
@@ -250,7 +263,9 @@ const getLaneUpdate = (lane: SwimLane) => {
 const onLaneTextInput = (lane: SwimLane, field: LaneTextField, event: Event) => {
   const text = (event.target as HTMLInputElement | HTMLTextAreaElement).value
   laneTextDraft.value[field] = text
-  holdLaneText(lane, field, text)
+  const typingWasUndone = text === textBeforeTyping(field)
+  if (typingWasUndone) dropHeldEdit(field)
+  else holdLaneText(lane, field, text)
 }
 
 const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) => {
@@ -261,8 +276,8 @@ const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) =
 
 const rulesEditorHandlers = (kind: LaneMarkdownKind) => {
   const { lane } = props
-  const workflowId = shownWorkflowId.value
-  const editorIsStillShown = () => props.lane.id === lane.id && shownWorkflowId.value === workflowId
+  const editedLaneKey = shownLaneKey.value
+  const editorIsStillShown = () => shownLaneKey.value === editedLaneKey
   return {
     onSave: (text: string) => {
       if (editorIsStillShown()) saveRulesPrompt(lane, kind, text)
@@ -273,20 +288,21 @@ const rulesEditorHandlers = (kind: LaneMarkdownKind) => {
   }
 }
 
-const followAppOrchestratorPrompt = (workflowId: string, lane: SwimLane) =>
-  editWorkflowLane(workflowId, lane, { currentAgentOrchestratorPrompt: '' })
+const followAppOrchestratorPrompt = (boardPath: string, workflowId: string, lane: SwimLane) =>
+  store.updateWorkflowLane(boardPath, workflowId, lane.id, { currentAgentOrchestratorPrompt: '' })
 
 const saveOrchestratorPromptAsAppDefault = async (lane: SwimLane) => {
   delete heldEdits.orchestrator
+  const boardPath = projectPath.value
   const workflowId = shownWorkflowId.value
   const typedPrompt = laneTextDraft.value.orchestrator
   const saved = await store.saveDefaultOrchestratorPrompt(typedPrompt)
-  if (saved) followAppOrchestratorPrompt(workflowId, lane)
+  if (saved) void followAppOrchestratorPrompt(boardPath, workflowId, lane)
 }
 
 const restoreAppOrchestratorPrompt = (lane: SwimLane) => {
   delete heldEdits.orchestrator
-  followAppOrchestratorPrompt(shownWorkflowId.value, lane)
+  void followAppOrchestratorPrompt(projectPath.value, shownWorkflowId.value, lane)
 }
 
 const stepTargets = computed(() => (laneFieldsMenuOpen.value ? NO_NEIGHBOURS : props.neighbours))
@@ -381,7 +397,7 @@ defineExpose({
             </span>
             <template v-if="lanePromptView.agent === 'rules'">
               <PromptRulesEditor
-                :key="`${shownWorkflowId}:${lane.id}`"
+                :key="shownLaneKey"
                 :prompt="laneTextDraft.agent"
                 label="Agent prompt"
                 :global-rules="boardGlobalRules(board, 'agent')"
@@ -468,7 +484,7 @@ defineExpose({
             </span>
             <template v-if="lanePromptView.orchestrator === 'rules'">
               <PromptRulesEditor
-                :key="`${shownWorkflowId}:${lane.id}`"
+                :key="shownLaneKey"
                 :prompt="laneTextDraft.orchestrator"
                 label="Orchestrator prompt"
                 :global-rules="boardGlobalRules(board, 'orchestrator')"

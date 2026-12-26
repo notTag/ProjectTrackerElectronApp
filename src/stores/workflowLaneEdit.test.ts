@@ -63,6 +63,22 @@ describe('updateWorkflowLane (#308)', () => {
     expect(promptOf(store)).toBe('Write a PRD.')
   })
 
+  it('starts Full auto for a ticket an agent moved on another board before the reload', async () => {
+    const otherPath = '/code/other'
+    const withOtherBoard = (state: Project999State, laneId: string): Project999State => {
+      const otherBoard = stateWithTicketIn(laneId).boards![PROJECT_PATH]
+      return { ...state, boards: { ...state.boards, [otherPath]: otherBoard } }
+    }
+    const store = useProjectsStore()
+    store.state = withOtherBoard(showing('default'), 'idea')
+    const startHandoffs = vi.spyOn(store, 'startFullAutoHandoffs').mockResolvedValue()
+    api.updateLane.mockResolvedValueOnce(null)
+    api.getProjectState.mockResolvedValueOnce(withOtherBoard(showing('copy'), 'prd'))
+    await store.updateWorkflowLane(PROJECT_PATH, 'default', 'prd', { agentPrompt: 'typed' })
+    const startedHandoffs = startHandoffs.mock.calls.flatMap(([projectHandoffs]) => projectHandoffs)
+    expect(startedHandoffs.map((entry) => entry.projectPath)).toEqual([otherPath])
+  })
+
   it('shows the error when the workflow is gone', async () => {
     const store = useProjectsStore()
     store.state = showing('copy')

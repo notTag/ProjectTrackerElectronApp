@@ -4,6 +4,7 @@ import { toRaw } from 'vue'
 import { project999Api } from '@/services/project999Api'
 import { projectFolderName } from '@/components/board/boardFormat'
 import * as agentRuns from '@/stores/agentRuns'
+import { ipcErrorMessage } from '@/shared/ipcError'
 import * as githubSync from '@/stores/githubSync'
 import {
   activeWorkflow,
@@ -125,20 +126,28 @@ const resumeParkedHandoffs = (state: Project999State): ProjectHandoffs[] =>
     return handoffs.length > 0 ? [{ projectPath, handoffs }] : []
   })
 
+const hasSameWorkflow = (before: Project999State, after: Project999State, projectPath: string) =>
+  before.boards?.[projectPath]?.activeWorkflowId === after.boards?.[projectPath]?.activeWorkflowId
+
+const storedLaneChanges = (before: Project999State, after: Project999State, projectPath: string): Set<string> => {
+  const ticketsBefore = before.boards?.[projectPath]?.tickets ?? []
+  const ticketsAfter = after.boards?.[projectPath]?.tickets ?? []
+  const laneIdBefore = new Map(ticketsBefore.map((ticket) => [ticket.id, ticket.laneId]))
+  const movedTickets = ticketsAfter.filter((ticket) => laneIdBefore.get(ticket.id) !== ticket.laneId)
+  return new Set(movedTickets.map((ticket) => ticket.id))
+}
+
 // A ticket whose lane differs between what this window last held (or just
 // wrote) and a fresh read was moved by someone else: an agent writing to the
 // DB. Moves made in this window are already in `before`, so they never count.
 const handoffsBetween = (before: Project999State, after: Project999State): ProjectHandoffs[] => {
-  // A workflow swap by another writer reshuffles which tickets sit in real
-  // lanes; that is not a move, so it must not start Full auto lanes.
-  const sameWorkflow = (projectPath: string) =>
-    before.boards?.[projectPath]?.activeWorkflowId === after.boards?.[projectPath]?.activeWorkflowId
   parkOffViewMovesBetween(before, after)
-  const projectPaths = Object.keys(after.boards ?? {}).filter(sameWorkflow)
-  const perProject = projectPaths.map((projectPath) => ({
-    projectPath,
-    handoffs: fullAutoHandoffs(getBoard(before, projectPath), getBoard(after, projectPath))
-  }))
+  const projectPaths = Object.keys(after.boards ?? {}).filter((path) => hasSameWorkflow(before, after, path))
+  const perProject = projectPaths.map((projectPath) => {
+    const movedTicketIds = storedLaneChanges(before, after, projectPath)
+    const handoffs = fullAutoHandoffs(getBoard(before, projectPath), getBoard(after, projectPath))
+    return { projectPath, handoffs: handoffs.filter(({ ticket }) => movedTicketIds.has(ticket.id)) }
+  })
   return perProject.filter((entry) => entry.handoffs.length > 0)
 }
 
@@ -395,6 +404,7 @@ export const useProjectsStore = defineStore('projects', {
       patch: Partial<Omit<SwimLane, 'id'>>
     ) {
       return this.persist(async () => {
+        let handoffs: ProjectHandoffs[] = []
         saveQueue = saveQueue
           .catch(() => undefined)
           .then(async () => {
@@ -402,7 +412,11 @@ export const useProjectsStore = defineStore('projects', {
               const writtenLane = await project999Api.updateLane(projectPath, laneId, patch, workflowId)
               const wroteLiveLane = writtenLane !== null
               const isWorkflowShown = activeWorkflowId(this.board(projectPath)) === workflowId
-              if (wroteLiveLane !== isWorkflowShown) return await this.showWorkflowSwitchedElsewhere()
+              if (wroteLiveLane !== isWorkflowShown) {
+                const freshState = await project999Api.getProjectState()
+                if (freshState) handoffs = await this.adoptFreshState(freshState)
+                return
+              }
               if (!writtenLane) return
               const board = withWrittenLane(storedBoard(this.state, projectPath), writtenLane)
               this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
@@ -412,15 +426,8 @@ export const useProjectsStore = defineStore('projects', {
             }
           })
         await saveQueue
-        return []
+        return handoffs
       })
-    },
-
-    async showWorkflowSwitchedElsewhere() {
-      const freshState = await project999Api.getProjectState()
-      if (!freshState) return
-      parkOffViewMovesBetween(this.state, freshState)
-      this.state = freshState
     },
 
     async readLeadMarkdownContext(projectPath: string) {
@@ -675,13 +682,18 @@ export const useProjectsStore = defineStore('projects', {
     // fresh read, which main also took as its diff baseline.
     async writeWorkflow(projectPath: string, send: () => Promise<Project999State>) {
       return this.persist(async () => {
+        let handoffs: ProjectHandoffs[] = []
         await this.writeBoard(projectPath, boardUpdate(projectPath, (board) => board))
         saveQueue = saveQueue
           .catch(() => undefined)
           .then(async () => {
             try {
               const writtenState = await send()
-              parkOffViewMovesBetween(this.state, writtenState)
+              if (hasSameWorkflow(this.state, writtenState, projectPath)) {
+                handoffs = await this.adoptFreshState(writtenState)
+                return
+              }
+              handoffs = handoffsBetween(this.state, writtenState)
               this.state = writtenState
             } catch (error) {
               await this.reloadAfterFailedWrite()
@@ -689,7 +701,7 @@ export const useProjectsStore = defineStore('projects', {
             }
           })
         await saveQueue
-        return []
+        return handoffs
       })
     },
 
@@ -830,29 +842,7 @@ export const useProjectsStore = defineStore('projects', {
           const freshState = await project999Api.refreshProjectState()
           if (!freshState) return
           await this.ensureDatabasePath()
-          const previousState = this.state
-          const { state: settledState, moved } = withCompletionMoves(previousState, freshState)
-          // Take the fresh read first: main already diffs against it, so a
-          // failed completion-move write must not leave this window behind.
-          handoffs = handoffsBetween(previousState, freshState)
-          this.state = freshState
-          this.loaded = true
-          if (settledState === freshState) return
-          // ticket:update carries the disarmed Move to along with the new lane.
-          this.state = settledState
-          try {
-            for (const projectPath of Object.keys(settledState.boards ?? {})) {
-              const freshBoard = storedBoard(freshState, projectPath)
-              const settledBoard = storedBoard(settledState, projectPath)
-              if (settledBoard === freshBoard) continue
-              await this.dispatchBoardWrites(projectPath, boardWrites(freshBoard, settledBoard))
-            }
-          } catch (error) {
-            await this.reloadAfterFailedWrite()
-            throw error
-          }
-          handoffs = handoffsBetween(previousState, this.state)
-          this.notice = completionMovesNotice(moved) ?? this.notice
+          handoffs = await this.adoptFreshState(freshState)
         })
       try {
         await saveQueue
@@ -860,6 +850,30 @@ export const useProjectsStore = defineStore('projects', {
         this.error = error instanceof Error ? error.message : String(error)
       }
       void this.startFullAutoHandoffs(handoffs)
+    },
+
+    async adoptFreshState(freshState: Project999State): Promise<ProjectHandoffs[]> {
+      const previousState = this.state
+      const { state: settledState, moved } = withCompletionMoves(previousState, freshState)
+      const outsideHandoffs = handoffsBetween(previousState, freshState)
+      this.state = freshState
+      this.loaded = true
+      if (settledState === freshState) return outsideHandoffs
+      this.state = settledState
+      try {
+        for (const projectPath of Object.keys(settledState.boards ?? {})) {
+          const freshBoard = storedBoard(freshState, projectPath)
+          const settledBoard = storedBoard(settledState, projectPath)
+          if (settledBoard === freshBoard) continue
+          await this.dispatchBoardWrites(projectPath, boardWrites(freshBoard, settledBoard))
+        }
+      } catch (error) {
+        await this.reloadAfterFailedWrite()
+        this.error = ipcErrorMessage(error)
+        return outsideHandoffs
+      }
+      this.notice = completionMovesNotice(moved) ?? this.notice
+      return handoffsBetween(previousState, this.state)
     },
 
     startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]): Promise<void> {
@@ -916,8 +930,7 @@ export const useProjectsStore = defineStore('projects', {
     // Board edits go out as per-entity writes. `undo` marks an edit that was
     // already applied optimistically: the stored board is the state with it
     // taken back, and that is what the edit is diffed against. Completion
-    // moves and full-auto handoffs come from the locally patched state; only
-    // refresh() looks for moves made elsewhere.
+    // moves and full-auto handoffs come from the locally patched state.
     async writeBoard(
       projectPath: string,
       update: StateUpdate,
@@ -1025,7 +1038,7 @@ export const useProjectsStore = defineStore('projects', {
         handoffs = await write()
         return true
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error)
+        this.error = ipcErrorMessage(error)
         return false
       } finally {
         this.saving = false

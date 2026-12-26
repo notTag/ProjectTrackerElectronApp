@@ -26,6 +26,7 @@ const openedTerminalTabs = vi.fn(async () => undefined)
 afterEach(() => {
   expect(openedTerminalTabs).not.toHaveBeenCalled()
   openedTerminalTabs.mockClear()
+  vi.mocked(runningAgentsByProject).mockReset()
   for (const root of createdRoots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -421,6 +422,38 @@ describe('lane-store:* handlers (#146, #206)', () => {
     await expect(call('lane-store:add', { projectPath: '/etc', entryId: 'e' })).rejects.toThrow('outside configured scan directories')
     await expect(call('lane-store:restore', { projectPath: '/etc', entryId: 'e', versionId: 'v' })).rejects.toThrow(
       'outside configured scan directories'
+    )
+  })
+
+  it.each(['linked lane', 'version copy'])('adds a %s last while agents run, leaving the board as it was (#309)', async (kind) => {
+    const { call, repository, sourcePath, targetPath } = setUp()
+    const { entry } = publishReview(call, sourcePath)
+    const [version] = call('lane-store:history', { entryId: entry.id }) as { id: string }[]
+    const versionId = kind === 'version copy' ? version.id : undefined
+    const ticket = { id: 't1', number: 1, laneId: 'idea', title: 'T', description: '', createdAt: '2026-01-01T00:00:00.000Z' }
+    const state = repository.getState()
+    const targetBoard = state.boards![targetPath]
+    repository.saveState({ ...state, boards: { ...state.boards, [targetPath]: { ...targetBoard, tickets: [ticket] } } })
+    vi.mocked(runningAgentsByProject).mockResolvedValue({ [targetPath]: 1 })
+
+    const added = (await call('lane-store:add', { projectPath: targetPath, entryId: entry.id, versionId })) as State
+
+    const board = added.boards![targetPath]
+    expect(board.lanes.map((lane) => lane.id)).toEqual(['idea', 'review'])
+    expect(board.tickets.map((boardTicket) => boardTicket.laneId)).toEqual(['idea'])
+    expect(Boolean(board.laneStoreLinks?.review)).toBe(kind === 'linked lane')
+  })
+
+  it('still refuses Restore and Get update while agents run', async () => {
+    const { call, sourcePath } = setUp()
+    const { entry } = publishReview(call, sourcePath)
+    vi.mocked(runningAgentsByProject).mockResolvedValue({ [sourcePath]: 1 })
+
+    await expect(call('lane-store:restore', { projectPath: sourcePath, entryId: entry.id, versionId: 'v' })).rejects.toThrow(
+      'Restore is unavailable while agents are running'
+    )
+    await expect(call('lane-store:get-update', { projectPath: sourcePath, laneId: 'review' })).rejects.toThrow(
+      'Get update is unavailable while agents are running'
     )
   })
 
