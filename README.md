@@ -272,11 +272,12 @@ The app saves its data outside the repository, in Electron's `userData` director
 
 The app was called Project Tracker before. The first launch of the packaged Project999 copies `~/Library/Application Support/Project Tracker/` into the new folder, once. If the copy fails, a dialog says why and no empty board opens.
 
-- Quit the old app and let running agents finish first.
+- Quit the old app and let running agents finish first. The copy refuses to run while anything has the old database open.
 - The old folder stays as a rollback copy. Its `project-tracker.sqlite` becomes read-only, so an agent still using the old path fails instead of writing to a database nobody reads.
 - Saved API keys can't be decrypted under the new name. Enter them again in Settings.
 - `bun run dev`, `start:dev` and `web` refuse to start until the packaged app has done the copy, unless `PROJECT999_USER_DATA` is set.
 - `PROJECT_TRACKER_*` environment variables still work for one release; `PROJECT999_*` wins when both are set.
+- A folder set through `PROJECT999_USER_DATA` is never migrated. If it still holds `project-tracker.sqlite`, the app says so and quits; rename the file to `project999.sqlite`.
 - To roll back: quit, run `chmod u+w` on the old `project-tracker.sqlite`, reinstall the old build. Changes made in Project999 don't carry back.
 
 ### Backups

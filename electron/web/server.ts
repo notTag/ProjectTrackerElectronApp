@@ -20,7 +20,7 @@ import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, createIpcHandlers, type IpcHandler }
 import { appVariable } from '../legacyNames.js'
 import { DATABASE_FILE_NAME, StateRepository } from '../storage/stateRepository.js'
 import { attachmentsRootOf, resolveAttachmentPath } from '../ticketImages.js'
-import { migrateLegacyUserData } from '../userDataMigration.js'
+import { assertDatabaseRenamed, migrateLegacyUserData } from '../userDataMigration.js'
 import { IPC_CHANNELS, type IpcChannel } from '../../src/shared/bridgeApi.js'
 import { isUuid, type AgentRetryEvent } from '../../src/shared/projectTypes.js'
 
@@ -378,7 +378,11 @@ export const startWebServer = async (options: WebServerOptions): Promise<Running
 
 const userDataPathFromEnv = () => {
   const override = appVariable(process.env, 'USER_DATA')
-  if (override) return path.resolve(override)
+  if (override) {
+    const overridePath = path.resolve(override)
+    assertDatabaseRenamed(overridePath)
+    return overridePath
+  }
   const userDataPath = path.join(homedir(), 'Library', 'Application Support', APP_NAME)
   migrateLegacyUserData(userDataPath, false)
   return userDataPath

@@ -1,4 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -6,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { StateRepository } from './storage/stateRepository'
 import { attachmentsRootOf, resolveAttachmentPath } from './ticketImages'
-import { migrateLegacyUserData } from './userDataMigration'
+import { assertDatabaseRenamed, migrateLegacyUserData } from './userDataMigration'
 
 const PROJECT_PATH = '/code/app'
 const TICKET_TOTAL = 3
@@ -42,6 +44,11 @@ const seedLegacyDatabase = () => {
 
   legacyWriter = new DatabaseSync(legacyDatabasePath)
   legacyWriter.exec('PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; PRAGMA foreign_keys = OFF')
+  legacyWriter
+    .prepare(
+      "INSERT INTO projects (path, name, status, priority, notes, source, has_git, has_package_json, has_readme, last_scanned_at) VALUES (?, 'App', 'active', 'none', '', 'first-party', 1, 1, 1, '2026')"
+    )
+    .run(PROJECT_PATH)
   const insert = legacyWriter.prepare(
     "INSERT INTO tickets (id, project_path, lane_id, number, title, description, images_json, created_at, updated_at) VALUES (?, ?, 'idea', ?, 'T', '', ?, '2026', '2026')"
   )
@@ -74,17 +81,52 @@ afterEach(() => {
 })
 
 describe('migrateLegacyUserData', () => {
-  it('carries over tickets still in the WAL and points attachments at the new folder', () => {
-    expect(statSync(`${legacyDatabasePath}-wal`).size).toBeGreaterThan(0)
-    migrateLegacyUserData(newPath, true)
-
+  const expectAttachmentsInNewFolder = () => {
+    new StateRepository(newPath).close()
     const rows = ticketRows(newDatabasePath)
-    expect(rows.map((row) => row.id)).toEqual(['t1', 't2', 't3'])
+    expect(rows).toHaveLength(TICKET_TOTAL)
     for (const row of rows) {
       const [attachmentPath] = JSON.parse(row.images_json ?? '[]') as string[]
       expect(resolveAttachmentPath(attachmentsRootOf(newPath), attachmentPath)).toBe(attachmentPath)
       expect(existsSync(attachmentPath)).toBe(true)
     }
+  }
+
+  it('carries over tickets still in the WAL and points attachments at the new folder', () => {
+    expect(statSync(`${legacyDatabasePath}-wal`).size).toBeGreaterThan(0)
+    migrateLegacyUserData(newPath, true)
+
+    expect(ticketRows(newDatabasePath).map((row) => row.id)).toEqual(['t1', 't2', 't3'])
+    expectAttachmentsInNewFolder()
+  })
+
+  it('repairs attachments after an old snapshot is restored', () => {
+    const snapshotPath = path.join(applicationSupport, 'old-snapshot.sqlite')
+    legacyWriter.prepare('VACUUM INTO ?').run(snapshotPath)
+    migrateLegacyUserData(newPath, true)
+    copyFileSync(snapshotPath, newDatabasePath)
+    expectAttachmentsInNewFolder()
+  })
+
+  it('ignores an empty database file left in the new folder', () => {
+    write(newDatabasePath, '')
+    migrateLegacyUserData(newPath, true)
+    expect(ticketRows(newDatabasePath)).toHaveLength(TICKET_TOTAL)
+  })
+
+  it.runIf(process.platform === 'darwin')('refuses while another process has the old database open', async () => {
+    const reader = spawn('tail', ['-n', '+1', '-f', legacyDatabasePath])
+    await once(reader.stdout, 'data')
+    expect(() => migrateLegacyUserData(newPath, true)).toThrow('Quit Project Tracker')
+    reader.kill()
+    await once(reader, 'exit')
+    expect(existsSync(newDatabasePath)).toBe(false)
+  })
+
+  it('refuses an override folder whose database still has the old name', () => {
+    expect(() => assertDatabaseRenamed(legacyPath)).toThrow(legacyDatabasePath)
+    migrateLegacyUserData(newPath, true)
+    expect(() => assertDatabaseRenamed(newPath)).not.toThrow()
   })
 
   it('renames snapshots and the pre-WAL backup, keeping their age', () => {

@@ -1,19 +1,25 @@
-import { chmodSync, constants, cpSync, existsSync, lstatSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, constants, cpSync, existsSync, lstatSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 import { LEGACY_DATABASE_FILE_NAME, legacyUserDataPathBeside, renamedFromLegacy } from './legacyNames.js'
 import { SNAPSHOTS_DIRECTORY_NAME } from './storage/snapshots.js'
 import { DATABASE_FILE_NAME } from './storage/stateRepository.js'
-import { attachmentsRootOf } from './ticketImages.js'
 
 const READ_ONLY_MODE = 0o444
 const BUSY_TIMEOUT_MS = 5000
-const FILES_NOT_COPIED = [
+const LSOF_TIMEOUT_MS = 10_000
+const ENTRIES_NOT_COPIED = [
   LEGACY_DATABASE_FILE_NAME,
   `${LEGACY_DATABASE_FILE_NAME}-wal`,
   `${LEGACY_DATABASE_FILE_NAME}-shm`,
-  'DevToolsActivePort'
+  'DevToolsActivePort',
+  'Cache',
+  'Code Cache',
+  'GPUCache',
+  'DawnGraphiteCache',
+  'DawnWebGPUCache'
 ]
 
 interface UserDataFolders {
@@ -26,8 +32,8 @@ const isCopyable = (sourcePath: string) => {
   return entry.isDirectory() || entry.isFile() || entry.isSymbolicLink()
 }
 
-const copyEverythingButDatabase = ({ legacyUserDataPath, userDataPath }: UserDataFolders) => {
-  const pathsNotCopied = new Set(FILES_NOT_COPIED.map((fileName) => path.join(legacyUserDataPath, fileName)))
+const copyFilesBesideDatabase = ({ legacyUserDataPath, userDataPath }: UserDataFolders) => {
+  const pathsNotCopied = new Set(ENTRIES_NOT_COPIED.map((entryName) => path.join(legacyUserDataPath, entryName)))
   cpSync(legacyUserDataPath, userDataPath, {
     recursive: true,
     force: true,
@@ -49,22 +55,6 @@ const renameLegacyFilesIn = (directory: string) => {
 const ticketCountOf = (database: DatabaseSync) =>
   Number(database.prepare('SELECT count(*) AS total FROM tickets').get()?.total)
 
-const attachmentPathJsonPrefix = (userDataPath: string) => {
-  const quotedRoot = JSON.stringify(`${attachmentsRootOf(userDataPath)}/`)
-  return quotedRoot.slice(0, -1)
-}
-
-const moveAttachmentPaths = (database: DatabaseSync, { legacyUserDataPath, userDataPath }: UserDataFolders) => {
-  const ticketColumns = database.prepare('PRAGMA table_info(tickets)').all()
-  const storesAttachments = ticketColumns.some((column) => column.name === 'images_json')
-  if (!storesAttachments) return
-  const legacyPrefix = attachmentPathJsonPrefix(legacyUserDataPath)
-  const newPrefix = attachmentPathJsonPrefix(userDataPath)
-  database
-    .prepare('UPDATE tickets SET images_json = replace(images_json, ?, ?) WHERE images_json IS NOT NULL')
-    .run(legacyPrefix, newPrefix)
-}
-
 const assertCompleteCopy = (copy: DatabaseSync, original: DatabaseSync) => {
   const integrity = copy.prepare('PRAGMA integrity_check').get()?.integrity_check
   if (integrity !== 'ok') throw new Error(`The copied database failed its integrity check: ${String(integrity)}`)
@@ -85,7 +75,6 @@ const copyDatabase = (folders: UserDataFolders) => {
     legacyDatabase.prepare('VACUUM INTO ?').run(partialPath)
     const partialDatabase = new DatabaseSync(partialPath)
     try {
-      moveAttachmentPaths(partialDatabase, folders)
       assertCompleteCopy(partialDatabase, legacyDatabase)
     } finally {
       partialDatabase.close()
@@ -96,6 +85,20 @@ const copyDatabase = (folders: UserDataFolders) => {
   renameSync(partialPath, databasePath)
 }
 
+const isOpenElsewhere = (filePath: string) => {
+  const { stdout } = spawnSync('/usr/sbin/lsof', ['-t', '--', filePath], { encoding: 'utf8', timeout: LSOF_TIMEOUT_MS })
+  const processIds = (stdout ?? '').split('\n').filter(Boolean).map(Number)
+  return processIds.some((processId) => processId !== process.pid)
+}
+
+const assertNotInUse = (databasePath: string) => {
+  if (isOpenElsewhere(databasePath)) {
+    throw new Error('Another app has the old database open. Quit Project Tracker and stop its agents first.')
+  }
+}
+
+const hasContent = (filePath: string) => (statSync(filePath, { throwIfNoEntry: false })?.size ?? 0) > 0
+
 const makeReadOnly = (databasePath: string) => {
   try {
     chmodSync(databasePath, READ_ONLY_MODE)
@@ -105,16 +108,23 @@ const makeReadOnly = (databasePath: string) => {
 }
 
 const copyUserData = (folders: UserDataFolders) => {
-  copyEverythingButDatabase(folders)
+  assertNotInUse(path.join(folders.legacyUserDataPath, LEGACY_DATABASE_FILE_NAME))
+  copyFilesBesideDatabase(folders)
   renameLegacyFilesIn(folders.userDataPath)
   renameLegacyFilesIn(path.join(folders.userDataPath, SNAPSHOTS_DIRECTORY_NAME))
   copyDatabase(folders)
 }
 
+export const assertDatabaseRenamed = (userDataPath: string) => {
+  const legacyDatabasePath = path.join(userDataPath, LEGACY_DATABASE_FILE_NAME)
+  if (hasContent(path.join(userDataPath, DATABASE_FILE_NAME)) || !existsSync(legacyDatabasePath)) return
+  throw new Error(`${legacyDatabasePath} still has its old name.\n\nClose every app using it, then rename it to ${DATABASE_FILE_NAME}.`)
+}
+
 export const migrateLegacyUserData = (userDataPath: string, isPackaged: boolean) => {
   const legacyUserDataPath = legacyUserDataPathBeside(userDataPath)
   const legacyDatabasePath = path.join(legacyUserDataPath, LEGACY_DATABASE_FILE_NAME)
-  const hasDatabase = existsSync(path.join(userDataPath, DATABASE_FILE_NAME))
+  const hasDatabase = hasContent(path.join(userDataPath, DATABASE_FILE_NAME))
   if (hasDatabase || !existsSync(legacyDatabasePath)) return
 
   if (!isPackaged) {

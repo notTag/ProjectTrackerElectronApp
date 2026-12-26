@@ -93,6 +93,8 @@ import {
   snapshotIfStale,
   SNAPSHOTS_DIRECTORY_NAME
 } from './snapshots.js'
+import { legacyUserDataPathBeside } from '../legacyNames.js'
+import { attachmentsRootOf } from '../ticketImages.js'
 
 export const DATABASE_FILE_NAME = 'project999.sqlite'
 
@@ -254,6 +256,11 @@ const listChanges = (next: string[], previous: string[]) => ({
   removed: previous.filter((entry) => !next.includes(entry))
 })
 
+const attachmentPathJsonPrefix = (userDataPath: string) => {
+  const quotedRoot = JSON.stringify(`${attachmentsRootOf(userDataPath)}/`)
+  return quotedRoot.slice(0, -1)
+}
+
 export class StateRepository {
   private readonly db: DatabaseSync
   private readonly userId: string
@@ -301,6 +308,7 @@ export class StateRepository {
       this.removeRowsOfDeletedProjects()
       this.backfillLaneStoreVersions()
       this.removeLaneVisitsOfDeletedTickets()
+      this.moveLegacyAttachmentPaths(userDataPath)
       this.recordSchemaVersion()
       this.ensureUser()
       this.seedAppDefaultOrchestratorPrompt()
@@ -361,6 +369,16 @@ export class StateRepository {
       const columnExists = existingColumns.some((row) => row.name === column)
       if (!columnExists) this.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
     }
+  }
+
+  private moveLegacyAttachmentPaths(userDataPath: string) {
+    const legacyPrefix = attachmentPathJsonPrefix(legacyUserDataPathBeside(userDataPath))
+    const currentPrefix = attachmentPathJsonPrefix(userDataPath)
+    this.run('UPDATE tickets SET images_json = replace(images_json, ?, ?) WHERE instr(images_json, ?) > 0', [
+      legacyPrefix,
+      currentPrefix,
+      legacyPrefix
+    ])
   }
 
   // Runs before recordSchemaVersion bumps the stored version. Flagging a lane

@@ -3032,8 +3032,6 @@ SELECT group_concat(path) FROM user_paths WHERE kind='scan';
 -- app: one-time migration (electron/userDataMigration.ts), old database opened read-only
 PRAGMA busy_timeout = 5000;
 VACUUM INTO '<userData>/project999.sqlite.partial';
-PRAGMA table_info(tickets);
-UPDATE tickets SET images_json = replace(images_json, <old attachments prefix>, <new attachments prefix>) WHERE images_json IS NOT NULL;
 PRAGMA integrity_check;
 SELECT count(*) AS total FROM tickets;
 -- live board: hand the ticket on
@@ -3042,4 +3040,29 @@ SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/
 .backup '<scratchpad>/db-backup.sqlite'
 UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/dev-notes.md') AS TEXT), lane_id='in-pr', updated_at='<now>' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c' AND lane_id='in-development';
 PRAGMA integrity_check;
+```
+
+## 2026-12-26 — ticket #302 Merge Request Review (session 62ea479d)
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/338', updated_at='<now>' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+SELECT pull_request_url,lane_id FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+PRAGMA integrity_check;
+PRAGMA table_info(swim_lanes);
+SELECT count(*) FROM <swim_lanes|projects> WHERE <prompt column> LIKE '%project-tracker.sqlite%';
+-- app: on every open (electron/storage/stateRepository.ts)
+UPDATE tickets SET images_json = replace(images_json, <old attachments prefix>, <new attachments prefix>) WHERE instr(images_json, <old attachments prefix>) > 0;
+-- throwaway copy only
+.backup '<scratchpad>/home/Library/Application Support/Project Tracker/project-tracker.sqlite'
+UPDATE tickets SET images_json=replace(images_json,'<real userData>/attachments/','<throwaway userData>/attachments/') WHERE images_json IS NOT NULL;
+DELETE FROM user_paths WHERE kind='scan';
+INSERT INTO user_paths(user_id,kind,path) SELECT id,'scan','<scratchpad>/projects' FROM users;
+SELECT count(*), sum(images_json LIKE '%Project999/attachments/%') FROM tickets;
+SELECT j.value FROM tickets, json_each(images_json) j WHERE j.value LIKE '%.png' LIMIT 1;
+UPDATE tickets SET title='x' WHERE number=302; -- refused: read-only database
+-- live board: after merge
+SELECT agent_run_json FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c' AND lane_id='in-pr';
 ```

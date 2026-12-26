@@ -18,7 +18,7 @@ import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } 
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
 import { assertTrustedSenderUrl, isAppPageUrl } from './trustedSender.js'
 import { addTicketImages, attachmentsRootOf, resolveAttachmentPath } from './ticketImages.js'
-import { migrateLegacyUserData } from './userDataMigration.js'
+import { assertDatabaseRenamed, migrateLegacyUserData } from './userDataMigration.js'
 import { API_KEY_PROVIDERS } from '../src/shared/apiKeys.js'
 import { ATTACHMENT_EXTENSIONS } from '../src/shared/attachments.js'
 import { IPC_CHANNELS } from '../src/shared/bridgeApi.js'
@@ -46,15 +46,14 @@ if (testInstance && isLiveUserData(app.getPath('userData'), app.getPath('home'))
   console.error(`Test instance refused: userData is the live database folder (${app.getPath('userData')}).`)
   process.exit(1)
 }
-if (!userDataOverride) {
-  try {
-    migrateLegacyUserData(app.getPath('userData'), app.isPackaged)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.error(message)
-    dialog.showErrorBox(`${APP_NAME} could not open your data`, message)
-    process.exit(1)
-  }
+try {
+  if (userDataOverride) assertDatabaseRenamed(app.getPath('userData'))
+  else migrateLegacyUserData(app.getPath('userData'), app.isPackaged)
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error)
+  console.error(message)
+  dialog.showErrorBox(`${APP_NAME} could not open your data`, message)
+  process.exit(1)
 }
 const attachmentsRoot = attachmentsRootOf(app.getPath('userData'))
 const databasePath = path.join(app.getPath('userData'), DATABASE_FILE_NAME)
