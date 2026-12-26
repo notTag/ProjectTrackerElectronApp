@@ -2952,3 +2952,22 @@ PRAGMA integrity_check;
 - `.backup '<scratchpad>/db-backup.sqlite'`
 - `UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr url>', updated_at='<now>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='in-development';` · `SELECT changes();` · `PRAGMA integrity_check;` · `SELECT lane_id, pull_request_url FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
 - Moved in-development (In Development) → in-pr (Merge Request Review)
+
+## 2026-12-26 — ticket #301 Merge Request Review (session ec6f74f4)
+```sql
+SELECT id,lane_id,agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=301;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets') WHERE name LIKE '%pr%' OR name LIKE '%pull%' OR name LIKE '%url%';
+SELECT pull_request_url,pull_request_state,branch_name,worktree_path,full_auto,move_on_complete FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';
+-- isolated test-app copy only
+SELECT project_path,id,name,position FROM swim_lanes WHERE project_path LIKE '%test-board%';
+SELECT count(*) FROM tickets WHERE project_path LIKE '%test-board%';
+SELECT number,lane_id,agent_run_json FROM tickets WHERE project_path LIKE '%test-board';
+UPDATE tickets SET lane_id='prd' WHERE project_path LIKE '%test-board';
+UPDATE tickets SET lane_id='idea' WHERE project_path LIKE '%test-board';
+-- live DB, before and after merge
+SELECT lane_id,json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<merge time>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='in-pr';
+PRAGMA integrity_check;
+```
