@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<!-- #303 Design 1: Release action on the In Dev Env lane and its dialog, on the app's real CSS (Solarized Light). Open from the repo so ../src/styles resolves. The script only repeats the ticket and step rows across frames. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#303 Release from the In Dev Env lane</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880; --color-link: #268BD2;
+    --agent-status-green: #22C55E; --agent-status-amber: #F59E0B;
+  }
+  body { width: 1640px; margin: 0; padding: 24px; box-sizing: border-box; background: var(--color-surface); }
+  .frames { display: grid; grid-template-columns: 760px 760px; gap: 32px 48px; align-items: start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+  .lanes { grid-column: 1 / -1; display: flex; gap: 24px; }
+  .lanes .lane { width: 260px; height: auto; box-sizing: border-box; }
+
+  /* Proposed CSS starts here */
+  .lane-release { width: 100%; border: 1px solid var(--color-border); font-size: 0.875rem; }
+  .lane-release.is-failed { color: var(--color-destructive); }
+
+  .release-group { margin: 0; font-size: 0.75rem; font-weight: 700; }
+  .release-tickets { max-height: 236px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+  .release-tickets li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--color-border); font-size: 0.875rem; }
+  .release-tickets .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .release-tickets .number { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+  .release-tickets .reason { grid-column: 2 / -1; font-size: 0.75rem; }
+
+  .release-steps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+  .release-steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 0 8px; }
+  .release-steps .mark { text-align: center; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+  .release-steps .detail { grid-column: 2; color: var(--color-text-muted); font-size: 0.75rem; }
+  .release-steps .time { color: var(--color-text-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+  .release-steps .is-current { font-weight: 700; }
+  .release-steps .is-current .detail { font-weight: 400; }
+  .release-steps .is-failed :is(.mark, .name) { color: var(--color-destructive); font-weight: 700; }
+
+  .release-note { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 8px; font-size: 0.875rem; }
+  .release-note.is-error { border-color: var(--color-destructive); background: color-mix(in srgb, var(--color-destructive) 14%, var(--color-surface)); }
+  .modal .release-note p { margin: 0; color: var(--color-text); }
+  .release-note code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; overflow-wrap: anywhere; }
+  .release-output { height: calc(6 * 1.4em + 12px); margin: 0 0 12px; }
+  .modal .release-summary { margin: -10px 0 14px; font-size: 0.875rem; }
+</style>
+</head>
+<body>
+<div class="frames">
+  <div class="lanes" id="lanes"></div>
+</div>
+<script>
+  const SHIPS = [
+    [301, "Running a lane without any tickets will open it's orchestrator agent", 337],
+    [300, 'Workflows: auto-save lane edits, remove Save button', 334],
+    [299, 'Escape quotes in tab titles when closing orchestrator tabs', 332],
+    [298, 'Ticket dashboard Filter updates', 333, 'Open questions in the ticket'],
+    [297, 'Remove the tooltip "Drag to resize <SWIMLANE>"', 331],
+    [296, 'Remove "Move To Next Lane" checkbox and label', 327],
+    [295, 'Cloning a workflow', 326],
+    [294, 'Swimlanes settings "Next Lane" should be removed', 324]
+  ]
+  const STAYS = [
+    [293, 'Workflow modal follow-up', 329, 'PR not merged yet', 'open'],
+    [292, 'Tell every agent which project it is monitoring', null, 'No pull request found']
+  ]
+  const STEPS = [
+    ['Check the repo and credentials', 'Clean, current main. GitHub and Apple keys'],
+    ['Check the feature map', 'Every ticket has its entry on main'],
+    ['Build and tag v0.13.0', 'mise run release:minor. Takes the longest'],
+    ['Publish on GitHub', 'Becomes the latest release'],
+    ['Move tickets to Done', '50 tickets, stamped 0.13.0'],
+    ['Confirm the result', 'Version, lanes and pull requests']
+  ]
+  const escapeHtml = (text) => text.replace(/</g, '&lt;')
+  const pill = (pr, state) => pr ? `<span class="pull-request-pill" data-state="${state}">#${pr} ${state}</span>` : '<span class="pull-request-pill" data-state="none">No PR</span>'
+  const row = ([number, title, pr, reason, state = 'merged']) => `<li><span class="number">#${number}</span><span class="title">${escapeHtml(title)}</span>${pill(pr, state)}${reason ? `<span class="reason">${state === 'merged' && pr ? '⚠ ' : ''}${reason}</span>` : ''}</li>`
+  const tickets = (shipsLabel = 'Ships (50)', staysLabel = 'Stays in In Dev Env (2)') => `
+    <section class="auto-run-column"><p class="eyebrow">Tickets</p>
+      <p class="release-group">${shipsLabel}</p><ul class="release-tickets" tabindex="0">${SHIPS.map(row).join('')}</ul>
+      ${staysLabel ? `<p class="release-group">${staysLabel}</p><ul class="release-tickets">${STAYS.map(row).join('')}</ul>` : ''}
+    </section>`
+  const MARKS = { done: '✓', current: '●', failed: '✕' }
+  const steps = (states = [], details = {}, times = []) => `
+    <section class="auto-run-column"><p class="eyebrow">Steps</p><ol class="release-steps">${STEPS.map(([name, detail], index) => {
+      const state = states[index]
+      return `<li class="${state ? `is-${state}` : ''}"><span class="mark">${MARKS[state] ?? index + 1}</span><span class="name">${name}</span><span class="time">${times[index] ?? ''}</span><span class="detail">${details[index] ?? detail}</span></li>`
+    }).join('')}</ol></section>`
+  const dialog = (name, title, summary, body, actions) => `
+    <div><p class="frame-name">${name}</p><section class="modal auto-run-modal is-two-column">
+      <p class="eyebrow">Release · In Dev Env</p><p class="auto-run-title">${title}</p><p class="release-summary">${summary}</p>
+      ${body}<div class="modal-actions">${actions}</div></section></div>`
+  const columns = (left, right) => `<div class="auto-run-columns">${left}${right}</div>`
+  const note = (html, isError) => `<div class="release-note ${isError ? 'is-error' : ''}">${html}</div>`
+  const cancel = '<button class="secondary">Cancel</button>'
+  const close = '<button class="secondary">Close</button>'
+  const output = (text) => `<pre class="machine-test-console release-output">${text}</pre>`
+
+  const lane = (name, label, extra = '') => `<div><p class="frame-name">${name}</p><section class="lane"><header class="lane-heading"><h2>In Dev Env</h2><span class="lane-count">52</span>
+    <button class="icon-button auto-run-button" aria-label="Auto Run"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5v13a1 1 0 0 0 1.55.83L13 13.2V18.5a1 1 0 0 0 1.55.83l9-6.5a1 1 0 0 0 0-1.66l-9-6.5A1 1 0 0 0 13 5.5v5.3L4.55 4.67A1 1 0 0 0 3 5.5z"/></svg></button><button class="icon-button" aria-label="Lane settings">⚙</button></header>
+    <button class="secondary lane-release ${extra}">${label}</button></section></div>`
+  document.getElementById('lanes').innerHTML =
+    lane('Lane: idle', 'Release…') + lane('Lane: running, dialog closed', 'Releasing v0.13.0 · 3 of 6') + lane('Lane: failed, dialog closed', '✕ Release stopped · 4 of 6', 'is-failed')
+
+  document.querySelector('.frames').insertAdjacentHTML('beforeend', [
+    dialog('1 · Confirm', 'Release v0.13.0', '50 of 52 tickets ship. 1 has open questions and still ships.',
+      columns(tickets(), steps()) + '<p class="field-hint">Publishes to everyone on GitHub. This can\'t be cleanly undone.</p>',
+      `${cancel}<button>Release v0.13.0</button>`),
+    dialog('2 · Blocked', 'Release v0.13.0', '50 of 52 tickets ship. 1 has open questions and still ships.',
+      note('<p><strong>Fix 2 things to release</strong></p><p>The main checkout has uncommitted changes. Commit or discard them:</p><code>feature-map.md, docs/dbQueryList.md</code><p>No GitHub token found. Add one in Settings → API Keys.</p>', true) + columns(tickets(), steps()),
+      `<button class="secondary">Check again</button>${cancel}<button disabled>Release v0.13.0</button>`),
+    dialog('3 · Running', 'Releasing v0.13.0', 'Step 3 of 6. Keeps running if you close this. Quitting the app stops it.',
+      columns(tickets('Shipping (50)', ''), steps(['done', 'done', 'current'], {}, ['0:06', '0:01', '4:12'])) + output('$ mise run release:minor\n  • electron-builder  version=26.0.12\n  • packaging       platform=darwin arch=arm64\n  • signing         file=dist/mac-arm64/Project Tracker.app\n  • notarization in progress'),
+      close),
+    dialog('4 · Failed', 'v0.13.0 stopped at Publish on GitHub', 'v0.13.0 is built and tagged, but not published. No tickets moved.',
+      note('<p><strong>GitHub did not accept the upload</strong></p><code>POST uploads.github.com …/assets → 502 Bad Gateway</code><p>Run again to resume from this step. The version won\'t be bumped twice.</p>', true) + columns(tickets('Waiting to ship (50)', ''), steps(['done', 'done', 'done', 'failed'], {}, ['0:06', '0:01', '9:48', '0:31'])) + output('✓ tag v0.13.0 on origin\n✓ draft with latest-mac.yml found\nuploading Project-Tracker-0.13.0-arm64-mac.zip.blockmap\n502 Bad Gateway'),
+      `${close}<button>Run again</button>`),
+    dialog('5 · Resume (opened later)', 'Resume v0.13.0', 'v0.13.0 is tagged but not published. Continues at step 4 with the 50 tickets already in it.',
+      columns(tickets('Ships (50)', 'Stays in In Dev Env (2)'), steps(['done', 'done', 'done'], { 2: 'Already tagged. Not bumped again' })) + '<p class="field-hint">Publishes to everyone on GitHub. This can\'t be cleanly undone.</p>',
+      `${cancel}<button>Resume v0.13.0</button>`),
+    dialog('6 · Done', 'v0.13.0 is released', '50 tickets moved to Done. 2 stay in In Dev Env.',
+      columns(tickets('Moved to Done (50)', 'Still in In Dev Env (2)'), steps(Array(6).fill('done'), { 3: '<a href="#" style="color:var(--color-link)">Open v0.13.0 on GitHub</a>' }, ['0:06', '0:01', '9:48', '0:12', '0:01', '0:03'])),
+      `<button>Done</button>`),
+    dialog('7 · Needs a person', 'v0.13.0 can\'t be resumed', 'Nothing was changed.',
+      note('<p><strong>main has moved on since v0.13.0 was tagged</strong></p><p>The tag was never published, and main has 3 newer commits. Publish or delete the v0.13.0 tag by hand, then check again.</p>', true),
+      `<button class="secondary">Check again</button>${close}`),
+    dialog('8 · Checking', 'Release', 'Checking 52 tickets and their pull requests on GitHub…', '', `${cancel}<button disabled>Release</button>`)
+  ].join(''))
+</script>
+</body>
+</html>

@@ -20,6 +20,7 @@ import { isBackgroundId, runningBackgroundIds, startBackgroundAgent, stopBackgro
 import { parseGithubRepo, resolveGithubToken } from './github.js'
 import { promptFolderStatus, trashPromptFolder, type TrashItem } from './lanePromptFolder.js'
 import { createGithubRequest } from './githubRequest.js'
+import { findTicketPullRequest } from './ticketPullRequest.js'
 import {
   LANE_PATCH_KEYS,
   TICKET_PATCH_KEYS,
@@ -127,13 +128,11 @@ import {
   isRemoteMachine,
   LOCAL_MACHINE,
   isUuid,
-  pullRequestNumber,
   shellQuote,
   toPullRequestStatus,
   type Agent,
   type AgentRetryEvent,
   type AutoRunTicketLaunch,
-  type GithubPullRequest,
   type TabFocusResult,
   type TerminalTab,
   type SwimLane,
@@ -1410,26 +1409,8 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         throw new Error('Invalid pull request URL.')
       }
 
-      if (pullRequestUrl) {
-        const pastedNumber = pullRequestNumber(pullRequestUrl)
-        // ponytail: only github.com is looked up; GitLab or Enterprise URLs stay plain links.
-        const isGithubDotCom = pullRequestUrl.trim().startsWith('https://github.com/')
-        if (!pastedNumber || !isGithubDotCom) return null
-        const pastedRepo = parseGithubRepo(pullRequestUrl)
-        const pullRequest = await requestGithub<GithubPullRequest>(
-          `/repos/${pastedRepo.owner}/${pastedRepo.repo}/pulls/${pastedNumber}`
-        )
-        const pastedStatus = toPullRequestStatus(pullRequest)
-        const isFromTicketBranch = pullRequest.head?.ref === branchName
-        const mayHaveSuccessor = pastedStatus.state === 'closed' && isFromTicketBranch
-        if (!mayHaveSuccessor) return toPlainJson(pastedStatus)
-      }
-
-      const { owner, repo } = parseGithubRepo(githubUrl)
-      const head = encodeURIComponent(`${owner}:${branchName}`)
-      const query = `head=${head}&state=all&sort=created&direction=desc&per_page=1`
-      const [newestPullRequest] = await requestGithub<GithubPullRequest[]>(`/repos/${owner}/${repo}/pulls?${query}`)
-      return newestPullRequest ? toPlainJson(toPullRequestStatus(newestPullRequest)) : null
+      const pullRequest = await findTicketPullRequest(requestGithub, { githubUrl, branchName, pullRequestUrl })
+      return pullRequest ? toPlainJson(toPullRequestStatus(pullRequest)) : null
     },
 
     'project:fetch-github-issues': async (request) => {

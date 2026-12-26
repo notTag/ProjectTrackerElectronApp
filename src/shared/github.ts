@@ -177,6 +177,8 @@ export interface GithubPullRequest {
   state: 'open' | 'closed'
   draft?: boolean
   merged_at?: string | null
+  merge_commit_sha?: string | null
+  base?: { ref: string }
   head?: { ref: string }
 }
 

@@ -338,6 +338,7 @@ From left to right:
   - **▶ Auto Run** (3.11). The tooltip names the terminal and agent. With no ticket to run it starts the lane's orchestrator alone: the tooltip reads "Auto Run — opens the orchestrator in <terminal>, running <agent>" / "Auto Run — starts the headless orchestrator, running <agent>" / "Auto Run — pick an orchestrator agent to start", and its accessible name "Start <lane> orchestrator".
   - **⚙** opens the Lane settings modal (3.9).
   - Narrow lanes: the buttons and badges keep their size and stay inside the lane. The name gives up space first: it stays on one line and truncates with an ellipsis, with the full name on hover only when truncated (`.lane-heading` in `styles/board.css`).
+- **Release…** (3.13): a labelled button on its own row under the header of the lane with id `in-dev`. Desktop app only, and only when the project's `package.json` has a `release` script and a GitHub `build.publish` target. Reads "Releasing v0.13.0 · 3 of 6" during a run and "✕ Release stopped · 4 of 6" after a failure, until the app restarts (`src/components/board/LaneReleaseButton.vue`).
 - Double-clicking the header or an empty part of the lane opens the New ticket modal for that lane.
 - **Right-click menu** (`src/components/board/LaneContextMenu.vue`): right-click a lane's header, its buttons or any empty part of the lane (not a card), or press Shift+F10 / the ContextMenu key on a focused movable header, to open a menu at the pointer (or the header's corner). Works on every lane, No status included. The header reads the lane name; items: **New ticket** (New ticket modal for that lane) and **Swimlane settings** (Lane settings modal, 3.9). Same keyboard, close and viewport rules as the card menu; Escape returns focus to the header. Only one of the lane and card menus is open at a time, and neither opens while a modal is up (`useBoardContextMenus.ts`, `useFloatingMenu.ts`).
 - **Reordering**: drag a lane by its header to a new position, or focus the header and press Alt+← / Alt+→ to move it one column. Escape cancels a drag. No status always stays first and never stacks, and lanes can't move while any lane filter is set.
@@ -701,6 +702,24 @@ One section, two captioned groups laid out in wrapping rows that span the modal 
 
 ---
 
+### 3.13 Release dialog (Release… on the In Dev Env lane) — `src/components/board/ReleaseDialog.vue`, `electron/release.ts`
+
+Ships every ready ticket in the lane as one minor version, without an agent. A person always confirms; nothing starts a release on its own.
+
+- **Check** (on open, read-only): lists every ticket in the lane with its pull request, read live from GitHub by the ticket's PR link or else its branch. A ticket ships when its PR is merged into `main`, or into a branch that has since reached `main`; the rest are listed under "Stays in <lane>" with the reason. A ticket whose `## Open questions` section holds anything but "None" gets a warning and still ships.
+- **Blockers** turn the Release button off and name the fix: uncommitted changes in the main checkout, no GitHub token, Apple credentials that fail `scripts/check-release-env.mjs`, no `in-production` lane on the board, no ready ticket, nothing new on `main`. **Check again** re-reads.
+- **Steps**, shown before, during and after the run with elapsed time. The run stops at the first failure:
+  1. Clean tree, switch to `main`, `git pull --ff-only`, token, credentials, `main` still as it was when checked, and every shipping ticket's merge commit on `main`.
+  2. Every ticket has a commit on `main` that touches `feature-map.md` and names it in the subject. Merge commits don't count.
+  3. `mise run release:minor`.
+  4. The tag on origin matches the local one, then the draft holding `latest-mac.yml` is published as the latest release. A missing zip blockmap is uploaded from `dist/`, and an extra draft of the same tag that holds only a blockmap is deleted. Drafts of other versions are never touched.
+  5. The batch gets the version and moves to `in-production` in one transaction. If any ticket left the lane meanwhile, none move.
+  6. The release and the tickets are read back.
+- **Resume**: nothing extra is stored; git and GitHub say where a run stopped. Tagged but unpublished continues at the build (no complete draft) or at publishing, and never bumps again. Published with tickets of that release still in the lane only moves those tickets, even when `main` has newer commits; the rest wait for the next release. An unpublished tag with newer commits on `main` needs a person. A resumed batch holds only tickets whose merge commit is in the tag.
+- **Run again** checks first, and starts by itself only when the version and tickets are the same as in the stopped run. Otherwise it shows the confirm view. Closing the dialog during that check cancels it. After a stop at the last step, when the tickets have already moved, **Check again** replaces it.
+- Closing the dialog (Esc, backdrop, Close) never stops a run; the lane button leads back to it. Quitting the app stops it. One release at a time across all windows, and a start is refused when another window has checked again since.
+- Focus starts on Cancel. Step changes are announced to screen readers; command output is not.
+
 ## 4. Behind the scenes
 
 ### 4.1 Project scanner — `electron/scanner/projectScanner.ts`
@@ -777,7 +796,7 @@ If the prompt starts with `-`, it's prefixed with "Instructions:" so the CLI doe
 - Payloads are type-checked, and paths are normalized to POSIX absolute paths. A rejected ticket or lane patch names the first bad key: `Invalid lane update payload: rejected key "<key>".` (`patchRejection` in `electron/ipcValidators.ts`)
 - Project-scoped actions refuse paths outside the configured scan directories: Open In, Auto Run, agent runs and README reads.
 - Open In targets, Auto Run terminals and agents are looked up by id in fixed lists, so the renderer can't choose which program runs.
-- Child processes get their arguments as an array, never through a shell.
+- Child processes get their arguments as an array, never through a shell. One exception: the release runs three fixed command strings (`RELEASE_COMMANDS` in `electron/release.ts`) through the user's login shell, because an app opened from Finder has no shell `PATH` or exported Apple credentials. Nothing is interpolated into them, the renderer sends only the project path and a check id, and the GitHub token goes in as `GH_TOKEN` (not to the credentials check) and is masked in the output (`electron/releaseHost.ts`). The release channels are not offered by the web server.
 - External links (http and https only) open in the system browser. All other navigation and new windows are blocked.
 - `NSAppleEventsUsageDescription` is set so macOS allows the AppleScript launches.
 
@@ -785,7 +804,7 @@ If the prompt starts with `-`, it's prefixed with "Instructions:" so the CLI doe
 
 - `bun run dev` (`scripts/dev.mjs`) runs the Vite dev server and Electron together with hot reload. Each checkout gets its own fixed port: main checkout 5173, a linked worktree 5200–5899 hashed from its path; `PROJECT999_DEV_PORT` overrides. A taken port fails loudly (`--strictPort`) instead of drifting. Cmd+Q, closing the last window (dev only) or Ctrl+C stops both and frees the port. `scripts/dev-electron.mjs` runs `tsc --watch` on the main process and preload. After each clean compile it relaunches Electron, so main stays in step with the hot-reloaded renderer. A compile with errors leaves the running app alone.
 - `bun run dist` builds an arm64 `.dmg` and `.zip` with electron-builder into `dist/`.
-- `bun run release` builds and publishes to GitHub Releases, which is where auto-update gets new versions.
+- `bun run release` builds and uploads a draft to GitHub Releases, which is where auto-update gets new versions once the draft is published. The Release dialog (3.13) runs it through `mise run release:minor`, publishes the draft and moves the tickets.
 - `bun run start:prod` launches a fresh copy of the packaged app.
 - `bun run eval` runs the behavioral prompt evals (see 4.7). It's opt-in and never part of `bun run test` or CI.
 - `bun run set-version <version> <ticket>...` (`scripts/set-ticket-version.mjs`) stamps one SemVer on many tickets in the tracker DB. Tickets as `12 14 15,16`; a `#` prefix must be quoted (`'#14'`) or the shell treats it as a comment. Project defaults to the main checkout of the cwd repo (works from worktrees); `--project` / `--db` override. All-or-nothing: any number missing for that project → error, nothing written. Prints `#N title: from → to` per ticket. The app picks the change up live.
@@ -833,12 +852,13 @@ If the prompt starts with `-`, it's prefixed with "Instructions:" so the CLI doe
 - `projects.ts`: the Pinia store (state, board writes, public actions). Agent and GitHub actions are one-line delegates to the helpers below, so the store's API is unchanged.
 - `agentRuns.ts`: auto-run lanes (terminal + headless), ticket worktrees, deferred and full-auto handoffs, ▶ Run, retries, run reconciliation and Resume.
 - `githubSync.ts`: GitHub issue pulls (manual + auto), PR status refresh per ticket and per board, repo stats fetch.
+- `release.ts`: whether a project can release, and its latest run, fed by `release:progress` events.
 - Tests mirror the split: `projects.test.ts`, `agentRuns.test.ts`, `githubSync.test.ts`, sharing `projectsApiMock.ts` + `projectsStoreHarness.ts`.
 
 ### 4.10 Shared types and styles — `src/shared/`, `src/styles/`
 
-- `src/shared/projectTypes.ts` is a barrel only. The types and pure helpers live in domain modules beside it: `projects.ts`, `tickets.ts`, `board.ts`, `moveRules.ts`, `agents.ts`, `autoRun.ts`, `orchestrator.ts`, `github.ts`, `preferences.ts`, `boardWrites.ts`, `graph.ts`, `machines.ts`. Runtime imports only point up that order, so there are no cycles.
-- `src/styles/index.css` imports the per-area stylesheets in order: `base.css`, `dashboard.css`, `toasts.css`, `modal.css`, `board.css`, `ticket-modal.css`, `panels.css`. Lane settings modal rules live in `ticket-modal.css`.
+- `src/shared/projectTypes.ts` is a barrel only. The types and pure helpers live in domain modules beside it: `projects.ts`, `tickets.ts`, `board.ts`, `moveRules.ts`, `agents.ts`, `autoRun.ts`, `orchestrator.ts`, `github.ts`, `preferences.ts`, `boardWrites.ts`, `graph.ts`, `machines.ts`. `release.ts` (release types and wording) is imported directly. Runtime imports only point up that order, so there are no cycles.
+- `src/styles/index.css` imports the per-area stylesheets in order: `base.css`, `dashboard.css`, `toasts.css`, `modal.css`, `board.css`, `ticket-modal.css`, `panels.css`, `release.css`. Lane settings modal rules live in `ticket-modal.css`.
 
 ## 5. Known quirks
 

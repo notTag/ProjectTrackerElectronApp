@@ -3246,3 +3246,41 @@ describe('switching workflows while agents run (#293)', () => {
     })
   })
 })
+
+describe('moveReleasedTickets', () => {
+  const openReleaseBoard = () => {
+    const userDataPath = freshUserDataPath()
+    const repository = new StateRepository(userDataPath)
+    const state = stateWithBoard()
+    const [projectPath] = Object.keys(state.boards ?? {})
+    const lanes = ['in-dev', 'in-production'].map((id) => ({ id, name: id, agentPrompt: '', agentFilePath: '' }))
+    const ticket = (id: string, number: number, laneId: string) =>
+      ({ id, number, laneId, title: id, description: '', createdAt: '2026-01-01T00:00:00.000Z' })
+    const tickets = [ticket('a', 1, 'in-dev'), ticket('b', 2, 'in-dev'), ticket('c', 3, 'in-production')]
+    repository.saveState({ ...state, boards: { [projectPath]: { lanes, tickets } } })
+    const placesOf = (reader: StateRepository) =>
+      Object.fromEntries((reader.getState().boards?.[projectPath].tickets ?? []).map(({ id, laneId, version }) => [id, [laneId, version]]))
+    return { userDataPath, repository, projectPath, placesOf }
+  }
+
+  it('stamps and moves only the batch, and other connections see it', () => {
+    const { userDataPath, repository, projectPath, placesOf } = openReleaseBoard()
+    const windowRepository = new StateRepository(userDataPath)
+    windowRepository.getState()
+    repository.moveReleasedTickets(projectPath, ['a'], '1.1.0')
+    expect(windowRepository.hasExternalChanges()).toBe(true)
+    expect(placesOf(windowRepository)).toEqual({
+      a: ['in-production', '1.1.0'],
+      b: ['in-dev', undefined],
+      c: ['in-production', undefined]
+    })
+  })
+
+  it('rolls the whole batch back when a ticket left the lane or belongs to another project', () => {
+    const { repository, projectPath, placesOf } = openReleaseBoard()
+    const before = placesOf(repository)
+    expect(() => repository.moveReleasedTickets(projectPath, ['a', 'c'], '1.1.0')).toThrow('1 of 2 tickets left the lane')
+    expect(() => repository.moveReleasedTickets('/elsewhere', ['a'], '1.1.0')).toThrow('None were moved')
+    expect(placesOf(repository)).toEqual(before)
+  })
+})

@@ -19,6 +19,7 @@ import ConfirmDeleteModal from '@/components/board/ConfirmDeleteModal.vue'
 import DisplaySettings from '@/components/board/DisplaySettings.vue'
 import LaneSettingsModal from '@/components/board/LaneSettingsModal.vue'
 import NewTicketModal, { type TicketDraft, type TicketDraftSave } from '@/components/board/NewTicketModal.vue'
+import ReleaseDialog from '@/components/board/ReleaseDialog.vue'
 import TicketModal from '@/components/board/TicketModal.vue'
 import LaneContextMenu from '@/components/board/LaneContextMenu.vue'
 import TicketContextMenu from '@/components/board/TicketContextMenu.vue'
@@ -33,7 +34,9 @@ import { selectedSettingsSection, uiDemoPanelOpen } from '@/uiDemo'
 import { project999Api } from '@/services/project999Api'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
+import { RELEASE_LANE_ID } from '@/shared/release'
 import { useMachinesStore } from '@/stores/machines'
+import { useReleaseStore } from '@/stores/release'
 import {
   autoRunUsesWorktrees,
   buildAutoRunLaunch,
@@ -108,6 +111,21 @@ const {
   clearFilterOf
 } = useBoardFilters({ board, laneColumns, laneIsHidden, projectPath, userId: () => store.state.userId })
 
+const releases = useReleaseStore()
+const releaseDialogOpen = ref(false)
+const releaseLane = computed(() => laneColumns.value.find((lane) => lane.id === RELEASE_LANE_ID))
+const releaseLaneTicketCount = computed(
+  () => board.value.tickets.filter((ticket) => ticket.laneId === RELEASE_LANE_ID).length
+)
+watch(
+  [projectPath, () => store.loaded],
+  ([path, loaded]) => {
+    releaseDialogOpen.value = false
+    if (loaded) void releases.load(path).catch(() => undefined)
+  },
+  { immediate: true }
+)
+
 const githubUrl = computed(() => project.value?.githubUrl)
 const pullingIssues = computed(() => Boolean(store.githubLoading[projectPath.value]))
 
@@ -168,6 +186,7 @@ const anyModalOpen = computed(
         ticketDraft.value ||
         laneDraftName.value !== null ||
         autoRunConfirmRequest.value ||
+        releaseDialogOpen.value ||
         ticketPendingDeletion.value ||
         ticketPendingKill.value ||
         lanePendingDeletion.value ||
@@ -364,6 +383,7 @@ const closeModals = () => {
   ticketDraft.value = null
   laneDraftName.value = null
   autoRunConfirmRequest.value = null
+  releaseDialogOpen.value = false
   ticketPendingDeletion.value = null
   ticketPendingKill.value = null
   lanePendingDeletionId.value = null
@@ -825,6 +845,7 @@ const launchTerminalAutoRun = async (
       @open-ticket="openTicketId = $event"
       @open-lane="openLaneId = $event"
       @auto-run="confirmAutoRunForLane"
+      @release="releaseDialogOpen = true"
       @new-ticket="startTicketDraft"
       @new-lane="laneDraftName = ''"
       @toggle-selected="toggleTicketSelected"
@@ -927,6 +948,14 @@ const launchTerminalAutoRun = async (
     :starts-orchestrator-only="autoRunConfirmRequest?.startsOrchestratorOnly"
     @close="autoRunConfirmRequest = null"
     @confirm="confirmAutoRunLane"
+  />
+
+  <ReleaseDialog
+    v-if="releaseDialogOpen && releaseLane"
+    :lane="releaseLane"
+    :project-path="projectPath"
+    :lane-ticket-count="releaseLaneTicketCount"
+    @close="releaseDialogOpen = false"
   />
 
   <LaneSettingsModal

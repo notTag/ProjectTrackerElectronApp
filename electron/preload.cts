@@ -21,6 +21,7 @@ import type {
 import type { IpcChannel, PageFindResult, Project999Bridge } from '../src/shared/bridgeApi.js'
 import type { ReportRequest } from '../src/shared/metricsReport.js'
 import type { ApiKeyProvider } from '../src/shared/apiKeys.js'
+import type { ReleaseRun } from '../src/shared/release.js'
 
 // Copy of src/shared/plainJson.ts: a sandboxed preload can only require('electron').
 const toPlainJson = <T,>(value: T): T => {
@@ -190,5 +191,13 @@ contextBridge.exposeInMainWorld('project999', {
   apiKeyStatuses: () => ipcRenderer.invoke('api-keys:status'),
   setApiKey: (provider: ApiKeyProvider, key: string) => ipcRenderer.invoke('api-keys:set', provider, key),
   clearApiKey: (provider: ApiKeyProvider) => ipcRenderer.invoke('api-keys:clear', provider),
+  releaseStatus: (projectPath: string) => ipcRenderer.invoke('release:status', projectPath),
+  checkRelease: (projectPath: string) => ipcRenderer.invoke('release:check', projectPath),
+  runRelease: (projectPath: string, checkId: string) => ipcRenderer.invoke('release:run', projectPath, checkId),
+  onReleaseProgress: (callback: (run: ReleaseRun) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, run: ReleaseRun) => callback(run)
+    ipcRenderer.on('release:progress', listener)
+    return () => ipcRenderer.removeListener('release:progress', listener)
+  },
   activeSpaceId: () => ipcRenderer.invoke('app:active-space')
 } satisfies Project999Bridge)

@@ -9,10 +9,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { createApiKeyStore, isApiKeyProvider } from './apiKeys.js'
 import { startUpdateCheck } from './autoUpdate.js'
-import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, createIpcHandlers, type CallContext } from './ipcHandlers.js'
+import { resolveGithubToken } from './github.js'
+import { createGithubAssetUpload, createGithubRequest } from './githubRequest.js'
+import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, assertScannedProjectPath, createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { detectModels } from './modelDetection.js'
 import { appVariable } from './legacyNames.js'
 import { watchPageGone } from './pageGone.js'
+import { createReleaseService } from './release.js'
+import { isReleaseCommandRunning, readBuildFile, readPackageJson, runGit, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
 import { readActiveSpaceId } from './spaces.js'
 import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } from './testInstance.js'
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
@@ -242,7 +246,42 @@ const configureApplicationMenu = () => {
   )
 }
 
+const sendToEveryWindow = (channel: string, message?: unknown) => {
+  for (const webContents of windowRepositories.keys()) {
+    if (!webContents.isDestroyed()) webContents.send(channel, message)
+  }
+}
+
+const registerReleaseIpc = () => {
+  const releases = createReleaseService({
+    git: runGit,
+    runCommand: runInLoginShell,
+    readPackageJson,
+    readBuildFile,
+    requestGithub: createGithubRequest(fetch, resolveGithubToken, APP_NAME),
+    uploadAsset: createGithubAssetUpload(fetch, resolveGithubToken, APP_NAME),
+    resolveToken: resolveGithubToken,
+    repository: stateRepository,
+    onProgress: (run) => sendToEveryWindow('release:progress', run),
+    onTicketsMoved: () => sendToEveryWindow('project-state:external-change'),
+    now: Date.now
+  })
+  const trustedProjectPath = (event: Electron.IpcMainInvokeEvent, projectPath: unknown) => {
+    assertTrustedSender(event)
+    if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
+    return assertScannedProjectPath(stateRepository, projectPath)
+  }
+  ipcMain.handle('release:status', (event, projectPath: unknown) => releases.status(trustedProjectPath(event, projectPath)))
+  ipcMain.handle('release:check', (event, projectPath: unknown) => releases.check(trustedProjectPath(event, projectPath)))
+  ipcMain.handle('release:run', (event, projectPath: unknown, checkId: unknown) => {
+    const trustedPath = trustedProjectPath(event, projectPath)
+    if (typeof checkId !== 'string') throw new Error('Invalid release check.')
+    void releases.start(trustedPath, checkId)
+  })
+}
+
 const registerIpc = () => {
+  registerReleaseIpc()
   ipcMain.handle('page-find:search', (event, text: unknown, forward: unknown, newSession: unknown) => {
     assertTrustedSender(event)
     if (typeof text !== 'string' || !text) return
@@ -429,6 +468,14 @@ app.whenReady().then(async () => {
   app.on('activate', async () => {
     if (BrowserWindow.getAllWindows().length === 0) await createWindow()
   })
+})
+
+let hasStoppedReleaseCommands = false
+app.on('will-quit', (event) => {
+  if (hasStoppedReleaseCommands || !isReleaseCommandRunning()) return
+  event.preventDefault()
+  hasStoppedReleaseCommands = true
+  void stopReleaseCommands().then(() => app.quit(), () => app.quit())
 })
 
 app.on('window-all-closed', () => {
