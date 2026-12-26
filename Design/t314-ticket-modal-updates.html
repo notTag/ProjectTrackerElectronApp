@@ -17,7 +17,7 @@
   /* The modal shares the secondary fill, so these need an edge to read as buttons. */
   .ticket-modal-actions-header button.secondary { border: 1px solid var(--color-border); }
   .ticket-modal-actions-header button.secondary:not(:disabled):hover { border-color: var(--color-accent); box-shadow: none; }
-  .ticket-modal-actions-header button.ticket-delete { margin-left: 8px; color: var(--color-destructive); border-color: var(--color-destructive); }
+  .ticket-modal-actions-header button.ticket-delete { margin-right: 8px; color: var(--color-destructive); border-color: var(--color-destructive); }
   .ticket-modal-actions-header button.ticket-delete:not(:disabled):hover {
     border-color: var(--color-destructive);
     background: color-mix(in srgb, var(--color-destructive) 14%, transparent);
@@ -38,7 +38,7 @@
   .modal p.ticket-timestamps { margin: 0; font-size: 0.75rem; }
   /* The panel's 280px floor leaves 230px: tighter text buttons and no extra trash gap keep the actions on one row. */
   .graph-ticket-panel .ticket-modal-actions-header button:not(.icon-button) { padding: 0 10px; }
-  .graph-ticket-panel .ticket-modal-actions-header button.ticket-delete { margin-left: 0; }
+  .graph-ticket-panel .ticket-modal-actions-header button.ticket-delete { margin-right: 0; }
 </style>
 <style>
   /* Mock layout only */
@@ -87,6 +87,7 @@ const fieldsMenu = () => `<div class="filter-popover" role="group" aria-label="S
 const header = ({ graph, menuOpen, running, fullAutoOn, goToTab = true }) => `
   <div class="ticket-modal-header ticket-modal-actions-header">
     <div class="ticket-modal-header-group">
+      ${trashButton()}
       ${graph ? '' : `<button class="icon-button" aria-label="Fullscreen">${EXPAND}</button>`}
       <button class="icon-button" aria-label="Clone ticket">${COPY}</button>
       <div class="filter-menu"><button class="icon-button" aria-label="Ticket fields">${FIELDS}</button>${menuOpen ? fieldsMenu() : ''}</div>
@@ -96,7 +97,6 @@ const header = ({ graph, menuOpen, running, fullAutoOn, goToTab = true }) => `
     <div class="ticket-modal-header-group is-actions">
       <button ${running ? 'disabled' : ''}>${running ? 'Running…' : '▶ Run'}</button>
       ${goToTab ? '<button class="secondary">↗ Go to tab</button>' : ''}
-      ${trashButton()}
     </div>
   </div>`
 

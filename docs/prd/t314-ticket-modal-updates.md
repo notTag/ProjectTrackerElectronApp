@@ -16,8 +16,10 @@ Anyone who opens tickets on the board or in graph view, mostly to run an agent, 
 ### Header
 | Group | Contents, in order |
 |---|---|
-| Left | Fullscreen / Collapse, Clone ticket, Ticket fields, `#N`, Full auto |
-| Right | Run, Go to tab, Delete ticket |
+| Left | Delete ticket, Fullscreen / Collapse, Clone ticket, Ticket fields, `#N`, Full auto |
+| Right | Run, Go to tab |
+
+Delete ticket sits top left (user correction during development; it was first planned at the far right).
 
 - Visibility is unchanged: Fullscreen hidden in graph view, Full auto hidden by its field preference, Go to tab only when `showsGoToTab`.
 - Run keeps its `Running…` label, disabled conditions and tooltips. Go to tab keeps its disabled state and tooltip.
@@ -62,7 +64,7 @@ Cancel, Done and Resume, plus Kill agent and the agent status while a run is liv
 
 ## Acceptance criteria
 - [ ] Left group holds Fullscreen / Collapse, Clone ticket and Ticket fields. The ticket number and Full auto stay in the header
-- [ ] Right group holds Run, Go to tab and Delete ticket, with no copies in the footer
+- [ ] Right group holds Run and Go to tab, Delete ticket sits top left, with no copies in the footer
 - [ ] The trash button matches its neighbors' shape, height and focus ring, in the danger color, with the same accessible name and confirmation
 - [ ] Created and Updated show once, at the bottom, outside collapsible sections, in the current formats. Updated is omitted when unavailable
 - [ ] Visibility rules, disabled and running states, tooltips, keyboard operation and handlers are unchanged
@@ -83,7 +85,7 @@ Mock: `Design/t314-ticket-modal-updates.html` (on the app's real CSS; its "NEW C
 - **Rows:** one at 760px and wider, two at 560px and in the 440px graph panel, three at the 280px panel floor (four there while Run reads `Running…`)
 - **Width correction:** the ticket modal's normal width and resize floor are 760px, not 560px, so one row is the usual case. It only gets narrower in a window under 808px, or when the step zones take room
 - **Go to tab:** 1px `--color-border` outline. Its fill matches the modal, so without one it doesn't read as a button either
-- **Trash:** 40×40 icon button, 18px icon, 1px `--color-destructive` outline, 14% destructive wash on hover. 16px from Go to tab, 8px in the graph panel
+- **Trash:** 40×40 icon button, 18px icon, 1px `--color-destructive` outline, 14% destructive wash on hover. Top left, first in the header, 16px from Fullscreen (8px in the graph panel)
 - **Focus ring:** the browser default, as on its neighbors, in both themes. No new CSS
 - **Fields menu:** `left: 0` isn't enough. The full list is about 650px tall, so a modal with collapsed sections would still cut it off. Use `position: fixed` with CSS anchor positioning (already used by `InfoTip`), opening down and to the right, with its own scroll when the window is short. Anchor the `.filter-menu` wrapper, because `TitleTooltip` overwrites `anchor-name` on the hovered button
 - **Go to tab error:** directly under the header, destructive color

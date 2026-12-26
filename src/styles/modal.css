@@ -37,17 +37,6 @@
   margin-top: 18px;
 }
 
-.modal-actions .ticket-delete {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: auto;
-}
-
-.modal-actions .ticket-delete:has(~ .agent-run-status) {
-  margin-right: 0;
-}
-
 .modal-actions .kill-agent {
   color: var(--color-destructive);
   border-color: var(--color-destructive);

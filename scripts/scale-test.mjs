@@ -217,7 +217,7 @@ const timeSample = (cdp, title) =>
         card.click()
         await waitFor(() => {
           const eyebrow = document.querySelector('.modal.ticket-modal .ticket-modal-header .eyebrow')
-          return eyebrow && eyebrow.textContent.trim().startsWith(number + ' ')
+          return eyebrow && eyebrow.textContent.trim() === number
         }, timeout, 'ticket modal')
         await raf()
         await raf()
