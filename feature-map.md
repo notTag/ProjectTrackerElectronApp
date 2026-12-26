@@ -27,6 +27,7 @@ Features that are present in every view. Sources: `electron/main.ts`, `src/App.v
 - Each window gets its own `StateRepository` connection to the same DB file, closed with the window, so one window's saves reach the others as outside changes (1.8). Find-on-page, folder picker and save-report dialogs attach to the window that asked; agent runs, scan progress and page-gone watchers stay with the window that started them.
 - Clicking the Dock icon reopens a window if every window was closed. On macOS, closing all windows doesn't quit the app.
 - The Dock icon and the About panel icon come from `assets/app-icon.png`.
+- The packaged app icon is `assets/app-icon.icns`, built from that PNG with `sips` and `iconutil` so macOS draws it cleanly at every size. Rebuild it whenever the PNG changes.
 
 ### 1.2 Application menu
 

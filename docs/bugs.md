@@ -24,3 +24,10 @@
 - Fix: removed the guard from `lane-store:add` and from the two buttons. `persist` now strips the IPC prefix. Restore and Get update stay blocked while agents run.
 - Found in review: a workflow write returns a fresh read, and an agent's lane move inside it was adopted without starting the next Full auto lane. `writeWorkflow` and `refresh` now share `adoptFreshState`.
 - Tests: `electron/ipcHandlers.test.ts`, `src/components/SwimlaneStoreSection.test.ts`, `src/stores/projects.test.ts`, `src/stores/agentRuns.test.ts`
+
+## #307 — App icon garbled at small sizes (2026-12-26)
+
+- Symptom: Finder list view showed coloured noise instead of the stopwatch icon for the installed 0.12.0 app.
+- Cause: electron-builder 26.15.2 wrote corrupt 16 px and 32 px entries when converting `assets/app-icon.png` to `.icns`.
+- Fix: electron-builder 26.18.0, and `build.mac.icon` points at a committed `assets/app-icon.icns` built with `sips` and `iconutil`.
+- Check: the packaged smoke test looks at the icon in Finder list view.

@@ -19,7 +19,7 @@ launch() { PROJECT999_USER_DATA="$DATA" "$APP/Contents/MacOS/Project999"; }
 
 ## Checklist
 
-1. Build: `bun run dist`. It must finish without errors and leave a `.dmg` and `.zip` in `dist/`.
+1. Build: `bun run dist`. It must finish without errors and leave a `.dmg` and `.zip` in `dist/`. In Finder list view, `Project999.app` shows the stopwatch icon, not coloured noise.
 2. Launch: quit any running Project999, then run `launch`. The window opens with readable text and no blank screen.
 3. First run: the app asks for a scan directory. Pick a folder that contains a few git projects. They appear in the list with names, package managers and GitHub links.
 4. Edit: change a project's status or notes. Open its board, create a ticket, move it to another lane.
