@@ -49,8 +49,8 @@ export const createLineSplitter = (onLine: (line: string) => void) => {
   }
 }
 
-const releaseEnvironment = (githubToken: string) => {
-  const environment: NodeJS.ProcessEnv = { ...process.env, GH_TOKEN: githubToken }
+const releaseEnvironment = (githubToken: string | undefined) => {
+  const environment: NodeJS.ProcessEnv = { ...process.env, ...(githubToken && { GH_TOKEN: githubToken }) }
   for (const name of APP_ONLY_VARIABLES) delete environment[name]
   return environment
 }
@@ -60,7 +60,7 @@ const runningCommands = new Set<ChildProcess>()
 export const runInLoginShell = (
   projectPath: string,
   command: ReleaseCommand,
-  githubToken: string,
+  githubToken: string | undefined,
   onLine: (line: string) => void
 ) =>
   new Promise<void>((resolve, reject) => {

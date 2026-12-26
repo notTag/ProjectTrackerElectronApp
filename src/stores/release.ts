@@ -37,8 +37,8 @@ export const useReleaseStore = defineStore('release', {
       return project999Api.checkRelease(projectPath)
     },
 
-    async start(projectPath: string) {
-      await project999Api.runRelease(projectPath)
+    async start(projectPath: string, checkId: string) {
+      await project999Api.runRelease(projectPath, checkId)
     }
   }
 })

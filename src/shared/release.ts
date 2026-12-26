@@ -20,6 +20,7 @@ export interface ReleaseTicket {
   number: number
   title: string
   pullRequest?: { url: string; number: number; state: PullRequestState }
+  mergeCommit?: string
   ready: boolean
   reason?: string
   hasOpenQuestions: boolean
@@ -40,6 +41,7 @@ export interface ReleasePlan {
 }
 
 export interface ReleaseCheck extends ReleasePlan {
+  id: string
   blockers: ReleaseProblem[]
 }
 
@@ -169,10 +171,13 @@ export const releaseRunSummary = (run: ReleaseRun, laneName: string): string => 
   return `${moved} ${stayingCount} ${stayingCount === 1 ? 'stays' : 'stay'} in ${laneName}.`
 }
 
-export const runAgainHint = (run: ReleaseRun): string =>
-  run.reached === 'nothing'
-    ? 'Run again to start from step 1.'
-    : "Run again to resume from this step. The version won't be bumped twice."
+export const canRunAgain = (run: ReleaseRun) => run.status === 'failed' && run.reached !== 'moved'
+
+export const runAgainHint = (run: ReleaseRun): string => {
+  if (run.reached === 'moved') return `Look at v${run.version} on GitHub to confirm it. Check again looks for the next release.`
+  if (run.reached === 'nothing') return 'Run again to start from step 1.'
+  return "Run again to resume from this step. The version won't be bumped twice."
+}
 
 export const formatElapsed = (milliseconds: number): string => {
   const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000))

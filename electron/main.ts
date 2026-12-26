@@ -273,7 +273,11 @@ const registerReleaseIpc = () => {
   }
   ipcMain.handle('release:status', (event, projectPath: unknown) => releases.status(trustedProjectPath(event, projectPath)))
   ipcMain.handle('release:check', (event, projectPath: unknown) => releases.check(trustedProjectPath(event, projectPath)))
-  ipcMain.handle('release:run', (event, projectPath: unknown) => void releases.start(trustedProjectPath(event, projectPath)))
+  ipcMain.handle('release:run', (event, projectPath: unknown, checkId: unknown) => {
+    const trustedPath = trustedProjectPath(event, projectPath)
+    if (typeof checkId !== 'string') throw new Error('Invalid release check.')
+    void releases.start(trustedPath, checkId)
+  })
 }
 
 const registerIpc = () => {

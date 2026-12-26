@@ -13,6 +13,7 @@ const PROJECT_PATH = '/code/app'
 const lane = { id: 'in-dev', name: 'In Dev Env', agentPrompt: '', agentFilePath: '' } as SwimLane
 
 const readyCheck: ReleaseCheck = {
+  id: 'check-1',
   position: 'new-batch',
   version: '0.13.0',
   tickets: [
@@ -41,7 +42,7 @@ const failedRun = runAt(3, {
 })
 
 const checkRelease = vi.fn<(projectPath: string) => Promise<ReleaseCheck>>()
-const runRelease = vi.fn<(projectPath: string) => Promise<void>>()
+const runRelease = vi.fn<(projectPath: string, checkId: string) => Promise<void>>()
 let reportProgress: (run: ReleaseRun) => void
 
 const openDialog = async () => {
@@ -114,7 +115,26 @@ describe('ReleaseDialog', () => {
     checkRelease.mockResolvedValue({ ...readyCheck, position: 'resume', stepsAlreadyDone: ['preflight', 'feature-map', 'build'] })
     await buttonNamed(dialog, 'Run again')!.trigger('click')
     await flushPromises()
-    expect(runRelease).toHaveBeenCalledOnce()
+    expect(runRelease).toHaveBeenCalledExactlyOnceWith(PROJECT_PATH, 'check-1')
+  })
+
+  it('starts nothing when closed while Run again is still checking', async () => {
+    reportProgress(failedRun)
+    const dialog = await openDialog()
+    let finishCheck: (check: ReleaseCheck) => void = () => undefined
+    checkRelease.mockReturnValue(new Promise((resolve) => (finishCheck = resolve)))
+    await buttonNamed(dialog, 'Run again')!.trigger('click')
+    dialog.unmount()
+    finishCheck(readyCheck)
+    await flushPromises()
+    expect(runRelease).not.toHaveBeenCalled()
+  })
+
+  it('offers no Run again once the tickets have moved', async () => {
+    reportProgress(runAt(5, { status: 'failed', reached: 'moved', failure: { title: 'Confirm the result failed' } }))
+    const dialog = await openDialog()
+    expect(buttonNames(dialog)).toEqual(['Check again', 'Close'])
+    expect(dialog.text()).toContain('Look at v0.13.0 on GitHub')
   })
 
   it('asks again when Run again would ship another batch', async () => {

@@ -4,6 +4,7 @@ import { ipcErrorMessage } from '@/shared/ipcError'
 import {
   RELEASE_STEP_IDS,
   activeReleaseStep,
+  canRunAgain,
   formatElapsed,
   isSameRelease,
   releaseCheckSummary,
@@ -126,10 +127,11 @@ const runCheck = async () => {
 }
 
 const startRelease = async () => {
+  if (!check.value) return
   callError.value = ''
   isBusy.value = true
   try {
-    await releases.start(props.projectPath)
+    await releases.start(props.projectPath, check.value.id)
     showsRun.value = true
   } catch (error) {
     callError.value = ipcErrorMessage(error)
@@ -138,15 +140,19 @@ const startRelease = async () => {
   }
 }
 
+let isClosed = false
 const runAgain = async () => {
   const stoppedRun = run.value
   await runCheck()
   const nextCheck = check.value
-  if (!stoppedRun || !nextCheck || nextCheck.blockers.length > 0) return
+  if (isClosed || !stoppedRun || !nextCheck || nextCheck.blockers.length > 0) return
   if (isSameRelease(stoppedRun, nextCheck)) await startRelease()
 }
 
-const canCheckAgain = computed(() => !run.value && !isBusy.value && problems.value.length > 0)
+const canCheckAgain = computed(() => {
+  if (run.value) return hasFailed.value && !canRunAgain(run.value)
+  return !isBusy.value && problems.value.length > 0
+})
 const dismissLabel = computed(() => {
   if (isReleased.value) return 'Done'
   return run.value || needsPerson.value ? 'Close' : 'Cancel'
@@ -187,7 +193,10 @@ onMounted(() => {
   scrollOutputToEnd()
   if (!showsRun.value) void runCheck()
 })
-onBeforeUnmount(() => clearInterval(clock))
+onBeforeUnmount(() => {
+  isClosed = true
+  clearInterval(clock)
+})
 </script>
 
 <template>
@@ -274,7 +283,7 @@ onBeforeUnmount(() => clearInterval(clock))
       <div class="modal-actions">
         <button v-if="canCheckAgain" class="secondary" @click="runCheck">Check again</button>
         <button ref="dismissButton" :class="{ secondary: !isReleased }" @click="emit('close')">{{ dismissLabel }}</button>
-        <button v-if="hasFailed" @click="runAgain">Run again</button>
+        <button v-if="run && canRunAgain(run)" @click="runAgain">Run again</button>
         <button
           v-if="showsReleaseButton"
           :disabled="!canRelease"

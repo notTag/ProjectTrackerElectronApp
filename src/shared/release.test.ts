@@ -25,6 +25,7 @@ const ticket = (number: number, extra: Partial<ReleaseTicket> = {}): ReleaseTick
 })
 
 const check = (extra: Partial<ReleaseCheck> = {}): ReleaseCheck => ({
+  id: 'check-1',
   position: 'new-batch',
   version: '0.13.0',
   tickets: [ticket(1), ticket(2, { hasOpenQuestions: true }), ticket(3, { ready: false, reason: 'PR not merged yet' })],

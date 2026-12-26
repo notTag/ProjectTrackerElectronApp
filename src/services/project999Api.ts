@@ -399,8 +399,8 @@ export const project999Api = {
     return bridge().checkRelease!(projectPath)
   },
 
-  runRelease(projectPath: string) {
-    return bridge().runRelease!(projectPath)
+  runRelease(projectPath: string, checkId: string) {
+    return bridge().runRelease!(projectPath, checkId)
   },
 
   onReleaseProgress(callback: (run: ReleaseRun) => void) {

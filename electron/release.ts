@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import type { StateRepository } from './storage/stateRepository.js'
 import type { GithubAssetUpload, GithubRequest } from './githubRequest.js'
 import { findTicketPullRequest } from './ticketPullRequest.js'
@@ -46,6 +48,7 @@ export interface ReleaseTarget {
 }
 
 export interface GithubReleaseAsset {
+  id: number
   name: string
   state: string
 }
@@ -63,7 +66,7 @@ export interface ReleaseDependencies {
   runCommand: (
     projectPath: string,
     command: ReleaseCommand,
-    githubToken: string,
+    githubToken: string | undefined,
     onLine: (line: string) => void
   ) => Promise<void>
   readPackageJson: (projectPath: string) => string | undefined
@@ -189,6 +192,7 @@ const releaseTicketOf = (ticket: Ticket, pullRequest: GithubPullRequest | null, 
     number: ticket.number,
     title: ticket.title,
     pullRequest: status ? { url: status.url, number: status.number, state: status.state } : undefined,
+    mergeCommit: pullRequest?.merge_commit_sha ?? undefined,
     ready: !reason,
     reason,
     hasOpenQuestions: hasOpenQuestions(ticket.description)
@@ -203,6 +207,7 @@ interface TicketWithPullRequest {
 
 interface RepoFacts {
   position: ReleasePosition
+  isPublished: boolean
   currentVersion: string
   tag: string
   releases: GithubRelease[]
@@ -214,6 +219,8 @@ const NO_TOKEN: ReleaseProblem = {
   title: 'No GitHub token found.',
   fix: 'Run gh auth login, or set GITHUB_TOKEN.'
 }
+
+type UnidentifiedCheck = Omit<ReleaseCheck, 'id'>
 
 export const createReleaseService = (dependencies: ReleaseDependencies) => {
   const { git, requestGithub, repository } = dependencies
@@ -267,13 +274,14 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     const commitCount = tagCommit
       ? await git(projectPath, ['rev-list', '--count', `refs/tags/${tag}..${mainRef}`])
       : '0'
+    const isPublished = releases.some((release) => !release.draft && release.tag_name === tag)
     const position = releasePositionOf({
       isTagged: Boolean(tagCommit),
-      isPublished: releases.some((release) => !release.draft && release.tag_name === tag),
+      isPublished,
       hasCommitsAfterTag,
       isUntaggedBump: mainSubject === currentVersion
     })
-    return { position, currentVersion, tag, releases, commitsAfterTag: Number(commitCount) }
+    return { position, isPublished, currentVersion, tag, releases, commitsAfterTag: Number(commitCount) }
   }
 
   const boardOf = (projectPath: string) => repository.getState().boards?.[projectPath] ?? { lanes: [], tickets: [] }
@@ -283,11 +291,18 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
       .tickets.filter((ticket) => ticket.laneId === RELEASE_LANE_ID)
       .sort((first, second) => second.number - first.number)
 
-  const withPullRequest = async (githubUrl: string, ticket: Ticket): Promise<TicketWithPullRequest> => {
+  const mergedElsewhereReason = async (projectPath: string, { base, merge_commit_sha: mergeCommit }: GithubPullRequest) => {
+    if (!base || base.ref === MAIN_BRANCH) return undefined
+    const hasReachedMain = Boolean(mergeCommit) && (await isAncestor(projectPath, mergeCommit!, MAIN_BRANCH))
+    return hasReachedMain ? undefined : `PR merged into ${base.ref}, not ${MAIN_BRANCH}`
+  }
+
+  const withPullRequest = async (projectPath: string, githubUrl: string, ticket: Ticket): Promise<TicketWithPullRequest> => {
     try {
       const { branchName, pullRequestUrl } = ticket
       const pullRequest = await findTicketPullRequest(requestGithub, { githubUrl, branchName, pullRequestUrl })
-      return { ticket, pullRequest, reason: notReadyReason(pullRequest) }
+      const reason = notReadyReason(pullRequest) ?? (await mergedElsewhereReason(projectPath, pullRequest!))
+      return { ticket, pullRequest, reason }
     } catch (error) {
       return { ticket, pullRequest: null, reason: `Could not read its pull request: ${messageOf(error)}` }
     }
@@ -296,7 +311,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   const ticketsWithPullRequests = (projectPath: string) => {
     const { owner, repo } = targetOf(projectPath)
     const githubUrl = `https://github.com/${owner}/${repo}`
-    return Promise.all(laneTicketsOf(projectPath).map((ticket) => withPullRequest(githubUrl, ticket)))
+    return Promise.all(laneTicketsOf(projectPath).map((ticket) => withPullRequest(projectPath, githubUrl, ticket)))
   }
 
   const keepOnlyTagged = (projectPath: string, tag: string, entries: TicketWithPullRequest[]) =>
@@ -319,10 +334,10 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     return files.length > 0 ? { title: TREE_IS_DIRTY, detail: files.join(', ') } : undefined
   }
 
-  const credentialsProblem = async (projectPath: string, token: string): Promise<ReleaseProblem | undefined> => {
+  const credentialsProblem = async (projectPath: string): Promise<ReleaseProblem | undefined> => {
     const lines: string[] = []
     try {
-      await dependencies.runCommand(projectPath, RELEASE_COMMANDS.checkCredentials, token, (line) => lines.push(line))
+      await dependencies.runCommand(projectPath, RELEASE_COMMANDS.checkCredentials, undefined, (line) => lines.push(line))
       return undefined
     } catch (error) {
       const headerIndex = lines.findIndex((line) => line.includes('aborted before building'))
@@ -364,7 +379,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   const presentProblems = (problems: (ReleaseProblem | undefined)[]) =>
     problems.filter((problem): problem is ReleaseProblem => problem !== undefined)
 
-  const checkWithoutToken = async (projectPath: string, releasedLaneName: string): Promise<ReleaseCheck> => ({
+  const checkWithoutToken = async (projectPath: string, releasedLaneName: string): Promise<UnidentifiedCheck> => ({
     position: 'new-batch',
     version: nextMinorVersion(await versionOnMain(projectPath)),
     tickets: laneTicketsOf(projectPath).map((ticket) => releaseTicketOf(ticket, null, 'Needs a GitHub token to check')),
@@ -375,16 +390,15 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
 
   const checkNewBatch = async (
     projectPath: string,
-    token: string,
     facts: RepoFacts,
     entries: TicketWithPullRequest[]
-  ): Promise<ReleaseCheck> => {
+  ): Promise<UnidentifiedCheck> => {
     const tickets = entries.map(({ ticket, pullRequest, reason }) => releaseTicketOf(ticket, pullRequest, reason))
     const hasReadyTicket = tickets.some((ticket) => ticket.ready)
     const hasNothingNew = facts.position === 'stamp-only'
     const [dirtyTree, credentials] = await Promise.all([
       dirtyTreeProblem(projectPath),
-      credentialsProblem(projectPath, token)
+      credentialsProblem(projectPath)
     ])
     const noneReady = hasReadyTicket ? undefined : { title: 'No ticket is ready. Merge a pull request first.' }
     const nothingNew = hasReadyTicket && hasNothingNew ? { title: `main has nothing new since ${facts.tag}.` } : undefined
@@ -400,21 +414,20 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
 
   const checkUnfinishedRelease = async (
     projectPath: string,
-    token: string,
     facts: RepoFacts,
     entries: TicketWithPullRequest[]
-  ): Promise<ReleaseCheck> => {
-    const isPublished = facts.position === 'stamp-only'
+  ): Promise<UnidentifiedCheck> => {
+    const { isPublished } = facts
     const isBuilt = isPublished || hasCompleteDraft(facts.releases, facts.tag)
     const doneThroughStep: ReleaseStepId = isPublished ? 'publish' : isBuilt ? 'build' : 'feature-map'
     const doneStepCount = RELEASE_STEP_IDS.indexOf(doneThroughStep) + 1
     const tickets = entries.map(({ ticket, pullRequest, reason }) => releaseTicketOf(ticket, pullRequest, reason))
     const [dirtyTree, credentials] = await Promise.all([
       isPublished ? undefined : dirtyTreeProblem(projectPath),
-      isBuilt ? undefined : credentialsProblem(projectPath, token)
+      isBuilt ? undefined : credentialsProblem(projectPath)
     ])
     return {
-      position: facts.position,
+      position: isPublished ? 'stamp-only' : 'resume',
       version: facts.currentVersion,
       tickets,
       releasedLaneName: releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID,
@@ -423,12 +436,11 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     }
   }
 
-  const inspect = async (projectPath: string): Promise<ReleaseCheck> => {
+  const inspect = async (projectPath: string): Promise<UnidentifiedCheck> => {
     const token = await dependencies.resolveToken()
     if (!token) return checkWithoutToken(projectPath, releasedLaneNameOf(projectPath) ?? RELEASED_LANE_ID)
 
     const [facts, entries] = await Promise.all([readRepoFacts(projectPath), ticketsWithPullRequests(projectPath)])
-    if (facts.position === 'new-batch') return checkNewBatch(projectPath, token, facts, entries)
     if (facts.position === 'needs-person') {
       return {
         position: 'needs-person',
@@ -442,9 +454,9 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
 
     const taggedEntries = await keepOnlyTagged(projectPath, facts.tag, entries)
     const hasTaggedTicket = taggedEntries.some((entry) => !entry.reason)
-    const isFinishedRelease = facts.position === 'stamp-only' && !hasTaggedTicket
-    if (isFinishedRelease) return checkNewBatch(projectPath, token, facts, entries)
-    return checkUnfinishedRelease(projectPath, token, facts, taggedEntries)
+    const isUnfinishedRelease = facts.position === 'resume' || (facts.isPublished && hasTaggedTicket)
+    if (isUnfinishedRelease) return checkUnfinishedRelease(projectPath, facts, taggedEntries)
+    return checkNewBatch(projectPath, facts, entries)
   }
 
   const isRunning = () => latestRun?.status === 'running'
@@ -456,7 +468,7 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
   const check = async (projectPath: string): Promise<ReleaseCheck> => {
     refuseWhileRunning()
     confirmedChecks.delete(projectPath)
-    const result = await inspect(projectPath)
+    const result = { ...(await inspect(projectPath)), id: randomUUID() }
     confirmedChecks.set(projectPath, result)
     return result
   }
@@ -501,14 +513,28 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     }
   }
 
+  const requireMergedIntoMain = async (run: ReleaseRun) => {
+    const shipping = shippingTickets(run)
+    const isOnMain = await Promise.all(
+      shipping.map(({ mergeCommit }) => mergeCommit !== undefined && isAncestor(run.projectPath, mergeCommit, MAIN_BRANCH))
+    )
+    const missing = shipping.filter((_ticket, index) => !isOnMain[index])
+    if (missing.length === 0) return
+    throw new ReleaseError({
+      title: `The merged pull request is not on ${MAIN_BRANCH} for:`,
+      detail: missing.map((ticket) => `#${ticket.number}`).join(', '),
+      fix: `Merge them into ${MAIN_BRANCH}, or move the tickets out of the lane.`
+    })
+  }
+
   const preflight = async (run: ReleaseRun) => {
     const { projectPath } = run
     throwIfProblem(await dirtyTreeProblem(projectPath))
     await git(projectPath, ['switch', MAIN_BRANCH])
     await git(projectPath, ['pull', '--ff-only'])
-    const token = await requireToken()
+    await requireToken()
     const willBuild = !run.stepsAlreadyDone.includes('build')
-    if (willBuild) throwIfProblem(await credentialsProblem(projectPath, token))
+    if (willBuild) throwIfProblem(await credentialsProblem(projectPath))
 
     const facts = await readRepoFacts(projectPath)
     const isNewBatch = run.position === 'new-batch'
@@ -517,10 +543,11 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     if (!isAsConfirmed) {
       throw new ReleaseError({ title: 'main changed since this release was checked.', fix: 'Check again before releasing.' })
     }
+    await requireMergedIntoMain(run)
   }
 
   const requireFeatureMapEntries = async (run: ReleaseRun) => {
-    const log = await git(run.projectPath, ['log', MAIN_BRANCH, '--format=%s', '--', FEATURE_MAP_FILE])
+    const log = await git(run.projectPath, ['log', MAIN_BRANCH, '--no-merges', '--format=%s', '--', FEATURE_MAP_FILE])
     const missing = ticketsMissingFromFeatureMap(shippingTickets(run), log.split('\n'))
     if (missing.length === 0) return
     throw new ReleaseError({
@@ -559,8 +586,11 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
     if (assetNames.includes(blockmapName)) return
     const blockmap = dependencies.readBuildFile(run.projectPath, blockmapName)
     if (!blockmap) throw new ReleaseError({ title: `dist/${blockmapName} is missing.`, detail: 'The draft needs it for updates.' })
+    const releasesPath = `${repoApiPath(run.projectPath)}/releases`
+    const brokenUpload = mainDraft.assets.find((asset) => asset.name === blockmapName)
+    if (brokenUpload) await requestGithub(`${releasesPath}/assets/${brokenUpload.id}`, undefined, 'DELETE')
     appendOutput(run, `uploading ${blockmapName}`)
-    const assetsPath = `${repoApiPath(run.projectPath)}/releases/${mainDraft.id}/assets`
+    const assetsPath = `${releasesPath}/${mainDraft.id}/assets`
     await dependencies.uploadAsset(assetsPath, blockmapName, blockmap)
   }
 
@@ -652,13 +682,14 @@ export const createReleaseService = (dependencies: ReleaseDependencies) => {
 
   const reachedAtStart = { 'new-batch': 'nothing', resume: 'tagged', 'stamp-only': 'published', 'needs-person': 'nothing' } as const
 
-  const start = (projectPath: string): Promise<void> => {
+  const start = (projectPath: string, checkId: string): Promise<void> => {
     refuseWhileRunning()
     const confirmed = confirmedChecks.get(projectPath)
     if (!confirmed) throw new Error('Check the release before starting it.')
+    if (confirmed.id !== checkId) throw new Error('This release was checked again in another window. Check again before starting it.')
     if (confirmed.blockers.length > 0) throw new Error(confirmed.blockers[0].title)
     confirmedChecks.delete(projectPath)
-    const { blockers: _none, ...plan } = confirmed
+    const { id: _checkId, blockers: _none, ...plan } = confirmed
     const run: ReleaseRun = {
       ...plan,
       projectPath,

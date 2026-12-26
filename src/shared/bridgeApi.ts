@@ -151,7 +151,7 @@ export interface Project999Bridge {
   clearApiKey?(provider: ApiKeyProvider): Promise<ApiKeyStatus[]>
   releaseStatus?(projectPath: string): Promise<ReleaseStatus>
   checkRelease?(projectPath: string): Promise<ReleaseCheck>
-  runRelease?(projectPath: string): Promise<void>
+  runRelease?(projectPath: string, checkId: string): Promise<void>
   onReleaseProgress?(callback: (run: ReleaseRun) => void): () => void
 
   getProjectState(): Promise<Project999State>

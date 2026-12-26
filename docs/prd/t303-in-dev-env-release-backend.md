@@ -19,7 +19,7 @@ An LLM runs the release from `SwimlaneAgentPrompt/In-Dev-Env/AgentOrchestratorPr
 ### 1. Check (read-only)
 Returns one row per ticket in `in-dev` for the project: number, title, PR url and state, `ready`, reason.
 - PR: `pull_request_url`, else looked up by `branch_name`. State is read live from GitHub, not from the stored `pull_request_state`.
-- **Ready** = in `in-dev` and PR merged.
+- **Ready** = in `in-dev` and PR merged into `main`, or into a branch that has since reached `main`.
 - **Needs you** = `## Open questions` in the description is non-empty and not "None". It is shown as a warning and does not change readiness, as in today's prompt.
 - Tickets that are not ready are listed and left out of the batch.
 
@@ -48,8 +48,8 @@ State comes from git and GitHub; nothing extra is stored. With `V` = `package.js
 
 | Found | Do |
 |---|---|
-| Tag `vV` published, commits after the tag | New batch: start at step 1 |
-| Tag `vV` published, `HEAD` is the tag | Step 5 only |
+| Tag `vV` published, tickets in the lane whose merge commit is in the tag | Steps 5–6 only, for those tickets |
+| Tag `vV` published, no such ticket | New batch: start at step 1 |
 | Tag `vV` exists, not published, `HEAD` is the tag | Never bump. No complete draft → `bun run release`. Then `git push --follow-tags`, steps 4–5 |
 | Tag `vV` exists, not published, `main` has moved on | Stop and explain; needs a person |
 
@@ -107,7 +107,7 @@ Stitch generation (project 11619235795664756494) timed out with no screen, so De
 
 ## Implementation notes
 - New `electron/release.ts`: pure decisions (readiness, open-questions parsing, resume state, draft selection) plus a runner with injected command, GitHub and repository functions, as `createGithubRequest` does.
-- IPC: `release:check`, `release:run`, and a progress event. Use the same sender and project-path checks as other handlers. The renderer sends only the project path; the backend picks commands and tickets. Not offered by the web server.
+- IPC: `release:check`, `release:run`, and a progress event. Use the same sender and project-path checks as other handlers. The renderer sends the project path and, to start, the id of the check the user confirmed; the backend picks commands and tickets. Not offered by the web server.
 - Token: `resolveGithubToken` (`electron/github.ts`), passed to children as `GH_TOKEN`. Never log it.
 - `createGithubRequest` only does GET and POST with a 10 s timeout. It needs PATCH, DELETE (204, no body), and an asset upload to `uploads.github.com` with a longer timeout.
 - Environment: an app opened from Finder has no shell `PATH` or exported Apple credentials. Run `mise` / `bun` through the user's login shell with fixed command strings and no interpolated values. Run the credentials check in that same environment. This is a narrow exception to feature-map 4.5 "never through a shell"; record it there.

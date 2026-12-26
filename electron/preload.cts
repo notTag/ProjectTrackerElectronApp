@@ -193,7 +193,7 @@ contextBridge.exposeInMainWorld('project999', {
   clearApiKey: (provider: ApiKeyProvider) => ipcRenderer.invoke('api-keys:clear', provider),
   releaseStatus: (projectPath: string) => ipcRenderer.invoke('release:status', projectPath),
   checkRelease: (projectPath: string) => ipcRenderer.invoke('release:check', projectPath),
-  runRelease: (projectPath: string) => ipcRenderer.invoke('release:run', projectPath),
+  runRelease: (projectPath: string, checkId: string) => ipcRenderer.invoke('release:run', projectPath, checkId),
   onReleaseProgress: (callback: (run: ReleaseRun) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, run: ReleaseRun) => callback(run)
     ipcRenderer.on('release:progress', listener)

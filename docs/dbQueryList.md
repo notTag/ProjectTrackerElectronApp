@@ -3155,3 +3155,28 @@ UPDATE tickets SET title='x' WHERE number=302; -- refused: read-only database
 SELECT agent_run_json FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
 UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c' AND lane_id='in-pr';
 ```
+
+## 2026-12-26 — ticket #303 Merge Request Review (session 5e4546b8)
+```sql
+SELECT lane_id, agent_run_json, updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=303;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT id, closes_ticket FROM swim_lanes WHERE project_path LIKE '%ProjectTracker/electron-app' AND id LIKE 'in-%';
+SELECT * FROM project_paths WHERE path LIKE '%ProjectTracker/electron-app';
+SELECT * FROM project_members WHERE project_path LIKE '%ProjectTracker/electron-app';
+SELECT number,pull_request_url,branch_name FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='in-dev';
+SELECT pull_request_url,lane_id FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
+-- throwaway copy only: a release board with 4 tickets, every other project removed
+.backup '<scratch>/userdata/project999.sqlite'
+INSERT INTO projects(path,name,...) SELECT '<scratch>/projects/release-board','release-board',... FROM projects WHERE path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+INSERT INTO swim_lanes(project_path,...) SELECT '<scratch>/projects/release-board',... FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+UPDATE swim_lanes SET agent_prompt='',orchestrator_prompt='',full_auto=0 WHERE project_path='<scratch>/projects/release-board';
+DELETE FROM projects WHERE path<>'<scratch>/projects/release-board';
+INSERT INTO project_members SELECT '<scratch>/projects/release-board',id,'2026-01-01' FROM users;
+INSERT INTO tickets(id,project_path,lane_id,number,title,description,created_at,updated_at,pull_request_url) VALUES('t<N>','<scratch>/projects/release-board','in-dev',<N>,...);
+SELECT id,lane_id,version,closed_at IS NOT NULL FROM tickets;
+-- live board: after merge
+SELECT agent_run_json FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584' AND lane_id='in-pr';
+PRAGMA integrity_check;
+```

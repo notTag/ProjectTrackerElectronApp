@@ -27,7 +27,7 @@ const REPO_API = '/repos/acme/app'
 const INSTALLERS = ['app-1.1.0-arm64-mac.zip', 'app-1.1.0-arm64.dmg', 'latest-mac.yml']
 const BLOCKMAP = 'app-1.1.0-arm64-mac.zip.blockmap'
 
-const uploaded = (...names: string[]) => names.map((name) => ({ name, state: 'uploaded' }))
+const uploaded = (...names: string[]) => names.map((name, index) => ({ id: index + 1, name, state: 'uploaded' }))
 const releaseWith = (id: number, tag: string, names: string[], draft = true): GithubRelease => ({
   id,
   tag_name: tag,
@@ -114,6 +114,7 @@ describe('release service', { timeout: 30_000 }, () => {
   let commandsRun: ReleaseCommand[]
   let githubWrites: string[]
   let progress: ReleaseRun[]
+  let mergedInto: Record<number, string>
   let failingRequest: string | undefined
   let onTicketsMoved: ReturnType<typeof vi.fn<() => void>>
 
@@ -183,7 +184,8 @@ describe('release service', { timeout: 30_000 }, () => {
         number: pullNumber,
         state: mergeCommit ? 'closed' : 'open',
         merged_at: mergeCommit ? '2026-01-02' : null,
-        merge_commit_sha: mergeCommit
+        merge_commit_sha: mergeCommit,
+        base: { ref: mergedInto[pullNumber] ?? 'main' }
       }
     }
     if (apiPath.startsWith(`${REPO_API}/pulls?`)) return []
@@ -191,6 +193,11 @@ describe('release service', { timeout: 30_000 }, () => {
     const tag = /\/releases\/tags\/(.+)$/.exec(apiPath)?.[1]
     if (tag) return releases.find((release) => !release.draft && release.tag_name === tag)
     const releaseId = Number(/\/releases\/(\d+)$/.exec(apiPath)?.[1])
+    const assetId = Number(/\/releases\/assets\/(\d+)$/.exec(apiPath)?.[1])
+    if (assetId) {
+      for (const release of releases) release.assets = release.assets.filter((asset) => asset.id !== assetId)
+      return undefined
+    }
     if (method === 'DELETE') {
       releases = releases.filter((release) => release.id !== releaseId)
       return undefined
@@ -235,7 +242,7 @@ describe('release service', { timeout: 30_000 }, () => {
 
   const releaseNow = async (service = createService()) => {
     const check = await service.check(projectPath)
-    await service.start(projectPath)
+    await service.start(projectPath, check.id)
     return { check, run: service.status(projectPath).run! }
   }
 
@@ -273,6 +280,7 @@ describe('release service', { timeout: 30_000 }, () => {
     lanes = [{ id: 'in-dev', name: 'In Dev Env' }, { id: 'in-production', name: 'Done' }]
     releases = [releaseWith(90, 'v0.7.0', ['old.zip.blockmap']), releaseWith(91, 'v1.0.0', INSTALLERS, false)]
     mergeCommits = {}
+    mergedInto = {}
     token = TOKEN
     commandFailures = {}
     commandsRun = []
@@ -337,7 +345,7 @@ describe('release service', { timeout: 30_000 }, () => {
     const service = createService()
     const check = await service.check(projectPath)
     expect(check.blockers).toEqual([expect.objectContaining({ detail: 'package.json, new.txt' })])
-    expect(() => service.start(projectPath)).toThrow('uncommitted changes')
+    expect(() => service.start(projectPath, check.id)).toThrow('uncommitted changes')
   })
 
   it('blocks on a missing token, missing credentials, a missing lane and zero ready tickets', async () => {
@@ -368,13 +376,13 @@ describe('release service', { timeout: 30_000 }, () => {
   it('stops before the bump when main cannot fast-forward', async () => {
     mergeTicket(1)
     const service = createService()
-    await service.check(projectPath)
+    const { id } = await service.check(projectPath)
     const otherClone = path.join(root, 'other')
     execFileSync('git', ['clone', path.join(root, 'origin.git'), otherClone], { stdio: 'ignore' })
     configureAuthor(otherClone)
     gitIn(otherClone, 'commit', '--allow-empty', '-m', 'elsewhere')
     gitIn(otherClone, 'push')
-    await service.start(projectPath)
+    await service.start(projectPath, id)
     const run = service.status(projectPath).run!
     expect(failedStepOf(run)).toBe('preflight')
     expect(bumpCount()).toBe(0)
@@ -447,6 +455,72 @@ describe('release service', { timeout: 30_000 }, () => {
     expect(lanesOfTickets()).toEqual(['in-production'])
   })
 
+  it('leaves a ticket out when its pull request was merged into a branch that has not reached main', async () => {
+    mergeTicket(1)
+    mergeTicket(2)
+    mergedInto = { 1: 't9-parent', 2: 't9-parent' }
+    mergeCommits[1] = 'f'.repeat(40)
+    const check = await createService().check(projectPath)
+    expect(check.tickets).toEqual([
+      expect.objectContaining({ number: 2, ready: true }),
+      expect.objectContaining({ number: 1, ready: false, reason: 'PR merged into t9-parent, not main' })
+    ])
+  })
+
+  it('stops before the bump when a merge commit is not on main', async () => {
+    mergeTicket(1)
+    mergeCommits[1] = 'f'.repeat(40)
+    const { run } = await releaseNow()
+    expect(failedStepOf(run)).toBe('preflight')
+    expect(run.failure).toMatchObject({ title: 'The merged pull request is not on main for:', detail: '#1' })
+    expect(bumpCount()).toBe(0)
+  })
+
+  it('does not take the number in a merge commit for a feature map entry', async () => {
+    git('switch', '-c', 'side')
+    commitFile('feature-map.md', 'side', 'docs: feature map for #7')
+    git('switch', 'main')
+    commitFile('feature-map.md', 'main', 'docs: feature map for #8')
+    git('merge', '-X', 'ours', '-m', 'Merge pull request #1 from side', 'side')
+    writeFileSync(path.join(projectPath, 'feature-map.md'), 'both')
+    git('add', 'feature-map.md')
+    git('commit', '--amend', '--no-edit')
+    mergeCommits[1] = git('rev-parse', 'HEAD')
+    tickets.push(ticket(1))
+    const { run } = await releaseNow()
+    expect(failedStepOf(run)).toBe('feature-map')
+  })
+
+  it('replaces a blockmap upload that never finished', async () => {
+    mergeTicket(1)
+    setVersion('1.1.0')
+    addDraft('1.1.0')
+    releases.at(-1)!.assets.push({ id: 77, name: BLOCKMAP, state: 'starter' })
+    const { run } = await releaseNow()
+    expect(run.status).toBe('released')
+    expect(githubWrites).toContain(`DELETE ${REPO_API}/releases/assets/77`)
+    expect(releases.at(-1)!.assets.filter((asset) => asset.name === BLOCKMAP)).toEqual([expect.objectContaining({ state: 'uploaded' })])
+  })
+
+  it('stamps a published batch with its own version even when main has moved on', async () => {
+    mergeTicket(1)
+    setVersion('1.1.0')
+    releases.push(releaseWith(60, 'v1.1.0', INSTALLERS, false))
+    mergeTicket(2)
+    const { check, run } = await releaseNow()
+    expect(check).toMatchObject({ position: 'stamp-only', version: '1.1.0' })
+    expect(run.status).toBe('released')
+    expect(tickets.map(({ laneId, version }) => [laneId, version])).toEqual([['in-production', '1.1.0'], ['in-dev', undefined]])
+  })
+
+  it('refuses to start a check that another window replaced', async () => {
+    mergeTicket(1)
+    const service = createService()
+    const shown = await service.check(projectPath)
+    await service.check(projectPath)
+    expect(() => service.start(projectPath, shown.id)).toThrow('checked again in another window')
+  })
+
   it('needs a person when an unpublished tag has newer commits', async () => {
     setVersion('1.1.0')
     mergeTicket(1)
@@ -454,7 +528,7 @@ describe('release service', { timeout: 30_000 }, () => {
     const check = await service.check(projectPath)
     expect(check).toMatchObject({ position: 'needs-person', version: '1.1.0' })
     expect(check.blockers[0].fix).toContain('1 newer commit.')
-    expect(() => service.start(projectPath)).toThrow('main has moved on')
+    expect(() => service.start(projectPath, check.id)).toThrow('main has moved on')
   })
 
   it('reports a finished release with nothing new as having no ready ticket', async () => {
@@ -467,8 +541,8 @@ describe('release service', { timeout: 30_000 }, () => {
     mergeTicket(1)
     mergeTicket(2)
     const service = createService()
-    await service.check(projectPath)
-    const finished = service.start(projectPath)
+    const { id } = await service.check(projectPath)
+    const finished = service.start(projectPath, id)
     tickets = tickets.map((candidate) => (candidate.number === 2 ? { ...candidate, laneId: 'idea' } : candidate))
     await finished
     const run = service.status(projectPath).run!
@@ -480,10 +554,10 @@ describe('release service', { timeout: 30_000 }, () => {
   it('refuses a start without a check and a second start', async () => {
     mergeTicket(1)
     const service = createService()
-    expect(() => service.start(projectPath)).toThrow('Check the release')
-    await service.check(projectPath)
-    const finished = service.start(projectPath)
-    expect(() => service.start(projectPath)).toThrow('already running')
+    expect(() => service.start(projectPath, 'unknown')).toThrow('Check the release')
+    const { id } = await service.check(projectPath)
+    const finished = service.start(projectPath, id)
+    expect(() => service.start(projectPath, id)).toThrow('already running')
     await expect(service.check(projectPath)).rejects.toThrow('already running')
     await finished
   })
