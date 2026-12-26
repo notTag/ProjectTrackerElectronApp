@@ -3207,3 +3207,17 @@ UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<
 SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #305 Design (session 8977bbab)
+```sql
+PRAGMA table_info(swim_lanes);
+PRAGMA table_info(tickets);
+SELECT * FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT id,lane_id,title,labels_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=305;
+SELECT position,id,name,next_lane_id,full_auto,substr(next_lane_rules_json,1,700) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT id,lane_id,move_to_lane_id,move_on_complete,move_rules,move_rules_passed_lane_id,ready_lane_id,next_lane_rules_json,full_auto,labels_json,checklist_json,images_json,updated_at FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=305;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';
+PRAGMA integrity_check;
+SELECT lane_id,updated_at FROM tickets WHERE id='15e44d1e-968d-45bd-92ee-249325e3a411';
+```
