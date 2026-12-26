@@ -144,6 +144,42 @@ describe('full auto handoff', () => {
     expect(api.autoRunLane).toHaveBeenCalledTimes(1)
   })
 
+  it('starts no agent for a parked ticket whose lane comes back with a published lane', async () => {
+    const lanesReturned = stateWithTicketIn('dev')
+    const board = getBoard(lanesReturned, PROJECT_PATH)
+    const tickets = board.tickets.map((ticket) => ({ ...ticket, fullAuto: true }))
+    const lanesWithoutDev = board.lanes.filter((lane) => lane.id !== 'dev')
+    const store = useProjectsStore()
+    store.state = { ...lanesReturned, boards: { [PROJECT_PATH]: { ...board, lanes: lanesWithoutDev, tickets } } }
+    api.addLaneFromStore.mockResolvedValue({ ...lanesReturned, boards: { [PROJECT_PATH]: { ...board, tickets } } })
+
+    await store.addLaneFromStore(PROJECT_PATH, 'entry')
+    await flushLaunches()
+
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].laneId).toBe('dev')
+    expect(api.autoRunLane).not.toHaveBeenCalled()
+  })
+
+  it('leaves a just completed ticket in its lane when the write switches workflow', async () => {
+    const onWorkflow = (activeWorkflowId: string, done: boolean): Project999State => {
+      const state = stateWithTicketIn('prd')
+      const board = getBoard(state, PROJECT_PATH)
+      const workflows = ['default', 'copy'].map((id) => ({ id, name: id, lanes: board.lanes }))
+      const checklist = [{ id: 'item', text: 'Write it', done }]
+      const tickets = board.tickets.map((ticket) => ({ ...ticket, fullAuto: true, moveToLaneId: 'dev', checklist }))
+      return { ...state, boards: { [PROJECT_PATH]: { ...board, tickets, workflows, activeWorkflowId } } }
+    }
+    const store = useProjectsStore()
+    store.state = onWorkflow('default', false)
+    api.workflowSummaries.mockResolvedValue(getBoard(store.state, PROJECT_PATH).workflows)
+    api.activateWorkflow.mockResolvedValue(onWorkflow('copy', true))
+
+    await store.switchWorkflow(PROJECT_PATH, 'copy')
+
+    expect(getBoard(store.state, PROJECT_PATH).activeWorkflowId).toBe('copy')
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].laneId).toBe('prd')
+  })
+
   it("opens the destination lane's orchestrator, with its additional context, for the handed-off tickets", async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('prd')

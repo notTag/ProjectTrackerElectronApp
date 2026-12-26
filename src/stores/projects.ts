@@ -125,20 +125,28 @@ const resumeParkedHandoffs = (state: Project999State): ProjectHandoffs[] =>
     return handoffs.length > 0 ? [{ projectPath, handoffs }] : []
   })
 
+const hasSameWorkflow = (before: Project999State, after: Project999State, projectPath: string) =>
+  before.boards?.[projectPath]?.activeWorkflowId === after.boards?.[projectPath]?.activeWorkflowId
+
+const storedLaneChanges = (before: Project999State, after: Project999State, projectPath: string): Set<string> => {
+  const ticketsBefore = before.boards?.[projectPath]?.tickets ?? []
+  const ticketsAfter = after.boards?.[projectPath]?.tickets ?? []
+  const laneIdBefore = new Map(ticketsBefore.map((ticket) => [ticket.id, ticket.laneId]))
+  const movedTickets = ticketsAfter.filter((ticket) => laneIdBefore.get(ticket.id) !== ticket.laneId)
+  return new Set(movedTickets.map((ticket) => ticket.id))
+}
+
 // A ticket whose lane differs between what this window last held (or just
 // wrote) and a fresh read was moved by someone else: an agent writing to the
 // DB. Moves made in this window are already in `before`, so they never count.
 const handoffsBetween = (before: Project999State, after: Project999State): ProjectHandoffs[] => {
-  // A workflow swap by another writer reshuffles which tickets sit in real
-  // lanes; that is not a move, so it must not start Full auto lanes.
-  const sameWorkflow = (projectPath: string) =>
-    before.boards?.[projectPath]?.activeWorkflowId === after.boards?.[projectPath]?.activeWorkflowId
   parkOffViewMovesBetween(before, after)
-  const projectPaths = Object.keys(after.boards ?? {}).filter(sameWorkflow)
-  const perProject = projectPaths.map((projectPath) => ({
-    projectPath,
-    handoffs: fullAutoHandoffs(getBoard(before, projectPath), getBoard(after, projectPath))
-  }))
+  const projectPaths = Object.keys(after.boards ?? {}).filter((path) => hasSameWorkflow(before, after, path))
+  const perProject = projectPaths.map((projectPath) => {
+    const movedTicketIds = storedLaneChanges(before, after, projectPath)
+    const handoffs = fullAutoHandoffs(getBoard(before, projectPath), getBoard(after, projectPath))
+    return { projectPath, handoffs: handoffs.filter(({ ticket }) => movedTicketIds.has(ticket.id)) }
+  })
   return perProject.filter((entry) => entry.handoffs.length > 0)
 }
 
@@ -647,7 +655,12 @@ export const useProjectsStore = defineStore('projects', {
           .then(async () => {
             try {
               const writtenState = await send()
-              handoffs = await this.adoptFreshState(writtenState)
+              if (hasSameWorkflow(this.state, writtenState, projectPath)) {
+                handoffs = await this.adoptFreshState(writtenState)
+                return
+              }
+              handoffs = handoffsBetween(this.state, writtenState)
+              this.state = writtenState
             } catch (error) {
               await this.reloadAfterFailedWrite()
               throw error
