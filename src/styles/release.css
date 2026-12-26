@@ -1,0 +1,144 @@
+.lane-release {
+  width: 100%;
+  border: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+
+.lane-release.is-failed {
+  color: var(--color-destructive);
+}
+
+.modal .release-summary {
+  margin: -10px 0 14px;
+  font-size: 0.875rem;
+}
+
+.release-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.release-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-destructive);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-destructive) 14%, var(--color-surface));
+  font-size: 0.875rem;
+}
+
+.modal .release-note p {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.release-note code {
+  max-height: calc(6 * 1.4em);
+  overflow-y: auto;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.release-group {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.release-tickets {
+  max-height: 236px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.release-tickets li {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+
+.release-tickets .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.release-tickets .number {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.release-tickets .reason {
+  grid-column: 2 / -1;
+  font-size: 0.75rem;
+}
+
+.release-tickets a.pull-request-pill {
+  text-decoration: none;
+}
+
+.release-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.release-steps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 0 8px;
+}
+
+.release-steps .mark {
+  color: var(--color-text-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.release-steps :is(.detail, .time) {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.release-steps .detail {
+  grid-column: 2;
+}
+
+.release-steps .time {
+  font-variant-numeric: tabular-nums;
+}
+
+.release-steps .is-current {
+  font-weight: 700;
+}
+
+.release-steps .is-current .detail {
+  font-weight: 400;
+}
+
+.release-steps .is-failed :is(.mark, .name) {
+  color: var(--color-destructive);
+  font-weight: 700;
+}
+
+.release-output {
+  height: calc(6 * 1.4em + 12px);
+  margin: 0 0 12px;
+}

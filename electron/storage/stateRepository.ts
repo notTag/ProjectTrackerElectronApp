@@ -46,6 +46,7 @@ import {
   withoutLaneVisits
 } from '../../src/shared/projectTypes.js'
 import type { CompletedItem } from '../../src/shared/metricsReport.js'
+import { RELEASED_LANE_ID, RELEASE_LANE_ID } from '../../src/shared/release.js'
 import {
   asBool,
   asText,
@@ -606,6 +607,24 @@ export class StateRepository {
     })
     this.spliceBaselineTicket(updated.projectPath, updated.ticket)
     return updated.ticket
+  }
+
+  moveReleasedTickets(projectPath: string, ticketIds: string[], version: string) {
+    const releasedTickets = this.transaction(() => {
+      const updatedAt = new Date().toISOString()
+      const moveTicket = this.db.prepare(
+        'UPDATE tickets SET version = ?, lane_id = ?, updated_at = ? WHERE id = ? AND project_path = ? AND lane_id = ?'
+      )
+      const unmovedIds = ticketIds.filter((id) => {
+        const { changes } = moveTicket.run(version, RELEASED_LANE_ID, updatedAt, id, projectPath, RELEASE_LANE_ID)
+        return Number(changes) !== 1
+      })
+      if (unmovedIds.length > 0) {
+        throw new Error(`${unmovedIds.length} of ${ticketIds.length} tickets left the lane during the release. None were moved.`)
+      }
+      return ticketIds.map((id) => this.readTicket(id))
+    })
+    for (const ticket of releasedTickets) this.spliceBaselineTicket(projectPath, ticket)
   }
 
   deleteTicket(id: string) {

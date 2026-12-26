@@ -15,9 +15,11 @@ import {
   type Ticket
 } from '@/shared/projectTypes'
 import { autoRunStartsHeadless, orchestratorOnlyRunTooltip } from '@/shared/autoRun'
+import { RELEASE_LANE_ID } from '@/shared/release'
 import { useBoardContext } from './boardContext'
 import { isContextMenuKey, keyboardMenuPoint, laneMenuPoint } from './contextMenuTrigger'
 import type { MenuPoint } from './useFloatingMenu'
+import LaneReleaseButton from './LaneReleaseButton.vue'
 import { useLaneDrag } from './useLaneDrag'
 import { useLaneResize } from './useLaneResize'
 import { useTicketDrag } from './useTicketDrag'
@@ -34,6 +36,7 @@ const emit = defineEmits<{
   openTicket: [ticketId: string]
   openLane: [laneId: string]
   autoRun: [lane: SwimLane]
+  release: []
   newTicket: [laneId: string]
   newLane: []
   toggleSelected: [ticketId: string]
@@ -296,6 +299,7 @@ defineExpose({
             ⚙
           </button>
         </header>
+        <LaneReleaseButton v-if="lane.id === RELEASE_LANE_ID" :project-path="projectPath" @open="emit('release')" />
 
         <LaneCardList
           v-slot="{ ticket }"

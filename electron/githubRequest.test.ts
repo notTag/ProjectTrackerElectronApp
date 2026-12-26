@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { GITHUB_UNREACHABLE_MESSAGE } from '../src/shared/projectTypes.js'
-import { createGithubRequest } from './githubRequest.js'
+import { createGithubAssetUpload, createGithubRequest } from './githubRequest.js'
 
 const respondWith = (status: number, body: unknown = {}) =>
   vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }))
@@ -78,5 +78,34 @@ describe('requestGithub success', () => {
     expect(init?.method).toBe('POST')
     expect(init?.body).toBe(JSON.stringify({ query: '{ viewer { login } }' }))
     expect(init?.headers).toMatchObject({ Authorization: 'Bearer tok', 'User-Agent': 'Project Tracker' })
+  })
+})
+
+describe('GitHub release writes', () => {
+  it('PATCHes a body and DELETEs without one, accepting an empty 204', async () => {
+    const patchFetch = respondWith(200, { draft: false })
+    await requestWith(patchFetch, 'tok')('/repos/o/r/releases/1', { draft: false }, 'PATCH')
+    expect(patchFetch.mock.calls[0][1]).toMatchObject({ method: 'PATCH', body: '{"draft":false}' })
+
+    const deleteFetch = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }))
+    await expect(requestWith(deleteFetch, 'tok')('/repos/o/r/releases/1', undefined, 'DELETE')).resolves.toBeUndefined()
+    expect(deleteFetch.mock.calls[0][1]?.method).toBe('DELETE')
+  })
+
+  it('a refused change points at the token scope, not the rate limit', async () => {
+    const request = requestWith(respondWith(403), 'tok')
+    await expect(request('/repos/o/r/releases/1', {}, 'PATCH')).rejects.toThrow('repo scope')
+  })
+
+  it('uploads the bytes to uploads.github.com and names the file when it fails', async () => {
+    const fetchImpl = respondWith(201)
+    const bytes = new Uint8Array([1, 2])
+    await createGithubAssetUpload(fetchImpl, async () => 'tok', 'app')('/repos/o/r/releases/1/assets', 'a b.zip', bytes)
+    const [url, init] = fetchImpl.mock.calls[0]
+    expect(url).toBe('https://uploads.github.com/repos/o/r/releases/1/assets?name=a%20b.zip')
+    expect(init).toMatchObject({ method: 'POST', body: bytes, headers: { Authorization: 'Bearer tok' } })
+
+    const failingUpload = createGithubAssetUpload(respondWith(502), async () => 'tok', 'app')
+    await expect(failingUpload('/repos/o/r/releases/1/assets', 'a.zip', bytes)).rejects.toThrow('Uploading a.zip failed (HTTP 502).')
   })
 })

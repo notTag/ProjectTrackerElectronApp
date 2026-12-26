@@ -2,6 +2,7 @@ import type { ApiKeyProvider } from '@/shared/apiKeys'
 import type { LanePromptFolderStatus } from '@/shared/bridgeApi'
 import type { ReportRequest } from '@/shared/metricsReport'
 import { toPlainJson } from '@/shared/plainJson'
+import type { ReleaseRun } from '@/shared/release'
 import type {
   AgentRetryEvent,
   AutoRunTicketLaunch,
@@ -384,6 +385,26 @@ export const projectTrackerApi = {
 
   fetchTicketPullRequest(githubUrl: string, branchName: string, pullRequestUrl?: string) {
     return bridge().fetchTicketPullRequest(githubUrl, branchName, pullRequestUrl)
+  },
+
+  canRelease() {
+    return Boolean(window.projectTracker?.releaseStatus)
+  },
+
+  releaseStatus(projectPath: string) {
+    return bridge().releaseStatus!(projectPath)
+  },
+
+  checkRelease(projectPath: string) {
+    return bridge().checkRelease!(projectPath)
+  },
+
+  runRelease(projectPath: string) {
+    return bridge().runRelease!(projectPath)
+  },
+
+  onReleaseProgress(callback: (run: ReleaseRun) => void) {
+    return bridge().onReleaseProgress!(callback)
   },
 
   canManageApiKeys() {

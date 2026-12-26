@@ -38,6 +38,7 @@ import type {
 import type { ReportRequest, ReportResult } from './metricsReport.js'
 import type { ApiKeyProvider, ApiKeyStatus } from './apiKeys.js'
 import type { ModelDetection } from './agents.js'
+import type { ReleaseCheck, ReleaseRun, ReleaseStatus } from './release.js'
 
 // Channels both transports carry: Electron IPC (preload.cts) and the local web
 // server (electron/web/server.ts). The handlers for them live in
@@ -148,6 +149,10 @@ export interface ProjectTrackerBridge {
   apiKeyStatuses?(): Promise<ApiKeyStatus[]>
   setApiKey?(provider: ApiKeyProvider, key: string): Promise<ApiKeyStatus[]>
   clearApiKey?(provider: ApiKeyProvider): Promise<ApiKeyStatus[]>
+  releaseStatus?(projectPath: string): Promise<ReleaseStatus>
+  checkRelease?(projectPath: string): Promise<ReleaseCheck>
+  runRelease?(projectPath: string): Promise<void>
+  onReleaseProgress?(callback: (run: ReleaseRun) => void): () => void
 
   getProjectState(): Promise<ProjectTrackerState>
   saveProjectState(state: ProjectTrackerState): Promise<ProjectTrackerState>
