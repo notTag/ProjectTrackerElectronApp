@@ -236,7 +236,7 @@ const draftBinding = (field: DraftField, storedText: string) => ({
 })
 
 const TICKET_FULL_AUTO_EXPLANATION =
-  "Same as a lane's Full auto, but for this ticket in every lane it enters: when an agent moves this ticket on, the next lane's agent starts on it."
+  "When an agent moves this ticket on, the next lane's agent starts on it. Applies in every lane, whatever the lane's own Full auto says."
 
 const editTicketLabels = (ticket: Ticket, value: string) => editTicket(ticket, { labels: parseLabels(value) })
 
@@ -410,7 +410,7 @@ const openTicketLaneMachineLabel = computed(() => {
 })
 const openTicketRunBlocker = computed(() => machines.launchBlocker(projectPath.value, openTicketMachine.value))
 const openTicketNextLaneId = computed(() => effectiveNextLaneId(props.ticket, laneOfTicket(props.ticket)))
-const openTicketIsFullAuto = computed(() => isFullAuto(props.ticket, laneOfTicket(props.ticket)))
+const openTicketIsFullAuto = computed(() => isFullAuto(props.ticket))
 
 const showsActionItems = computed(() => !hidesModalField('checklist') && Boolean(props.ticket.checklist?.length))
 
@@ -587,9 +587,9 @@ defineExpose({
           <p class="eyebrow">#{{ ticket.number }}</p>
           <FullAutoToggle
             v-if="!hidesModalField('fullAuto')"
-            :pressed="Boolean(ticket.fullAuto)"
+            :pressed="openTicketIsFullAuto"
             :explanation="TICKET_FULL_AUTO_EXPLANATION"
-            @toggle="editTicket(ticket, { fullAuto: !ticket.fullAuto })"
+            @toggle="editTicket(ticket, { fullAuto: !openTicketIsFullAuto })"
           />
         </div>
         <div class="ticket-modal-header-group is-actions">

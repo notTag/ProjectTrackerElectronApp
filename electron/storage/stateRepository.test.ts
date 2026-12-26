@@ -165,6 +165,79 @@ describe('StateRepository', () => {
     windowB.close()
   })
 
+  describe('ticket Full auto', () => {
+    const newTicket = (id: string, laneId: string, fullAuto?: boolean) => ({
+      id,
+      laneId,
+      title: id,
+      description: '',
+      createdAt: '2026-01-05T00:00:00.000Z',
+      ...(fullAuto === undefined ? {} : { fullAuto })
+    })
+    const LANE_ON = 'prd'
+    const LANE_OFF = 'idea'
+
+    it.each([
+      [LANE_ON, true],
+      [LANE_OFF, false],
+      [UNASSIGNED_LANE_ID, false],
+      ['lane-without-a-row', false]
+    ])('starts a ticket created in %s with Full auto %s', (laneId, expectedFullAuto) => {
+      const { repository, projectPath } = seededRepository(userDataPath)
+      expect(repository.createTicket(projectPath, newTicket('new', laneId)).fullAuto).toBe(expectedFullAuto)
+    })
+
+    it('copies the lane value on a whole-state save too', () => {
+      const { repository, projectPath } = seededRepository(userDataPath)
+      const state = repository.getState()
+      state.boards![projectPath].tickets.push({ ...newTicket('saved', LANE_ON), number: 3 })
+      const savedTickets = repository.saveState(state).boards![projectPath].tickets
+      expect(savedTickets.find((ticket) => ticket.id === 'saved')?.fullAuto).toBe(true)
+    })
+
+    it('keeps an explicit value that differs from the lane through a move, a lane toggle and a reopen', () => {
+      const { repository, projectPath } = seededRepository(userDataPath)
+      repository.createTicket(projectPath, newTicket('off-in-on', LANE_ON, false))
+      repository.createTicket(projectPath, newTicket('on-in-off', LANE_OFF, true))
+      const reopenedFullAuto = (ticketId: string) =>
+        reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === ticketId)?.fullAuto
+      const expectBothOverridesKept = () => {
+        expect(reopenedFullAuto('off-in-on')).toBe(false)
+        expect(reopenedFullAuto('on-in-off')).toBe(true)
+      }
+      expectBothOverridesKept()
+
+      repository.updateSwimLane(projectPath, LANE_ON, { fullAuto: false })
+      repository.updateSwimLane(projectPath, LANE_ON, { fullAuto: true })
+      expectBothOverridesKept()
+
+      repository.updateTicket('off-in-on', { laneId: LANE_OFF })
+      repository.updateTicket('on-in-off', { laneId: LANE_ON })
+      expectBothOverridesKept()
+    })
+
+    it('gives new tickets the latest lane value and leaves earlier ones alone', () => {
+      const { repository, projectPath } = seededRepository(userDataPath)
+      const beforeToggle = repository.createTicket(projectPath, newTicket('before', LANE_OFF))
+      repository.updateSwimLane(projectPath, LANE_OFF, { fullAuto: true })
+      const afterToggle = repository.createTicket(projectPath, newTicket('after', LANE_OFF))
+      expect([beforeToggle.fullAuto, afterToggle.fullAuto]).toEqual([false, true])
+      const storedBefore = reopenedBoard(userDataPath, projectPath).tickets.find((ticket) => ticket.id === 'before')
+      expect(storedBefore?.fullAuto).toBe(false)
+    })
+
+    it('changes only the toggled ticket', () => {
+      const { repository, projectPath } = seededRepository(userDataPath)
+      repository.createTicket(projectPath, newTicket('toggled', LANE_ON))
+      repository.createTicket(projectPath, newTicket('neighbour', LANE_ON))
+      repository.updateTicket('toggled', { fullAuto: false })
+      const board = reopenedBoard(userDataPath, projectPath)
+      const fullAutoOf = (ticketId: string) => board.tickets.find((ticket) => ticket.id === ticketId)?.fullAuto
+      expect([fullAutoOf('toggled'), fullAutoOf('neighbour')]).toEqual([false, true])
+      expect(board.lanes.find((lane) => lane.id === LANE_ON)?.fullAuto).toBe(true)
+    })
+  })
+
   it('round-trips a board through the normalized tables', () => {
     const repository = new StateRepository(userDataPath)
     const saved = repository.saveState(stateWithBoard())

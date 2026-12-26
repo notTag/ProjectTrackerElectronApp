@@ -925,12 +925,7 @@ export async function reconcileAgentRuns(store: ProjectsStore): Promise<void> {
         return stillRunning ? { ...ticket, agentRun: endRun(seenRun) } : ticket
       })
     }))
-    const pausedNumbers = toInterrupt
-      .filter((ticket) => {
-        const lane = boardLaneById(board, ticket.laneId)
-        return lane !== undefined && isFullAuto(ticket, lane)
-      })
-      .map((ticket) => `#${ticket.number}`)
+    const pausedNumbers = toInterrupt.filter(isFullAuto).map((ticket) => `#${ticket.number}`)
     if (pausedNumbers.length > 0) store.notice = `Full auto paused on ${pausedNumbers.join(', ')}: agent interrupted`
   }
 }

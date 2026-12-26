@@ -89,6 +89,18 @@ describe('Auto Run orchestrator', () => {
     appDefaultPrompt: CURRENT_ORCHESTRATOR_DEFAULT_PROMPT
   })
 
+  it('lists handoff tabs by the ticket value, whatever the lanes say', () => {
+    const promptWith = (ticketFullAuto: boolean, lanesFullAuto: boolean) => {
+      const tickets = [{ ...ticket(12, 'First thing'), fullAuto: ticketFullAuto }]
+      const launches = tickets.map((entry) => buildAutoRunLaunch(entry, inDev, DEFAULT_AGENT, {}, true))
+      const lanes = boardLanes.map((boardLane) => ({ ...boardLane, fullAuto: lanesFullAuto }))
+      return orchestratorPrompt(inDev, launches, { ...context('ghostty'), lanes })
+    }
+    const listedHandoffTab = 'handoff tabs "12-Merge-Request-First thing"'
+    expect(promptWith(false, true)).not.toContain(listedHandoffTab)
+    expect(promptWith(true, false)).toContain(listedHandoffTab)
+  })
+
   describe('Lead orchestrator (#254)', () => {
     const leadContext = {
       projectPath: '/Users/me/work/app',
