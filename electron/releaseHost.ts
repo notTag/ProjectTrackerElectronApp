@@ -12,6 +12,7 @@ const GIT_TIMEOUT_MS = 120_000
 const GIT_MAX_OUTPUT_BYTES = 50 * 1024 * 1024
 const STOP_GRACE_MS = 2_000
 const DEFAULT_SHELL = '/bin/zsh'
+const SHELL_EXIT_NOTICE = 'logout'
 const APP_ONLY_VARIABLES = ['VITE_DEV_SERVER_URL', 'ELECTRON_RUN_AS_NODE', 'NODE_ENV']
 
 export const runGit = (projectPath: string, args: string[]) =>
@@ -73,6 +74,7 @@ export const runInLoginShell = (
     runningCommands.add(child)
     let lastLine = ''
     const rememberLine = (line: string) => {
+      if (line === SHELL_EXIT_NOTICE) return
       lastLine = line
       onLine(line)
     }

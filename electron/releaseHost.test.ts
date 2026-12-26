@@ -35,6 +35,11 @@ describe('runInLoginShell', { timeout: 20_000 }, () => {
     await expect(run).rejects.toThrow('Exit code 3: broken')
   })
 
+  it('ignores the logout notice of the shell', async () => {
+    const run = runInLoginShell(directory, command('echo broken; echo logout >&2; exit 3'), 'abc', () => undefined)
+    await expect(run).rejects.toThrow('Exit code 3: broken')
+  })
+
   it('stops the command and what it started', async () => {
     let childPid = 0
     const run = runInLoginShell(directory, command('sh -c \'echo "pid=$$"; sleep 60; true\''), 'abc', (line) => {
