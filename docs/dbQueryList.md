@@ -3560,3 +3560,56 @@ SELECT path,active_workflow_id FROM projects;
 SELECT id,name,lanes_json FROM workflows WHERE project_path=? ORDER BY position;
 SELECT id FROM swim_lanes WHERE project_path=? AND name=?;
 ```
+
+## 2026-12-26 — Ticket #315 · Idea to PRD
+Live database `~/Library/Application Support/Project999/project999.sqlite`
+
+```sql
+SELECT number, title, lane_id, description, branch_name, worktree_path, full_auto, updated_at FROM tickets WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b';
+SELECT id, name, position, full_auto FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+UPDATE tickets
+SET description='## Context
+The ticket button shows the saved Full auto setting, but automation currently runs when either the lane or the ticket is on. Turning a ticket off in an enabled lane therefore has no effect. Use the creation lane as a one-time default so the button reliably predicts how the next run will behave.
+
+## Acceptance criteria
+- Create a ticket without an explicit Full auto value in an enabled lane and verify its button starts on. Repeat in a disabled lane and verify it starts off. Default to off when the lane has no setting.
+- Save an explicit ticket value even when it differs from the creation lane. Changing the ticket button affects only that ticket.
+- With the lane on and the ticket off, omit Full auto instructions and skip Full auto handoffs. With the lane off and the ticket on, include those instructions and allow otherwise eligible handoffs. When both agree, use their shared value.
+- Use the same saved value for the button, agent prompts, orchestrator decisions and automatic handoffs. Verify both override directions after reopening the app.
+- Moving a ticket or changing lane settings leaves its saved value intact. New tickets use the latest lane default. Honor existing saved values, including off.
+
+## Out of scope
+- Rewriting existing ticket settings or adding a third button state.
+- Changing agent selection, move rules or other prerequisites for automatic runs.',
+    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+    lane_id='prd'
+WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b' AND number=315
+  AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app'
+  AND lane_id='idea' AND updated_at='2026-12-26T21:32:07.771Z'
+RETURNING number, lane_id, branch_name, worktree_path, length(description);
+```
+
+## 2026-12-26 — Ticket #315 · PRD to Design
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `append.md` held the PRD summary, branch/worktree and open questions sections now at the end of the ticket description.
+
+```sql
+SELECT * FROM tickets WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b';
+SELECT id,name,full_auto,next_lane_id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT t.lane_id, l.full_auto, t.full_auto, count(*) FROM tickets t LEFT JOIN swim_lanes l ON l.project_path=t.project_path AND l.id=t.lane_id WHERE t.project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' GROUP BY 1,2,3;
+SELECT number,lane_id,description LIKE '%docs/prd%' , substr(description,-700) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (308,309);
+UPDATE tickets SET move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '59b4a1c8-763c-463b-b5d7-608dfcebeb2b' AND lane_id = 'prd';
+UPDATE tickets SET description = description || CAST(readfile('append.md') AS TEXT), lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '59b4a1c8-763c-463b-b5d7-608dfcebeb2b' AND lane_id = 'prd' RETURNING number, lane_id, typeof(description), length(description);
+PRAGMA integrity_check;
+SELECT number, lane_id, move_to_lane_id, branch_name, worktree_path FROM tickets WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b';
+```
+
+## 2026-12-26 — Ticket #315 · Design to In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `append.md` held the Design section now at the end of the ticket description.
+
+```sql
+SELECT number,lane_id,images_json FROM tickets WHERE images_json LIKE '%Design 1%' AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY number DESC LIMIT 2;
+SELECT lane_id,full_auto,move_to_lane_id,next_lane_rules_json,images_json,updated_at FROM tickets WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b';
+SELECT id,name,full_auto,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+UPDATE tickets SET images_json = json_array('/Users/nicktag/Library/Application Support/Project999/attachments/59b4a1c8-763c-463b-b5d7-608dfcebeb2b/ea49cbc9-e83d-4c97-ac36-ffddca818948/Design 1.png'), description = description || CAST(readfile('append.md') AS TEXT), lane_id = 'in-development', move_to_lane_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '59b4a1c8-763c-463b-b5d7-608dfcebeb2b' AND project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' AND images_json IS NULL RETURNING number, lane_id, images_json, typeof(description);
+PRAGMA integrity_check;
+```
