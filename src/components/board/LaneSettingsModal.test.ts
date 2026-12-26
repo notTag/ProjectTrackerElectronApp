@@ -271,6 +271,25 @@ describe('LaneSettingsModal text held across a workflow switch (#308)', () => {
     expect(editWorkflowLane.mock.calls).toEqual([['default', lane, { currentAgentOrchestratorPrompt: '' }]])
   })
 
+  it('keeps typed text on screen when the saved text changes underneath it', async () => {
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    const element = await typeWithoutBlur(wrapper, '#lane-agent-file')
+    await wrapper.setProps({ lane: { ...lane, agentFilePath: '/generated/AgentPrompt.md' } })
+    expect(element.value).toBe('typed')
+    wrapper.unmount()
+    expect(editWorkflowLane.mock.calls).toEqual([['default', lane, { agentFilePath: 'typed' }]])
+  })
+
+  it('names the active workflow even when its row is missing from the list', async () => {
+    showWorkflow('removed elsewhere')
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    await typeWithoutBlur(wrapper, '#lane-agent-prompt')
+    wrapper.unmount()
+    expect(editWorkflowLane.mock.calls).toEqual([['removed elsewhere', lane, { agentPrompt: 'typed' }]])
+  })
+
   it('saves once on blur', async () => {
     const lane = laneWith(false)
     const wrapper = mountLane(lane)

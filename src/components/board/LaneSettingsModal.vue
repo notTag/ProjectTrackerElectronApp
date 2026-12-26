@@ -15,7 +15,7 @@ import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import {
-  activeWorkflow,
+  activeWorkflowId,
   autoRunUsesWorktrees,
   boardGlobalRules,
   boardLaneById,
@@ -165,7 +165,7 @@ const savedLaneText: Record<LaneTextField, () => string> = {
 }
 const LANE_TEXT_FIELDS = Object.keys(savedLaneText) as LaneTextField[]
 const laneTextDraft = ref<Record<LaneTextField, string>>({ agent: '', orchestrator: '', agentFile: '', orchestratorFile: '' })
-const showSavedLaneText = () => {
+const resetDraftsToSavedText = () => {
   for (const field of LANE_TEXT_FIELDS) laneTextDraft.value[field] = savedLaneText[field]()
 }
 
@@ -178,8 +178,16 @@ const openLaneOrchestratorDiffersFromAppDefault = computed(() => {
   return typedPrompt !== '' && typedPrompt !== appDefaultOrchestratorPrompt.value.trim() && !untouchedAppDefault
 })
 
+type LaneTextPatch = Partial<Omit<SwimLane, 'id'>>
+type HeldLaneEdit = { workflowId: string; lane: SwimLane; patch: LaneTextPatch }
+const heldEdits = reactive<Partial<Record<LaneTextField, HeldLaneEdit>>>({})
+const hasHeldEdits = computed(() => Object.keys(heldEdits).length > 0)
+
+const showSavedTextUnlessTyping = (field: LaneTextField, savedText: string) => {
+  if (!heldEdits[field]) laneTextDraft.value[field] = savedText
+}
 for (const field of LANE_TEXT_FIELDS) {
-  watch(savedLaneText[field], (text) => (laneTextDraft.value[field] = text), { immediate: true })
+  watch(savedLaneText[field], (savedText) => showSavedTextUnlessTyping(field, savedText), { immediate: true })
 }
 watch(
   () => props.lane.id,
@@ -187,11 +195,7 @@ watch(
   { immediate: true }
 )
 
-type LaneTextPatch = Partial<Omit<SwimLane, 'id'>>
-type HeldLaneEdit = { workflowId: string; lane: SwimLane; patch: LaneTextPatch }
-const heldEdits = reactive<Partial<Record<LaneTextField, HeldLaneEdit>>>({})
-const hasHeldEdits = computed(() => Object.keys(heldEdits).length > 0)
-const shownWorkflowId = computed(() => activeWorkflow(board.value).id)
+const shownWorkflowId = computed(() => activeWorkflowId(board.value))
 
 const laneTextPatch: Record<LaneTextField, (text: string) => LaneTextPatch> = {
   agent: (text) => ({ agentPrompt: text }),
@@ -217,9 +221,7 @@ watch([() => props.lane.id, shownWorkflowId], () => {
   laneFieldsMenuOpen.value = false
   laneStoreStatus.value = idleLaneStoreStatus()
   commitHeldEdits()
-  // The source watches only fire on a changed value, so two lanes storing the
-  // same prompt would otherwise hand one lane's typed text to the next.
-  showSavedLaneText()
+  resetDraftsToSavedText()
 })
 onBeforeUnmount(commitHeldEdits)
 

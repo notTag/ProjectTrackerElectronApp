@@ -3419,3 +3419,28 @@ UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr 
 PRAGMA integrity_check;
 SELECT lane_id,move_to_lane_id,pull_request_url,pull_request_state FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
 ```
+
+## 2026-12-26 — ticket #308 Merge Request Review (session b2560ac4)
+```sql
+-- live DB ~/Library/Application Support/Project999/project999.sqlite
+SELECT lane_id, agent_run_json FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+SELECT id,name FROM swim_lanes WHERE project_path='<path>' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('tickets');
+SELECT number,lane_id,title FROM tickets WHERE project_path='<path>' AND (title LIKE '%workflow%' OR title LIKE '%clone%') ORDER BY number DESC LIMIT 20;
+SELECT max(number) FROM tickets WHERE project_path='<path>';
+SELECT sql FROM sqlite_master WHERE name='tickets';
+SELECT pull_request_url,move_to_lane_id,move_on_complete,full_auto,checklist_json FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+.backup '<scratchpad>/db-backup.sqlite'
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,updated_at,labels_json) SELECT '<uuid>','<path>','<backlog lane>',max(number)+1,'<title>',CAST(readfile('<scratchpad>/pattern.md') AS TEXT),'<now>','<now>','["bug"]' FROM tickets WHERE project_path='<path>'; -- #313
+PRAGMA integrity_check;
+SELECT number,lane_id,typeof(description),title FROM tickets WHERE id='<uuid>';
+-- after the merge
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', pull_request_merged_at='<mergedAt>', updated_at='<now>' WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8' AND lane_id='in-pr';
+PRAGMA integrity_check;
+SELECT lane_id,pull_request_state,agent_run_json FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+-- isolated test-app copy only
+SELECT project_path,id,name,length(lanes_json) FROM workflows;
+SELECT path,active_workflow_id FROM projects;
+SELECT id,name,lanes_json FROM workflows WHERE project_path=? ORDER BY position;
+SELECT id FROM swim_lanes WHERE project_path=? AND name=?;
+```

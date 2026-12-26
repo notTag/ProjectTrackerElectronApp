@@ -85,7 +85,7 @@ export const project999Api = {
     return bridge().createLane(projectPath, toPlainJson(lane))
   },
 
-  updateLane(projectPath: string, laneId: string, patch: LanePatch, workflowId?: string): Promise<SwimLane> {
+  updateLane(projectPath: string, laneId: string, patch: LanePatch, workflowId?: string): Promise<SwimLane | null> {
     return bridge().updateLane(projectPath, laneId, toPlainJson(withNullClears(patch)), workflowId)
   },
 

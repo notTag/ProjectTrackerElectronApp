@@ -585,7 +585,7 @@ describe('row-level writes', () => {
       repository.activateWorkflow(projectPath, copyId)
       const copyLaneBefore = ideaLane()
       const written = repository.updateWorkflowLane(projectPath, 'default', 'idea', laneText('A'))
-      expect(written).toMatchObject({ id: 'idea', ...laneText('A') })
+      expect(written).toBeNull()
       expect(ideaLane()).toEqual(copyLaneBefore)
       repository.activateWorkflow(projectPath, 'default')
       expect(ideaLane()).toMatchObject(laneText('A'))
@@ -602,10 +602,11 @@ describe('row-level writes', () => {
     it('saves No status text to an inactive workflow that never configured it', () => {
       const { userDataPath, repository, projectPath, copyId } = setUpCopy()
       repository.activateWorkflow(projectPath, copyId)
+      const freshNoStatusLane = repository.updateSwimLane(projectPath, UNASSIGNED_LANE_ID, { agentPrompt: '' })
       repository.updateWorkflowLane(projectPath, 'default', UNASSIGNED_LANE_ID, { agentPrompt: 'Triage.' })
       repository.activateWorkflow(projectPath, 'default')
       const board = reopenedBoard(userDataPath, projectPath)
-      expect(board.unassignedLane?.agentPrompt).toBe('Triage.')
+      expect(board.unassignedLane).toEqual({ ...freshNoStatusLane, agentPrompt: 'Triage.' })
       expect(board.lanes.map((lane) => lane.id)).not.toContain(UNASSIGNED_LANE_ID)
     })
 

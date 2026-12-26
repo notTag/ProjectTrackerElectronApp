@@ -40,12 +40,26 @@ describe('updateWorkflowLane (#308)', () => {
     const store = useProjectsStore()
     store.state = showing('default')
     api.activateWorkflow.mockResolvedValue(showing('copy'))
+    api.updateLane.mockResolvedValueOnce(null)
     const switching = store.switchWorkflow(PROJECT_PATH, 'copy')
     await Promise.resolve()
     const saving = store.updateWorkflowLane(PROJECT_PATH, 'default', 'prd', { agentPrompt: 'typed' })
     await Promise.all([switching, saving])
     expect(api.updateLane).toHaveBeenCalledWith(PROJECT_PATH, 'prd', { agentPrompt: 'typed' }, 'default')
     expect(store.board(PROJECT_PATH).activeWorkflowId).toBe('copy')
+    expect(promptOf(store)).toBe('Write a PRD.')
+  })
+
+  it.each([
+    ['stored off the board while this window still shows its workflow', 'default', 'copy', null],
+    ['written to the live board while this window shows another workflow', 'copy', 'default', { id: 'prd', agentPrompt: 'typed' }]
+  ])('reloads when the text was %s', async (_case, shownId, liveId, written) => {
+    const store = useProjectsStore()
+    store.state = showing(shownId)
+    api.updateLane.mockResolvedValueOnce(written)
+    api.getProjectState.mockResolvedValueOnce(showing(liveId))
+    expect(await store.updateWorkflowLane(PROJECT_PATH, 'default', 'prd', { agentPrompt: 'typed' })).toBe(true)
+    expect(store.board(PROJECT_PATH).activeWorkflowId).toBe(liveId)
     expect(promptOf(store)).toBe('Write a PRD.')
   })
 

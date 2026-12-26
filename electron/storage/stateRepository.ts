@@ -712,16 +712,15 @@ export class StateRepository {
     return updated
   }
 
-  updateWorkflowLane(projectPath: string, workflowId: string, laneId: string, patch: LaneWritePatch): SwimLane {
-    const { lane, isLive } = this.transaction(() => {
+  updateWorkflowLane(projectPath: string, workflowId: string, laneId: string, patch: LaneWritePatch): SwimLane | null {
+    const liveLane = this.transaction(() => {
       const isLive = workflowId === this.activeWorkflowId(projectPath)
-      const lane = isLive
-        ? this.patchLiveLane(projectPath, laneId, patch)
-        : this.patchStoredLane(projectPath, workflowId, laneId, patch)
-      return { lane, isLive }
+      if (isLive) return this.patchLiveLane(projectPath, laneId, patch)
+      this.patchStoredLane(projectPath, workflowId, laneId, patch)
+      return null
     })
-    if (isLive) this.spliceBaselineLane(projectPath, lane)
-    return lane
+    if (liveLane) this.spliceBaselineLane(projectPath, liveLane)
+    return liveLane
   }
 
   private patchLiveLane(projectPath: string, laneId: string, patch: LaneWritePatch): SwimLane {
@@ -735,7 +734,7 @@ export class StateRepository {
     return this.readLane(projectPath, laneId)
   }
 
-  private patchStoredLane(projectPath: string, workflowId: string, laneId: string, patch: LaneWritePatch): SwimLane {
+  private patchStoredLane(projectPath: string, workflowId: string, laneId: string, patch: LaneWritePatch) {
     const workflow = this.workflowRow(projectPath, workflowId)
     const storedRows = JSON.parse(String(workflow.lanes_json)) as Row[]
     const storedRow = storedRows.find((row) => row.id === laneId)
@@ -745,7 +744,6 @@ export class StateRepository {
     const otherRows = storedRows.filter((row) => row !== storedRow)
     const lanesJson = JSON.stringify([...otherRows, patchedRow].sort(byPositionThenId))
     this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [lanesJson, projectPath, workflowId])
-    return laneFromRow(patchedRow)
   }
 
   private newUnassignedLaneRow(projectPath: string): Row {

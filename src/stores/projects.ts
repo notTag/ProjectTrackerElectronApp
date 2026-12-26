@@ -7,6 +7,7 @@ import * as agentRuns from '@/stores/agentRuns'
 import * as githubSync from '@/stores/githubSync'
 import {
   activeWorkflow,
+  activeWorkflowId,
   boardLaneById,
   type AgentRetryEvent,
   type AutoRunLaunchEntry,
@@ -201,7 +202,7 @@ const withoutStaleLanePositions =(state: Project999State, projectPath: string): 
 const storedBoard = (state: Project999State, projectPath: string): ProjectBoard =>
   state.boards?.[projectPath] ?? { lanes: [], tickets: [] }
 
-type WrittenEntity = Ticket | SwimLane | void
+type WrittenEntity = Ticket | SwimLane | null | void
 
 const sendBoardWrite = (projectPath: string, write: BoardWrite): Promise<WrittenEntity> => {
   switch (write.kind) {
@@ -399,8 +400,10 @@ export const useProjectsStore = defineStore('projects', {
           .then(async () => {
             try {
               const writtenLane = await project999Api.updateLane(projectPath, laneId, patch, workflowId)
-              const isWorkflowShown = activeWorkflow(this.board(projectPath)).id === workflowId
-              if (!isWorkflowShown) return
+              const wroteLiveLane = writtenLane !== null
+              const isWorkflowShown = activeWorkflowId(this.board(projectPath)) === workflowId
+              if (wroteLiveLane !== isWorkflowShown) return await this.showWorkflowSwitchedElsewhere()
+              if (!writtenLane) return
               const board = withWrittenLane(storedBoard(this.state, projectPath), writtenLane)
               this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
             } catch (error) {
@@ -411,6 +414,13 @@ export const useProjectsStore = defineStore('projects', {
         await saveQueue
         return []
       })
+    },
+
+    async showWorkflowSwitchedElsewhere() {
+      const freshState = await project999Api.getProjectState()
+      if (!freshState) return
+      parkOffViewMovesBetween(this.state, freshState)
+      this.state = freshState
     },
 
     async readLeadMarkdownContext(projectPath: string) {
