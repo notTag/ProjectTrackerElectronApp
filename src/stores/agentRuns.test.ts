@@ -108,6 +108,42 @@ describe('full auto handoff', () => {
     expect(api.autoRunLane).toHaveBeenCalledTimes(1)
   })
 
+  it('hands off a ticket an agent moved just before a published lane was added', async () => {
+    const store = useProjectsStore()
+    store.state = stateWithTicketIn('prd')
+    api.addLaneFromStore.mockResolvedValue(stateWithTicketIn('dev'))
+
+    await store.addLaneFromStore(PROJECT_PATH, 'entry')
+    await flushLaunches()
+
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+    const [, , launches] = api.autoRunLane.mock.calls[0]
+    expect(launches[0].command).toContain('Build it.')
+  })
+
+  it('applies the completion move of a checklist finished just before a published lane was added', async () => {
+    const withChecklist = (done: boolean): Project999State => {
+      const state = stateWithTicketIn('prd')
+      const board = getBoard(state, PROJECT_PATH)
+      const tickets = board.tickets.map((ticket) => ({
+        ...ticket,
+        fullAuto: true,
+        moveToLaneId: 'dev',
+        checklist: [{ id: 'item', text: 'Write it', done }]
+      }))
+      return { ...state, boards: { [PROJECT_PATH]: { ...board, tickets } } }
+    }
+    const store = useProjectsStore()
+    store.state = withChecklist(false)
+    api.addLaneFromStore.mockResolvedValue(withChecklist(true))
+
+    await store.addLaneFromStore(PROJECT_PATH, 'entry')
+    await flushLaunches()
+
+    expect(getBoard(store.state, PROJECT_PATH).tickets[0].laneId).toBe('dev')
+    expect(api.autoRunLane).toHaveBeenCalledTimes(1)
+  })
+
   it("opens the destination lane's orchestrator, with its additional context, for the handed-off tickets", async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('prd')

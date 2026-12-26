@@ -640,21 +640,21 @@ export const useProjectsStore = defineStore('projects', {
     // fresh read, which main also took as its diff baseline.
     async writeWorkflow(projectPath: string, send: () => Promise<Project999State>) {
       return this.persist(async () => {
+        let handoffs: ProjectHandoffs[] = []
         await this.writeBoard(projectPath, boardUpdate(projectPath, (board) => board))
         saveQueue = saveQueue
           .catch(() => undefined)
           .then(async () => {
             try {
               const writtenState = await send()
-              parkOffViewMovesBetween(this.state, writtenState)
-              this.state = writtenState
+              handoffs = await this.adoptFreshState(writtenState)
             } catch (error) {
               await this.reloadAfterFailedWrite()
               throw error
             }
           })
         await saveQueue
-        return []
+        return handoffs
       })
     },
 
@@ -795,29 +795,7 @@ export const useProjectsStore = defineStore('projects', {
           const freshState = await project999Api.refreshProjectState()
           if (!freshState) return
           await this.ensureDatabasePath()
-          const previousState = this.state
-          const { state: settledState, moved } = withCompletionMoves(previousState, freshState)
-          // Take the fresh read first: main already diffs against it, so a
-          // failed completion-move write must not leave this window behind.
-          handoffs = handoffsBetween(previousState, freshState)
-          this.state = freshState
-          this.loaded = true
-          if (settledState === freshState) return
-          // ticket:update carries the disarmed Move to along with the new lane.
-          this.state = settledState
-          try {
-            for (const projectPath of Object.keys(settledState.boards ?? {})) {
-              const freshBoard = storedBoard(freshState, projectPath)
-              const settledBoard = storedBoard(settledState, projectPath)
-              if (settledBoard === freshBoard) continue
-              await this.dispatchBoardWrites(projectPath, boardWrites(freshBoard, settledBoard))
-            }
-          } catch (error) {
-            await this.reloadAfterFailedWrite()
-            throw error
-          }
-          handoffs = handoffsBetween(previousState, this.state)
-          this.notice = completionMovesNotice(moved) ?? this.notice
+          handoffs = await this.adoptFreshState(freshState)
         })
       try {
         await saveQueue
@@ -825,6 +803,30 @@ export const useProjectsStore = defineStore('projects', {
         this.error = error instanceof Error ? error.message : String(error)
       }
       void this.startFullAutoHandoffs(handoffs)
+    },
+
+    async adoptFreshState(freshState: Project999State): Promise<ProjectHandoffs[]> {
+      const previousState = this.state
+      const { state: settledState, moved } = withCompletionMoves(previousState, freshState)
+      const outsideHandoffs = handoffsBetween(previousState, freshState)
+      this.state = freshState
+      this.loaded = true
+      if (settledState === freshState) return outsideHandoffs
+      this.state = settledState
+      try {
+        for (const projectPath of Object.keys(settledState.boards ?? {})) {
+          const freshBoard = storedBoard(freshState, projectPath)
+          const settledBoard = storedBoard(settledState, projectPath)
+          if (settledBoard === freshBoard) continue
+          await this.dispatchBoardWrites(projectPath, boardWrites(freshBoard, settledBoard))
+        }
+      } catch (error) {
+        await this.reloadAfterFailedWrite()
+        this.error = ipcErrorMessage(error)
+        return outsideHandoffs
+      }
+      this.notice = completionMovesNotice(moved) ?? this.notice
+      return handoffsBetween(previousState, this.state)
     },
 
     startFullAutoHandoffs(projectHandoffs: ProjectHandoffs[]): Promise<void> {
@@ -881,8 +883,7 @@ export const useProjectsStore = defineStore('projects', {
     // Board edits go out as per-entity writes. `undo` marks an edit that was
     // already applied optimistically: the stored board is the state with it
     // taken back, and that is what the edit is diffed against. Completion
-    // moves and full-auto handoffs come from the locally patched state; only
-    // refresh() looks for moves made elsewhere.
+    // moves and full-auto handoffs come from the locally patched state.
     async writeBoard(
       projectPath: string,
       update: StateUpdate,
