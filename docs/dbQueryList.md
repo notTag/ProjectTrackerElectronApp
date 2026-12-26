@@ -2908,3 +2908,14 @@ PRAGMA integrity_check;
 - `SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=300;` (pre-merge ownership recheck)
 - `.backup '<scratchpad>/db-backup.sqlite'`, `UPDATE tickets SET lane_id='in-dev', updated_at='<now>' WHERE id='38fee721-8040-432e-80f3-3b9e5fa44937' AND lane_id='in-pr';`, `PRAGMA integrity_check;`
 - Moved in-pr (Merge Request Review) → in-dev (In Dev Env)
+
+### #301 — Idea (session 3b88d044)
+- `SELECT * FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
+- `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;` · `.schema tickets`
+- `SELECT number, lane_id, substr(description,1,2500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND length(description)>300 ORDER BY created_at DESC LIMIT 1;` (format sample)
+- `SELECT number, substr(description,1,1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' ORDER BY updated_at DESC LIMIT 1;` (no rows)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/t301-desc.md') AS TEXT), branch_name='t301-running-a-lane', worktree_path='<repo>/.worktrees/t301', updated_at='<now>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='idea';`
+- `PRAGMA integrity_check;` · `SELECT lane_id, length(description), typeof(description) FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
+- `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='idea';` · `PRAGMA integrity_check;`
+- Moved idea (Idea) → prd (Product Requirements Document)
