@@ -562,7 +562,7 @@ const runnableCountByLaneId = computed(
 )
 const autoRunTicketCount = (lane: SwimLane) => runnableCountByLaneId.value.get(lane.id) ?? autoRunSplit(lane).runnable.length
 
-const autoRunConfirmRequest = ref<{ laneId: string; ticketIds?: string[] } | null>(null)
+const autoRunConfirmRequest = ref<{ laneId: string; ticketIds?: string[]; startsOrchestratorOnly: boolean } | null>(null)
 const autoRunConfirmLane = computed(() =>
   laneColumns.value.find((lane) => lane.id === autoRunConfirmRequest.value?.laneId)
 )
@@ -574,9 +574,13 @@ const autoRunConfirmSplit = (lane: SwimLane) => {
   return splitRunnable(requestedTickets, lane.id)
 }
 
+const confirmAutoRunForLane = (lane: SwimLane) => {
+  autoRunConfirmRequest.value = { laneId: lane.id, startsOrchestratorOnly: autoRunTicketCount(lane) === 0 }
+}
+
 const confirmAutoRunForTicket = (ticket: Ticket) => {
   closeModals()
-  autoRunConfirmRequest.value = { laneId: ticket.laneId, ticketIds: [ticket.id] }
+  autoRunConfirmRequest.value = { laneId: ticket.laneId, ticketIds: [ticket.id], startsOrchestratorOnly: false }
 }
 
 const rememberMachines = (lane: SwimLane, picks: AutoRunPicks) => {
@@ -594,17 +598,24 @@ const machineForRun = (ticket: Ticket, picks: AutoRunPicks) => effectiveMachine(
 
 const remoteHostLabel = (machineRef: string) => (isRemoteMachine(machineRef) ? machines.labelOf(machineRef) : undefined)
 
+const watchedTicketsHost = (launchedMachineRefs: string[], picks: AutoRunPicks) => {
+  const watchedMachineRefs = launchedMachineRefs.length > 0 ? launchedMachineRefs : [picks.machine]
+  return ticketMachinesHost(watchedMachineRefs.map(remoteHostLabel))
+}
+
 const confirmAutoRunLane = async (picks: AutoRunChoice) => {
   const lane = autoRunConfirmLane.value
   const split = lane && autoRunConfirmSplit(lane)
+  const startsOrchestratorOnly = autoRunConfirmRequest.value?.startsOrchestratorOnly ?? false
   autoRunConfirmRequest.value = null
   if (!lane || !split) return
   rememberMachines(lane, picks)
   const agent = findAgent(agents.value, picks.agentId)
   const useWorktrees = autoRunUsesWorktrees(lane)
-  const { runnable, skipped } = split
+  const { skipped } = split
+  const runnable = startsOrchestratorOnly ? [] : split.runnable
   const skippedNotice = skippedRunsNotice(skipped, lane.name)
-  if (runnable.length === 0) {
+  if (runnable.length === 0 && !startsOrchestratorOnly) {
     if (skippedNotice) store.notice = skippedNotice
     return
   }
@@ -664,8 +675,8 @@ const headlessOrchestratorContext = async (lane: SwimLane, entries: HeadlessAuto
     store.readLaneMarkdownContext(boardPath, lane, 'orchestrator'),
     store.lanesWithAgentFileText(boardPath, generatedContext.lanes)
   ])
-  const ticketMachineRefs = entries.map(({ machine = LOCAL_MACHINE }) => machine)
-  const ticketHost = ticketMachinesHost(ticketMachineRefs.map(remoteHostLabel))
+  const launchedMachineRefs = entries.map(({ machine = LOCAL_MACHINE }) => machine)
+  const ticketHost = watchedTicketsHost(launchedMachineRefs, picks)
   const placement = { orchestratorHost: remoteHostLabel(picks.orchestratorMachine), ticketHost }
   return { ...generatedContext, placement, additionalContext, lanesWithAgentFileText }
 }
@@ -708,7 +719,7 @@ const launchTerminalAutoRun = async (
   })
   const machineRefs = launches.map(({ launch }) => launch.machine ?? LOCAL_MACHINE)
   const remotePaths = machines.remotePathsFor(boardPath, [...machineRefs, picks.orchestratorMachine])
-  const ticketHost = ticketMachinesHost(machineRefs.map(remoteHostLabel))
+  const ticketHost = watchedTicketsHost(machineRefs, picks)
   const placement = { orchestratorHost, ticketHost }
   const orchestratorContext = { ...generatedContext, placement, additionalContext, lanesWithAgentFileText }
   const leavesThisMac = Boolean(ticketHost || orchestratorHost)
@@ -813,7 +824,7 @@ const launchTerminalAutoRun = async (
       :selected-ticket-ids="selectedTicketIds"
       @open-ticket="openTicketId = $event"
       @open-lane="openLaneId = $event"
-      @auto-run="autoRunConfirmRequest = { laneId: $event.id }"
+      @auto-run="confirmAutoRunForLane"
       @new-ticket="startTicketDraft"
       @new-lane="laneDraftName = ''"
       @toggle-selected="toggleTicketSelected"
@@ -912,7 +923,8 @@ const launchTerminalAutoRun = async (
   <AutoRunConfirmModal
     v-if="autoRunConfirmLane"
     :lane="autoRunConfirmLane"
-    :tickets="autoRunConfirmSplit(autoRunConfirmLane).runnable"
+    :tickets="autoRunConfirmRequest?.startsOrchestratorOnly ? [] : autoRunConfirmSplit(autoRunConfirmLane).runnable"
+    :starts-orchestrator-only="autoRunConfirmRequest?.startsOrchestratorOnly"
     @close="autoRunConfirmRequest = null"
     @confirm="confirmAutoRunLane"
   />

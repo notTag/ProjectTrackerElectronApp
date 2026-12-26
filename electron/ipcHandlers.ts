@@ -60,7 +60,6 @@ import {
 import {
   assertReachable,
   prepareRemoteRun,
-  remoteRepositoryRoot,
   remoteRunDirectory,
   remoteTab,
   sshCommand,
@@ -1062,10 +1061,12 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         leadOrchestrator?: unknown
       }
       if (typeof projectPath !== 'string') throw new Error('Invalid project path.')
-      if (!Array.isArray(tickets) || tickets.length === 0) throw new Error('No tickets to run.')
+      if (!Array.isArray(tickets)) throw new Error('No tickets to run.')
       if (!tickets.every(isAutoRunTicketLaunch)) throw new Error('Invalid Auto Run ticket.')
       const orchestratorLaunch = orchestratorTab(orchestrator)
       const leadOrchestratorLaunch = orchestratorTab(leadOrchestrator)
+      const opensOrchestrator = Boolean(orchestratorLaunch || leadOrchestratorLaunch)
+      if (tickets.length === 0 && !opensOrchestrator) throw new Error('No tickets to run.')
       const orchestratorMachineRef = orchestratorMachine ?? LOCAL_MACHINE
       if (typeof orchestratorMachineRef !== 'string') throw new Error('Invalid Auto Run orchestrator.')
       const isOrchestratorRemote = isRemoteMachine(orchestratorMachineRef)
@@ -1094,11 +1095,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         ? resolveRemoteRun(orchestratorMachineRef, remotePathByMachine[orchestratorMachineRef], settings)
         : undefined
       const orchestratorSharesTicketMachine = remoteMachineRefs.includes(orchestratorMachineRef)
-      const ownOrchestratorRoot =
-        orchestratorRemoteRun && !orchestratorSharesTicketMachine ? await remoteRepositoryRoot(orchestratorRemoteRun) : undefined
+      const readCloneUrl = () => readOriginUrl(normalized)
+      const ownOrchestratorRun =
+        orchestratorRemoteRun && !orchestratorSharesTicketMachine
+          ? await prepareRemoteRun(orchestratorRemoteRun, [], false, readCloneUrl)
+          : undefined
 
       await Promise.all(remoteRuns.map((remoteRun) => assertReachable(remoteRun.machine)))
-      const readCloneUrl = () => readOriginUrl(normalized)
       const remoteRootByRef = new Map<string, string>()
       const runDirectories = tickets.map(() => normalized)
       for (const remoteRun of remoteRuns) {
@@ -1133,7 +1136,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const orchestratorTabs = () => {
         const launches = [orchestratorLaunch, leadOrchestratorLaunch].filter((launch) => launch !== undefined)
         if (!orchestratorRemoteRun) return launches
-        const orchestratorRoot = ownOrchestratorRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
+        const orchestratorRoot = ownOrchestratorRun?.remoteRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
         return launches.map((launch) => remoteTab(launch, orchestratorRemoteRun.machine, orchestratorRoot))
       }
       const allTabs = [...ticketTabs, ...orchestratorTabs()]

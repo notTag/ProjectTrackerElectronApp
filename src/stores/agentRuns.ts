@@ -320,6 +320,12 @@ const orchestratorNoteFor = (liveness: TabLiveness, launchedOnMachine: string): 
   return ` plus an orchestrator tab${launchedOnMachine}`
 }
 
+const orchestratorOnlyNotice = (liveness: TabLiveness, laneName: string, terminalLabel: string, launchedOnMachine: string): string => {
+  if (liveness === 'alive') return `The ${laneName} orchestrator is already open in ${terminalLabel}.`
+  const uncheckedNote = liveness === 'unknown' ? " (couldn't check for an open one)" : ''
+  return `Auto Run opened the orchestrator in ${terminalLabel}${launchedOnMachine}${uncheckedNote}.`
+}
+
 // With worktrees on, each ticket records the branch and worktree it now
 // lives on, so its card and later prompts point at where the work is.
 export async function autoRunLane(
@@ -381,16 +387,20 @@ export async function autoRunLane(
     const leadOrchestratorLaunch = launchesLead ? leadOrchestrator : undefined
     const launchesOnOrchestratorMachine = Boolean(orchestratorLaunch || leadOrchestratorLaunch)
     const launchedOrchestratorMachine = launchesOnOrchestratorMachine ? orchestratorMachine : LOCAL_MACHINE
-    const { runDirectories } = await projectTrackerApi.autoRunLane(
-      path,
-      targetId,
-      ticketLaunches,
-      useWorktrees,
-      orchestratorLaunch,
-      launchedOrchestratorMachine,
-      remotePaths,
-      leadOrchestratorLaunch
-    )
+    const opensOnlyOrchestrators = launches.length === 0 && builtOrchestrator !== undefined
+    const hasNothingToOpen = opensOnlyOrchestrators && !launchesOnOrchestratorMachine
+    const { runDirectories } = hasNothingToOpen
+      ? { runDirectories: [] }
+      : await projectTrackerApi.autoRunLane(
+          path,
+          targetId,
+          ticketLaunches,
+          useWorktrees,
+          orchestratorLaunch,
+          launchedOrchestratorMachine,
+          remotePaths,
+          leadOrchestratorLaunch
+        )
     const tabWord = launches.length === 1 ? 'tab' : 'tabs'
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
     const orchestratorOnMachine = remoteMachinesNote([orchestratorMachine])
@@ -398,6 +408,12 @@ export async function autoRunLane(
     const machineNote = remoteMachinesNote(ticketLaunches.map((launch) => launch.machine ?? LOCAL_MACHINE))
     const leadLaunchNote = launchesLead ? ' Opened a Lead orchestrator tab.' : LEAD_ALREADY_RUNNING_NOTE
     const leadNote = leadOrchestrator ? leadLaunchNote : ''
+    if (opensOnlyOrchestrators) {
+      const laneName = lane?.name ?? laneId
+      const orchestratorNotice = orchestratorOnlyNotice(orchestratorLiveness, laneName, terminalLabel, orchestratorOnMachine)
+      store.notice = `${orchestratorNotice}${leadNote}`
+      return true
+    }
     store.notice = `Auto Run opened ${launches.length} ${tabWord}${orchestratorNote} in ${terminalLabel}${machineNote}${worktreeNote}.${leadNote}`
     const withRunIn = (ticket: Ticket, directory: string): Ticket => {
       const launchedRun = runByTicketId.get(ticket.id)
@@ -479,8 +495,9 @@ export async function autoRunLaneHeadless(
   const laneName = store.board(path).lanes.find((lane) => lane.id === laneId)?.name ?? laneId
   const skippedNotice = skippedRunsNotice(alreadyRunning, laneName)
   const claimsLead = claimLeadLaunch(path, Boolean(leadOrchestrator))
+  const startsOnlyOrchestrators = entries.length === 0 && orchestrator !== undefined
   try {
-    if (startable.length === 0) {
+    if (startable.length === 0 && !startsOnlyOrchestrators) {
       store.notice = skippedNotice
       return false
     }
@@ -510,10 +527,12 @@ export async function autoRunLaneHeadless(
     const worktreeNote = useWorktrees ? ', one worktree each' : ''
     const machineNote = remoteMachinesNote(startable.map(({ machine = LOCAL_MACHINE }) => machine))
     const orchestratorNote = orchestratorStart?.note ?? ''
-    const startedNotice = `Auto Run started ${startable.length} headless ${runWord}${orchestratorNote}${machineNote}${worktreeNote}.`
-    const leadNote = leadStart?.note ?? ''
-    store.notice = joinNotices(`${startedNotice}${leadNote}`, skippedNotice)
-    const failures = [orchestratorStart?.failure, leadStart?.failure].filter(Boolean)
+    const ticketRunsNotice = `Auto Run started ${startable.length} headless ${runWord}${orchestratorNote}${machineNote}${worktreeNote}.`
+    const orchestratorNotice = orchestratorStart ? headlessOrchestratorOnlyNotice(orchestratorStart, laneName) : null
+    const startedNotice = startsOnlyOrchestrators ? orchestratorNotice : ticketRunsNotice
+    const leadNote = leadStart.note.trim()
+    store.notice = joinNotices(startedNotice, leadNote, skippedNotice)
+    const failures = [orchestratorStart?.failure, leadStart.failure].filter(Boolean)
     if (failures.length > 0) store.error = failures.join(' ')
     return true
   } catch (error) {
@@ -567,16 +586,28 @@ export async function startHeadlessOrchestrator(
   return run
 }
 
+interface HeadlessOrchestratorStart {
+  note: string
+  failure?: string
+  wasAlreadyRunning?: boolean
+}
+
+const headlessOrchestratorOnlyNotice = (start: HeadlessOrchestratorStart, laneName: string): string | null => {
+  if (start.failure) return null
+  if (start.wasAlreadyRunning) return `The ${laneName} headless orchestrator is already running.`
+  return 'Auto Run started the headless orchestrator.'
+}
+
 const headlessOrchestratorStart = async (
   store: ProjectsStore,
   path: string,
   laneId: string,
   launch: HeadlessOrchestratorLaunch
-): Promise<{ note: string; failure?: string }> => {
+): Promise<HeadlessOrchestratorStart> => {
   const previousRun = store.headlessOrchestratorRun(path, laneId)
   try {
     const alreadyRunning = await isOrchestratorAlive(path, previousRun)
-    if (alreadyRunning) return { note: ' (handed to the headless orchestrator already running)' }
+    if (alreadyRunning) return { note: ' (handed to the headless orchestrator already running)', wasAlreadyRunning: true }
   } catch (error) {
     return { note: '', failure: `Headless orchestrator not started: could not check the one already on this lane: ${errorText(error)}` }
   }
@@ -590,7 +621,7 @@ const headlessLeadOrchestratorStart = async (
   path: string,
   launch: HeadlessOrchestratorLaunch | undefined,
   claimsLead: boolean
-): Promise<{ note: string; failure?: string }> => {
+): Promise<HeadlessOrchestratorStart> => {
   if (!launch) return { note: '' }
   if (!claimsLead) return { note: LEAD_ALREADY_RUNNING_NOTE }
   try {

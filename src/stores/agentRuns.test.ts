@@ -147,7 +147,7 @@ describe('full auto handoff', () => {
       const store = useProjectsStore()
       store.state = stateWithTicketIn('dev')
       await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false, laneTab, undefined, {}, leadTab)
-      const [, , , , , , , leadOrchestrator] = api.autoRunLane.mock.calls[0]
+      const leadOrchestrator = api.autoRunLane.mock.calls[0]?.[7]
       return { store, leadOrchestrator }
     }
 
@@ -179,6 +179,27 @@ describe('full auto handoff', () => {
       expect(await useProjectsStore().isLeadOrchestratorRunning(PROJECT_PATH)).toBe(true)
     })
 
+    it('opens only the Lead when the lane orchestrator is already open', async () => {
+      api.terminalTabsAlive.mockImplementation(async (_terminalId: string, [title]: string[]) => [title === laneTab.title ? 'alive' : 'gone'])
+
+      const { store, leadOrchestrator } = await runWithLead()
+
+      expect(api.autoRunLane.mock.calls[0][4]).toBeUndefined()
+      expect(leadOrchestrator).toEqual(leadTab)
+      expect(store.notice).toBe('The In Development orchestrator is already open in iTerm2. Opened a Lead orchestrator tab.')
+    })
+
+    it('writes no ticket when only orchestrators open', async () => {
+      api.terminalTabsAlive.mockResolvedValue(['gone'])
+
+      const { store } = await runWithLead()
+
+      expect(api.autoRunLane.mock.calls[0][2]).toEqual([])
+      expect(api.updateTicket).not.toHaveBeenCalled()
+      expect(store.board(PROJECT_PATH).tickets[0].agentRun).toBeUndefined()
+      expect(Object.values(store.autoRunning)).toStrictEqual([false])
+    })
+
     it('opens one Lead when two lanes launch at once', async () => {
       api.terminalTabsAlive.mockResolvedValue(['gone'])
       const store = useProjectsStore()
@@ -197,52 +218,53 @@ describe('full auto handoff', () => {
   describe('in a lane that never polls', () => {
     const orchestratorTab = { title: 'AUTORUN-ORCHESTRATOR-IN-DEVELOPMENT · app#1a5e94', command: 'orchestrate' }
 
-    const handOffToNeverPollingDev = async () => {
+    const runEmptyNeverPollingDev = async () => {
       const neverPolls = stateWithTicketIn('dev')
       const devLane = getBoard(neverPolls, PROJECT_PATH).lanes.find((lane) => lane.id === 'dev')!
       devLane.orchestratorPollActive = false
       const store = useProjectsStore()
       store.state = neverPolls
       await store.autoRunLane(PROJECT_PATH, 'dev', 'iterm2', 'iTerm2', [], false, orchestratorTab)
-      const [, , , , orchestrator] = api.autoRunLane.mock.calls[0]
+      const orchestrator = api.autoRunLane.mock.calls[0]?.[4]
       return { store, orchestrator }
     }
 
-    it("hands tickets to the lane's open orchestrator instead of opening another", async () => {
+    it("launches nothing when the lane's orchestrator is already open", async () => {
       api.terminalTabsAlive.mockResolvedValue(['alive'])
 
-      const { store, orchestrator } = await handOffToNeverPollingDev()
+      const { store, orchestrator } = await runEmptyNeverPollingDev()
 
       expect(api.terminalTabsAlive).toHaveBeenCalledWith('iterm2', [orchestratorTab.title])
       expect(orchestrator).toBeUndefined()
-      expect(store.notice).toBe('Auto Run opened 0 tabs (handed to the lane orchestrator already open) in iTerm2.')
+      expect(api.autoRunLane).not.toHaveBeenCalled()
+      expect(store.notice).toBe('The In Development orchestrator is already open in iTerm2.')
     })
 
     it('opens an orchestrator when the lane has none open', async () => {
       api.terminalTabsAlive.mockResolvedValue(['gone'])
 
-      const { store, orchestrator } = await handOffToNeverPollingDev()
+      const { store, orchestrator } = await runEmptyNeverPollingDev()
 
       expect(orchestrator).toEqual(orchestratorTab)
-      expect(store.notice).toBe('Auto Run opened 0 tabs plus an orchestrator tab in iTerm2.')
+      expect(store.notice).toBe('Auto Run opened the orchestrator in iTerm2.')
     })
 
     it('opens an orchestrator without a warning when the terminal reports its title missing', async () => {
       api.terminalTabsAlive.mockResolvedValue(['unknown'])
 
-      const { store, orchestrator } = await handOffToNeverPollingDev()
+      const { store, orchestrator } = await runEmptyNeverPollingDev()
 
       expect(orchestrator).toEqual(orchestratorTab)
-      expect(store.notice).toBe('Auto Run opened 0 tabs plus an orchestrator tab in iTerm2.')
+      expect(store.notice).toBe('Auto Run opened the orchestrator in iTerm2.')
     })
 
     it('opens an orchestrator and says so when the open-tab check fails', async () => {
       api.terminalTabsAlive.mockRejectedValue(new Error('osascript failed'))
 
-      const { store, orchestrator } = await handOffToNeverPollingDev()
+      const { store, orchestrator } = await runEmptyNeverPollingDev()
 
       expect(orchestrator).toEqual(orchestratorTab)
-      expect(store.notice).toBe("Auto Run opened 0 tabs plus an orchestrator tab (couldn't check for an open one) in iTerm2.")
+      expect(store.notice).toBe("Auto Run opened the orchestrator in iTerm2 (couldn't check for an open one).")
     })
   })
 
@@ -646,6 +668,58 @@ describe('autoRunLaneHeadless', () => {
       expect(store.error).toContain('could not check the one already on this lane: ssh timed out')
       const ticketPrompt = api.runTicketAgent.mock.calls[0][2]
       expect(ticketPrompt).toBe('Build it without waiting.')
+    })
+
+    describe('and no tickets', () => {
+      const runEmptyLane = async (leadLaunch?: typeof orchestratorLaunch) => {
+        const store = useProjectsStore()
+        await store.autoRunLaneHeadless(PROJECT_PATH, 'dev', 'claude-code', 'opus', [], true, orchestratorLaunch, leadLaunch)
+        await flushLaunches()
+        return store
+      }
+
+      beforeEach(() => {
+        useProjectsStore().state = stateWithTicketIn('dev')
+        api.terminalTabsAlive.mockResolvedValue(['gone'])
+      })
+
+      it('starts the orchestrator alone', async () => {
+        api.startBackgroundAgent.mockResolvedValue({ started: true, backgroundId: '8ac806af', output: '' })
+
+        const store = await runEmptyLane()
+
+        expect(api.startBackgroundAgent).toHaveBeenCalledTimes(1)
+        expect(api.prepareTicketWorktrees).not.toHaveBeenCalled()
+        expect(api.runTicketAgent).not.toHaveBeenCalled()
+        expect(api.updateTicket).not.toHaveBeenCalled()
+        expect(store.notice).toBe('Auto Run started the headless orchestrator.')
+      })
+
+      it('reuses a running orchestrator and still starts the Lead', async () => {
+        api.runningBackgroundAgents.mockResolvedValue(['8ac806af'])
+        api.startBackgroundAgent.mockResolvedValue({ started: true, backgroundId: '1ead1ead', output: '' })
+        const runningRecord = { ...orchestratorLaunch, backgroundId: '8ac806af', startedAt: 'then', at: 'then', status: 'running' as const, output: '' }
+        await useProjectsStore().saveHeadlessOrchestratorRun(PROJECT_PATH, 'dev', runningRecord)
+
+        const reusedAlone = await runEmptyLane()
+        expect(api.startBackgroundAgent).not.toHaveBeenCalled()
+        expect(reusedAlone.notice).toBe('The In Development headless orchestrator is already running.')
+
+        const reusedWithLead = await runEmptyLane({ ...orchestratorLaunch, sessionName: 'AUTORUN-LEAD-ORCHESTRATOR' })
+        expect(api.startBackgroundAgent).toHaveBeenCalledTimes(1)
+        expect(reusedWithLead.notice).toBe(
+          'The In Development headless orchestrator is already running. Started a headless Lead orchestrator.'
+        )
+      })
+
+      it('reports a failed start without a success notice', async () => {
+        api.startBackgroundAgent.mockResolvedValue({ started: false, output: 'Workspace not trusted.' })
+
+        const store = await runEmptyLane()
+
+        expect(store.error).toBe('Headless orchestrator did not start: Workspace not trusted.')
+        expect(store.notice).toBeNull()
+      })
     })
 
     it('stops a running orchestrator by its background id and marks it stopped', async () => {

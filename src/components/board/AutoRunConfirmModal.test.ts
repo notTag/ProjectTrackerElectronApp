@@ -249,3 +249,44 @@ describe('AutoRunConfirmModal Lead orchestrator (#254)', () => {
     expect((await emittedPicks(wrapper)).startsLeadOrchestrator).toBe(false)
   })
 })
+
+describe('AutoRunConfirmModal with no tickets to run (#301)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    boardDefaults.value = { agentId: 'claude-code', model: 'opus', terminalId: 'warp' }
+    isLeadOrchestratorRunning.mockResolvedValue(false)
+  })
+
+  const mountEmpty = (startsOrchestratorOnly = true) => mount(AutoRunConfirmModal, { props: { lane, tickets: [], startsOrchestratorOnly } })
+  const runButton = (wrapper: ReturnType<typeof mountEmpty>) => wrapper.findAll('button').find((button) => button.text() === 'Run')!
+
+  it('shows only the orchestrator picks, naming what they inherit', async () => {
+    const wrapper = mountEmpty()
+    const inheritedOptions = wrapper.findAll('.auto-run-column option[value=""]').map((option) => option.text())
+
+    expect(wrapper.find('.auto-run-title').text()).toBe('Start Idea orchestrator')
+    expect(wrapper.find('.is-two-column').exists()).toBe(false)
+    expect(wrapper.findAll('.auto-run-column')).toHaveLength(1)
+    expect(inheritedOptions[0]).toBe('Claude Code (default)')
+    expect(wrapper.text()).toContain('Opens in its own')
+    expect(wrapper.text()).not.toMatch(/ticket agent|worktrees|project directory|--yolo/i)
+    expect(await emittedPicks(wrapper)).toMatchObject({ agentId: 'claude-code', terminalId: 'warp', orchestratorAgentId: '' })
+  })
+
+  it('blocks Run on headless until an orchestrator agent is picked', async () => {
+    const wrapper = mountEmpty()
+    await wrapper.find('select[aria-label="Shell"]').setValue('headless')
+
+    expect(runButton(wrapper).attributes('disabled')).toBeDefined()
+    const hintId = runButton(wrapper).attributes('aria-describedby')
+    expect(wrapper.find(`#${hintId}`).text()).toBe('Pick an orchestrator agent to start.')
+
+    await wrapper.find('.auto-run-column select').setValue('claude-code')
+    expect(runButton(wrapper).attributes('disabled')).toBeUndefined()
+    expect(runButton(wrapper).attributes('aria-describedby')).toBeUndefined()
+  })
+
+  it('offers no orchestrator start when a ticket run loses its tickets while open', () => {
+    expect(mountEmpty(false).find('.auto-run-title').text()).not.toContain('orchestrator')
+  })
+})

@@ -7,11 +7,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSeedState, type MachineSettings, type SwimLane } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { runningAgentsByProject } from './metrics.js'
+import { prepareRemoteRun } from './sshHosts.js'
 import { StateRepository } from './storage/stateRepository.js'
 
 vi.mock('./metrics.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./metrics.js')>()
   return { ...actual, runningAgentsByProject: vi.fn(actual.runningAgentsByProject) }
+})
+
+vi.mock('./sshHosts.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sshHosts.js')>()
+  return { ...actual, prepareRemoteRun: vi.fn(actual.prepareRemoteRun) }
 })
 
 const createdRoots: string[] = []
@@ -720,6 +726,58 @@ describe('orchestrator machine payload (#165)', () => {
     const { call, sourcePath } = setUp()
     const payload = autoRunPayload(sourcePath, { orchestrator: undefined, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
     await expect(call('lane:auto-run', payload)).rejects.toThrow('Invalid Auto Run orchestrator.')
+  })
+})
+
+describe('Auto Run with no tickets (#301)', () => {
+  const laneTab = { command: 'claude watch', title: 'AUTORUN-ORCHESTRATOR-IDEA' }
+  const leadTab = { command: 'claude lead', title: 'AUTORUN-LEAD-ORCHESTRATOR' }
+  const setUpEmptyRun = () => {
+    const { repository, sourcePath } = setUp()
+    const openTabs = vi.fn(async () => undefined)
+    const handlers = createIpcHandlers({
+      homeDirectory: tmpdir(),
+      attachmentsRoot: tmpdir(),
+      startedAt: new Date().toISOString(),
+      databasePath: '',
+      tabExitMarkerDirectory: path.join(tmpdir(), 'pt-ipc-test-tab-exits'),
+      pickDirectory: async () => null,
+      writeClipboard: () => undefined,
+      openPath: async () => '',
+      trashItem: async () => undefined,
+      listSshConfigHosts: () => ['box'],
+      commandRunners: { iterm2: openTabs }
+    })
+    const caller = { repository } as unknown as CallContext
+    const run = (extra: Record<string, unknown>) =>
+      handlers['lane:auto-run']({ projectPath: sourcePath, targetId: 'iterm2', tickets: [], useWorktrees: true, ...extra }, caller)
+    return { run, openTabs, sourcePath }
+  }
+
+  it.each([
+    ['the lane orchestrator', { orchestrator: laneTab }, laneTab],
+    ['the Lead', { leadOrchestrator: leadTab }, leadTab]
+  ])('opens only %s', async (_case, launches, openedTab) => {
+    const { run, openTabs, sourcePath } = setUpEmptyRun()
+    expect(await run(launches)).toEqual({ runDirectories: [] })
+    expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [openedTab])
+  })
+
+  it('prepares the repo on a remote orchestrator machine, so a missing one is cloned', async () => {
+    const { run, openTabs } = setUpEmptyRun()
+    vi.mocked(prepareRemoteRun).mockResolvedValueOnce({ remoteRoot: '/srv/repo', worktreePaths: [] })
+
+    await run({ orchestrator: laneTab, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
+
+    const remote = expect.objectContaining({ path: '/srv/repo' })
+    expect(prepareRemoteRun).toHaveBeenCalledExactlyOnceWith(remote, [], false, expect.any(Function))
+    expect(openTabs).toHaveBeenCalledOnce()
+  })
+
+  it.each([{}, { tickets: undefined, orchestrator: laneTab }])('refuses a run with nothing to open: %j', async (payload) => {
+    const { run, openTabs } = setUpEmptyRun()
+    await expect(run(payload)).rejects.toThrow('No tickets to run.')
+    expect(openTabs).not.toHaveBeenCalled()
   })
 })
 

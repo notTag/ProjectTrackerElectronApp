@@ -15,6 +15,7 @@ import {
   autoRunStartPicks,
   autoRunTerminalFor,
   knownAutoRunDefaults,
+  orchestratorOnlyRunTooltip,
   withAutoRunDefaultAgent,
   type BoardAutoRunDefaults,
   carriedTicketIds,
@@ -345,5 +346,25 @@ describe('withAutoRunDefaultAgent', () => {
   it('keeps the orchestrator model of an orchestrator with its own agent', () => {
     const defaults = { agentId: 'codex', model: 'gpt', orchestratorAgentId: 'claude-code', orchestratorModel: 'opus' }
     expect(withAutoRunDefaultAgent(defaults, '')).toEqual({ orchestratorAgentId: 'claude-code', orchestratorModel: 'opus' })
+  })
+})
+
+describe('orchestratorOnlyRunTooltip', () => {
+  const messageable = { sessionNameArgs: ['--name'], backgroundArgs: ['--bg'], backgroundStopArgs: ['stop'], backgroundListArgs: ['agents'] }
+  const agents = [
+    { id: 'claude-code', name: 'Claude Code', command: 'claude', ...messageable },
+    { id: 'codex', name: 'Codex', command: 'codex' }
+  ] as Agent[]
+  const lane = { id: 'dev', name: 'Dev', agentPrompt: '', agentFilePath: '' } as SwimLane
+  const headless = { terminalId: HEADLESS_AUTO_RUN_ID }
+
+  it.each<[string, BoardAutoRunDefaults, string]>([
+    ['the ticket agent when the orchestrator has none', { agentId: 'codex' }, 'Auto Run — opens the orchestrator in Warp, running Codex'],
+    ['the orchestrator agent', { agentId: 'codex', orchestratorAgentId: 'claude-code' }, 'Auto Run — opens the orchestrator in Warp, running Claude Code'],
+    ['a headless start', { ...headless, orchestratorAgentId: 'claude-code' }, 'Auto Run — starts the headless orchestrator, running Claude Code'],
+    ['a missing headless agent', headless, 'Auto Run — pick an orchestrator agent to start'],
+    ['a headless agent that cannot be messaged', { ...headless, orchestratorAgentId: 'codex' }, 'Auto Run — pick an orchestrator agent to start']
+  ])('names %s', (_case, defaults, tooltip) => {
+    expect(orchestratorOnlyRunTooltip(lane, defaults, agents, 'Warp')).toBe(tooltip)
   })
 })
