@@ -30,7 +30,9 @@ import {
   agentPromptTokenHelp,
   orchestratorPromptTokenHelp,
   plural,
+  promptRules,
   rulesEditRewritesPrompt,
+  rulesToPrompt,
   steppedOrchestratorPoll,
   toggleLaneModalFieldInLane,
   updateLaneInBoard,
@@ -178,7 +180,7 @@ const openLaneOrchestratorDiffersFromAppDefault = computed(() => {
 })
 
 type LaneTextPatch = Partial<Omit<SwimLane, 'id'>>
-type HeldLaneEdit = { projectPath: string; workflowId: string; laneId: string; patch: LaneTextPatch; textBeforeTyping: string }
+type HeldLaneEdit = { projectPath: string; workflowId: string; laneId: string; patch: LaneTextPatch; textBeforeTyping?: string }
 const heldEdits = reactive<Partial<Record<LaneTextField, HeldLaneEdit>>>({})
 const hasHeldEdits = computed(() => Object.keys(heldEdits).length > 0)
 
@@ -204,7 +206,13 @@ const laneTextPatch: Record<LaneTextField, (text: string) => LaneTextPatch> = {
   orchestratorFile: (text) => ({ orchestratorFilePath: text })
 }
 
-const textBeforeTyping = (field: LaneTextField) => heldEdits[field]?.textBeforeTyping ?? savedLaneText[field]()
+const savesInFlight: Record<LaneTextField, number> = { agent: 0, orchestrator: 0, agentFile: 0, orchestratorFile: 0 }
+const textBeforeTyping = (field: LaneTextField): string | undefined => {
+  const held = heldEdits[field]
+  if (held) return held.textBeforeTyping
+  const savedTextIsOutdated = savesInFlight[field] > 0
+  return savedTextIsOutdated ? undefined : savedLaneText[field]()
+}
 
 const holdLaneText = (lane: SwimLane, field: LaneTextField, text: string) => {
   heldEdits[field] = {
@@ -221,12 +229,21 @@ const dropHeldEdit = (field: LaneTextField) => {
   laneTextDraft.value[field] = savedLaneText[field]()
 }
 
+const saveHeldEdit = async (field: LaneTextField, held: HeldLaneEdit) => {
+  savesInFlight[field] += 1
+  try {
+    await store.updateWorkflowLane(held.projectPath, held.workflowId, held.laneId, held.patch)
+  } finally {
+    savesInFlight[field] -= 1
+  }
+}
+
 const commitHeldEdits = () => {
   for (const field of LANE_TEXT_FIELDS) {
     const held = heldEdits[field]
     if (!held) continue
     delete heldEdits[field]
-    void store.updateWorkflowLane(held.projectPath, held.workflowId, held.laneId, held.patch)
+    void saveHeldEdit(field, held)
   }
 }
 
@@ -268,6 +285,13 @@ const onLaneTextInput = (lane: SwimLane, field: LaneTextField, event: Event) => 
   else holdLaneText(lane, field, text)
 }
 
+const onRulesDraft = (lane: SwimLane, kind: LaneMarkdownKind, text: string) => {
+  const promptBeforeTyping = textBeforeTyping(kind)
+  const typingWasUndone = promptBeforeTyping !== undefined && text === rulesToPrompt(promptRules(promptBeforeTyping))
+  if (typingWasUndone) dropHeldEdit(kind)
+  else holdLaneText(lane, kind, text)
+}
+
 const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) => {
   laneTextDraft.value[kind] = text
   holdLaneText(lane, kind, text)
@@ -283,7 +307,7 @@ const rulesEditorHandlers = (kind: LaneMarkdownKind) => {
       if (editorIsStillShown()) saveRulesPrompt(lane, kind, text)
     },
     onDraft: (text: string) => {
-      if (editorIsStillShown()) holdLaneText(lane, kind, text)
+      if (editorIsStillShown()) onRulesDraft(lane, kind, text)
     }
   }
 }

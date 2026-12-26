@@ -312,6 +312,34 @@ describe('LaneSettingsModal text held across a workflow switch (#308)', () => {
     expect(updateWorkflowLane).not.toHaveBeenCalled()
   })
 
+  it('keeps a revert typed while the earlier save is still in flight', async () => {
+    let finishSave = () => undefined as void
+    updateWorkflowLane.mockImplementationOnce(() => new Promise<void>((resolve) => (finishSave = resolve)))
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    const element = await typeWithoutBlur(wrapper, '#lane-agent-file')
+    const field = wrapper.get('#lane-agent-file')
+    await field.trigger('change')
+    element.value = ''
+    await field.trigger('input')
+    finishSave()
+    await wrapper.setProps({ lane: { ...lane, agentFilePath: 'typed' } })
+    await field.trigger('input')
+    await field.trigger('change')
+    expect(updateWorkflowLane.mock.calls.map((call) => call[3])).toEqual([{ agentFilePath: 'typed' }, { agentFilePath: '' }])
+  })
+
+  it('drops a Rules draft that was undone', async () => {
+    lanePromptView.agent = 'rules'
+    const lane = { ...laneWith(false), agentPrompt: 'Free text prompt.' }
+    const wrapper = mountLane(lane)
+    const editor = wrapper.getComponent(PromptRulesEditor)
+    editor.vm.$emit('draft', '- Free text prompt.\n- x')
+    editor.vm.$emit('draft', '- Free text prompt.')
+    wrapper.unmount()
+    expect(updateWorkflowLane).not.toHaveBeenCalled()
+  })
+
   it('saves once on blur', async () => {
     const lane = laneWith(false)
     const wrapper = mountLane(lane)
