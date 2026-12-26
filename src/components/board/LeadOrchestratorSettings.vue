@@ -16,20 +16,29 @@ const { board, projectPath, store } = useBoardContext()
 const savedPrompt = computed(() => leadOrchestratorSavedPrompt(board.value))
 const usesAppDefault = computed(() => !board.value.leadOrchestratorPrompt?.trim())
 const draft = ref(savedPrompt.value)
+let unsavedRulesPrompt: string | null = null
+const holdRulesDraft = (prompt: string) => {
+  unsavedRulesPrompt = prompt
+}
 watch(savedPrompt, (prompt) => {
+  const isOwnSaveLanding = prompt === draft.value
+  if (isOwnSaveLanding) return
+  unsavedRulesPrompt = null
   draft.value = prompt
 })
 
 const isAppDefault = (prompt: string) => !prompt.trim() || prompt.trim() === DEFAULT_LEAD_ORCHESTRATOR_PROMPT
 
 const save = (prompt: string) => {
+  unsavedRulesPrompt = null
   const followsAppDefault = isAppDefault(prompt)
   draft.value = followsAppDefault ? DEFAULT_LEAD_ORCHESTRATOR_PROMPT : prompt
   void store.setLeadOrchestratorPrompt(projectPath.value, followsAppDefault ? '' : prompt)
 }
 
 const commitDraft = () => {
-  if (draft.value !== savedPrompt.value) save(draft.value)
+  const unsavedPrompt = unsavedRulesPrompt ?? draft.value
+  if (unsavedPrompt !== savedPrompt.value) save(unsavedPrompt)
 }
 
 onBeforeUnmount(commitDraft)
@@ -53,7 +62,7 @@ onBeforeUnmount(commitDraft)
         label="Lead orchestrator prompt"
         :offers-global-rules="false"
         @save="save"
-        @draft="draft = $event"
+        @draft="holdRulesDraft"
       />
       <textarea
         v-else
