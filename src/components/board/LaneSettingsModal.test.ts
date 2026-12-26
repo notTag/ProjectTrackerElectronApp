@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { shallowMount } from '@vue/test-utils'
+import { flushPromises, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
-import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
+import { orchestratorPromptContext, UNASSIGNED_LANE_ID, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
 import { lanePromptView } from '@/modalWidth'
 import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import LaneSettingsModal from './LaneSettingsModal.vue'
@@ -14,6 +14,8 @@ const editLane = vi.fn()
 const updateWorkflowLane = vi.fn()
 const shownProjectPath = ref('/project')
 const saveDefaultOrchestratorPrompt = vi.fn(async () => true)
+const publishLane = vi.fn(async () => true)
+const getLaneUpdate = vi.fn(async () => true)
 const APP_DEFAULT = 'App default {{tickets}} {{ticket_numbers}}'
 const emptyBoard = { lanes: [], tickets: [] }
 const shownBoard = ref<ProjectBoard>(emptyBoard)
@@ -22,7 +24,7 @@ const preferences = ref({ hiddenLaneModalFields: [] as string[], hiddenLaneModal
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { projectPath: '/project' } }) }))
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
-    store: new Proxy({ saveDefaultOrchestratorPrompt, updateWorkflowLane }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }),
+    store: new Proxy({ getLaneUpdate, publishLane, saveDefaultOrchestratorPrompt, updateWorkflowLane }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }),
     projectPath: shownProjectPath,
     board: shownBoard,
     agents: computed(() => []),
@@ -39,8 +41,8 @@ vi.mock('./boardContext', () => ({
 
 const laneWith = (fullAuto: boolean): SwimLane => ({ id: 'build', name: 'Build', position: 0, agentPrompt: '', agentFilePath: '', fullAuto }) as SwimLane
 
-const mountLane = (lane: SwimLane) =>
-  shallowMount(LaneSettingsModal, { props: { lane, neighbours: NO_NEIGHBOURS }, global: { stubs: { FullAutoToggle: false } } })
+const mountLane = (lane: SwimLane, attachTo?: HTMLElement) =>
+  shallowMount(LaneSettingsModal, { attachTo, props: { lane, neighbours: NO_NEIGHBOURS }, global: { stubs: { FullAutoToggle: false } } })
 
 describe('LaneSettingsModal Full auto', () => {
   beforeEach(() => {
@@ -82,6 +84,62 @@ describe('LaneSettingsModal Full auto', () => {
 
   it('no longer has the body checkbox', () => {
     expect(mountLane(laneWith(true)).find('#lane-full-auto-label').exists()).toBe(false)
+  })
+})
+
+describe('LaneSettingsModal header actions', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    shownBoard.value = emptyBoard
+  })
+
+  const headerButtonLabels = (lane: SwimLane) =>
+    mountLane(lane).findAll('.ticket-modal-header .lane-modal-actions button').map((button) => button.text())
+
+  it('renders Delete lane first and Done last inside the header, with no footer', () => {
+    expect(headerButtonLabels(laneWith(false))).toEqual(['Delete lane', 'Publish', 'Done'])
+    expect(mountLane(laneWith(false)).find('.modal-actions').exists()).toBe(false)
+  })
+
+  it('shows the hint and only Done on the No status lane', () => {
+    const unassignedLane = { ...laneWith(false), id: UNASSIGNED_LANE_ID }
+    expect(headerButtonLabels(unassignedLane)).toEqual(['Done'])
+    expect(mountLane(unassignedLane).get('.ticket-modal-header .lane-modal-status').text()).toContain('This column always exists')
+  })
+
+  it('focuses the ✓ so Escape cancels Get update without reaching the modal', async () => {
+    const pendingLink = { storeEntryId: 'entry', publishedAt: '', updatePending: true }
+    shownBoard.value = { ...emptyBoard, laneStoreLinks: { build: pendingLink } }
+    const modal = mountLane(laneWith(false), document.body)
+    await modal.get('[aria-label="Get update for Build"]').trigger('click')
+    const confirm = modal.get('[aria-label="Confirm get update for Build"]')
+    expect(document.activeElement).toBe(confirm.element)
+    await confirm.trigger('keydown', { key: 'Escape' })
+    expect(modal.find('[aria-label="Get update for Build"]').exists()).toBe(true)
+    modal.unmount()
+  })
+
+  it('confirms Get update only on a deliberate click', async () => {
+    const pendingLink = { storeEntryId: 'entry', publishedAt: '', updatePending: true }
+    shownBoard.value = { ...emptyBoard, laneStoreLinks: { build: pendingLink } }
+    const modal = mountLane(laneWith(false))
+    await modal.get('[aria-label="Get update for Build"]').trigger('click')
+    const confirm = modal.get('[aria-label="Confirm get update for Build"]')
+    const heldEnter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true })
+    confirm.element.dispatchEvent(heldEnter)
+    expect(heldEnter.defaultPrevented).toBe(true)
+    await confirm.trigger('click', { detail: 2 })
+    expect(getLaneUpdate).not.toHaveBeenCalled()
+    await confirm.trigger('click', { detail: 1 })
+    expect(getLaneUpdate).toHaveBeenCalledOnce()
+  })
+
+  it('shows the status line only once there is a store message', async () => {
+    const modal = mountLane(laneWith(false))
+    expect(modal.find('.lane-modal-status').exists()).toBe(false)
+    await modal.get('[aria-label="Publish Build"]').trigger('click')
+    await flushPromises()
+    expect(modal.find('.ticket-modal-header .lane-modal-status').exists()).toBe(true)
   })
 })
 
