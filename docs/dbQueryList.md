@@ -3611,6 +3611,7 @@ SELECT number,lane_id,images_json FROM tickets WHERE images_json LIKE '%Design 1
 SELECT lane_id,full_auto,move_to_lane_id,next_lane_rules_json,images_json,updated_at FROM tickets WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b';
 SELECT id,name,full_auto,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
 UPDATE tickets SET images_json = json_array('/Users/nicktag/Library/Application Support/Project999/attachments/59b4a1c8-763c-463b-b5d7-608dfcebeb2b/ea49cbc9-e83d-4c97-ac36-ffddca818948/Design 1.png'), description = description || CAST(readfile('append.md') AS TEXT), lane_id = 'in-development', move_to_lane_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '59b4a1c8-763c-463b-b5d7-608dfcebeb2b' AND project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00' AND images_json IS NULL RETURNING number, lane_id, images_json, typeof(description);
+```
 
 ## 2026-12-26 — ticket #310 Idea (session c8578033)
 ```sql
@@ -3723,4 +3724,25 @@ SELECT lane_id,full_auto,move_to_lane_id,checklist_json,next_lane_rules_json,bra
 UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/347', pull_request_state='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b' AND lane_id='in-development';
 SELECT number,lane_id,move_to_lane_id,full_auto,pull_request_url FROM tickets WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b';
 PRAGMA integrity_check;
+```
+
+## 2026-12-26 — Ticket #315 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b';
+PRAGMA table_info(tickets);
+SELECT id,name,closes_ticket FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', pull_request_merged_at='<mergedAt>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+SELECT project_path,id,name,full_auto,next_lane_id FROM swim_lanes WHERE project_path LIKE '%/test-board' ORDER BY position;
+SELECT title,lane_id,full_auto,ready_lane_id,checklist_json,agent_run_json FROM tickets WHERE project_path LIKE '%/test-board' ORDER BY number;
+UPDATE swim_lanes SET next_lane_id='in-production' WHERE project_path LIKE '%/test-board' AND id IN ('prd','in-qa');
+UPDATE tickets SET checklist_json='[{"text":"a","done":false}]' WHERE project_path LIKE '%/test-board';
+UPDATE tickets SET checklist_json='[{"text":"a","done":true}]' WHERE project_path LIKE '%/test-board' AND (title LIKE 'A %' OR title LIKE 'Q %');
 ```

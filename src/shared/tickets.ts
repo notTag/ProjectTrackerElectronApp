@@ -42,7 +42,6 @@ export interface SwimLane {
   // Each Auto Run ticket gets its own git worktree and branch off freshly
   // fetched main. Absent (lanes saved before it existed) means on.
   autoRunWorktrees?: boolean
-  // Starting Full auto value for tickets created in this lane. Absent means off.
   fullAuto?: boolean
   // A ticket entering this lane counts as closed in the metrics panel. Absent means no.
   closesTicket?: boolean
@@ -171,7 +170,6 @@ export interface Ticket {
   // re-pulling issues updates nothing and duplicates nothing.
   externalId?: string
   externalUrl?: string
-  // Alone decides Full auto for this ticket. Absent on a new ticket means take the creation lane's value.
   fullAuto?: boolean
   // Any further http(s) links: design docs, threads, related issues. Absent means none.
   externalLinks?: string[]
