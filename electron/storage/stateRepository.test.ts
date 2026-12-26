@@ -554,6 +554,74 @@ describe('row-level writes', () => {
     expect(lanes.map((lane) => [lane.id, lane.name])).toEqual([['qa', 'QA'], ['idea', 'Ideas']])
   })
 
+  describe('lane text saved per workflow (#308)', () => {
+    const laneText = (label: string) => ({
+      agentPrompt: `${label} agent`,
+      currentAgentOrchestratorPrompt: `${label} orchestrator`,
+      agentFilePath: `/${label}/agent.md`,
+      orchestratorFilePath: `/${label}/orchestrator.md`
+    })
+    const setUpCopy = () => {
+      const userDataPath = freshUserDataPath()
+      const { repository, projectPath } = seededRepository(userDataPath)
+      const copyId = workflowIdNamed(repository.cloneWorkflow(projectPath, 'Copy'), projectPath, 'Copy')
+      const ideaLane = () => reopenedBoard(userDataPath, projectPath).lanes.find((lane) => lane.id === 'idea')
+      return { userDataPath, repository, projectPath, copyId, ideaLane }
+    }
+
+    it("keeps each workflow's saved text across A → B → A → B", () => {
+      const { repository, projectPath, copyId, ideaLane } = setUpCopy()
+      repository.updateSwimLane(projectPath, 'idea', laneText('A'))
+      repository.activateWorkflow(projectPath, copyId)
+      repository.updateSwimLane(projectPath, 'idea', laneText('B'))
+      repository.activateWorkflow(projectPath, 'default')
+      expect(ideaLane()).toMatchObject(laneText('A'))
+      repository.activateWorkflow(projectPath, copyId)
+      expect(ideaLane()).toMatchObject(laneText('B'))
+    })
+
+    it("saves to an inactive workflow without touching the board's lanes", () => {
+      const { repository, projectPath, copyId, ideaLane } = setUpCopy()
+      repository.activateWorkflow(projectPath, copyId)
+      const copyLaneBefore = ideaLane()
+      const written = repository.updateWorkflowLane(projectPath, 'default', 'idea', laneText('A'))
+      expect(written).toMatchObject({ id: 'idea', ...laneText('A') })
+      expect(ideaLane()).toEqual(copyLaneBefore)
+      repository.activateWorkflow(projectPath, 'default')
+      expect(ideaLane()).toMatchObject(laneText('A'))
+      repository.activateWorkflow(projectPath, copyId)
+      expect(ideaLane()).toEqual(copyLaneBefore)
+    })
+
+    it('saves to the board when the named workflow is the active one', () => {
+      const { repository, projectPath, ideaLane } = setUpCopy()
+      repository.updateWorkflowLane(projectPath, 'default', 'idea', { ...laneText('A'), fullAuto: true })
+      expect(ideaLane()).toMatchObject({ ...laneText('A'), fullAuto: true })
+    })
+
+    it('saves No status text to an inactive workflow that never configured it', () => {
+      const { userDataPath, repository, projectPath, copyId } = setUpCopy()
+      repository.activateWorkflow(projectPath, copyId)
+      repository.updateWorkflowLane(projectPath, 'default', UNASSIGNED_LANE_ID, { agentPrompt: 'Triage.' })
+      repository.activateWorkflow(projectPath, 'default')
+      const board = reopenedBoard(userDataPath, projectPath)
+      expect(board.unassignedLane?.agentPrompt).toBe('Triage.')
+      expect(board.lanes.map((lane) => lane.id)).not.toContain(UNASSIGNED_LANE_ID)
+    })
+
+    it('refuses a missing workflow, a missing lane and any other field, changing nothing', () => {
+      const { userDataPath, repository, projectPath, copyId } = setUpCopy()
+      const boardBefore = reopenedBoard(userDataPath, projectPath)
+      const save = (workflowId: string, laneId: string, patch: object) => () =>
+        repository.updateWorkflowLane(projectPath, workflowId, laneId, patch)
+      expect(save('gone', 'idea', laneText('A'))).toThrow('Workflow gone does not exist.')
+      expect(save(copyId, 'gone', laneText('A'))).toThrow('Lane gone does not exist.')
+      expect(save('default', 'gone', laneText('A'))).toThrow('Lane gone does not exist.')
+      expect(save(copyId, 'idea', { name: 'Ideas' })).toThrow('Lane field "name" can\'t be changed')
+      expect(reopenedBoard(userDataPath, projectPath)).toEqual(boardBefore)
+    })
+  })
+
   it("keeps a lane's machines across workflow swaps", () => {
     const userDataPath = freshUserDataPath()
     const { repository, projectPath } = seededRepository(userDataPath)

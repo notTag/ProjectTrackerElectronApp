@@ -200,6 +200,23 @@ const workflowLanesOf = (laneRows: Row[]): WorkflowLane[] =>
     .sort(byPositionThenId)
     .map((row) => ({ id: String(row.id), name: String(row.name) }))
 
+const HELD_LANE_TEXT_COLUMNS = new Map<string, string>([
+  ['agentPrompt', 'agent_prompt'],
+  ['currentAgentOrchestratorPrompt', 'current_agent_orchestrator_prompt'],
+  ['orchestratorPrompt', 'orchestrator_prompt'],
+  ['agentFilePath', 'agent_file_path'],
+  ['orchestratorFilePath', 'orchestrator_file_path']
+])
+
+const heldLaneTextRow = (patch: LaneWritePatch): Row => {
+  const columnEntries = Object.entries(patch).map(([field, text]) => {
+    const column = HELD_LANE_TEXT_COLUMNS.get(field)
+    if (!column) throw new Error(`Lane field "${field}" can't be changed in a workflow that isn't active.`)
+    return [column, text ?? '']
+  })
+  return Object.fromEntries(columnEntries) as Row
+}
+
 const LANE_STORE_LINK_COLUMNS = ['store_entry_id', 'synced_at', 'synced_fingerprint']
 const MACHINE_LANE_COLUMNS = ['auto_run_host', 'auto_run_remote_paths_json', 'orchestrator_host']
 const BOARD_LANE_COLUMNS = [...MACHINE_LANE_COLUMNS, 'agent_file_path', 'orchestrator_file_path', ...LANE_STORE_LINK_COLUMNS]
@@ -690,18 +707,63 @@ export class StateRepository {
   // The unassigned column has no row until it is first configured, so it
   // starts from the default instead of failing.
   updateSwimLane(projectPath: string, laneId: string, patch: LaneWritePatch): SwimLane {
-    const updated = this.transaction(() => {
-      const [row] = this.select('SELECT * FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, laneId])
-      if (!row && laneId !== UNASSIGNED_LANE_ID) throw new Error(`Lane ${laneId} does not exist.`)
-      const current = row ? laneFromRow(row) : createUnassignedLane()
-      const position = row ? Number(row.position) : -1
-      const merged = { ...current, ...patch, id: laneId } as SwimLane
-      this.upsertLaneRow(projectPath, merged, position)
-      this.autoSaveActiveWorkflow(projectPath)
-      return this.readLane(projectPath, laneId)
-    })
+    const updated = this.transaction(() => this.patchLiveLane(projectPath, laneId, patch))
     this.spliceBaselineLane(projectPath, updated)
     return updated
+  }
+
+  updateWorkflowLane(projectPath: string, workflowId: string, laneId: string, patch: LaneWritePatch): SwimLane {
+    const { lane, isLive } = this.transaction(() => {
+      const isLive = workflowId === this.activeWorkflowId(projectPath)
+      const lane = isLive
+        ? this.patchLiveLane(projectPath, laneId, patch)
+        : this.patchStoredLane(projectPath, workflowId, laneId, patch)
+      return { lane, isLive }
+    })
+    if (isLive) this.spliceBaselineLane(projectPath, lane)
+    return lane
+  }
+
+  private patchLiveLane(projectPath: string, laneId: string, patch: LaneWritePatch): SwimLane {
+    const [row] = this.select('SELECT * FROM swim_lanes WHERE project_path = ? AND id = ?', [projectPath, laneId])
+    if (!row && laneId !== UNASSIGNED_LANE_ID) throw new Error(`Lane ${laneId} does not exist.`)
+    const current = row ? laneFromRow(row) : createUnassignedLane()
+    const position = row ? Number(row.position) : -1
+    const merged = { ...current, ...patch, id: laneId } as SwimLane
+    this.upsertLaneRow(projectPath, merged, position)
+    this.autoSaveActiveWorkflow(projectPath)
+    return this.readLane(projectPath, laneId)
+  }
+
+  private patchStoredLane(projectPath: string, workflowId: string, laneId: string, patch: LaneWritePatch): SwimLane {
+    const workflow = this.workflowRow(projectPath, workflowId)
+    const storedRows = JSON.parse(String(workflow.lanes_json)) as Row[]
+    const storedRow = storedRows.find((row) => row.id === laneId)
+    if (!storedRow && laneId !== UNASSIGNED_LANE_ID) throw new Error(`Lane ${laneId} does not exist.`)
+    const currentRow = storedRow ?? this.newUnassignedLaneRow(projectPath)
+    const patchedRow = { ...currentRow, ...heldLaneTextRow(patch) }
+    const otherRows = storedRows.filter((row) => row !== storedRow)
+    const lanesJson = JSON.stringify([...otherRows, patchedRow].sort(byPositionThenId))
+    this.run('UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?', [lanesJson, projectPath, workflowId])
+    return laneFromRow(patchedRow)
+  }
+
+  private newUnassignedLaneRow(projectPath: string): Row {
+    const { id, name, agentPrompt, agentFilePath } = createUnassignedLane()
+    return {
+      id,
+      project_path: projectPath,
+      name,
+      agent_prompt: agentPrompt,
+      agent_file_path: agentFilePath,
+      position: -1,
+      is_unassigned: 1
+    }
+  }
+
+  private activeWorkflowId(projectPath: string): string {
+    const [project] = this.select('SELECT active_workflow_id FROM projects WHERE path = ?', [projectPath])
+    return asText(project?.active_workflow_id) ?? DEFAULT_WORKFLOW_ID
   }
 
   // Lanes on the board but not listed (another writer added them) keep their

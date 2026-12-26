@@ -387,6 +387,32 @@ export const useProjectsStore = defineStore('projects', {
       return this.updateBoard(projectPath, (board) => updateLaneInBoard(board, laneId, patch))
     },
 
+    async updateWorkflowLane(
+      projectPath: string,
+      workflowId: string,
+      laneId: string,
+      patch: Partial<Omit<SwimLane, 'id'>>
+    ) {
+      return this.persist(async () => {
+        saveQueue = saveQueue
+          .catch(() => undefined)
+          .then(async () => {
+            try {
+              const writtenLane = await project999Api.updateLane(projectPath, laneId, patch, workflowId)
+              const isWorkflowShown = activeWorkflow(this.board(projectPath)).id === workflowId
+              if (!isWorkflowShown) return
+              const board = withWrittenLane(storedBoard(this.state, projectPath), writtenLane)
+              this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
+            } catch (error) {
+              await this.reloadAfterFailedWrite()
+              throw error
+            }
+          })
+        await saveQueue
+        return []
+      })
+    },
+
     async readLeadMarkdownContext(projectPath: string) {
       const orchestratorFilePath = this.board(projectPath).leadOrchestratorSettings?.orchestratorFilePath?.trim()
       if (!orchestratorFilePath) return undefined

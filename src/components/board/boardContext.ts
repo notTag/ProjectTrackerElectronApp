@@ -74,6 +74,10 @@ export const useBoardContext = () => {
     void store.updateLane(projectPath.value, lane.id, patch)
   }
 
+  const editWorkflowLane = (workflowId: string, lane: SwimLane, patch: Partial<Omit<SwimLane, 'id'>>) => {
+    void store.updateWorkflowLane(projectPath.value, workflowId, lane.id, patch)
+  }
+
   const laneName = (laneId: string) => {
     if (laneId === UNASSIGNED_LANE_ID) return getUnassignedLane(board.value).name
     return board.value.lanes.find((lane) => lane.id === laneId)?.name ?? laneId
@@ -127,6 +131,7 @@ export const useBoardContext = () => {
     showsFilterControl,
     laneTicketTotal,
     editLane,
+    editWorkflowLane,
     laneName,
     laneNextLaneId,
     nextLaneOptionsFor,

@@ -3353,3 +3353,69 @@ PRAGMA integrity_check;
 -- isolated test-app copy only
 SELECT name,sql FROM sqlite_master WHERE sql LIKE '%lead_orch%';
 ```
+
+## 2026-12-26 — ticket #308 Idea (session 738a15a6)
+```sql
+-- old path ~/Library/Application Support/Project Tracker/project-tracker.sqlite: stale since app rename, ticket missing there
+SELECT * FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+PRAGMA table_info(tickets);
+SELECT id,lane_id,title,description,branch_name,worktree_path,labels_json,checklist_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=308;
+SELECT count(*) FROM tickets; SELECT project_path,number,lane_id FROM tickets WHERE number=308 OR title LIKE '%switching from one workflow%';
+SELECT max(number), max(updated_at) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT number,lane_id,substr(title,1,50) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY number DESC LIMIT 5;
+-- live DB ~/Library/Application Support/Project999/project999.sqlite
+SELECT id,lane_id,title,description,branch_name,worktree_path,labels_json,checklist_json,full_auto FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=308;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT p.active_workflow_id, w.id, w.name, w.store_entry_id IS NOT NULL FROM workflows w JOIN projects p ON p.path=w.project_path WHERE w.project_path='<path>';
+SELECT w.name, json_extract(j.value,'$.id'), length(json_extract(j.value,'$.agent_prompt')), json_extract(j.value,'$.agent_file_path') FROM workflows w, json_each(w.lanes_json) j WHERE w.project_path='<path>' ORDER BY w.name, json_extract(j.value,'$.position');
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = CAST(readfile('<scratchpad>/t308-desc.md') AS TEXT), labels_json = '["bug"]', lane_id = 'prd', updated_at = '<now>' WHERE id = 'f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8' AND lane_id = 'idea';
+PRAGMA integrity_check;
+SELECT lane_id, typeof(description), length(description), labels_json, branch_name, worktree_path FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+SELECT DISTINCT labels_json FROM tickets WHERE labels_json LIKE '%bug%' LIMIT 3;
+```
+
+## 2026-12-26 — ticket #308 Product Requirements Document (session 8daf8e33)
+```sql
+-- live DB ~/Library/Application Support/Project999/project999.sqlite
+.schema tickets / swim_lanes / workflows
+SELECT id,number,lane_id,title,move_to_lane_id,updated_at FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+SELECT id,name,position FROM swim_lanes WHERE project_path='<path>' ORDER BY position;
+SELECT w.id,w.name,w.store_entry_id,w.synced_at,w.synced_fingerprint IS NOT NULL,p.active_workflow_id FROM workflows w JOIN projects p ON p.path=w.project_path;
+SELECT w.name,json_extract(j.value,'$.id'),json_extract(j.value,'$.name'),length(json_extract(j.value,'$.agent_prompt')),length(json_extract(j.value,'$.current_agent_orchestrator_prompt')),json_extract(j.value,'$.agent_file_path'),json_extract(j.value,'$.store_entry_id') FROM workflows w,json_each(w.lanes_json) j WHERE w.project_path='<path>';
+SELECT id,length(agent_prompt),length(current_agent_orchestrator_prompt),store_entry_id,synced_at FROM swim_lanes WHERE project_path='<path>';
+SELECT id,name,origin_project_path,updated_at,length(lanes_json) FROM workflow_store;
+SELECT id,name,updated_at FROM lane_store;
+SELECT description FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+SELECT number,substr(description,-900) FROM tickets WHERE project_path='<path>' AND number IN (305,304);
+SELECT branch_name,worktree_path,checklist_json,external_links_json,full_auto,move_on_complete,next_lane_rules_json FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+SELECT number,images_json,external_links_json FROM tickets WHERE project_path='<path>' AND number IN (299,300,304,305);
+SELECT count(*) FROM tickets WHERE external_links_json LIKE '%docs/prd%';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description = description || char(10,10) || CAST(readfile('<scratchpad>/t308-prd-note.md') AS TEXT), images_json = json_array('<attachments>/<ticket id>/<uuid>/t308-prompts-lost-on-workflow-switch.md'), move_to_lane_id = 'in-development', updated_at = '<now>' WHERE id = 'f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8' AND lane_id = 'prd' AND images_json IS NULL;
+UPDATE tickets SET lane_id = 'in-development', updated_at = '<now>' WHERE id = 'f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8' AND lane_id = 'prd';
+PRAGMA integrity_check;
+SELECT lane_id,move_to_lane_id,typeof(description),length(description),images_json,branch_name,worktree_path FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+-- throwaway repro test ran the repository's own queries on a temp DB only
+```
+
+## 2026-12-26 — ticket #308 In Development (session e409920d)
+```sql
+-- app queries added: StateRepository.updateWorkflowLane (lane text saved to a named workflow)
+SELECT active_workflow_id FROM projects WHERE path = ?;
+SELECT * FROM workflows WHERE project_path = ? AND id = ?;
+UPDATE workflows SET lanes_json = ? WHERE project_path = ? AND id = ?;
+-- when the named workflow is active: the existing updateSwimLane queries
+-- isolated test-app copy only
+SELECT lanes_json FROM workflows WHERE project_path=? AND id=?;
+UPDATE workflows SET lanes_json=? WHERE project_path=? AND id=?;
+-- live DB ~/Library/Application Support/Project999/project999.sqlite
+SELECT lane_id,move_to_lane_id,checklist_json,pull_request_url,pull_request_state,external_links_json FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='<path>' ORDER BY position;
+SELECT number,pull_request_url,pull_request_state,external_links_json FROM tickets WHERE project_path='<path>' AND number IN (304,305,307);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='<pr url>', pull_request_state='open', updated_at='<now>' WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8' AND lane_id='in-development';
+PRAGMA integrity_check;
+SELECT lane_id,move_to_lane_id,pull_request_url,pull_request_state FROM tickets WHERE id='f53e830e-a8bc-43d4-8f9d-ed1c5a3022e8';
+```

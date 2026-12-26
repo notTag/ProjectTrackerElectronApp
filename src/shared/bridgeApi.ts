@@ -172,7 +172,7 @@ export interface Project999Bridge {
   // Where an <img> loads an attachment: a custom scheme in Electron, a server route on the web.
   ticketImageUrl(imagePath: string): string
   createLane(projectPath: string, lane: SwimLane): Promise<SwimLane>
-  updateLane(projectPath: string, laneId: string, patch: LaneWritePatch): Promise<SwimLane>
+  updateLane(projectPath: string, laneId: string, patch: LaneWritePatch, workflowId?: string): Promise<SwimLane>
   reorderLanes(projectPath: string, laneIds: string[]): Promise<void>
   deleteLane(projectPath: string, laneId: string): Promise<void>
   lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null>

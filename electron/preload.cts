@@ -63,8 +63,8 @@ contextBridge.exposeInMainWorld('project999', {
   openTicketImage: (imagePath: string) => invokePlain('ticket-images:open', imagePath),
   ticketImageUrl: (imagePath: string) => `ticket-image://local/${encodeURIComponent(imagePath)}`,
   createLane: (projectPath: string, lane: SwimLane) => invokePlain('lane:create', { projectPath, lane }),
-  updateLane: (projectPath: string, laneId: string, patch: LaneWritePatch) =>
-    invokePlain('lane:update', { projectPath, laneId, patch }),
+  updateLane: (projectPath: string, laneId: string, patch: LaneWritePatch, workflowId?: string) =>
+    invokePlain('lane:update', { projectPath, laneId, patch, workflowId }),
   reorderLanes: (projectPath: string, laneIds: string[]) => invokePlain('lane:reorder', { projectPath, laneIds }),
   deleteLane: (projectPath: string, laneId: string) => invokePlain('lane:delete', { projectPath, laneId }),
   lanePromptFolderStatus: (projectPath: string, laneId: string) =>
