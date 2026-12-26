@@ -61,10 +61,16 @@ Ids of deleted lanes, or of lanes in another workflow, stay in the saved list an
 - Select all / clear all for the new list
 
 ## Design
-Next Lane rule 1 matches (new checkboxes and chips), so the ticket goes to Design. Design decides:
-- How the lane list is set apart from the five existing checkboxes, e.g. a "Swim lane chips" sub-heading with a one-line hint, and how it reads differently from the Swimlane section below it
-- How the filter bar looks with many chips or long lane names. It already wraps to a second row (`.board-filters`), and labels don't wrap
-- Reuse the existing chip and `card-field-list` styles unless there is a reason not to
+Design 1: `Design/t310-swim-lane-chips.html`, attached to the ticket as "Design 1". It uses the app's real CSS, and its `<style>` block marks the proposed CSS. Stitch (project 11619235795664756494) timed out without producing a screen. Where this section differs from the implementation notes, this section wins.
+
+- **Lane list:** a group inside Ticket Dashboard, below the five existing checkboxes, using `card-field-list`. Heading "Swim lane chips" in `<strong>`, not an `eyebrow`, so it doesn't read as a new section. Directly under it, a `field-hint`: "Adds a button to the filter bar that shows or hides the lane's column." Heading and hint share one wrapper; the list gets `aria-labelledby` pointing at the heading.
+- **Telling it apart from Swimlane:** chip rows show the lane name only, Swimlane rows keep `(<count>)`. The Swimlane tooltip changes from "Show/Hide Swimlane's" to "Show/Hide columns on the board".
+- **No lanes to list:** heading, hint and list are not rendered.
+- **Chips:** the existing `secondary` button, `active` ring, hover and tooltip, after No status and GitHub Issues.
+- **Long names:** the name goes in a `.lane-chip-name` span: `display: inline-block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom`. The count sits outside the span so it always shows. The tooltip has the full name.
+- **Many chips:** they wrap to more rows. No scrolling and no "more" menu.
+- **Search box:** `.filter-query` changes from `flex: 0 1 320px` to `flex: 1 1 180px; max-width: 320px`. Without this, two chips at 1280px push the view switch onto a row by itself. The box is still 320px wide when there is room.
+- **No new colors or components.**
 
 ## Branch / worktree
 - Branch: `t310-add-filters-under`
