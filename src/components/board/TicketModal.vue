@@ -615,8 +615,8 @@ defineExpose({
             ↗ Go to tab
           </button>
         </div>
+        <p v-if="goToTabError" class="field-hint field-error go-to-tab-error" role="status">{{ goToTabError }}</p>
       </div>
-      <p v-if="goToTabError" class="field-hint field-error go-to-tab-error" role="status">{{ goToTabError }}</p>
       <input
         class="ticket-title-input"
         v-bind="draftBinding('title', ticket.title)"

@@ -451,7 +451,7 @@ From left to right:
 
 In graph view this opens as a side panel instead of a centered modal.
 
-**Header:** two groups that wrap rather than clip or overlap. Left, in order: Delete ticket, Expand / Collapse, Clone ticket, Ticket fields, `#N`, Full auto. Right, kept on the right edge when it wraps to its own row: ▶ Run, ↗ Go to tab. Tab order matches. The header scrolls with the modal. One row at the normal 760px width; two or three in the graph side panel.
+**Header:** two groups that wrap rather than clip or overlap. Left, in order: Delete ticket, Expand / Collapse, Clone ticket, Ticket fields, `#N`, Full auto. Right, kept on the right edge when it wraps to its own row: ▶ Run, ↗ Go to tab. Tab order matches. The header stays pinned to the top of the modal while the rest of the ticket scrolls under it: transparent at rest, solid with a thin bottom line once scrolled. A Go to tab failure message shows inside it, so it is visible from anywhere in the ticket. One row at the normal 760px width; two or three in the graph side panel.
 
 **Delete ticket** (trash icon, top left, first in the header, 8px apart from its neighbors' group): 40px outlined icon button in the destructive color, faint destructive wash on hover, browser focus ring like its neighbors. `title` / `aria-label` "Delete ticket"; opens the delete confirm.
 
