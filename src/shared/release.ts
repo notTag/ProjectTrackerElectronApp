@@ -118,6 +118,13 @@ export const laneReleaseLabel = (run: ReleaseRun | null): string => {
   return 'Release…'
 }
 
+export const releaseProgressFraction = (run: ReleaseRun): number => {
+  const doneSteps = run.steps.filter((step) => step.state === 'done').length
+  const hasStartedStep = run.steps.some((step) => step.state === 'current' || step.state === 'failed')
+  const startedStepCredit = hasStartedStep ? 0.5 : 0
+  return (doneSteps + startedStepCredit) / RELEASE_STEP_IDS.length
+}
+
 export const releaseCheckTitle = ({ position, version }: ReleaseCheck): string => {
   if (position === 'needs-person') return `v${version} can't be resumed`
   return position === 'new-batch' ? `Release v${version}` : `Resume v${version}`

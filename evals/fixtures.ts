@@ -77,5 +77,6 @@ export const ticketFromCase = (evalCase: EvalCase): Ticket => ({
   number: EVAL_TICKET_NUMBER,
   laneId: evalCase.laneId,
   createdAt: '2026-01-01T00:00:00.000Z',
+  fullAuto: Boolean(laneById(evalCase.laneId).fullAuto),
   ...evalCase.ticket
 })

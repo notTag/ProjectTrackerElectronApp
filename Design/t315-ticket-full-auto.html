@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<!-- #315 Design 1: the ticket's Full auto button alone decides; card badge, modal hint and button agree. Only the two tooltip texts change (Solarized Light tokens from DESIGN.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>#315 Ticket Full auto button decides</title>
+<style>
+  :root {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --removed: #B58900;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; padding-bottom: 24px; font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; color: var(--color-text); background: var(--color-surface); }
+  .strip { height: 48px; background: var(--color-header-bg); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; padding: 0 24px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 24px; padding: 20px 24px 0; }
+  h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-muted); }
+  h3.before { color: var(--removed); }
+  .panel { background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: 12px; padding: 14px 16px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .lane { font-weight: 600; font-size: 13px; }
+  .lane span { font-weight: 400; color: var(--color-text-muted); }
+  .card { flex: 1; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 8px; padding: 9px 11px; margin: 10px 0; font-size: 13px; }
+  .badge { margin-left: 4px; padding: 0 5px; border-radius: 4px; font-size: .7em; font-weight: 600; vertical-align: middle; color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+  .badge.ready { color: #22c55e; box-shadow: inset 0 0 0 1px #22c55e; }
+  .toggle { flex-shrink: 0; display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 8px; color: var(--color-text-muted); white-space: nowrap; }
+  .toggle.on { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-on-accent); font-weight: 600; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent); }
+  .hint { margin: 0; font-size: 12px; color: var(--color-text-muted); }
+  .wrong { outline: 1px dashed var(--removed); outline-offset: 3px; border-radius: 4px; }
+  .tooltip { margin-top: 12px; font: 12px/1.4 -apple-system, system-ui, sans-serif; color: #222; background: #F4F4F4; border: 1px solid #BDBDBD; border-radius: 4px; padding: 6px 9px; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
+  .tooltip p { margin: 0 0 10px; } .tooltip p:last-child { margin: 0; }
+  .notes { font-size: 13px; margin: 0; padding-left: 18px; columns: 2; column-gap: 32px; }
+  .notes li { margin: 3px 0; break-inside: avoid; }
+</style>
+</head>
+<body>
+  <div class="strip">#315 · The ticket's Full auto button decides</div>
+
+  <div class="grid">
+    <section>
+      <h3 class="before">Before · lane on, ticket off</h3>
+      <div class="panel">
+        <div class="lane">Design <span>· lane Full auto: On</span></div>
+        <div class="row"><div class="card">#42 Export board as CSV <span class="badge wrong">auto</span></div><span class="toggle">Full auto: Off</span></div>
+        <p class="hint"><span class="wrong">Full auto is on: moves to <b>In Development</b> when the checklist completes.</span></p>
+      </div>
+    </section>
+    <section>
+      <h3>After · lane on, ticket off</h3>
+      <div class="panel">
+        <div class="lane">Design <span>· lane Full auto: On</span></div>
+        <div class="row"><div class="card">#42 Export board as CSV <span class="badge ready">ready → In Development</span></div><span class="toggle">Full auto: Off</span></div>
+        <p class="hint">Full auto is off: when the checklist completes, the ticket stays here and shows ready → In Development.</p>
+      </div>
+    </section>
+    <section>
+      <h3>New ticket · starts with the lane's value</h3>
+      <div class="panel">
+        <div class="row" style="margin-bottom:12px"><span class="lane" style="flex:1">Created in Design <span>· lane On</span></span><span class="toggle on">Full auto: On</span></div>
+        <div class="row"><span class="lane" style="flex:1">Created in Backlog <span>· lane Off, or No status</span></span><span class="toggle">Full auto: Off</span></div>
+      </div>
+    </section>
+    <section>
+      <h3>After · lane off, ticket on</h3>
+      <div class="panel">
+        <div class="lane">Design <span>· lane Full auto: Off</span></div>
+        <div class="row"><div class="card">#43 Lane color presets <span class="badge">auto</span></div><span class="toggle on">Full auto: On</span></div>
+        <p class="hint">Full auto is on: moves to <b>In Development</b> when the checklist completes.</p>
+      </div>
+    </section>
+    <section>
+      <h3>Ticket button tooltip · new text</h3>
+      <div class="panel">
+        <span class="toggle">Full auto: Off</span>
+        <div class="tooltip"><p>Full auto is OFF — click to turn on.</p><p>When an agent moves this ticket on, the next lane's agent starts on it. Applies in every lane, whatever the lane's own Full auto says.</p></div>
+      </div>
+    </section>
+    <section>
+      <h3>Lane button tooltip · new text</h3>
+      <div class="panel">
+        <span class="toggle on">Full auto: On</span>
+        <div class="tooltip"><p>Full auto is ON — click to turn off.</p><p>Full auto: new tickets created in this lane start with Full auto on. Tickets already on the board keep their own setting. Next Lane rules (and their Otherwise lane) set where a ticket moves when its checklist is done.</p></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="panel" style="margin:20px 24px 0">
+    <h3>Spec</h3>
+    <ul class="notes">
+      <li>Button, auto badge and hint all read the saved ticket value.</li>
+      <li>Moving a ticket or toggling its lane never changes the ticket button.</li>
+      <li>The ready badge shows once the checklist is complete.</li>
+      <li>No new controls, states, styles or colors. Dashed outlines mark today's wrong text and are not rendered in the app.</li>
+    </ul>
+  </div>
+</body>
+</html>

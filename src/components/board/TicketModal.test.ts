@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import type { Ticket } from '@/shared/projectTypes'
 import TicketModal from './TicketModal.vue'
 import { NO_NEIGHBOURS } from './neighbourIds'
+import { project999Api } from '@/services/project999Api'
 
 const updateTicket = vi.fn(async () => undefined)
 const preferences = ref({ hiddenModalFields: [] as string[] })
@@ -67,8 +68,10 @@ describe('TicketModal Full auto', () => {
     expect(toggle.text()).toContain(label)
     expect(toggle.text()).not.toMatch(/[●○]/)
     expect(toggle.attributes('title')).toContain(hoverState)
-    expect(toggle.attributes('title')).toContain("Same as a lane's Full auto")
-    expect(explanation.text()).toMatch(/^Same as a lane's Full auto/)
+    expect(toggle.attributes('title')).toContain("When an agent moves this ticket on, the next lane's agent starts on it.")
+    expect(explanation.text()).toBe(
+      "When an agent moves this ticket on, the next lane's agent starts on it. Applies in every lane, whatever the lane's own Full auto says."
+    )
   })
 
   it('is absent when the field is hidden', () => {
@@ -211,12 +214,12 @@ describe('TicketModal run controls', () => {
     expect(mountTicket(ticketWith(false)).find('.agent-command').exists()).toBe(false)
   })
 
-  it('shows Cancel, Done and Run, with no Run in, when the ticket cannot resume', () => {
-    expect(footerLabels(ticketWith(false))).toEqual(['Cancel', 'Done', '▶ Run'])
+  it('shows only Cancel and Done in the footer when the ticket cannot resume', () => {
+    expect(footerLabels(ticketWith(false))).toEqual(['Cancel', 'Done'])
   })
 
-  it('puts Resume after Run when the ticket can resume', () => {
-    expect(footerLabels(resumableTicket)).toEqual(['Cancel', 'Done', '▶ Run', '⏯ Resume'])
+  it('puts Resume after Done when the ticket can resume', () => {
+    expect(footerLabels(resumableTicket)).toEqual(['Cancel', 'Done', '⏯ Resume'])
   })
 
   it('closes on Done and keeps edits, sending no revert', async () => {
@@ -239,16 +242,96 @@ describe('TicketModal run controls', () => {
     const modal = mountTicket(ticketWith(false))
     delete storeStub.agentRunning
     const done = modal.get('.ticket-done')
-    expect(modal.get('.modal-actions').text()).toContain('Running…')
+    expect(modal.get('.ticket-modal-header-group.is-actions').text()).toContain('Running…')
     expect(done.classes()).toContain('secondary')
     expect(done.attributes('disabled')).toBeUndefined()
   })
 
   it('asks the board to open Auto Run for this ticket on Run', async () => {
     const modal = mountTicket(ticketWith(false))
-    const runButton = modal.findAll('.modal-actions > button').find((button) => button.text() === '▶ Run')
+    const runButton = modal.findAll('.ticket-modal-header-group.is-actions > button').find((button) => button.text() === '▶ Run')
     await runButton!.trigger('click')
     expect(modal.emitted('autoRun')).toEqual([[ticketWith(false)]])
+  })
+})
+
+describe('TicketModal header actions', () => {
+  const tabRun = { laneId: 'build', at: '2026-12-04T00:00:00.000Z', status: 'running', output: '', mode: 'terminal', terminalId: 'iterm2', tabTitle: 'Ticket 1' }
+  const ticketWithTab = { ...ticketWith(false), agentRun: tabRun } as Ticket
+  const labelsIn = (modal: ReturnType<typeof mountTicket>, selector: string) =>
+    modal.findAll(`${selector} button`).map((button) => button.attributes('aria-label') ?? button.text())
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    preferences.value = { hiddenModalFields: [] }
+    vi.spyOn(project999Api, 'canFocusTerminalTab').mockReturnValue(true)
+  })
+
+  it('groups Run and Go to tab on the right and Delete ticket top left, once each, with no footer copies', () => {
+    const modal = mountTicket(ticketWithTab)
+    expect(labelsIn(modal, '.ticket-modal-header-group.is-actions')).toEqual(['▶ Run', '↗ Go to tab'])
+    expect(labelsIn(modal, '.ticket-modal-header-group:not(.is-actions)')[0]).toBe('Delete ticket')
+    expect(modal.findAll('[aria-label="Delete ticket"]')).toHaveLength(1)
+    const footer = labelsIn(modal, '.modal-actions')
+    expect(footer).not.toContain('▶ Run')
+    expect(footer).not.toContain('↗ Go to tab')
+    expect(footer).not.toContain('Delete ticket')
+  })
+
+  it('emits delete from the header trash button', async () => {
+    const modal = mountTicket(ticketWith(false))
+    await modal.get('.ticket-modal-header .ticket-delete').trigger('click')
+    expect(modal.emitted('delete')).toEqual([[ticketWith(false)]])
+  })
+
+  it('puts Delete ticket, Clone ticket, Ticket fields, the number and Full auto on the left', () => {
+    const left = mountTicket(ticketWith(false)).get('.ticket-modal-header-group:not(.is-actions)')
+    expect(left.find('[aria-label="Clone ticket"]').exists()).toBe(true)
+    expect(left.find('[aria-label="Ticket fields"]').exists()).toBe(true)
+    expect(left.find('.full-auto-toggle').exists()).toBe(true)
+    expect(left.get('.eyebrow').text()).toBe('#1')
+  })
+
+  it('leaves the fullscreen toggle out of the graph view', () => {
+    const lanes = mountTicket(ticketWith(false))
+    const graph = shallowMount(TicketModal, { props: { ticket: ticketWith(false), boardView: 'graph', neighbours: NO_NEIGHBOURS } })
+    expect(lanes.find('.ticket-modal-header-group expand-toggle-stub').exists()).toBe(true)
+    expect(graph.find('.ticket-modal-header-group expand-toggle-stub').exists()).toBe(false)
+  })
+
+  it('shows a Go to tab failure directly under the header', async () => {
+    vi.spyOn(project999Api, 'focusTerminalTab').mockResolvedValue('missing' as never)
+    const modal = mountTicket(ticketWithTab)
+    const goToTab = modal.findAll('.is-actions button').find((button) => button.text() === '↗ Go to tab')
+    await goToTab!.trigger('click')
+    await flushPromises()
+    const error = modal.get('.ticket-modal-header + .go-to-tab-error')
+    expect(error.text()).toContain("Couldn't find that tab")
+  })
+})
+
+describe('TicketModal timestamps', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    preferences.value = { hiddenModalFields: [] }
+  })
+
+  const timestampLines = (ticket: Ticket) => mountTicket(ticket).findAll('.ticket-timestamps')
+
+  it('shows Created and Updated once, last in the modal, outside every section', () => {
+    const updated = { ...ticketWith(false), updatedAt: '2026-12-05T13:42:00.000Z' } as Ticket
+    const modal = mountTicket(updated)
+    const lines = modal.findAll('.ticket-timestamps')
+    expect(lines).toHaveLength(1)
+    expect(lines[0].element.closest('details')).toBeNull()
+    expect(lines[0].element.previousElementSibling?.classList.contains('modal-actions')).toBe(true)
+    expect(lines[0].text()).toMatch(/^Created .+ · Updated .+/)
+    expect(modal.get('.ticket-modal-header').text()).not.toContain('Created')
+  })
+
+  it('omits Updated and its separator when the ticket has none', () => {
+    const [line] = timestampLines(ticketWith(false))
+    expect(line.text()).toMatch(/^Created [^·]+$/)
   })
 })
 
@@ -291,10 +374,10 @@ describe('TicketModal sections', () => {
       expect(hintOf(routedWith(true)).text()).toMatch(/^Full auto is on: moves to Build when the checklist completes\.$/)
     })
 
-    it('says the ticket moves when the lane\'s Full auto is on', () => {
+    it('says the ticket stays when only the lane\'s Full auto is on', () => {
       Object.assign(buildLane, { fullAuto: true })
       try {
-        expect(hintOf(routedWith(false)).text()).toMatch(/^Full auto is on/)
+        expect(hintOf(routedWith(false)).text()).toMatch(/^Full auto is off/)
       } finally {
         Object.assign(buildLane, { fullAuto: undefined })
       }

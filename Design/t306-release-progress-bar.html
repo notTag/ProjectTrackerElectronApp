@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!-- #306 Design 1: progress fill on the lane Release button, on the app's real CSS. Open from the repo so ../src/styles resolves. Frames force hover and freeze the pulse so one screenshot can show every state. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#306 Release button progress bar</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* Theme values copied from @nick_tag_tech/themes for the mock only */
+  .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-text: #657B83; --color-text-muted: #93A1A1;
+    --color-accent: #AC9D57; --color-border: #DDD6C1; --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-text: #839496; --color-text-muted: #657B83;
+    --color-accent: #2AA198; --color-border: #2B3C41; --color-destructive: #DC322F; --color-hover: #073642CC;
+  }
+  body { width: 1240px; min-height: 0; padding: 24px; }
+  .theme { padding: 20px; color: var(--color-text); background: var(--color-surface); }
+  .theme > h1 { margin: 0 0 14px; font-size: 16px; }
+  .frames { display: grid; grid-template-columns: repeat(4, 260px); gap: 20px 32px; }
+  .frame-name { margin: 0 0 6px; font-size: 12px; font-weight: 700; }
+  .frames .lane { width: 260px; height: auto; }
+  .force-hover { background: var(--color-hover) !important; box-shadow: inset 0 0 0 1px var(--color-accent); }
+  .freeze-dim .lane-release-progress { opacity: 0.55; }
+  .frames .lane-release-progress { animation: none; }
+
+  /* Proposed CSS starts here */
+  .lane-release { --release-tone: var(--color-text); --release-label-pole: black; position: relative; isolation: isolate; overflow: hidden; }
+  .lane-release.is-failed { --release-tone: var(--color-destructive); }
+  [data-theme-type='dark'] .lane-release { --release-label-pole: white; }
+  .lane-release:has(.lane-release-progress) { color: color-mix(in srgb, var(--release-tone) 40%, var(--release-label-pole)); }
+
+  .lane-release-progress {
+    position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: color-mix(in srgb, var(--color-accent) 25%, transparent);
+    transform-origin: left; transition: transform 300ms ease-in-out;
+    animation: release-progress-pulse 2s ease-in-out infinite;
+  }
+  .is-failed > .lane-release-progress { background: color-mix(in srgb, var(--color-destructive) 25%, transparent); animation: none; }
+  @keyframes release-progress-pulse { 50% { opacity: 0.55; } }
+  @media (prefers-reduced-motion: reduce) { .lane-release-progress { transition: none; animation: none; } }
+</style>
+</head>
+<body>
+<script>
+  const FRAMES = [
+    ['No run, or released: unchanged', 'Release…', null],
+    ['Preflight running · 1/12', 'Releasing v0.14.0 · 1 of 6', 1],
+    ['Build running · 5/12', 'Releasing v0.14.0 · 3 of 6', 5],
+    ['Confirm running · 11/12', 'Releasing v0.14.0 · 6 of 6', 11],
+    ['Build running, pulse at its faintest', 'Releasing v0.14.0 · 3 of 6', 5, '', 'freeze-dim'],
+    ['Build running, hover', 'Releasing v0.14.0 · 3 of 6', 5, 'force-hover'],
+    ['Publish failed · 7/12, no pulse', '✕ Release stopped · 4 of 6', 7, 'is-failed'],
+    ['Publish failed, hover', '✕ Release stopped · 4 of 6', 7, 'is-failed force-hover'],
+  ]
+  const frame = ([name, label, twelfths, buttonClass = '', laneClass = '']) => {
+    const bar = twelfths === null ? '' : `<span class="lane-release-progress" aria-hidden="true" style="transform: scaleX(${twelfths / 12})"></span>`
+    return `<div><p class="frame-name">${name}</p><section class="lane ${laneClass}">
+      <header class="lane-heading"><h2>Release</h2><span class="lane-count">12</span></header>
+      <button class="secondary lane-release ${buttonClass}">${label}${bar}</button></section></div>`
+  }
+  const theme = (name, type, className) => `<section class="theme ${className}" data-theme-type="${type}"><h1>${name}</h1><div class="frames">${FRAMES.map(frame).join('')}</div></section>`
+  document.body.innerHTML = theme('Solarized Light (default)', 'light', 'light') + theme('Solarized Dark', 'dark', 'dark')
+</script>
+</body>
+</html>
