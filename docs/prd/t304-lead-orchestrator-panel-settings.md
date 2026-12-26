@@ -1,7 +1,7 @@
 # #304: File, poll, agent and model settings for the Lead orchestrator
 
 PRD needed: yes (new stored settings, launch behavior and prompt changes).
-Design needed: yes (UI). Next lane: Design.
+Design: done. Next lane: In Development.
 
 ## What
 Four fields at the bottom of Settings → Board Settings → 🧭 Lead Orchestrator: **Agent Orchestrator markdown file**, **Poll (minutes)**, **Agent**, **Model**. They are the lane modal's orchestrator fields, saved per board for the Lead.
@@ -75,11 +75,31 @@ Settings apply to the next Lead launch. A running Lead is not changed.
 - **File tokens:** `{{tokens}}` in the Lead's file are left as typed, as in the Lead prompt.
 - **CSS:** the equal-width row rule is scoped to `.lane-modal .field-row > *` (`ticket-modal.css`); extend that selector to the panel.
 
-## For Design
-- Attached screenshot is the reference; no new widgets.
-- Cover: default, ∞, file error, custom agent and model, narrow width, light and dark.
-- Decide how the new block is separated from the prompt and status above it.
-- Include the two changed Auto Run dialog texts.
+## Design (Design 1: `Design/t304-lead-orchestrator-settings.html`, attached to the ticket as "Design 1")
+Stitch generation (project 11619235795664756494) timed out with no screen, so Design 1 is an HTML mock on the app's real CSS. The mock's `<style>` block marks the new CSS. Paths, agents and models in it are sample data. Where this section differs from the text above, this section wins.
+
+**Panel**
+- After the headless status: `<hr>`, then `<p class="eyebrow">Launch settings</p>`, then a `field-hint`: `Used the next time a Lead starts. One that is already running keeps its settings.` Then the four fields. The heading is needed because `--color-border` equals the panel body color in Solarized Light, so the line alone can't be seen there.
+- At the default 688px panel, Poll, Agent and Model share one row. At the 480px minimum they stack, one per row. Both come from the existing 140px minimum width; no breakpoint.
+- CSS: add `.lead-orchestrator-settings label` to the `.lane-modal label` rule and `.lead-orchestrator-settings .field-row > *` to the `.lane-modal .field-row > *` rule, both in `ticket-modal.css`. Without the first, labels sit inline with their inputs. The prompt's own label is a `<span>`, so it does not change.
+- Ids start with `lead-orchestrator-` (`lead-orchestrator-file`, `lead-orchestrator-poll-minutes`, …). Settings can be open over the lane modal, so reusing the lane ids would duplicate them.
+- Markdown file tip and placeholder: same as the lane modal. Error: same text, plus `aria-invalid` and `aria-describedby` on the input so it is announced.
+- Poll tooltip: `The Lead orchestrator will poll lane orchestrators every N minutes.` / `The Lead orchestrator never polls: it waits for messages from the lane orchestrators.` Accessible names: `Decrease Lead orchestrator poll`, `Increase Lead orchestrator poll`, `Lead orchestrator never polls`.
+- Model placeholder: `Same as ticket model`, or `CLI default` when Agent is set.
+- No motion.
+
+**Auto Run dialog text**
+| Case | Hint under "Start a Lead orchestrator" |
+|---|---|
+| Lead has its own agent | `One board-wide session that watches every lane orchestrator. Runs <agent> (<model>) on the Orchestrator machine. Agent, model and prompt: Settings → Lead Orchestrator.` |
+| Same, blank model | `… Runs <agent> on the Orchestrator machine. …` |
+| Same, orchestrator-only dialog | `… Runs <agent> (<model>) on the machine above. …` |
+| Headless, Lead's agent can't run in the background (box disabled) | `Headless needs a Lead agent that can be messaged, and <agent> can't be. Change it in Settings → Lead Orchestrator → Agent.` |
+| Lead has no agent of its own | unchanged |
+
+- Hint order: already running, then the existing Orchestrator column rule, then the Lead agent rule. Point the box's `aria-describedby` at the hint.
+
+**Seen in the mock, not part of this ticket:** muted text on the settings panel body is low contrast in Solarized Light.
 
 ## Out of scope
 - Machine setting for the Lead.
