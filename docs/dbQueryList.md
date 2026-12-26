@@ -4042,4 +4042,6 @@ Live database `~/Library/Application Support/Project999/project999.sqlite`.
 SELECT number,length(description) l,lane_id,json_extract(agent_run_json,'$.tabTitle') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (number IN (314,316,317) OR l<150) ORDER BY l LIMIT 12;
 SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
 SELECT lane_id,move_to_lane_id,full_auto,pull_request_url,branch_name,checklist_json,next_lane_rules_json FROM tickets WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3';
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/350', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
 ```
