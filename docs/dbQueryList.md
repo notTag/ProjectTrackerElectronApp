@@ -3192,3 +3192,22 @@ UPDATE tickets SET description = CAST(readfile('<scratchpad>/t304-desc.md') AS T
 PRAGMA integrity_check;
 SELECT lane_id, branch_name, worktree_path, typeof(description), length(description) FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
 ```
+
+## 2026-12-26 — ticket #304 Product Requirements Document (session 0a24270e)
+```sql
+SELECT lane_id, move_to_lane_id, branch_name, worktree_path, full_auto, images_json FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT description FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT number, substr(description,-500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description LIKE '%docs/prd/%' ORDER BY number DESC LIMIT 2;
+SELECT number, images_json FROM tickets WHERE project_path LIKE '%ProjectTracker/electron-app' AND number IN (303,302,254);
+SELECT length(lead_orchestrator_prompt) FROM projects WHERE path LIKE '%ProjectTracker/electron-app';
+SELECT lead_orchestrator_prompt FROM projects WHERE path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+.backup '<scratchpad>/db-backup.sqlite'
+BEGIN IMMEDIATE;
+UPDATE tickets SET description = description || CAST(readfile('<scratchpad>/t304-prd-section.md') AS TEXT), images_json = json_insert(images_json, '$[#]', '<attachments>/1ceade28-ba81-4cb4-bc20-04e87e03b908/<uuid>/t304-lead-orchestrator-panel-settings.md'), move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id = 'prd';
+COMMIT;
+PRAGMA integrity_check;
+SELECT lane_id, move_to_lane_id, typeof(description), substr(description,-420), images_json FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = '<now>' WHERE id = '1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id = 'prd';
+SELECT lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+```
