@@ -2971,3 +2971,17 @@ SELECT lane_id,json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id=
 UPDATE tickets SET lane_id='in-dev', updated_at='<merge time>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='in-pr';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #302 Idea lane (session 68f05e04)
+```sql
+.schema tickets
+SELECT * FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, substr(description,1,1500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id IN ('prd','b7f35555-ec12-4ded-8094-3a24b30a8510') ORDER BY updated_at DESC LIMIT 1;
+SELECT path FROM projects WHERE path LIKE '%ProjectTracker%';
+SELECT number, lane_id, labels_json, substr(description,1,1800) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=301;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t302-description.md') AS TEXT), labels_json='["chore","branding"]', lane_id='prd', updated_at='2026-12-26T17:56:39.000Z' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c' AND lane_id='idea';
+PRAGMA integrity_check;
+SELECT lane_id, branch_name, worktree_path, labels_json, length(description) FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+```
