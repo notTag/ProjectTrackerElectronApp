@@ -3005,3 +3005,25 @@ UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<
 SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #303 (Design agent, session 44bb110f)
+```sql
+.schema tickets
+.tables
+SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,images_json,checklist_json,next_lane_rules_json,length(description) FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
+SELECT next_lane_id,closes_ticket,full_auto,next_lane_rules_json FROM swim_lanes WHERE id='85cbe823-60ff-4ab2-9268-6e025800da00' AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT number,images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 2;
+SELECT number,title,pull_request_url,branch_name FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='in-dev';
+.backup '<scratchpad>/db-backup.sqlite'
+-- Attach Design 1; move_to_lane_id pointed at Design itself, cleared so the lane default applies
+UPDATE tickets SET images_json=CAST(readfile('<scratchpad>/images.json') AS TEXT), move_to_lane_id=NULL, description=replace(description,'- Next lane after PRD: Design (Next Lane rule 1: lane Release action and dialog are UI).','- Design done: "Design 1" attached; spec in the PRD''s Design section. Next lane: In Development.'), updated_at='<now>' WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND (images_json IS NULL OR images_json IN ('','[]'));
+SELECT changes();
+SELECT lane_id,move_to_lane_id,typeof(images_json),images_json,instr(description,'Design done') FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
+PRAGMA integrity_check;
+-- Move Design → In Development
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT changes();
+SELECT lane_id FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
+PRAGMA integrity_check;
+```

@@ -71,6 +71,40 @@ In `SwimlaneAgentPrompt/In-Dev-Env/AgentOrchestratorPrompt.md`:
 - Replace Release steps 3–5 with: report "ready to release", wait for the tickets to reach `in-production`, then close their tabs.
 - Remove its permission to write to the database.
 
+## Design (Design 1: `Design/t303-in-dev-env-release.html`, attached to the ticket as "Design 1")
+Stitch generation (project 11619235795664756494) timed out with no screen, so Design 1 is an HTML mock on the app's real CSS. The mock's `<style>` block marks the new CSS. Where this section differs from section 4 above, this section wins. Ticket data in the mock is sample data.
+
+**Lane action**
+- A labelled secondary button on its own row under the lane heading, not a third icon: a 260px lane has no room beside ▶ and ⚙, and publishing should not sit one misclick from Auto Run.
+- Idle `Release…`. Running `Releasing v0.13.0 · 3 of 6`. Failed `✕ Release stopped · 4 of 6`. It always opens the dialog, and is how you get back to a run after closing it. Running and failed labels last for this app session; after a restart the Check finds the state again.
+- Stop `dblclick` and `pointerdown` from reaching the lane (new ticket, lane drag).
+
+**Dialog**
+- Reuse `.modal.auto-run-modal.is-two-column` (760px): tickets left, steps right. The same step list is the preview, the progress and the result, so nothing moves between states. The 960px minimum window fits both columns.
+- Eyebrow `Release · In Dev Env`. The title carries the state: `Release v0.13.0`, `Releasing v0.13.0`, `v0.13.0 stopped at <step>`, `Resume v0.13.0`, `v0.13.0 is released`, `v0.13.0 can't be resumed`.
+- Tickets: `Ships (N)` first, scrolling at 236px because the lane holds 50+ tickets, then `Stays in In Dev Env (N)` with the reason under each row, scrolling the same way. Omit an empty group. Full title in a tooltip when truncated; the PR pill links to the PR.
+- Open questions: `⚠ Open questions in the ticket` under the row, and counted in the summary line, since the row may be scrolled out of view.
+- Step marks: number = to do, `●` = current, `✓` = done, `✕` = failed, plus elapsed time. Each mark needs an accessible label. Announce step changes with `aria-live="polite"`, not the output.
+
+**States**
+| State | Shows | Buttons |
+|---|---|---|
+| Checking | `Checking N tickets and their pull requests on GitHub…` | Cancel, Release (disabled) |
+| Confirm | tickets, steps, `Publishes to everyone on GitHub. This can't be cleanly undone.` | Cancel, `Release v0.13.0` |
+| Blocked | red note above the columns listing every blocker, each with its fix | Check again, Cancel, Release (disabled, `aria-describedby` the note) |
+| Running | current step, last lines of output, `Keeps running if you close this. Quitting the app stops it.` | Close |
+| Failed | red note: what failed, raw error, `Run again to resume`; the summary says what did and did not happen | Close, Run again |
+| Resume | steps already done ticked, `Already tagged. Not bumped again` | Cancel, `Resume v0.13.0` |
+| Done | tickets moved, link to the GitHub release | Done |
+| Needs a person | why it can't resume and what to do | Check again, Close |
+
+- Failed before the tag exists: the summary reads `Nothing was built or published. No tickets moved.` and the button starts from step 1.
+- Zero ready tickets is a blocker: `No ticket is ready. Merge a pull request first.`
+- The Check only reports blockers it can find without changing anything: dirty tree, token, credentials, zero ready. A failed pull or a missing feature-map entry shows as a failed step 1 or 2, before any version bump.
+- Initial focus goes to Cancel, not the publish button. Esc and backdrop click close the dialog and never stop a run.
+- Output reuses `.machine-test-console` at 6 lines, following the newest line unless scrolled up.
+- No motion beyond the existing modal.
+
 ## Implementation notes
 - New `electron/release.ts`: pure decisions (readiness, open-questions parsing, resume state, draft selection) plus a runner with injected command, GitHub and repository functions, as `createGithubRequest` does.
 - IPC: `release:check`, `release:run`, and a progress event. Use the same sender and project-path checks as other handlers. The renderer sends only the project path; the backend picks commands and tickets. Not offered by the web server.
@@ -100,7 +134,7 @@ In `SwimlaneAgentPrompt/In-Dev-Env/AgentOrchestratorPrompt.md`:
 
 ## Decisions taken here
 - **A person starts the release.** The orchestrator agent has no route into main-process code, and publishing can't be undone cleanly. This means the lane no longer releases unattended, as it does today.
-- **Next lane: Design**, because the trigger and dialog are UI.
+- **Next lane: In Development.** Design is done.
 
 ## Open questions
 None
