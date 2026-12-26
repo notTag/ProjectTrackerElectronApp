@@ -3950,3 +3950,20 @@ UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updat
 UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='prd' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #316 · Design to In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`. Stitch generation (project 11619235795664756494) timed out with no screen, so Design 1 is the HTML mock `Design/t316-sticky-ticket-header.html`.
+
+```sql
+SELECT lane_id,move_to_lane_id,full_auto,move_on_complete,images_json,checklist_json,next_lane_rules_json,move_rules FROM tickets WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3';
+SELECT * FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, substr(images_json,1,500) FROM tickets WHERE images_json LIKE '%Design %' ORDER BY updated_at DESC LIMIT 3;
+SELECT number, substr(images_json,1,700) FROM tickets WHERE images_json LIKE '%Design%' ORDER BY updated_at DESC LIMIT 3;
+SELECT position,id,name,next_lane_id,full_auto,substr(next_lane_rules_json,1,600) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT substr(description,-2600) FROM tickets WHERE number=314 AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT description FROM tickets WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3';
+UPDATE tickets SET images_json=json_insert(COALESCE(images_json,'[]'),'$[#]','<attachments>/25dca4bf-f4fa-43f5-b6f7-853cb20823d3/9631382a-fbd5-4d26-b7f7-5173b1b0f146/Design 1.png'), description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' AND description=(SELECT rtrim(CAST(readfile('<scratchpad>/desc-old.md') AS TEXT),char(10))) RETURNING number, lane_id, images_json, typeof(description), length(description);
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```

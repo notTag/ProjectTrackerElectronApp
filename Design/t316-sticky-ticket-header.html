@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<!-- #316 Design 1: sticky ticket modal header, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. ?check shows one scrollable modal in a real window
+     (options: width, graph, dark, running, error, menu, short). -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#316 Sticky ticket header</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS for ticket-modal.css. Not on .ticket-modal-header: the lane and new-ticket modals share it. */
+  .ticket-modal-actions-header {
+    position: sticky;
+    /* -24px cancels the modal's padding; 12px more lets the space above the controls halve as the header pins. */
+    top: -36px;
+    z-index: 5;
+    margin: -24px -24px -4px;
+    padding: 24px 24px 8px;
+    animation: pin-ticket-header linear both;
+    animation-timeline: scroll(nearest);
+    /* Pins at 12px. The title reaches the header's bottom edge at 20px. */
+    animation-range: 12px 20px;
+  }
+  @keyframes pin-ticket-header {
+    from { background: transparent; box-shadow: 0 1px 0 transparent; }
+    to { background: var(--color-surface-raised); box-shadow: 0 1px 0 var(--color-border); }
+  }
+  .ticket-modal-actions-header .go-to-tab-error { flex-basis: 100%; }
+  /* Clears the pinned header when Tab or Shift+Tab reaches a field. Sized for the tallest header at each width. */
+  .ticket-modal { scroll-padding-top: 120px; }
+  .graph-ticket-panel .ticket-modal { scroll-padding-top: 220px; }
+  /* A pinned control sits inside that padding, so focusing one would scroll the ticket back to the top. */
+  .ticket-modal:has(> .ticket-modal-actions-header:focus-within) { scroll-padding-top: 0; }
+</style>
+<style>
+  /* Mock layout only */
+  :root, .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  body.sheet { width: 1704px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  .sheet main { display: grid; grid-template-columns: 808px 808px; gap: 24px 40px; align-items: start; }
+  .row { display: flex; gap: 24px; align-items: flex-start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #333; }
+  .sheet .stage { padding: 24px; background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .sheet .stage.graph { padding: 0; }
+  /* Lane cards behind a translucent modal, to show the pinned header stays solid. */
+  .sheet .stage.busy { background: repeating-linear-gradient(90deg, #0b3a47 0 90px, #2aa19866 90px 180px); }
+  .sheet .modal { max-height: 460px; }
+  .sheet .graph .modal { max-height: 508px; }
+  .sheet .graph-ticket-panel { position: static; display: block; width: auto; }
+</style>
+</head>
+<body>
+<script>
+const icon = (paths) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+const EXPAND = icon('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')
+const COPY = icon('<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>')
+const FIELDS = icon('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>')
+const TRASH = icon('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>')
+const FIELD_LABELS = ['Status', 'Assignee', 'Description', 'Labels', 'Version', 'Branch', 'Worktree', 'Merge Request', 'External Links', 'Attachments', 'Action Item List', 'Agent', 'Model', 'Full auto', 'Machine', 'Next Lane', 'Last agent run', 'Time in lanes']
+const TASKS = ['Pin the header row', 'Keep the pinned background solid', 'Show the line only while scrolled', 'Check the fields menu', 'Check the graph panel at 440px', 'Check the graph panel at 280px', 'Move the Go to tab error', 'Check light and dark themes']
+const DESCRIPTION = 'On long tickets the header scrolls away, so running the agent or jumping to its tab means scrolling back up first. Pin it to the top of the modal while the title, sections and footer pass underneath.'
+
+const fieldsMenu = () => `<div class="filter-popover" role="group" aria-label="Shown ticket fields">
+  ${FIELD_LABELS.map((label) => `<label><input type="checkbox" checked><span>${label}</span></label>`).join('')}</div>`
+
+const header = ({ graph, menu, running, error }) => `
+  <div class="ticket-modal-header ticket-modal-actions-header">
+    <div class="ticket-modal-header-group">
+      <button class="icon-button secondary ticket-delete" aria-label="Delete ticket">${TRASH}</button>
+      ${graph ? '' : `<button class="icon-button" aria-label="Fullscreen">${EXPAND}</button>`}
+      <button class="icon-button" aria-label="Clone ticket">${COPY}</button>
+      <div class="filter-menu"><button class="icon-button" aria-label="Ticket fields">${FIELDS}</button>${menu ? fieldsMenu() : ''}</div>
+      <p class="eyebrow">#316</p>
+      <button class="full-auto-toggle" aria-pressed="true">Full auto: On</button>
+    </div>
+    <div class="ticket-modal-header-group is-actions">
+      <button class="run" ${running ? 'disabled' : ''}>${running ? 'Running…' : '▶ Run'}</button>
+      <button class="secondary">↗ Go to tab</button>
+    </div>
+    ${error ? '<p class="field-hint field-error go-to-tab-error" role="status">That tab is no longer open.</p>' : ''}
+  </div>`
+
+const section = (name, body = '') => `<details class="modal-section" ${body ? 'open' : ''}><summary class="eyebrow">${name}</summary>${body && `<div class="modal-section-body">${body}</div>`}</details>`
+
+const longSections = () => [
+  section('Details', `<label>Status<select><option>Design</option></select></label>
+    <label>Assignee<input value="nick"></label>
+    <label>Description<textarea rows="5">${DESCRIPTION}</textarea></label>
+    <label>Labels<input value="ui, ticket-modal"></label>`),
+  section('Git', '<label>Branch<input value="t316-make-the-ticket"></label><label>Worktree<input value=".worktrees/t316"></label>'),
+  section('Links & attachments'),
+  section('Action items', TASKS.map((task, index) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto" ${index < 3 ? 'checked' : ''}>${task}</label>`).join('')),
+  section('Auto Run'),
+  section('Time in lanes')
+].join('')
+
+const shortSections = () => ['Details', 'Git', 'Action items'].map((name) => section(name)).join('')
+
+const modal = (options) => `<section class="modal ticket-modal" style="${options.alpha ? `--ui-alpha-modal:${options.alpha};` : ''}${options.width ? `width:${options.width}px` : ''}">
+  ${header(options)}
+  <input class="ticket-title-input" value="Make the ticket header sticky on scroll.">
+  ${options.short ? shortSections() : longSections()}
+  <div class="modal-actions"><button class="secondary">Cancel</button><button class="secondary ticket-done">Done</button></div>
+  <p class="ticket-timestamps">Created Dec 26, 2026 · Updated Dec 26, 2026, 2:20 PM</p>
+</section>`
+
+const frame = (name, options) => `<div class="${options.dark ? 'dark' : 'light'}"><p class="frame-name">${name}</p>
+  <div class="stage ${options.graph ? 'graph' : ''} ${options.alpha ? 'busy' : ''}">
+  <div class="${options.graph ? 'graph-ticket-panel' : ''}" data-scroll="${options.scroll ?? 0}" style="${options.graph ? `width:${options.graph}px` : ''}">${modal(options)}</div></div></div>`
+
+function renderSheet() {
+  document.body.className = 'sheet'
+  document.body.innerHTML = `<main>
+    ${frame('1 · At rest: same as today, 24px above the controls', { width: 760 })}
+    ${frame('2 · Scrolled: pinned flush, solid, 1px line, 12px above the controls', { width: 760, scroll: 235 })}
+    ${frame('3 · Dark, modal opacity 50: pinned header stays solid. Go to tab error pins with it', { width: 760, scroll: 235, dark: true, alpha: 50, error: true })}
+    ${frame('4 · Short ticket: nothing to scroll, no change', { width: 760, short: true })}
+    <div class="row">${frame('5 · Graph panel, 440px: two rows pinned', { graph: 440, scroll: 330 })}${frame('6 · 280px: three rows pinned', { graph: 280, scroll: 330 })}</div>
+    ${frame('7 · Fields menu while pinned: above the content, fully in view', { width: 760, scroll: 235, menu: true })}
+    <div style="height:260px"></div>
+  </main>`
+  for (const wrapper of document.querySelectorAll('[data-scroll]')) {
+    wrapper.querySelector('.modal').scrollTop = Number(wrapper.dataset.scroll)
+  }
+}
+
+function renderCheck(params) {
+  const options = Object.fromEntries(['dark', 'running', 'error', 'menu', 'short'].map((name) => [name, params.has(name)]))
+  options.graph = Number(params.get('graph'))
+  options.width = Number(params.get('width'))
+  options.alpha = params.get('alpha')
+  const panelStyle = options.graph ? `style="width:${options.graph}px"` : ''
+  document.body.className = options.dark ? 'dark' : 'light'
+  document.body.innerHTML = `<div class="modal-backdrop ${options.graph ? 'graph-ticket-panel' : ''}" ${panelStyle}>${modal(options)}</div>`
+}
+
+const params = new URLSearchParams(location.search)
+if (params.has('check')) renderCheck(params)
+else renderSheet()
+</script>
+</body>
+</html>
