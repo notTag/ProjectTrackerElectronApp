@@ -3427,6 +3427,21 @@ SELECT lane_id,move_to_lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1
 PRAGMA integrity_check;
 ```
 
+## 2026-12-26T21:58:26.000Z — ticket #306 (Merge Request Review agent, session df3e87ca)
+```sql
+-- ~/Library/Application Support/Project999/project999.sqlite
+SELECT id,lane_id,move_to_lane_id,agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=306;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT pull_request_url,pull_request_state,worktree_path,branch_name FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=306;
+SELECT number,lane_id,title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (311,312,313);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/345', updated_at='2026-12-26T21:58:26.000Z' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND coalesce(pull_request_url,'')='';
+SELECT changes();
+SELECT lane_id,pull_request_url FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+```
+
 ## 2026-12-26 — ticket #309 Idea (session aa03c37e)
 ```sql
 -- legacy DB (Project Tracker/project-tracker.sqlite) — ticket not there; app migrated to Project999/project999.sqlite
