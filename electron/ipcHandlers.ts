@@ -26,6 +26,7 @@ import {
   TICKET_PATCH_KEYS,
   invalidPatchError,
   isAutoRunTicketLaunch,
+  isLeadOrchestratorSettingsPatch,
   isNewProjectRequest,
   isProjectPatch,
   isProject999State,
@@ -812,6 +813,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const { projectPath, prompt } = (payload ?? {}) as { projectPath?: unknown; prompt?: unknown }
       if (typeof projectPath !== 'string' || typeof prompt !== 'string') throw new Error('Invalid Lead orchestrator prompt payload.')
       return toPlainJson(repository.setLeadOrchestratorPrompt(normalizePath(projectPath), prompt))
+    },
+
+    'project:update-lead-orchestrator-settings': (payload, { repository }) => {
+      const { projectPath, patch } = (payload ?? {}) as { projectPath?: unknown; patch?: unknown }
+      const isValidPayload = typeof projectPath === 'string' && isLeadOrchestratorSettingsPatch(patch)
+      if (!isValidPayload) throw new Error('Invalid Lead orchestrator settings payload.')
+      return toPlainJson(repository.updateLeadOrchestratorSettings(normalizePath(projectPath), patch))
     },
 
     'workflow:rename': (payload, { repository }) => {

@@ -862,6 +862,47 @@ describe('row-level writes', () => {
       expect(reopenedBoard(userDataPath, projectPath).leadOrchestratorPrompt).toBe('- Watch every lane.')
     })
 
+    it('adds the Lead orchestrator settings to an older database with lane defaults, then saves them per board', () => {
+      const userDataPath = freshUserDataPath()
+      const { projectPath } = opsBoard(userDataPath)
+      const leadColumns = ['file_path', 'poll_minutes', 'poll_active', 'agent_id', 'model']
+      const olderDatabase = new DatabaseSync(path.join(userDataPath, DATABASE_FILE_NAME))
+      for (const column of leadColumns) olderDatabase.exec(`ALTER TABLE projects DROP COLUMN lead_orchestrator_${column}`)
+      olderDatabase.close()
+
+      const migrated = reopenedBoard(userDataPath, projectPath)
+      expect(migrated.leadOrchestratorPrompt).toBeUndefined()
+      expect(migrated.leadOrchestratorSettings).toEqual({
+        orchestratorFilePath: '',
+        orchestratorPollMinutes: 2,
+        orchestratorPollActive: true,
+        orchestratorAgentId: undefined,
+        orchestratorModel: undefined
+      })
+
+      const saved = {
+        orchestratorFilePath: 'docs/lead.md',
+        orchestratorPollMinutes: 15,
+        orchestratorPollActive: false,
+        orchestratorAgentId: 'codex',
+        orchestratorModel: 'gpt-5'
+      }
+      const repository = new StateRepository(userDataPath)
+      const boardsBefore = repository.getState().boards!
+      repository.updateLeadOrchestratorSettings(projectPath, saved)
+      expect(reopenedBoard(userDataPath, projectPath).leadOrchestratorSettings).toEqual(saved)
+      for (const otherPath of Object.keys(boardsBefore).filter((boardPath) => boardPath !== projectPath)) {
+        expect(reopenedBoard(userDataPath, otherPath)).toEqual(boardsBefore[otherPath])
+      }
+
+      repository.updateLeadOrchestratorSettings(projectPath, { orchestratorAgentId: '', orchestratorModel: '' })
+      expect(reopenedBoard(userDataPath, projectPath).leadOrchestratorSettings).toEqual({
+        ...saved,
+        orchestratorAgentId: undefined,
+        orchestratorModel: undefined
+      })
+    })
+
     it('keeps the default across workflow switches', () => {
       const userDataPath = freshUserDataPath()
       const { repository, projectPath, opsId } = opsBoard(userDataPath)

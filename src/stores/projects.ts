@@ -41,6 +41,7 @@ import {
   updateLaneInBoard,
   type BoardWrite,
   type LaneMarkdownKind,
+  type LeadOrchestratorSettings,
   type TerminalTab,
   type CompletionMove,
   type FullAutoHandoff,
@@ -386,7 +387,17 @@ export const useProjectsStore = defineStore('projects', {
       return this.updateBoard(projectPath, (board) => updateLaneInBoard(board, laneId, patch))
     },
 
-    async readLaneMarkdownContext(projectPath: string, lane: SwimLane, kind: LaneMarkdownKind) {
+    async readLeadMarkdownContext(projectPath: string) {
+      const orchestratorFilePath = this.board(projectPath).leadOrchestratorSettings?.orchestratorFilePath?.trim()
+      if (!orchestratorFilePath) return undefined
+      return this.readLaneMarkdownContext(projectPath, { name: '', agentFilePath: '', orchestratorFilePath }, 'orchestrator')
+    },
+
+    async readLaneMarkdownContext(
+      projectPath: string,
+      lane: Pick<SwimLane, 'name' | 'agentFilePath' | 'orchestratorFilePath'>,
+      kind: LaneMarkdownKind
+    ) {
       try {
         const filePath = kind === 'agent' ? lane.agentFilePath : (lane.orchestratorFilePath ?? '')
         const markdownContext = await project999Api.readLaneMarkdownContext(kind, projectPath, lane.name, filePath)
@@ -492,6 +503,16 @@ export const useProjectsStore = defineStore('projects', {
 
     async setLeadOrchestratorPrompt(projectPath: string, prompt: string) {
       return this.writeWorkflow(projectPath, () => project999Api.setLeadOrchestratorPrompt(projectPath, prompt))
+    },
+
+    async updateLeadOrchestratorSettings(
+      projectPath: string,
+      patchFor: (saved: LeadOrchestratorSettings) => LeadOrchestratorSettings | undefined
+    ) {
+      return this.writeWorkflow(projectPath, async () => {
+        const patch = patchFor(this.board(projectPath).leadOrchestratorSettings ?? {})
+        return patch ? project999Api.updateLeadOrchestratorSettings(projectPath, patch) : this.state
+      })
     },
 
     async openOnDefaultWorkflow(projectPath: string) {

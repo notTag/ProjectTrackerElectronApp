@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createSeedState, type MachineSettings, type SwimLane } from '../src/shared/projectTypes.js'
+import { createSeedState, type MachineSettings, type Project999State, type SwimLane } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { runningAgentsByProject } from './metrics.js'
 import { prepareRemoteRun } from './sshHosts.js'
@@ -828,6 +828,34 @@ describe('Auto Run keeps the window in front of Ghostty (#290)', () => {
     await autoRunIn('iterm2')
     expect(launchOrder).toEqual(['iterm2 launched'])
     expect(keepCallerWindowInFront).not.toHaveBeenCalled()
+  })
+})
+
+describe('project:update-lead-orchestrator-settings', () => {
+  it('saves a valid patch on its own board only', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    const patch = { orchestratorPollMinutes: 7, orchestratorAgentId: 'codex' }
+
+    const state = (await call('project:update-lead-orchestrator-settings', { projectPath: sourcePath, patch })) as Project999State
+
+    expect(state.boards?.[sourcePath].leadOrchestratorSettings).toMatchObject(patch)
+    expect(state.boards?.[targetPath].leadOrchestratorSettings).toMatchObject({ orchestratorPollMinutes: 2 })
+  })
+
+  it.each([
+    [{ orchestratorPollMinutes: 0 }],
+    [{ orchestratorPollMinutes: 1.5 }],
+    [{ orchestratorPollMinutes: '3' }],
+    [{ orchestratorPollActive: 1 }],
+    [{ orchestratorFilePath: null }],
+    [{ constructor: 'x' }],
+    [null]
+  ])('refuses %j', (patch) => {
+    const { call, sourcePath } = setUp()
+
+    expect(() => call('project:update-lead-orchestrator-settings', { projectPath: sourcePath, patch })).toThrow(
+      'Invalid Lead orchestrator settings payload.'
+    )
   })
 })
 

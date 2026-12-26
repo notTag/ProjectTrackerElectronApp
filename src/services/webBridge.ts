@@ -131,6 +131,8 @@ export const webBridge = {
   setDefaultWorkflow: (projectPath, workflowId) => invoke('workflow:setDefault', { projectPath, workflowId }),
   setGlobalRules: (projectPath, kind, rules) => invoke('project:set-global-rules', { projectPath, kind, rules }),
   setLeadOrchestratorPrompt: (projectPath, prompt) => invoke('project:set-lead-orchestrator-prompt', { projectPath, prompt }),
+  updateLeadOrchestratorSettings: (projectPath, patch) =>
+    invoke('project:update-lead-orchestrator-settings', { projectPath, patch }),
   renameWorkflow: (projectPath, workflowId, name) => invoke('workflow:rename', { projectPath, workflowId, name }),
   updateProject: (path, patch) => invoke('project:update', { path, patch }),
   onExternalChange: (callback) => subscribe('external-change', () => callback()),

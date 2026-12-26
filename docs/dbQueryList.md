@@ -3231,3 +3231,29 @@ SELECT changes();
 SELECT lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #304 In Development (session c11ddc68)
+App code (new):
+```sql
+ALTER TABLE projects ADD COLUMN lead_orchestrator_file_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN lead_orchestrator_poll_minutes INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE projects ADD COLUMN lead_orchestrator_poll_active INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE projects ADD COLUMN lead_orchestrator_agent_id TEXT;
+ALTER TABLE projects ADD COLUMN lead_orchestrator_model TEXT NOT NULL DEFAULT '';
+-- updateLeadOrchestratorSettings: only the patched columns are listed
+UPDATE projects SET lead_orchestrator_file_path = ?, lead_orchestrator_poll_minutes = ?, lead_orchestrator_poll_active = ?, lead_orchestrator_agent_id = ?, lead_orchestrator_model = ? WHERE path = ?;
+-- readBoards
+SELECT path, lead_orchestrator_file_path, lead_orchestrator_poll_minutes, lead_orchestrator_poll_active, lead_orchestrator_agent_id, lead_orchestrator_model FROM projects WHERE path IN (SELECT project_path FROM project_members WHERE user_id = ?);
+```
+Test (older database): `ALTER TABLE projects DROP COLUMN lead_orchestrator_<file_path|poll_minutes|poll_active|agent_id|model>;`
+
+Ticket move:
+```sql
+SELECT id, lane_id, move_to_lane_id, move_on_complete, pull_request_url FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='<merge-request-lane-id>', updated_at='<now>' WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908' AND lane_id='in-development';
+SELECT changes();
+PRAGMA integrity_check;
+SELECT lane_id FROM tickets WHERE id='1ceade28-ba81-4cb4-bc20-04e87e03b908';
+```
