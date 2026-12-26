@@ -3696,3 +3696,31 @@ SELECT changes();
 SELECT lane_id,move_to_lane_id FROM tickets WHERE id='b7cb8819-13bc-4910-8db7-7315165e36e8';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #315 · New app query
+`StateRepository.laneFullAuto`, run by `insertTicketRow` when a new ticket has no Full auto value.
+
+```sql
+SELECT full_auto FROM swim_lanes WHERE project_path = ? AND id = ?;
+```
+
+## 2026-12-26 — Ticket #315 · App check on an isolated copy
+Throwaway `test-board` project in a scratch database copy, deleted afterwards.
+
+```sql
+UPDATE swim_lanes SET next_lane_id='prd' WHERE project_path='<scratch>/projects/test-board' AND id='idea';
+UPDATE swim_lanes SET next_lane_id='in-production' WHERE project_path='<scratch>/projects/test-board' AND id='in-qa';
+UPDATE tickets SET checklist_json='[{"text":"a","done":false}]' WHERE project_path='<scratch>/projects/test-board';
+UPDATE tickets SET checklist_json='[{"text":"a","done":true}]' WHERE project_path='<scratch>/projects/test-board';
+```
+
+## 2026-12-26 — Ticket #315 · In Development to Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`
+
+```sql
+SELECT id,name,full_auto FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,full_auto,move_to_lane_id,checklist_json,next_lane_rules_json,branch_name,pull_request_url FROM tickets WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b';
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/347', pull_request_state='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b' AND lane_id='in-development';
+SELECT number,lane_id,move_to_lane_id,full_auto,pull_request_url FROM tickets WHERE id='59b4a1c8-763c-463b-b5d7-608dfcebeb2b';
+PRAGMA integrity_check;
+```
