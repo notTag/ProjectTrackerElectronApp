@@ -190,6 +190,10 @@
   }
 }
 
+.ticket-modal:has(> .ticket-modal-actions-header:focus-within) {
+  overflow-anchor: none;
+}
+
 .ticket-modal:has(> .ticket-modal-actions-header:not(:focus-within)) {
   scroll-padding-top: 120px;
 }
@@ -946,7 +950,7 @@ span.ticket-image-thumb {
   background: linear-gradient(to right, transparent 4px, var(--color-accent) 4px, var(--color-accent) 8px, transparent 8px);
 }
 .ticket-graph > .graph-panel-resize-handle { position: relative; z-index: 1; flex: none; margin: 0 -6px; }
-.graph-ticket-panel > .graph-panel-resize-handle { position: absolute; top: 0; bottom: 0; left: -6px; }
+.graph-ticket-panel > .graph-panel-resize-handle { position: absolute; z-index: 6; top: 0; bottom: 0; left: -6px; }
 
 .page-find {
   position: fixed;

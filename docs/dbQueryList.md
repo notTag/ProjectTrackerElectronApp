@@ -4131,3 +4131,23 @@ UPDATE lane_store SET updated_at='2027-01-01T00:00:00.000Z' WHERE id=(SELECT sto
 UPDATE swim_lanes SET agent_prompt='local edit' WHERE project_path LIKE '%/test-board' AND name='Idea';
 SELECT agent_prompt FROM swim_lanes WHERE project_path LIKE '%/test-board' AND name='Idea';
 ```
+
+## 2026-12-26 — Ticket #316 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT id,lane_id,agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=316;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT group_concat(name) FROM pragma_table_info('tickets');
+SELECT lane_id,pull_request_url,json_extract(agent_run_json,'$.sessionId') FROM tickets WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t316-review-no-such-tab') WHERE id='25dca4bf-f4fa-43f5-b6f7-853cb20823d3' RETURNING number;
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+```
