@@ -3560,3 +3560,40 @@ SELECT path,active_workflow_id FROM projects;
 SELECT id,name,lanes_json FROM workflows WHERE project_path=? ORDER BY position;
 SELECT id FROM swim_lanes WHERE project_path=? AND name=?;
 ```
+
+## 2026-12-26 — ticket #314 Idea to PRD
+```sql
+SELECT group_concat(name) FROM pragma_table_info('tickets');
+SELECT number,title,lane_id,description,branch_name,updated_at FROM tickets WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0';
+SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT worktree_path,full_auto,move_to_lane_id,checklist_json,labels_json FROM tickets WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0';
+UPDATE tickets SET description='## Context
+In the existing ticket modal, users have to scroll past the ticket details to run an agent, return to its tab, or delete the ticket. Group these actions at the top and move the timestamps to the bottom so users can reach the controls as soon as they open a ticket.
+
+## Acceptance criteria
+- Group fullscreen/restore, Clone ticket, and Ticket fields (show/hide) on the left of the header. Keep the ticket number and Full Auto toggle in the header.
+- Group Run, Go to tab, and Delete ticket on the right of the header. Remove their footer copies.
+- Give the trash icon the same visible button shape, height, and focus treatment as its neighbors. Retain the danger styling, Delete ticket accessible name, and confirmation flow.
+- Show Created and Updated once at the bottom of the modal, outside collapsible sections. Preserve the current date and time formatting and omit Updated when unavailable.
+- Preserve visibility rules, disabled and running states, tooltips, keyboard operation, and action handlers. The fields menu must open within view. Check normal, narrow, and expanded layouts for clipping or overlap and keep fullscreen hidden in graph view.
+
+## Out of scope
+- Changes to agent execution, tab navigation, cloning, deletion semantics, field preferences, or timestamp storage.
+- Moving Cancel, Done, Resume, Kill agent, or the agent status. Changes to the new-ticket dialog or board cards.',
+updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), lane_id='prd'
+WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=314 AND lane_id='idea' AND updated_at='2026-12-26T21:32:07.771Z' AND branch_name='t314-ticket-modal-updates' AND worktree_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t314'
+RETURNING number,title,lane_id,branch_name,worktree_path,length(description),updated_at;
+```
+
+## 2026-12-26 — ticket #314 PRD to Design
+```sql
+SELECT * FROM tickets WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, substr(description,-500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (308,309);
+SELECT description FROM tickets WHERE number=309 AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+UPDATE tickets SET description = description || char(10,10) || '---' || char(10) || 'PRD file: docs/prd/t314-ticket-modal-updates.md (committed on the branch)' || char(10,10) || CAST(readfile('docs/prd/t314-ticket-modal-updates.md') AS TEXT), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' AND lane_id='prd';
+UPDATE tickets SET move_to_lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' AND lane_id = 'prd';
+UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = '5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' AND lane_id = 'prd';
+SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0';
+PRAGMA integrity_check;
+```
