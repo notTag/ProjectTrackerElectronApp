@@ -2919,3 +2919,15 @@ PRAGMA integrity_check;
 - `PRAGMA integrity_check;` · `SELECT lane_id, length(description), typeof(description) FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
 - `UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='idea';` · `PRAGMA integrity_check;`
 - Moved idea (Idea) → prd (Product Requirements Document)
+
+### #301 — Product Requirements Document (session d98c66ae)
+- `.schema tickets` · `.tables` · `SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;`
+- `SELECT number, checklist_json, images_json, external_links_json, substr(description,-900) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description LIKE '%docs/prd/%' ORDER BY number DESC LIMIT 2;` (format sample)
+- `SELECT lane_id, move_to_lane_id, move_on_complete, full_auto, branch_name, worktree_path, checklist_json, next_lane_rules_json FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
+- `SELECT description FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
+- `SELECT count(*) FROM (SELECT 1 AS n) WHERE n IN ();` (`:memory:` only, empty `IN ()` check)
+- `.backup '<scratchpad>/db-backup.sqlite'`
+- `UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='prd';`
+- `PRAGMA integrity_check;` · `SELECT lane_id, move_to_lane_id, length(description), typeof(description) FROM tickets WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27';`
+- `UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='e609d1d0-4595-4a41-9e28-197244bccf27' AND lane_id='prd';` · `PRAGMA integrity_check;`
+- Moved prd (Product Requirements Document) → 85cbe823-60ff-4ab2-9268-6e025800da00 (Design)
