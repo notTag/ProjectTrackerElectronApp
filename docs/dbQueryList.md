@@ -3440,6 +3440,14 @@ UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerEle
 SELECT changes();
 SELECT lane_id,pull_request_url FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
 PRAGMA integrity_check;
+-- Ownership check before merge
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+-- After merge: Merge Request Review → Release (in-dev)
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='in-pr';
+SELECT changes();
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
 ```
 
 ## 2026-12-26 — ticket #309 Idea (session aa03c37e)
