@@ -3353,3 +3353,19 @@ PRAGMA integrity_check;
 -- isolated test-app copy only
 SELECT name,sql FROM sqlite_master WHERE sql LIKE '%lead_orch%';
 ```
+
+## 2026-12-26 — ticket #307 Idea (session f548ab90)
+```sql
+-- old DB (~/Library/Application Support/Project Tracker/project-tracker.sqlite), returned no row
+SELECT * FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+PRAGMA table_info(tickets);
+-- Project999 DB
+SELECT project_path,number,lane_id,title,description,branch_name,worktree_path,labels_json,checklist_json FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+SELECT number,lane_id,labels_json,checklist_json,substr(description,1,900) d FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id IN ('prd','b7f35555-ec12-4ded-8094-3a24b30a8510') AND description<>'' ORDER BY updated_at DESC LIMIT 2;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/t307-desc.md') AS TEXT), labels_json='["bug","release"]', updated_at='<now>' WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb' AND lane_id='idea';
+UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb' AND lane_id='idea';
+SELECT lane_id,labels_json,length(description),typeof(description),branch_name,worktree_path FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+PRAGMA integrity_check;
+```
