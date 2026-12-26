@@ -138,6 +138,10 @@
   font-weight: 700;
 }
 
+.release-steps a {
+  color: var(--color-link);
+}
+
 .release-output {
   height: calc(6 * 1.4em + 12px);
   margin: 0 0 12px;

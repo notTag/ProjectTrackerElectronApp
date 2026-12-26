@@ -40,6 +40,9 @@ describe('release decisions', () => {
   it.each([
     ['## Open questions\nNone', false],
     ['## Open questions\n- None.', false],
+    ['## Open questions\nNone\n\nPRD: docs/prd/x.md', false],
+    ['## Open questions\n- None. Defaults chosen in full auto.', false],
+    ['## Open questions\nNone of the themes fit. Which one?', true],
     ['## Open questions\n\n## Next\nWhat?', false],
     ['No heading here', false],
     ['## Open questions\nWhich colour?', true],

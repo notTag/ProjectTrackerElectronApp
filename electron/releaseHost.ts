@@ -1,13 +1,16 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { stripVTControlCharacters } from 'node:util'
 
 import type { ReleaseCommand } from './release.js'
 
 const GIT_TIMEOUT_MS = 120_000
 const GIT_MAX_OUTPUT_BYTES = 50 * 1024 * 1024
+const STOP_GRACE_MS = 2_000
 const DEFAULT_SHELL = '/bin/zsh'
 const APP_ONLY_VARIABLES = ['VITE_DEV_SERVER_URL', 'ELECTRON_RUN_AS_NODE', 'NODE_ENV']
 
@@ -91,15 +94,26 @@ export const runInLoginShell = (
     })
   })
 
-export const stopReleaseCommands = () => {
-  for (const { pid } of runningCommands) {
-    if (!pid) continue
-    try {
-      process.kill(-pid, 'SIGTERM')
-    } catch {
-      continue
-    }
+const signalProcessGroup = (child: ChildProcess, signal: NodeJS.Signals) => {
+  if (!child.pid) return
+  try {
+    process.kill(-child.pid, signal)
+  } catch (error) {
+    const errorCode = (error as NodeJS.ErrnoException).code ?? ''
+    const alreadyExited = ['ESRCH', 'EPERM'].includes(errorCode)
+    if (!alreadyExited) console.warn(`Could not send ${signal} to the release command:`, error)
   }
+}
+
+export const isReleaseCommandRunning = () => runningCommands.size > 0
+
+export const stopReleaseCommands = async () => {
+  const commands = [...runningCommands]
+  const allClosed = Promise.all(commands.map((child) => once(child, 'close')))
+  for (const child of commands) signalProcessGroup(child, 'SIGTERM')
+  await Promise.race([allClosed, delay(STOP_GRACE_MS)])
+  for (const child of commands) signalProcessGroup(child, 'SIGKILL')
+  await Promise.race([allClosed, delay(STOP_GRACE_MS)])
 }
 
 export const readPackageJson = (projectPath: string) => {

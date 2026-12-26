@@ -15,7 +15,7 @@ import { APP_NAME, EXTERNAL_CHANGE_POLL_MS, assertScannedProjectPath, createIpcH
 import { detectModels } from './modelDetection.js'
 import { watchPageGone } from './pageGone.js'
 import { createReleaseService } from './release.js'
-import { readBuildFile, readPackageJson, runGit, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
+import { isReleaseCommandRunning, readBuildFile, readPackageJson, runGit, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
 import { readActiveSpaceId } from './spaces.js'
 import { isLiveUserData, isTestInstance, originSpaceIdFrom, showOnOriginSpace } from './testInstance.js'
 import { DATABASE_FILE_NAME, StateRepository } from './storage/stateRepository.js'
@@ -455,7 +455,13 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('will-quit', stopReleaseCommands)
+let hasStoppedReleaseCommands = false
+app.on('will-quit', (event) => {
+  if (hasStoppedReleaseCommands || !isReleaseCommandRunning()) return
+  event.preventDefault()
+  hasStoppedReleaseCommands = true
+  void stopReleaseCommands().then(() => app.quit(), () => app.quit())
+})
 
 app.on('window-all-closed', () => {
   // Dev quits on last-window close so concurrently can stop vite and free its port.

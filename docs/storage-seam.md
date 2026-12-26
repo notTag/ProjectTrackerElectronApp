@@ -14,6 +14,7 @@ Called from `electron/main.ts`, the only caller outside tests:
 | `hasExternalChanges(): boolean` | 10-second poll (`EXTERNAL_CHANGE_POLL_MS`) that tells the renderer to refresh |
 | `closedTicketMetrics(projectPaths, windows)` | `metrics:get` |
 | `completedWorkOf(projectPath)` | `metrics:report` |
+| `moveReleasedTickets(projectPath, ticketIds, version)` | `release:run`, on the startup repository instead of a window's, so every window sees the write as an outside change. All-or-nothing: rolls back unless every ticket is still in `in-dev` for that project |
 
 Row-level methods exist but only tests call them so far: `createTicket`, `updateTicket`, `moveTicket`, `deleteTicket`, `upsertSwimLane`, `deleteSwimLane`, `upsertProject`, `addProjectMember`, `setSetting`.
 

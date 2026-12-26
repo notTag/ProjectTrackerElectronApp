@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { ReleaseCommand } from './release.js'
-import { createLineSplitter, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
+import { createLineSplitter, isReleaseCommandRunning, runInLoginShell, stopReleaseCommands } from './releaseHost.js'
 
 const command = (text: string) => text as ReleaseCommand
 
@@ -19,7 +19,7 @@ describe('createLineSplitter', () => {
   })
 })
 
-describe('runInLoginShell', () => {
+describe('runInLoginShell', { timeout: 20_000 }, () => {
   let directory: string
   beforeEach(() => (directory = mkdtempSync(path.join(tmpdir(), 'release-host-'))))
   afterEach(() => rmSync(directory, { recursive: true, force: true }))
@@ -39,9 +39,10 @@ describe('runInLoginShell', () => {
     let childPid = 0
     const run = runInLoginShell(directory, command('sh -c \'echo "pid=$$"; sleep 60; true\''), 'abc', (line) => {
       childPid = Number(/^pid=(\d+)$/.exec(line)?.[1] ?? childPid)
-      if (childPid) stopReleaseCommands()
+      if (childPid) void stopReleaseCommands()
     })
     await expect(run).rejects.toThrow()
     expect(() => process.kill(childPid, 0)).toThrow()
+    expect(isReleaseCommandRunning()).toBe(false)
   })
 })

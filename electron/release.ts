@@ -109,9 +109,10 @@ export const hasOpenQuestions = (description: string): boolean => {
   const linesBelow = lines.slice(headingIndex + 1)
   const nextHeadingIndex = linesBelow.findIndex((line) => /^#{1,2}\s/.test(line))
   const sectionLines = nextHeadingIndex === -1 ? linesBelow : linesBelow.slice(0, nextHeadingIndex)
-  const section = sectionLines.join('\n').trim()
-  const saysNone = /^([-*]\s*)?none\.?$/i.test(section)
-  return section !== '' && !saysNone
+  const firstLine = sectionLines.map((line) => line.trim()).find(Boolean)
+  if (!firstLine) return false
+  const saysNone = /^([-*]\s*)?none\s*([.,;:(—–-]|$)/i.test(firstLine)
+  return !saysNone
 }
 
 export const releasePositionOf = (facts: {

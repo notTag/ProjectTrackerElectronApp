@@ -3027,3 +3027,36 @@ SELECT changes();
 SELECT lane_id FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #303 (In Development agent, session b2c775f0)
+App queries added (`electron/storage/stateRepository.ts`, `moveReleasedTickets`, one transaction, rolls back unless every UPDATE changes 1 row):
+```sql
+UPDATE tickets SET version = ?, lane_id = ?, updated_at = ? WHERE id = ? AND project_path = ? AND lane_id = ?;
+SELECT * FROM tickets WHERE id = ?;
+```
+Live DB, read-only, to test the Check against the real lane:
+```sql
+SELECT id, number, title, description, lane_id AS laneId, branch_name AS branchName, pull_request_url AS pullRequestUrl FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='in-dev';
+SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+SELECT '#'||number||' '||replace(substr(description, instr(lower(description),'## open questions')+17, 90),char(10),' / ') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='in-dev' AND number IN (300,295,293,292,269,263,262,251,247,246,244,242);
+```
+Isolated test DB (fresh, not a copy of the live one):
+```sql
+DELETE FROM user_paths WHERE kind='scan';
+INSERT INTO user_paths (user_id,kind,path) SELECT id,'scan','<scratch>/projects' FROM users;
+INSERT INTO projects (path,name,status,priority,notes,source,has_git,has_package_json,has_readme,last_scanned_at) VALUES (…);
+INSERT INTO project_members SELECT '<project>', id, '<now>' FROM users;
+INSERT INTO swim_lanes (id,project_path,name,agent_prompt,agent_file_path,position,closes_ticket) VALUES (…); -- 3 lanes
+INSERT INTO tickets (id,project_path,lane_id,number,title,description,created_at,pull_request_url) VALUES (…); -- 10 tickets
+SELECT lane_id,version,count(*),count(closed_at) FROM tickets GROUP BY 1,2; PRAGMA integrity_check;
+```
+Move In Development → Merge Request on the live DB:
+```sql
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,pull_request_url,branch_name,checklist_json FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', pull_request_url='<pr-url>', updated_at='<now>' WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584' AND lane_id='in-development';
+SELECT changes();
+SELECT lane_id,pull_request_url FROM tickets WHERE id='0783a5ff-c8f0-40dc-9b0a-3c13151a5584';
+PRAGMA integrity_check;
+```
