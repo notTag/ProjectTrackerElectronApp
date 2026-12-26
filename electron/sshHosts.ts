@@ -209,11 +209,6 @@ const repositoryRootOn = async (remote: RemoteRunRequest, runner: MachineRunner)
   return topLevelOutput.trim()
 }
 
-export const remoteRepositoryRoot = async (remote: RemoteRunRequest, runner = sshRunner(remote.machine)) => {
-  await assertReachable(remote.machine)
-  return repositoryRootOn(remote, runner)
-}
-
 export const prepareRemoteRun = async (
   remote: RemoteRunRequest,
   tickets: TicketWorktreeRequest[],

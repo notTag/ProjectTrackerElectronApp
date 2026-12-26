@@ -257,7 +257,7 @@ describe('AutoRunConfirmModal with no tickets to run (#301)', () => {
     isLeadOrchestratorRunning.mockResolvedValue(false)
   })
 
-  const mountEmpty = (isSingleTicketRun = false) => mount(AutoRunConfirmModal, { props: { lane, tickets: [], isSingleTicketRun } })
+  const mountEmpty = (startsOrchestratorOnly = true) => mount(AutoRunConfirmModal, { props: { lane, tickets: [], startsOrchestratorOnly } })
   const runButton = (wrapper: ReturnType<typeof mountEmpty>) => wrapper.findAll('button').find((button) => button.text() === 'Run')!
 
   it('shows only the orchestrator picks, naming what they inherit', async () => {
@@ -286,7 +286,7 @@ describe('AutoRunConfirmModal with no tickets to run (#301)', () => {
     expect(runButton(wrapper).attributes('aria-describedby')).toBeUndefined()
   })
 
-  it('offers no orchestrator start when a single-ticket run loses its ticket', () => {
-    expect(mountEmpty(true).find('.auto-run-title').text()).not.toContain('orchestrator')
+  it('offers no orchestrator start when a ticket run loses its tickets while open', () => {
+    expect(mountEmpty(false).find('.auto-run-title').text()).not.toContain('orchestrator')
   })
 })

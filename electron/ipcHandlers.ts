@@ -60,7 +60,6 @@ import {
 import {
   assertReachable,
   prepareRemoteRun,
-  remoteRepositoryRoot,
   remoteRunDirectory,
   remoteTab,
   sshCommand,
@@ -1096,11 +1095,13 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
         ? resolveRemoteRun(orchestratorMachineRef, remotePathByMachine[orchestratorMachineRef], settings)
         : undefined
       const orchestratorSharesTicketMachine = remoteMachineRefs.includes(orchestratorMachineRef)
-      const ownOrchestratorRoot =
-        orchestratorRemoteRun && !orchestratorSharesTicketMachine ? await remoteRepositoryRoot(orchestratorRemoteRun) : undefined
+      const readCloneUrl = () => readOriginUrl(normalized)
+      const ownOrchestratorRun =
+        orchestratorRemoteRun && !orchestratorSharesTicketMachine
+          ? await prepareRemoteRun(orchestratorRemoteRun, [], false, readCloneUrl)
+          : undefined
 
       await Promise.all(remoteRuns.map((remoteRun) => assertReachable(remoteRun.machine)))
-      const readCloneUrl = () => readOriginUrl(normalized)
       const remoteRootByRef = new Map<string, string>()
       const runDirectories = tickets.map(() => normalized)
       for (const remoteRun of remoteRuns) {
@@ -1135,7 +1136,7 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
       const orchestratorTabs = () => {
         const launches = [orchestratorLaunch, leadOrchestratorLaunch].filter((launch) => launch !== undefined)
         if (!orchestratorRemoteRun) return launches
-        const orchestratorRoot = ownOrchestratorRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
+        const orchestratorRoot = ownOrchestratorRun?.remoteRoot ?? remoteRootByRef.get(orchestratorMachineRef) ?? orchestratorRemoteRun.path
         return launches.map((launch) => remoteTab(launch, orchestratorRemoteRun.machine, orchestratorRoot))
       }
       const allTabs = [...ticketTabs, ...orchestratorTabs()]

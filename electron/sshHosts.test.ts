@@ -12,7 +12,6 @@ import {
   listSshHosts,
   parseSshConfigHosts,
   prepareRemoteRun,
-  remoteRepositoryRoot,
   remoteRunDirectory,
   remoteTab,
   sshAgentArgs,
@@ -206,10 +205,10 @@ describe('over a fake ssh that runs the remote command locally', () => {
     const subdirectory = path.join(repository, 'packages')
     mkdirSync(subdirectory, { recursive: true })
     execFileSync('git', ['-C', repository, 'init', '-q'])
-    await expect(remoteRepositoryRoot({ machine: BOX, path: subdirectory })).resolves.toBe(repository)
+    await expect(prepareRemoteRun({ machine: BOX, path: subdirectory }, [], false, noOrigin)).resolves.toMatchObject({ remoteRoot: repository })
     const notGit = path.join(scratch, 'not a repo')
     mkdirSync(notGit)
-    await expect(remoteRepositoryRoot({ machine: BOX, path: notGit })).rejects.toThrow(`box:${notGit} is not a git repository: `)
+    await expect(prepareRemoteRun({ machine: BOX, path: notGit }, [], false, noOrigin)).rejects.toThrow(`box:${notGit} is not a git repository: `)
   })
 
   it('fails a run on an unreachable host before touching the repository', async () => {

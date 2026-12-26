@@ -19,7 +19,7 @@ import { HEADLESS_AUTO_RUN_ID, autoRunStartPicks, type AutoRunChoice } from '@/s
 import { useMachinesStore } from '@/stores/machines'
 import { useBoardContext } from './boardContext'
 
-const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; isSingleTicketRun?: boolean }>()
+const props = defineProps<{ lane: SwimLane; tickets: Ticket[]; startsOrchestratorOnly?: boolean }>()
 const emit = defineEmits<{ close: []; confirm: [choice: AutoRunChoice] }>()
 
 const { agents, autoRunDefaults, openInStore, projectPath, store } = useBoardContext()
@@ -39,9 +39,8 @@ const isHeadless = computed(() => terminalId.value === HEADLESS_AUTO_RUN_ID)
 const autoApprove = ref(false)
 const offersAutoApprove = computed(() => !isHeadless.value && canAutoApprove(findAgent(agents.value, agentId.value)))
 const ticketCount = computed(() => props.tickets.length)
-const startsOrchestratorOnly = computed(() => !props.isSingleTicketRun && ticketCount.value === 0)
 const runTitle = computed(() => {
-  if (startsOrchestratorOnly.value) return `Start ${props.lane.name} orchestrator`
+  if (props.startsOrchestratorOnly) return `Start ${props.lane.name} orchestrator`
   return ticketCount.value === 1 ? 'Run 1 ticket agent' : `Run ${ticketCount.value} ticket agents, one per ticket`
 })
 
@@ -56,15 +55,15 @@ const runsOrchestrator = computed(() => !isHeadless.value || runsHeadlessOrchest
 const orchestratorMachinesInRun = computed(() => (runsOrchestrator.value ? [orchestratorMachine.value] : []))
 const inheritedAgentLabel = computed(() => {
   if (isHeadless.value) return 'None'
-  if (!startsOrchestratorOnly.value) return 'Same as ticket agent'
+  if (!props.startsOrchestratorOnly) return 'Same as ticket agent'
   return `${findAgent(agents.value, agentId.value).name} (default)`
 })
 const inheritedModelLabel = computed(() => {
   if (orchestratorAgentId.value) return 'CLI default'
-  if (!startsOrchestratorOnly.value) return 'Same as ticket model'
+  if (!props.startsOrchestratorOnly) return 'Same as ticket model'
   return model.value ? `${model.value} (default)` : 'CLI default'
 })
-const splitsMachines = computed(() => !startsOrchestratorOnly.value && isHeadless.value && runsOrchestrator.value && orchestratorMachine.value !== laneMachine.value)
+const splitsMachines = computed(() => !props.startsOrchestratorOnly && isHeadless.value && runsOrchestrator.value && orchestratorMachine.value !== laneMachine.value)
 const remoteMachinesInRun = computed(() => {
   const ticketMachines = props.tickets.map(machineOf)
   const machinesInRun = new Set([...ticketMachines, ...orchestratorMachinesInRun.value])
@@ -83,7 +82,7 @@ const pathFieldErrors = computed(() =>
 )
 const blockersOutsidePathFields = computed(() => runBlockers.value.filter((blocker) => !pathFieldErrors.value.includes(blocker)))
 const machinesReady = computed(() => machines.loaded || remoteMachinesInRun.value.length === 0)
-const needsOrchestratorAgent = computed(() => startsOrchestratorOnly.value && !runsOrchestrator.value)
+const needsOrchestratorAgent = computed(() => props.startsOrchestratorOnly && !runsOrchestrator.value)
 const canRun = computed(() => machinesReady.value && runBlockers.value.length === 0 && !needsOrchestratorAgent.value)
 
 onMounted(() => void machines.loadOnce().catch(() => undefined))
@@ -94,11 +93,11 @@ const wantsLeadOrchestrator = ref(false)
 const leadNeedsMessageableAgent = computed(() => isHeadless.value && !runsHeadlessOrchestrator.value)
 const leadLocked = computed(() => leadAlreadyRunning.value || leadNeedsMessageableAgent.value)
 const sessionLead = computed(() => {
-  if (startsOrchestratorOnly.value) return isHeadless.value ? 'Runs' : 'Opens in its own'
+  if (props.startsOrchestratorOnly) return isHeadless.value ? 'Runs' : 'Opens in its own'
   return isHeadless.value ? 'Each runs' : 'Each opens in its own'
 })
 const leadSourceHint = computed(() =>
-  startsOrchestratorOnly.value ? 'Uses the agent, model and machine above.' : 'Uses the Orchestrator agent, model and machine.'
+  props.startsOrchestratorOnly ? 'Uses the agent, model and machine above.' : 'Uses the Orchestrator agent, model and machine.'
 )
 const leadChecked = computed(() => leadAlreadyRunning.value || (wantsLeadOrchestrator.value && !leadLocked.value))
 

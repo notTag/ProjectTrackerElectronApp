@@ -7,11 +7,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSeedState, type MachineSettings, type SwimLane } from '../src/shared/projectTypes.js'
 import { createIpcHandlers, type CallContext } from './ipcHandlers.js'
 import { runningAgentsByProject } from './metrics.js'
+import { prepareRemoteRun } from './sshHosts.js'
 import { StateRepository } from './storage/stateRepository.js'
 
 vi.mock('./metrics.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./metrics.js')>()
   return { ...actual, runningAgentsByProject: vi.fn(actual.runningAgentsByProject) }
+})
+
+vi.mock('./sshHosts.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sshHosts.js')>()
+  return { ...actual, prepareRemoteRun: vi.fn(actual.prepareRemoteRun) }
 })
 
 const createdRoots: string[] = []
@@ -739,6 +745,7 @@ describe('Auto Run with no tickets (#301)', () => {
       writeClipboard: () => undefined,
       openPath: async () => '',
       trashItem: async () => undefined,
+      listSshConfigHosts: () => ['box'],
       commandRunners: { iterm2: openTabs }
     })
     const caller = { repository } as unknown as CallContext
@@ -754,6 +761,17 @@ describe('Auto Run with no tickets (#301)', () => {
     const { run, openTabs, sourcePath } = setUpEmptyRun()
     expect(await run(launches)).toEqual({ runDirectories: [] })
     expect(openTabs).toHaveBeenCalledExactlyOnceWith(sourcePath, [openedTab])
+  })
+
+  it('prepares the repo on a remote orchestrator machine, so a missing one is cloned', async () => {
+    const { run, openTabs } = setUpEmptyRun()
+    vi.mocked(prepareRemoteRun).mockResolvedValueOnce({ remoteRoot: '/srv/repo', worktreePaths: [] })
+
+    await run({ orchestrator: laneTab, orchestratorMachine: 'box', remotePaths: { box: '/srv/repo' } })
+
+    const remote = expect.objectContaining({ path: '/srv/repo' })
+    expect(prepareRemoteRun).toHaveBeenCalledExactlyOnceWith(remote, [], false, expect.any(Function))
+    expect(openTabs).toHaveBeenCalledOnce()
   })
 
   it.each([{}, { tickets: undefined, orchestrator: laneTab }])('refuses a run with nothing to open: %j', async (payload) => {
