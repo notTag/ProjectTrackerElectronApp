@@ -34,12 +34,7 @@ const linkedLaneName = (entry: LaneStoreEntry): string | undefined => {
   return board.value.lanes.find((lane) => lane.id === linkedLaneId)?.name
 }
 
-const agentsBlockedReason = (action: 'Adding a lane' | 'Restore'): string =>
-  runningItems.value.length > 0 ? workflowBlockedTitle(action, runningItems.value) : ''
-
 const copyBlockedReason = (entry: LaneStoreEntry): string => {
-  const agentsBlocked = agentsBlockedReason('Adding a lane')
-  if (agentsBlocked) return agentsBlocked
   if (boardLaneIds.value.has(entry.laneId)) return 'Already in this workflow'
   const promptFolder = laneFolderName(entry.name)
   return boardLaneFolders.value.has(promptFolder) ? `Another lane here already uses the "${promptFolder}" prompt folder` : ''
@@ -47,11 +42,12 @@ const copyBlockedReason = (entry: LaneStoreEntry): string => {
 
 const addBlockedReason = (entry: LaneStoreEntry): string => {
   const linkedName = linkedLaneName(entry)
-  const linkedBlocked = linkedName ? `Already on this board as ${linkedName}` : ''
-  return agentsBlockedReason('Adding a lane') || linkedBlocked || copyBlockedReason(entry)
+  return linkedName ? `Already on this board as ${linkedName}` : copyBlockedReason(entry)
 }
 
-const restoreBlockedReason = computed(() => agentsBlockedReason('Restore'))
+const restoreBlockedReason = computed(() =>
+  runningItems.value.length > 0 ? workflowBlockedTitle('Restore', runningItems.value) : ''
+)
 
 const askToConfirm = async (rowId: string, action: RowAction) => {
   start(rowId, action)

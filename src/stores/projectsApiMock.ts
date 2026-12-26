@@ -37,6 +37,8 @@ export const api = {
   readLaneMarkdownContext: vi.fn(),
   ensureLaneMarkdownFiles: vi.fn(),
   activateWorkflow: vi.fn(),
+  addLaneFromStore: vi.fn(),
+  listLaneStore: vi.fn(async () => []),
   createEmptyWorkflow: vi.fn(),
   cloneWorkflow: vi.fn(),
   publishWorkflow: vi.fn(),
