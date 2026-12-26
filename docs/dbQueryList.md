@@ -3369,3 +3369,19 @@ UPDATE tickets SET lane_id='prd', updated_at='<now>' WHERE id='7831d02c-ce58-439
 SELECT lane_id,labels_json,length(description),typeof(description),branch_name,worktree_path FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #307 PRD (session 5bd975a0)
+```sql
+-- Project999 DB
+.schema tickets
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,length(description) FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+SELECT images_json,branch_name,worktree_path,move_to_lane_id,move_on_complete,checklist_json,next_lane_rules_json FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+SELECT images_json,worktree_path,lane_id,substr(description,1,2500) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=305;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description||CAST(readfile('<scratchpad>/t307-prd-append.md') AS TEXT), move_to_lane_id='in-development', updated_at='<now>' WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb' AND lane_id='prd';
+SELECT lane_id,move_to_lane_id,length(description),typeof(description) FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+PRAGMA integrity_check;
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb' AND lane_id='prd';
+SELECT lane_id,branch_name,worktree_path FROM tickets WHERE id='7831d02c-ce58-439b-8fbe-b9e21c5722eb';
+```
