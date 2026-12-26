@@ -3901,3 +3901,22 @@ UPDATE swim_lanes SET next_lane_id='in-production' WHERE project_path LIKE '%/te
 UPDATE tickets SET checklist_json='[{"text":"a","done":false}]' WHERE project_path LIKE '%/test-board';
 UPDATE tickets SET checklist_json='[{"text":"a","done":true}]' WHERE project_path LIKE '%/test-board' AND (title LIKE 'A %' OR title LIKE 'Q %');
 ```
+
+## 2026-12-26 — Ticket #314 · Merge Request Review
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `lane_id` `in-dev` is the lane now named "Release".
+
+```sql
+SELECT lane_id, agent_run_json FROM tickets WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0';
+SELECT * FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT number,lane_id,pull_request_state,updated_at,full_auto,move_on_complete,move_to_lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (number=314 OR updated_at>'2026-12-25') ORDER BY updated_at DESC LIMIT 20;
+SELECT pull_request_url,move_rules,move_rules_passed_lane_id,next_lane_rules_json,checklist_json FROM tickets WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0';
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, pull_request_state='merged', pull_request_merged_at='<mergedAt>', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' AND lane_id='in-pr' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t314-review-no-such-tab') WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' RETURNING number;
+```
