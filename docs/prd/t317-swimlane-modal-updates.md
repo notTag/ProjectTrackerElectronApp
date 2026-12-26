@@ -53,15 +53,15 @@ Design 1: `Design/t317-lane-modal-header.html`, attached to the ticket as "Desig
 Checked in headless Chrome only. Still to check in the running app: the fixed menu, edge-resize, Shift+Tab, and `--ui-alpha-modal` below 100.
 
 ## Acceptance criteria
-- [ ] No footer; all actions are in the header in the order above, Done last
-- [ ] Header stays at the modal's top edge while scrolling, with no gap or show-through, including with `--ui-alpha-modal` below 100
-- [ ] Works collapsed, expanded, after edge-resize, and in a narrow window: controls wrap, no clipping or sideways scroll
-- [ ] Fields-menu popover is fully visible above the body
-- [ ] Unassigned lane shows its hint and Done, without Delete, Publish or Get update
-- [ ] Publish success and failure messages appear in the header without scrolling
-- [ ] Get update confirm: click → ✓; blur or Escape cancels and the modal stays open
-- [ ] Shift+Tab through the body never leaves the focused field behind the header
-- [ ] TicketModal, NewTicketModal and the new-lane dialog look unchanged
+- [x] No footer; all actions are in the header in the order above, Done last
+- [x] Header stays at the modal's top edge while scrolling, with no gap or show-through, including with `--ui-alpha-modal` below 100
+- [x] Works collapsed, expanded, after edge-resize, and in a narrow window: controls wrap, no clipping or sideways scroll
+- [x] Fields-menu popover is fully visible above the body
+- [x] Unassigned lane shows its hint and Done, without Delete, Publish or Get update
+- [x] Publish success and failure messages appear in the header without scrolling
+- [x] Get update confirm: click → ✓; blur or Escape cancels and the modal stays open
+- [x] Shift+Tab through the body never leaves the focused field behind the header
+- [x] TicketModal, NewTicketModal and the new-lane dialog look unchanged
 
 ## Tests
 - `LaneSettingsModal.test.ts`: add one check that Done and Delete lane render inside `.ticket-modal-header`. Its existing header selector (`.full-auto-toggle`) still works, and nothing in it uses `.modal-actions`

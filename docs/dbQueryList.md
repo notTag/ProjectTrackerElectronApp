@@ -3958,3 +3958,24 @@ App check on an isolated copy, deleted afterwards:
 ```sql
 UPDATE tickets SET agent_run_json=json_set(agent_run_json,'$.tabTitle','t314-review-no-such-tab') WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' RETURNING number;
 ```
+
+## 2026-12-26 — Ticket #317 · In Development
+Live database `~/Library/Application Support/Project999/project999.sqlite`.
+
+```sql
+SELECT id,name,next_lane_id,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,move_to_lane_id,move_on_complete,pull_request_url,pull_request_state,checklist_json FROM tickets WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3' AND lane_id='in-development' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
+
+App check on an isolated copy, deleted afterwards:
+
+```sql
+SELECT path FROM projects WHERE path LIKE '%test-board%';
+SELECT sql FROM sqlite_master WHERE type='table' AND name LIKE '%store%';
+UPDATE lane_store SET updated_at='2027-01-01T00:00:00.000Z' WHERE id=(SELECT store_entry_id FROM swim_lanes WHERE project_path='<test-board>' AND name='Idea');
+UPDATE swim_lanes SET agent_prompt='local edit' WHERE project_path='<test-board>' AND name='Idea';
+SELECT changes();
+```

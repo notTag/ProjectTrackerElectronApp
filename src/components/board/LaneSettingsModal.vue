@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type VNode } from 'vue'
 import { laneModalExpanded, laneModalSectionsOpen, lanePromptView, vEdgeResize } from '@/modalWidth'
 import ExpandToggle from '@/components/ExpandToggle.vue'
 import ModelField from '@/components/ModelField.vue'
@@ -259,6 +259,14 @@ const laneStoreStatus = ref<LaneStoreStatus>(idleLaneStoreStatus())
 const laneStoreLink = computed(() => board.value.laneStoreLinks?.[props.lane.id])
 const getUpdateConfirm = useRowConfirm()
 
+const focusMountedButton = ({ el }: VNode) => el?.focus()
+
+const isUnassignedLane = computed(() => props.lane.id === UNASSIGNED_LANE_ID)
+const hasHeaderStatus = computed(() => {
+  const { error, savedMessage } = laneStoreStatus.value
+  return isUnassignedLane.value || Boolean(error || savedMessage)
+})
+
 const publishButton = computed(() => lanePublishButton(laneStoreLink.value, hasHeldEdits.value))
 
 const runLaneStoreAction = async (lane: SwimLane, action: () => Promise<boolean>, doneMessage: string) => {
@@ -396,6 +404,55 @@ defineExpose({
           </div>
         </div>
         <ExpandToggle v-model="laneModalExpanded" />
+        <div class="lane-modal-actions">
+          <template v-if="!isUnassignedLane">
+            <button
+              class="secondary danger lane-delete"
+              :title="`Delete ${lane.name} — its tickets move to ${UNASSIGNED_LANE_NAME}`"
+              @click="emit('delete', lane)"
+            >
+              Delete lane
+            </button>
+            <button
+              class="secondary"
+              :aria-label="`${publishButton.label} ${lane.name}`"
+              :title="publishButton.title"
+              :disabled="publishButton.disabled"
+              @click="publishLane(lane)"
+            >
+              {{ publishButton.label }}
+            </button>
+            <template v-if="laneStoreLink?.updatePending">
+              <button
+                v-if="getUpdateConfirm.pendingActionOf(lane.id)"
+                class="secondary danger lane-get-update"
+                :aria-label="`Confirm get update for ${lane.name}`"
+                title="Replace this lane's settings and prompts with the store version. Local edits are lost."
+                @click="getLaneUpdate(lane)"
+                @vue:mounted="focusMountedButton"
+                @blur="getUpdateConfirm.cancel"
+                @keydown.escape.stop="getUpdateConfirm.cancel"
+              >
+                ✓
+              </button>
+              <button
+                v-else
+                class="secondary danger lane-get-update"
+                :aria-label="`Get update for ${lane.name}`"
+                title="Replace this lane's settings and prompts with the store version. Local edits are lost."
+                @click="getUpdateConfirm.start(lane.id, 'update')"
+              >
+                Get update
+              </button>
+            </template>
+          </template>
+          <button @click="emit('close')">Done</button>
+        </div>
+        <div v-if="hasHeaderStatus" class="lane-modal-status">
+          <span v-if="isUnassignedLane" class="field-hint">This column always exists — it holds tickets with no status.</span>
+          <span v-if="laneStoreStatus.error" class="field-hint field-error">{{ laneStoreStatus.error }}</span>
+          <span v-else-if="laneStoreStatus.savedMessage" class="field-hint">{{ laneStoreStatus.savedMessage }}</span>
+        </div>
       </div>
       <input
         class="ticket-title-input"
@@ -724,53 +781,6 @@ defineExpose({
           </span>
         </div>
       </details>
-
-      <div class="modal-actions">
-        <template v-if="lane.id !== UNASSIGNED_LANE_ID">
-          <button
-            class="secondary danger"
-            :title="`Delete ${lane.name} — its tickets move to ${UNASSIGNED_LANE_NAME}`"
-            @click="emit('delete', lane)"
-          >
-            Delete lane
-          </button>
-          <button
-            class="secondary"
-            :aria-label="`${publishButton.label} ${lane.name}`"
-            :title="publishButton.title"
-            :disabled="publishButton.disabled"
-            @click="publishLane(lane)"
-          >
-            {{ publishButton.label }}
-          </button>
-          <template v-if="laneStoreLink?.updatePending">
-            <button
-              v-if="getUpdateConfirm.pendingActionOf(lane.id)"
-              class="secondary danger"
-              :aria-label="`Confirm get update for ${lane.name}`"
-              title="Replace this lane's settings and prompts with the store version. Local edits are lost."
-              @click="getLaneUpdate(lane)"
-              @blur="getUpdateConfirm.cancel"
-              @keydown.escape.stop="getUpdateConfirm.cancel"
-            >
-              ✓
-            </button>
-            <button
-              v-else
-              class="secondary danger"
-              :aria-label="`Get update for ${lane.name}`"
-              title="Replace this lane's settings and prompts with the store version. Local edits are lost."
-              @click="getUpdateConfirm.start(lane.id, 'update')"
-            >
-              Get update
-            </button>
-          </template>
-        </template>
-        <span v-else class="field-hint">This column always exists — it holds tickets with no status.</span>
-        <span v-if="laneStoreStatus.error" class="field-hint field-error">{{ laneStoreStatus.error }}</span>
-        <span v-else-if="laneStoreStatus.savedMessage" class="field-hint">{{ laneStoreStatus.savedMessage }}</span>
-        <button @click="emit('close')">Done</button>
-      </div>
     </section>
     <ModalStepZone
       side="next"
