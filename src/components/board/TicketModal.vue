@@ -547,45 +547,76 @@ defineExpose({
       @focusin="store.refresh()"
       @paste="pasteTicketImages(ticket, $event)"
     >
-      <div class="ticket-modal-header">
-        <p class="eyebrow">
-          #{{ ticket.number }} · Created {{ formatDate(ticket.createdAt) }}
-          <template v-if="ticket.updatedAt"> · Updated {{ formatDateTime(ticket.updatedAt) }}</template>
-        </p>
-        <FullAutoToggle
-          v-if="!hidesModalField('fullAuto')"
-          :pressed="openTicketIsFullAuto"
-          :explanation="TICKET_FULL_AUTO_EXPLANATION"
-          @toggle="editTicket(ticket, { fullAuto: !openTicketIsFullAuto })"
-        />
-        <div ref="modalFieldsMenuRef" class="filter-menu">
+      <div class="ticket-modal-header ticket-modal-actions-header">
+        <div class="ticket-modal-header-group">
           <button
-            type="button"
-            class="icon-button"
-            title="Ticket fields"
-            aria-label="Ticket fields"
-            aria-haspopup="true"
-            :aria-expanded="modalFieldsMenuOpen"
-            @click="modalFieldsMenuOpen = !modalFieldsMenuOpen"
+            class="icon-button secondary ticket-delete"
+            title="Delete ticket"
+            aria-label="Delete ticket"
+            @click="emit('delete', ticket)"
           >
-            <EyeOffIcon />
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
           </button>
-          <div v-if="modalFieldsMenuOpen" class="filter-popover" role="group" aria-label="Shown ticket fields">
-            <label v-for="field in TICKET_MODAL_FIELDS" :key="field.id">
-              <input
-                type="checkbox"
-                :checked="!hidesModalField(field.id)"
-                @change="toggleModalFieldVisibility(field.id)"
-              />
-              <span>{{ field.label }}</span>
-            </label>
+          <ExpandToggle v-if="boardView !== 'graph'" v-model="ticketModalExpanded" />
+          <button type="button" class="icon-button" title="Clone ticket" aria-label="Clone ticket" @click="emit('clone', ticket)">
+            <CopyIcon />
+          </button>
+          <div ref="modalFieldsMenuRef" class="filter-menu">
+            <button
+              type="button"
+              class="icon-button"
+              title="Ticket fields"
+              aria-label="Ticket fields"
+              aria-haspopup="true"
+              :aria-expanded="modalFieldsMenuOpen"
+              @click="modalFieldsMenuOpen = !modalFieldsMenuOpen"
+            >
+              <EyeOffIcon />
+            </button>
+            <div v-if="modalFieldsMenuOpen" class="filter-popover" role="group" aria-label="Shown ticket fields">
+              <label v-for="field in TICKET_MODAL_FIELDS" :key="field.id">
+                <input
+                  type="checkbox"
+                  :checked="!hidesModalField(field.id)"
+                  @change="toggleModalFieldVisibility(field.id)"
+                />
+                <span>{{ field.label }}</span>
+              </label>
+            </div>
           </div>
+          <p class="eyebrow">#{{ ticket.number }}</p>
+          <FullAutoToggle
+            v-if="!hidesModalField('fullAuto')"
+            :pressed="openTicketIsFullAuto"
+            :explanation="TICKET_FULL_AUTO_EXPLANATION"
+            @toggle="editTicket(ticket, { fullAuto: !openTicketIsFullAuto })"
+          />
         </div>
-        <button type="button" class="icon-button" title="Clone ticket" aria-label="Clone ticket" @click="emit('clone', ticket)">
-          <CopyIcon />
-        </button>
-        <ExpandToggle v-if="boardView !== 'graph'" v-model="ticketModalExpanded" />
+        <div class="ticket-modal-header-group is-actions">
+          <button
+            :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
+            :title="
+              openTicketRunBlocker ??
+                (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
+                  ? 'An agent is already running on this ticket in this lane'
+                  : 'Open Auto Run for this ticket')
+            "
+            @click="emit('autoRun', ticket)"
+          >
+            {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
+          </button>
+          <button
+            v-if="showsGoToTab"
+            class="secondary"
+            :disabled="goingToTab"
+            :title="goToTabTooltip"
+            @click="goToAgentTab(ticket)"
+          >
+            ↗ Go to tab
+          </button>
+        </div>
       </div>
+      <p v-if="goToTabError" class="field-hint field-error go-to-tab-error" role="status">{{ goToTabError }}</p>
       <input
         class="ticket-title-input"
         v-bind="draftBinding('title', ticket.title)"
@@ -943,14 +974,6 @@ defineExpose({
       </details>
 
       <div class="modal-actions">
-        <button
-          class="secondary danger ticket-delete"
-          title="Delete ticket"
-          aria-label="Delete ticket"
-          @click="emit('delete', ticket)"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
-        </button>
         <template v-if="showsKillAgent">
           <button
             class="secondary danger kill-agent"
@@ -965,18 +988,6 @@ defineExpose({
         <button class="secondary" @click="cancelTicketEdits">Cancel</button>
         <button class="secondary ticket-done" @click="emit('close')">Done</button>
         <button
-          :disabled="store.agentRunning[ticket.id] || hasLiveAgentInLane(ticket) || Boolean(openTicketRunBlocker)"
-          :title="
-            openTicketRunBlocker ??
-              (!store.agentRunning[ticket.id] && hasLiveAgentInLane(ticket)
-                ? 'An agent is already running on this ticket in this lane'
-                : 'Open Auto Run for this ticket')
-          "
-          @click="emit('autoRun', ticket)"
-        >
-          {{ store.agentRunning[ticket.id] ? 'Running…' : '▶ Run' }}
-        </button>
-        <button
           v-if="ticketCanResume(ticket)"
           class="secondary"
           :disabled="store.agentRunning[ticket.id]"
@@ -985,17 +996,10 @@ defineExpose({
         >
           ⏯ Resume
         </button>
-        <button
-          v-if="showsGoToTab"
-          class="secondary"
-          :disabled="goingToTab"
-          :title="goToTabTooltip"
-          @click="goToAgentTab(ticket)"
-        >
-          ↗ Go to tab
-        </button>
       </div>
-      <p v-if="goToTabError" class="field-hint field-error go-to-tab-error" role="status">{{ goToTabError }}</p>
+      <p class="ticket-timestamps">
+        Created {{ formatDate(ticket.createdAt) }}<template v-if="ticket.updatedAt"> · Updated {{ formatDateTime(ticket.updatedAt) }}</template>
+      </p>
     </section>
     <ModalStepZone
       v-if="showsStepZones"
