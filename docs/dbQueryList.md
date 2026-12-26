@@ -3421,3 +3421,21 @@ UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at='<
 SELECT lane_id,move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #309 In Development (session 35cbb565)
+```sql
+-- bun run test-app --ticket <ticket-id>: isolated .backup copy, deleted afterwards
+SELECT id,name,lane_id FROM lane_store;
+SELECT entry_id,count(*) FROM lane_store_versions GROUP BY 1;
+SELECT id,position FROM swim_lanes WHERE project_path='<scratch>/projects/test-board' ORDER BY position;
+SELECT number,lane_id FROM tickets WHERE project_path='<scratch>/projects/test-board';
+-- Project999/project999.sqlite
+SELECT lane_id,move_to_lane_id,move_on_complete,full_auto,next_lane_rules_json,checklist_json,agent_run_json FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+SELECT id,name,next_lane_id FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT sql FROM sqlite_master WHERE name='tickets';
+.backup '<scratchpad>/db-backup.sqlite'
+PRAGMA busy_timeout=5000;
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='<now>' WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333' AND lane_id='in-development';
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='6bca0877-1512-4ce8-8d18-b70be1f62333';
+PRAGMA integrity_check;
+```

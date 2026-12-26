@@ -4,6 +4,7 @@ import { toRaw } from 'vue'
 import { project999Api } from '@/services/project999Api'
 import { projectFolderName } from '@/components/board/boardFormat'
 import * as agentRuns from '@/stores/agentRuns'
+import { ipcErrorMessage } from '@/shared/ipcError'
 import * as githubSync from '@/stores/githubSync'
 import {
   activeWorkflow,
@@ -989,7 +990,7 @@ export const useProjectsStore = defineStore('projects', {
         handoffs = await write()
         return true
       } catch (error) {
-        this.error = error instanceof Error ? error.message : String(error)
+        this.error = ipcErrorMessage(error)
         return false
       } finally {
         this.saving = false

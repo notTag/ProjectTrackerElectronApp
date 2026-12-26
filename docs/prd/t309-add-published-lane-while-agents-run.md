@@ -39,11 +39,11 @@ Keep the guards on Restore, Get update, Adding a workflow and Deleting a workflo
 - In the running app, on an isolated database copy: add a lane while a ticket agent session is open.
 
 ## Acceptance criteria
-- [ ] With tracked or untracked agent sessions on the board, **+** and **Add as new lane** succeed and the lane is last in the active workflow
-- [ ] No ticket `lane_id` changes and no agent session stops or relaunches
-- [ ] Restore and Get update are still refused while agents run, with no `Error invoking remote method` prefix
-- [ ] The other disabled reasons on **+** and **Add as new lane** still apply
-- [ ] `feature-map.md` matches the new behavior
+- [x] With tracked or untracked agent sessions on the board, **+** and **Add as new lane** succeed and the lane is last in the active workflow
+- [x] No ticket `lane_id` changes and no agent session stops or relaunches
+- [x] Restore and Get update are still refused while agents run, with no `Error invoking remote method` prefix
+- [x] The other disabled reasons on **+** and **Add as new lane** still apply
+- [x] `feature-map.md` matches the new behavior
 
 ## Out of scope
 - Making the renderer's running-agents check match main's session count for the actions that stay blocked
