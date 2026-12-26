@@ -3354,6 +3354,102 @@ PRAGMA integrity_check;
 SELECT name,sql FROM sqlite_master WHERE sql LIKE '%lead_orch%';
 ```
 
+## 2026-12-26T20:29:55.000Z — ticket #306 (Idea agent, session b14014ca)
+```sql
+-- ~/Library/Application Support/Project Tracker/project-tracker.sqlite (ticket not there)
+SELECT * FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=306;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.schema tickets
+SELECT id,project_path,lane_id,number,title,description,branch_name,worktree_path,labels_json,checklist_json,full_auto,next_lane_rules_json FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+-- each ~/Library/Application Support/Project*/*.sqlite
+SELECT lane_id,number,title FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+-- ~/Library/Application Support/Project999/project999.sqlite
+SELECT id,project_path,lane_id,title,description,branch_name,worktree_path,labels_json,checklist_json,full_auto FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number, substr(description,1,600) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id='prd' ORDER BY updated_at DESC LIMIT 1;
+SELECT number, labels_json, substr(description,1,900) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND lane_id NOT IN ('idea','backlog') AND length(description)>200 ORDER BY updated_at DESC LIMIT 1;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=CAST(readfile('docs/tickets/t306-release-button-progress-bar.md') AS TEXT), labels_json='["ui","release"]', updated_at='2026-12-26T20:29:55.000Z' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+UPDATE tickets SET lane_id='prd', updated_at='2026-12-26T20:29:55.000Z' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+SELECT lane_id, labels_json, typeof(description), length(description), branch_name, worktree_path FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+```
+
+## 2026-12-26T20:31:35.000Z — ticket #306 (PRD agent, session 7a3d93fb)
+```sql
+-- ~/Library/Application Support/Project999/project999.sqlite
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,number,title,branch_name,worktree_path,move_to_lane_id,move_on_complete,checklist_json,full_auto,length(description) FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+SELECT name FROM pragma_table_info('tickets');
+SELECT number,lane_id,external_links_json,substr(images_json,1,200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND (description LIKE '%PRD%' OR external_links_json LIKE '%.md%') ORDER BY number DESC LIMIT 8;
+SELECT name FROM sqlite_master WHERE type='table';
+SELECT move_to_lane_id,external_links_json,images_json,agent_run_json,next_lane_rules_json FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+SELECT id FROM tickets WHERE number=302 AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
+.backup '<scratchpad>/db-backup.sqlite'
+SELECT description FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+UPDATE tickets SET description=CAST(readfile('<scratchpad>/desc.md') AS TEXT), images_json=json_array('<attachments>/efe0c80c-8205-4625-8918-e1d52852376e/600f7d73-14bc-4f23-bd6c-e3eddcf70b39/t306-release-button-progress-bar.md'), updated_at='2026-12-26T20:31:35.000Z' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='prd' AND coalesce(images_json,'') IN ('','[]');
+UPDATE tickets SET move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at='<now>' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='prd';
+SELECT lane_id,move_to_lane_id,images_json,typeof(description),length(description) FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at='<now>' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='prd';
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+```
+
+## 2026-12-26T20:38:36.000Z — ticket #306 (Design agent, session f9c1e40f)
+```sql
+-- ~/Library/Application Support/Project999/project999.sqlite
+SELECT id,name,position,next_lane_id,full_auto,next_lane_rules_json FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT lane_id,move_to_lane_id,images_json,checklist_json,next_lane_rules_json,typeof(description),length(description) FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+SELECT number,images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design 1%' ORDER BY number DESC LIMIT 2;
+SELECT description FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET images_json=json_insert(images_json,'$[#]','<attachments>/efe0c80c-8205-4625-8918-e1d52852376e/4d8aba79-14de-4fdd-98f8-e42a88619f35/Design 1.png'), description=description||'<Design section>', updated_at='2026-12-26T20:38:36.000Z' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT changes();
+SELECT lane_id,move_to_lane_id,images_json,typeof(images_json),typeof(description),length(description) FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+-- Move Design → In Development
+UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00';
+SELECT changes();
+SELECT lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+```
+
+## 2026-12-26T21:53:14.000Z — ticket #306 (In Development agent, session 88c51d68)
+```sql
+-- ~/Library/Application Support/Project999/project999.sqlite
+SELECT lane_id,move_to_lane_id,move_on_complete,json_array_length(checklist_json) FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+SELECT id,name,next_lane_id,full_auto FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+-- Move In Development → Merge Request Review
+UPDATE tickets SET lane_id='in-pr', move_to_lane_id=NULL, updated_at='2026-12-26T21:53:14.000Z' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='in-development';
+SELECT changes();
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+```
+
+## 2026-12-26T21:58:26.000Z — ticket #306 (Merge Request Review agent, session df3e87ca)
+```sql
+-- ~/Library/Application Support/Project999/project999.sqlite
+SELECT id,lane_id,move_to_lane_id,agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=306;
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT name FROM pragma_table_info('tickets');
+SELECT pull_request_url,pull_request_state,worktree_path,branch_name FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=306;
+SELECT number,lane_id,title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number IN (311,312,313);
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/345', updated_at='2026-12-26T21:58:26.000Z' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND coalesce(pull_request_url,'')='';
+SELECT changes();
+SELECT lane_id,pull_request_url FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+-- Ownership check before merge
+SELECT lane_id, json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+-- After merge: Merge Request Review → Release (in-dev)
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET lane_id='in-dev', move_to_lane_id=NULL, updated_at='<now>' WHERE id='efe0c80c-8205-4625-8918-e1d52852376e' AND lane_id='in-pr';
+SELECT changes();
+SELECT lane_id,move_to_lane_id FROM tickets WHERE id='efe0c80c-8205-4625-8918-e1d52852376e';
+PRAGMA integrity_check;
+```
+
 ## 2026-12-26 — ticket #309 Idea (session aa03c37e)
 ```sql
 -- legacy DB (Project Tracker/project-tracker.sqlite) — ticket not there; app migrated to Project999/project999.sqlite
