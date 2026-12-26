@@ -119,6 +119,20 @@ describe('LeadOrchestratorSettings Rules view (#305)', () => {
     expect(setLeadOrchestratorPrompt.mock.calls).toEqual([[PROJECT_PATH, '']])
   })
 
+  it('keeps a rule being typed while the previous save is still landing', async () => {
+    setLeadOrchestratorPrompt.mockImplementationOnce(async () => undefined)
+    await inputInto(EXISTING_RULE, ['Edited.'])
+    await wrapper.find(EXISTING_RULE).trigger('change')
+    await wrapper.find('.graph-rule-add').trigger('click')
+    await inputInto(NEW_RULE, ['a', 'ab', 'abc'])
+    board.value = { leadOrchestratorPrompt: '- Edited.' }
+    await nextTick()
+
+    wrapper.unmount()
+
+    expect(board.value.leadOrchestratorPrompt).toBe('- Edited.\n- abc')
+  })
+
   it('does not overwrite a prompt changed elsewhere with an older draft', async () => {
     await inputInto(EXISTING_RULE, ['Edited.'])
     board.value = { leadOrchestratorPrompt: '- Changed elsewhere.' }

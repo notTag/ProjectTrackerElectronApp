@@ -21,6 +21,8 @@ const holdRulesDraft = (prompt: string) => {
   unsavedRulesPrompt = prompt
 }
 watch(savedPrompt, (prompt) => {
+  const isOwnSaveLanding = prompt === draft.value
+  if (isOwnSaveLanding) return
   unsavedRulesPrompt = null
   draft.value = prompt
 })
