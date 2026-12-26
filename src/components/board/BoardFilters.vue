@@ -23,26 +23,40 @@ const query = defineModel<string>('query', { required: true })
 const onlyMine = defineModel<boolean>('onlyMine', { required: true })
 const filterLaneIds = defineModel<string[]>('filterLaneIds', { required: true })
 
-const { board, laneColumns, projectPath, laneIsHidden, toggleLaneVisibility, showsFilterControl, laneTicketTotal } =
-  useBoardContext()
+const {
+  board,
+  laneColumns,
+  optionalChipLanes,
+  preferences,
+  projectPath,
+  laneIsHidden,
+  toggleLaneVisibility,
+  showsFilterControl,
+  laneTicketTotal
+} = useBoardContext()
 
 const activeWorkflowSummary = computed(() => activeWorkflow(board.value))
 const activeWorkflowTicketTotal = computed(() => activeWorkflowTickets(board.value).length)
 const filterQueryInput = ref<HTMLInputElement | null>(null)
 const laneFilterMenuOpen = ref(false)
 
-// The columns worth a header quick-toggle chip: both arrive by import rather
-// than by choice, so they are the ones a board wants out of the way. The
-// Display modal lists every column instead (laneColumns).
 const githubImportLane = computed(
   () => board.value.lanes.find((lane) => lane.id === GITHUB_IMPORT_LANE_ID) ?? null
 )
-const toggleableLanes = computed(() =>
+const builtInChipLanes = computed(() =>
   [laneColumns.value[0], githubImportLane.value].filter((lane): lane is SwimLane => Boolean(lane))
 )
 
 const columnToggleControl = (laneId: string): BoardFilterControl =>
   laneId === UNASSIGNED_LANE_ID ? 'noStatus' : 'githubIssues'
+
+const shownBuiltInChipLanes = computed(() =>
+  builtInChipLanes.value.filter((lane) => showsFilterControl(columnToggleControl(lane.id)))
+)
+const pickedChipLanes = computed(() =>
+  optionalChipLanes.value.filter((lane) => preferences.value.laneFilterChipIds.includes(lane.id))
+)
+const shownChipLanes = computed(() => [...shownBuiltInChipLanes.value, ...pickedChipLanes.value])
 
 const laneFilterLabel = computed(() => {
   const pickedIds = props.activeFilterLaneIds
@@ -150,17 +164,16 @@ defineExpose({
     >
       Assigned to me
     </button>
-    <template v-for="lane in toggleableLanes" :key="lane.id">
-      <button
-        v-if="showsFilterControl(columnToggleControl(lane.id))"
-        class="secondary"
-        :class="{ active: !laneIsHidden(lane.id) }"
-        :title="`${laneIsHidden(lane.id) ? 'Show' : 'Hide'} the ${lane.name} column`"
-        @click="toggleLaneVisibility(lane.id)"
-      >
-        {{ lane.name }} ({{ laneTicketTotal(lane.id) }})
-      </button>
-    </template>
+    <button
+      v-for="lane in shownChipLanes"
+      :key="lane.id"
+      class="secondary"
+      :class="{ active: !laneIsHidden(lane.id) }"
+      :title="`${laneIsHidden(lane.id) ? 'Show' : 'Hide'} the ${lane.name} column`"
+      @click="toggleLaneVisibility(lane.id)"
+    >
+      <span class="lane-chip-name">{{ lane.name }}</span> ({{ laneTicketTotal(lane.id) }})
+    </button>
     <span class="filter-count">{{ visibleTicketCount }} of {{ activeWorkflowTicketTotal }}</span>
     <button v-if="filtersActive" class="secondary" @click="emit('clear')">Clear</button>
     <div class="board-view-switch" role="group" aria-label="Ticket view" :class="{ 'is-graph': boardView === 'graph' }">

@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { useRowConfirm } from '@/components/rowConfirm'
 import SwimlaneStoreSection from '@/components/SwimlaneStoreSection.vue'
@@ -82,9 +82,9 @@ describe('SwimlaneStoreSection', () => {
     expect(html).toContain(`title="Already on this board as ${onBoardLane.name}" disabled`)
   })
 
-  it('disables + while an agent runs on the board', async () => {
+  it('keeps + enabled while an agent runs on the board', async () => {
     const html = await render(['fresh-lane'], { agentRunning: true })
-    expect(html).toMatch(/aria-label="Add Lane fresh-lane to this workflow" title="Adding a lane is unavailable while agents are running[^"]*" disabled/)
+    expect(html).toMatch(/aria-label="Add Lane fresh-lane to this workflow" title="Add to this workflow"(?! disabled)/)
   })
 
   it('shows where each entry came from, its linked boards and when it was last published', async () => {
@@ -126,6 +126,15 @@ describe('SwimlaneStoreSection', () => {
       const restore = wrapper.get('.swimlane-store-history button[aria-label^="Restore"]')
       expect(restore.attributes('disabled')).toBeDefined()
       expect(restore.attributes('title')).toContain('Restore is unavailable while agents are running')
+      wrapper.unmount()
+    })
+
+    it('adds a version as a new lane while agents are running', async () => {
+      const wrapper = await openHistory(true)
+      const addLaneFromStore = vi.spyOn(useProjectsStore(), 'addLaneFromStore').mockResolvedValue(true)
+      await wrapper.get('.swimlane-store-history button[aria-label^="Add version"]').trigger('click')
+      await wrapper.get('[aria-label="Confirm add as new lane"]').trigger('click')
+      expect(addLaneFromStore).toHaveBeenCalledWith(projectPath, 'entry-fresh-lane', 'v2')
       wrapper.unmount()
     })
   })

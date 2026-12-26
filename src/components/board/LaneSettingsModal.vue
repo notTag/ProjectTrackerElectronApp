@@ -15,6 +15,7 @@ import MachineSelect from '@/components/machines/MachineSelect.vue'
 import RemotePathField from '@/components/machines/RemotePathField.vue'
 import { TERMINAL_TARGETS } from '@/shared/openInTargets'
 import {
+  activeWorkflowId,
   autoRunUsesWorktrees,
   boardGlobalRules,
   boardLaneById,
@@ -29,7 +30,9 @@ import {
   agentPromptTokenHelp,
   orchestratorPromptTokenHelp,
   plural,
+  promptRules,
   rulesEditRewritesPrompt,
+  rulesToPrompt,
   steppedOrchestratorPoll,
   toggleLaneModalFieldInLane,
   updateLaneInBoard,
@@ -154,23 +157,38 @@ const openLaneOrchestratorPrompt = computed(() => laneOrchestratorPrompt(props.l
 
 const openLaneMissingOrchestratorTokens = computed(() => orchestratorPromptMissingTokens(openLaneOrchestratorPrompt.value))
 
-const lanePromptSources: Record<LaneMarkdownKind, () => string> = {
+type LaneTextField = LaneMarkdownKind | 'agentFile' | 'orchestratorFile'
+const savedLaneText: Record<LaneTextField, () => string> = {
   agent: () => props.lane.agentPrompt ?? '',
-  orchestrator: () => openLaneOrchestratorPrompt.value
+  orchestrator: () => openLaneOrchestratorPrompt.value,
+  agentFile: () => props.lane.agentFilePath,
+  orchestratorFile: () => props.lane.orchestratorFilePath ?? ''
 }
-const lanePromptDraft = ref<Record<LaneMarkdownKind, string>>({ agent: '', orchestrator: '' })
+const LANE_TEXT_FIELDS = Object.keys(savedLaneText) as LaneTextField[]
+const laneTextDraft = ref<Record<LaneTextField, string>>({ agent: '', orchestrator: '', agentFile: '', orchestratorFile: '' })
+const resetDraftsToSavedText = () => {
+  for (const field of LANE_TEXT_FIELDS) laneTextDraft.value[field] = savedLaneText[field]()
+}
 
 type LaneStoreStatus = { savedMessage: string; error: string }
 const idleLaneStoreStatus = (): LaneStoreStatus => ({ savedMessage: '', error: '' })
 
 const openLaneOrchestratorDiffersFromAppDefault = computed(() => {
-  const typedPrompt = lanePromptDraft.value.orchestrator.trim()
+  const typedPrompt = laneTextDraft.value.orchestrator.trim()
   const untouchedAppDefault = openLaneUsesAppDefault.value && typedPrompt === openLaneOrchestratorPrompt.value.trim()
   return typedPrompt !== '' && typedPrompt !== appDefaultOrchestratorPrompt.value.trim() && !untouchedAppDefault
 })
 
-for (const kind of ['agent', 'orchestrator'] as const) {
-  watch(lanePromptSources[kind], (prompt) => (lanePromptDraft.value[kind] = prompt), { immediate: true })
+type LaneTextPatch = Partial<Omit<SwimLane, 'id'>>
+type HeldLaneEdit = { projectPath: string; workflowId: string; laneId: string; patch: LaneTextPatch; textBeforeTyping?: string }
+const heldEdits = reactive<Partial<Record<LaneTextField, HeldLaneEdit>>>({})
+const hasHeldEdits = computed(() => Object.keys(heldEdits).length > 0)
+
+const showSavedTextUnlessTyping = (field: LaneTextField, savedText: string) => {
+  if (!heldEdits[field]) laneTextDraft.value[field] = savedText
+}
+for (const field of LANE_TEXT_FIELDS) {
+  watch(savedLaneText[field], (savedText) => showSavedTextUnlessTyping(field, savedText), { immediate: true })
 }
 watch(
   () => props.lane.id,
@@ -178,42 +196,70 @@ watch(
   { immediate: true }
 )
 
-type LanePromptPatch = Partial<Omit<SwimLane, 'id'>>
-const uncommittedPrompts = reactive<Partial<Record<LaneMarkdownKind, { lane: SwimLane; patch: LanePromptPatch }>>>({})
-const hasUncommittedPrompts = computed(() => Object.keys(uncommittedPrompts).length > 0)
+const shownWorkflowId = computed(() => activeWorkflowId(board.value))
+const shownLaneKey = computed(() => `${projectPath.value}:${shownWorkflowId.value}:${props.lane.id}`)
 
-const lanePromptPatch = (kind: LaneMarkdownKind, text: string): LanePromptPatch =>
-  kind === 'agent' ? { agentPrompt: text } : orchestratorPromptPatch(text, appDefaultOrchestratorPrompt.value)
+const laneTextPatch: Record<LaneTextField, (text: string) => LaneTextPatch> = {
+  agent: (text) => ({ agentPrompt: text }),
+  orchestrator: (text) => orchestratorPromptPatch(text, appDefaultOrchestratorPrompt.value),
+  agentFile: (text) => ({ agentFilePath: text }),
+  orchestratorFile: (text) => ({ orchestratorFilePath: text })
+}
 
-const commitTypedPrompts = () => {
-  for (const kind of ['agent', 'orchestrator'] as const) {
-    const uncommitted = uncommittedPrompts[kind]
-    if (!uncommitted) continue
-    delete uncommittedPrompts[kind]
-    editLane(uncommitted.lane, uncommitted.patch)
+const savesInFlight: Record<LaneTextField, number> = { agent: 0, orchestrator: 0, agentFile: 0, orchestratorFile: 0 }
+const textBeforeTyping = (field: LaneTextField): string | undefined => {
+  const held = heldEdits[field]
+  if (held) return held.textBeforeTyping
+  const savedTextIsOutdated = savesInFlight[field] > 0
+  return savedTextIsOutdated ? undefined : savedLaneText[field]()
+}
+
+const holdLaneText = (lane: SwimLane, field: LaneTextField, text: string) => {
+  heldEdits[field] = {
+    projectPath: projectPath.value,
+    workflowId: shownWorkflowId.value,
+    laneId: lane.id,
+    patch: laneTextPatch[field](text),
+    textBeforeTyping: textBeforeTyping(field)
   }
 }
 
-watch(
-  () => props.lane.id,
-  () => {
-    laneFieldsMenuOpen.value = false
-    laneStoreStatus.value = idleLaneStoreStatus()
-    commitTypedPrompts()
-    // The source watches only fire on a changed value, so two lanes storing the
-    // same prompt would otherwise hand one lane's typed text to the next.
-    for (const kind of ['agent', 'orchestrator'] as const) {
-      lanePromptDraft.value[kind] = lanePromptSources[kind]()
-    }
+const dropHeldEdit = (field: LaneTextField) => {
+  delete heldEdits[field]
+  laneTextDraft.value[field] = savedLaneText[field]()
+}
+
+const saveHeldEdit = async (field: LaneTextField, held: HeldLaneEdit) => {
+  savesInFlight[field] += 1
+  try {
+    await store.updateWorkflowLane(held.projectPath, held.workflowId, held.laneId, held.patch)
+  } finally {
+    savesInFlight[field] -= 1
   }
-)
-onBeforeUnmount(commitTypedPrompts)
+}
+
+const commitHeldEdits = () => {
+  for (const field of LANE_TEXT_FIELDS) {
+    const held = heldEdits[field]
+    if (!held) continue
+    delete heldEdits[field]
+    void saveHeldEdit(field, held)
+  }
+}
+
+watch(shownLaneKey, () => {
+  laneFieldsMenuOpen.value = false
+  laneStoreStatus.value = idleLaneStoreStatus()
+  commitHeldEdits()
+  resetDraftsToSavedText()
+})
+onBeforeUnmount(commitHeldEdits)
 
 const laneStoreStatus = ref<LaneStoreStatus>(idleLaneStoreStatus())
 const laneStoreLink = computed(() => board.value.laneStoreLinks?.[props.lane.id])
 const getUpdateConfirm = useRowConfirm()
 
-const publishButton = computed(() => lanePublishButton(laneStoreLink.value, hasUncommittedPrompts.value))
+const publishButton = computed(() => lanePublishButton(laneStoreLink.value, hasHeldEdits.value))
 
 const runLaneStoreAction = async (lane: SwimLane, action: () => Promise<boolean>, doneMessage: string) => {
   const succeeded = await action()
@@ -231,33 +277,56 @@ const getLaneUpdate = (lane: SwimLane) => {
   return runLaneStoreAction(lane, () => store.getLaneUpdate(projectPath.value, lane.id), 'Updated from the store')
 }
 
-const onLanePromptInput = (lane: SwimLane, kind: LaneMarkdownKind, event: Event) => {
-  const text = (event.target as HTMLTextAreaElement).value
-  lanePromptDraft.value[kind] = text
-  uncommittedPrompts[kind] = { lane, patch: lanePromptPatch(kind, text) }
+const onLaneTextInput = (lane: SwimLane, field: LaneTextField, event: Event) => {
+  const text = (event.target as HTMLInputElement | HTMLTextAreaElement).value
+  laneTextDraft.value[field] = text
+  const typingWasUndone = text === textBeforeTyping(field)
+  if (typingWasUndone) dropHeldEdit(field)
+  else holdLaneText(lane, field, text)
 }
 
-const holdRulesDraft = (lane: SwimLane, kind: LaneMarkdownKind, text: string) => {
-  uncommittedPrompts[kind] = { lane, patch: lanePromptPatch(kind, text) }
+const onRulesDraft = (lane: SwimLane, kind: LaneMarkdownKind, text: string) => {
+  const promptBeforeTyping = textBeforeTyping(kind)
+  const typingWasUndone = promptBeforeTyping !== undefined && text === rulesToPrompt(promptRules(promptBeforeTyping))
+  if (typingWasUndone) dropHeldEdit(kind)
+  else holdLaneText(lane, kind, text)
 }
 
 const saveRulesPrompt = (lane: SwimLane, kind: LaneMarkdownKind, text: string) => {
-  delete uncommittedPrompts[kind]
-  lanePromptDraft.value[kind] = text
-  editLane(lane, lanePromptPatch(kind, text))
+  laneTextDraft.value[kind] = text
+  holdLaneText(lane, kind, text)
+  commitHeldEdits()
 }
 
+const rulesEditorHandlers = (kind: LaneMarkdownKind) => {
+  const { lane } = props
+  const editedLaneKey = shownLaneKey.value
+  const editorIsStillShown = () => shownLaneKey.value === editedLaneKey
+  return {
+    onSave: (text: string) => {
+      if (editorIsStillShown()) saveRulesPrompt(lane, kind, text)
+    },
+    onDraft: (text: string) => {
+      if (editorIsStillShown()) onRulesDraft(lane, kind, text)
+    }
+  }
+}
+
+const followAppOrchestratorPrompt = (boardPath: string, workflowId: string, lane: SwimLane) =>
+  store.updateWorkflowLane(boardPath, workflowId, lane.id, { currentAgentOrchestratorPrompt: '' })
+
 const saveOrchestratorPromptAsAppDefault = async (lane: SwimLane) => {
-  delete uncommittedPrompts.orchestrator
-  const typedPrompt = lanePromptDraft.value.orchestrator
+  delete heldEdits.orchestrator
+  const boardPath = projectPath.value
+  const workflowId = shownWorkflowId.value
+  const typedPrompt = laneTextDraft.value.orchestrator
   const saved = await store.saveDefaultOrchestratorPrompt(typedPrompt)
-  if (!saved) return
-  editLane(lane, { currentAgentOrchestratorPrompt: '' })
+  if (saved) void followAppOrchestratorPrompt(boardPath, workflowId, lane)
 }
 
 const restoreAppOrchestratorPrompt = (lane: SwimLane) => {
-  delete uncommittedPrompts.orchestrator
-  editLane(lane, { currentAgentOrchestratorPrompt: '' })
+  delete heldEdits.orchestrator
+  void followAppOrchestratorPrompt(projectPath.value, shownWorkflowId.value, lane)
 }
 
 const stepTargets = computed(() => (laneFieldsMenuOpen.value ? NO_NEIGHBOURS : props.neighbours))
@@ -348,19 +417,18 @@ defineExpose({
                 <span id="lane-agent-prompt-label">Agent prompt</span>
                 <InfoTip :text="agentPromptTip" />
               </span>
-              <PromptViewToggle v-model="lanePromptView.agent" label="Agent prompt" @before-switch="commitTypedPrompts" />
+              <PromptViewToggle v-model="lanePromptView.agent" label="Agent prompt" @before-switch="commitHeldEdits" />
             </span>
             <template v-if="lanePromptView.agent === 'rules'">
               <PromptRulesEditor
-                :key="lane.id"
-                :prompt="lanePromptDraft.agent"
+                :key="shownLaneKey"
+                :prompt="laneTextDraft.agent"
                 label="Agent prompt"
                 :global-rules="boardGlobalRules(board, 'agent')"
-                @save="saveRulesPrompt(lane, 'agent', $event)"
-                @draft="holdRulesDraft(lane, 'agent', $event)"
+                v-bind="rulesEditorHandlers('agent')"
                 @save-global="store.setGlobalRules(projectPath, 'agent', $event)"
               />
-              <span v-if="rulesEditRewritesPrompt(lanePromptDraft.agent)" class="field-hint">
+              <span v-if="rulesEditRewritesPrompt(laneTextDraft.agent)" class="field-hint">
                 Editing here rewrites the prompt as a bullet list.
               </span>
             </template>
@@ -369,10 +437,10 @@ defineExpose({
               id="lane-agent-prompt"
               aria-labelledby="lane-agent-prompt-label"
               class="agent-prompt"
-              :value="lanePromptDraft.agent"
+              :value="laneTextDraft.agent"
               placeholder="Instructions for the agent that handles tickets in this lane — format, required sections, clarifying questions to ask..."
-              @input="onLanePromptInput(lane, 'agent', $event)"
-              @change="commitTypedPrompts"
+              @input="onLaneTextInput(lane, 'agent', $event)"
+              @change="commitHeldEdits"
             />
             <span v-if="lanePromptView.agent !== 'rules' && globalRuleCount('agent')" class="field-hint">
               {{ globalRulesNote('agent') }}
@@ -388,9 +456,10 @@ defineExpose({
               id="lane-agent-file"
               aria-labelledby="lane-agent-file-label"
               class="agent-file-path"
-              :value="lane.agentFilePath"
+              :value="laneTextDraft.agentFile"
               placeholder="/Users/you/Projects/thing/docs/agent-prompt.md"
-              @change="editLane(lane, { agentFilePath: ($event.target as HTMLInputElement).value })"
+              @input="onLaneTextInput(lane, 'agentFile', $event)"
+              @change="commitHeldEdits"
             />
             <span v-if="contextFileError(lane.agentFilePath)" class="field-hint field-error">
               {{ contextFileError(lane.agentFilePath) }}
@@ -432,22 +501,21 @@ defineExpose({
                 <span id="lane-orchestrator-prompt-label">Orchestrator prompt</span>
                 <InfoTip :text="orchestratorPromptTip" />
               </span>
-              <PromptViewToggle v-model="lanePromptView.orchestrator" label="Orchestrator prompt" @before-switch="commitTypedPrompts" />
+              <PromptViewToggle v-model="lanePromptView.orchestrator" label="Orchestrator prompt" @before-switch="commitHeldEdits" />
             </span>
             <span class="field-hint lane-prompt-source">
               {{ openLaneUsesAppDefault ? 'Uses the app default' : "This lane's own prompt" }}
             </span>
             <template v-if="lanePromptView.orchestrator === 'rules'">
               <PromptRulesEditor
-                :key="lane.id"
-                :prompt="lanePromptDraft.orchestrator"
+                :key="shownLaneKey"
+                :prompt="laneTextDraft.orchestrator"
                 label="Orchestrator prompt"
                 :global-rules="boardGlobalRules(board, 'orchestrator')"
-                @save="saveRulesPrompt(lane, 'orchestrator', $event)"
-                @draft="holdRulesDraft(lane, 'orchestrator', $event)"
+                v-bind="rulesEditorHandlers('orchestrator')"
                 @save-global="store.setGlobalRules(projectPath, 'orchestrator', $event)"
               />
-              <span v-if="rulesEditRewritesPrompt(lanePromptDraft.orchestrator)" class="field-hint">
+              <span v-if="rulesEditRewritesPrompt(laneTextDraft.orchestrator)" class="field-hint">
                 Editing here rewrites the prompt as a bullet list.
               </span>
             </template>
@@ -456,10 +524,10 @@ defineExpose({
               id="lane-orchestrator-prompt"
               aria-labelledby="lane-orchestrator-prompt-label"
               class="agent-prompt orchestrator-prompt"
-              :value="lanePromptDraft.orchestrator"
+              :value="laneTextDraft.orchestrator"
               spellcheck="false"
-              @input="onLanePromptInput(lane, 'orchestrator', $event)"
-              @change="commitTypedPrompts"
+              @input="onLaneTextInput(lane, 'orchestrator', $event)"
+              @change="commitHeldEdits"
             />
             <span v-if="lanePromptView.orchestrator !== 'rules' && globalRuleCount('orchestrator')" class="field-hint">
               {{ globalRulesNote('orchestrator') }}
@@ -505,9 +573,10 @@ defineExpose({
               id="lane-orchestrator-file"
               aria-labelledby="lane-orchestrator-file-label"
               class="agent-file-path"
-              :value="lane.orchestratorFilePath ?? ''"
+              :value="laneTextDraft.orchestratorFile"
               placeholder="/Users/you/Projects/thing/docs/orchestrator.md"
-              @change="editLane(lane, { orchestratorFilePath: ($event.target as HTMLInputElement).value })"
+              @input="onLaneTextInput(lane, 'orchestratorFile', $event)"
+              @change="commitHeldEdits"
             />
             <span v-if="contextFileError(lane.orchestratorFilePath)" class="field-hint field-error">
               {{ contextFileError(lane.orchestratorFilePath) }}

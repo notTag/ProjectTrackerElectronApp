@@ -1,25 +1,30 @@
 // @vitest-environment happy-dom
 import { shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { orchestratorPromptContext, type ProjectBoard, type SwimLane } from '@/shared/projectTypes'
+import { lanePromptView } from '@/modalWidth'
+import PromptRulesEditor from '@/components/PromptRulesEditor.vue'
 import LaneSettingsModal from './LaneSettingsModal.vue'
 import { NO_NEIGHBOURS } from './neighbourIds'
 import NextLaneRulesTable from './NextLaneRulesTable.vue'
 
 const editLane = vi.fn()
+const updateWorkflowLane = vi.fn()
+const shownProjectPath = ref('/project')
 const saveDefaultOrchestratorPrompt = vi.fn(async () => true)
 const APP_DEFAULT = 'App default {{tickets}} {{ticket_numbers}}'
 const emptyBoard = { lanes: [], tickets: [] }
+const shownBoard = ref<ProjectBoard>(emptyBoard)
 const preferences = ref({ hiddenLaneModalFields: [] as string[], hiddenLaneModalFieldsByLane: {} as Record<string, string[]> })
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { projectPath: '/project' } }) }))
 vi.mock('./boardContext', () => ({
   useBoardContext: () => ({
-    store: new Proxy({ saveDefaultOrchestratorPrompt }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }),
-    projectPath: computed(() => '/project'),
-    board: computed(() => emptyBoard),
+    store: new Proxy({ saveDefaultOrchestratorPrompt, updateWorkflowLane }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : async () => undefined) }),
+    projectPath: shownProjectPath,
+    board: shownBoard,
     agents: computed(() => []),
     preferences,
     savePreferences: vi.fn(),
@@ -116,6 +121,7 @@ describe('LaneSettingsModal orchestrator prompt source', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     editLane.mockClear()
+    updateWorkflowLane.mockClear()
     saveDefaultOrchestratorPrompt.mockClear()
     preferences.value = { hiddenLaneModalFields: [], hiddenLaneModalFieldsByLane: {} }
   })
@@ -146,7 +152,7 @@ describe('LaneSettingsModal orchestrator prompt source', () => {
   it('Restore app default clears only the lane prompt', async () => {
     const lane = ownPromptLane()
     await mountLane(lane).get('.lane-prompt-restore-app-default').trigger('click')
-    expect(editLane).toHaveBeenCalledWith(lane, { currentAgentOrchestratorPrompt: '' })
+    expect(updateWorkflowLane).toHaveBeenCalledWith('/project', 'default', lane.id, { currentAgentOrchestratorPrompt: '' })
     expect(saveDefaultOrchestratorPrompt).not.toHaveBeenCalled()
   })
 
@@ -158,7 +164,7 @@ describe('LaneSettingsModal orchestrator prompt source', () => {
     await wrapper.get('.lane-prompt-save-default').trigger('click')
     await Promise.resolve()
     expect(saveDefaultOrchestratorPrompt).toHaveBeenCalledWith(typedPrompt)
-    expect(editLane).toHaveBeenCalledWith(lane, { currentAgentOrchestratorPrompt: '' })
+    expect(updateWorkflowLane).toHaveBeenCalledWith('/project', 'default', lane.id, { currentAgentOrchestratorPrompt: '' })
   })
 
   it('Save as app default keeps the lane prompt when the save fails', async () => {
@@ -166,6 +172,180 @@ describe('LaneSettingsModal orchestrator prompt source', () => {
     const lane = ownPromptLane()
     await mountLane(lane).get('.lane-prompt-save-default').trigger('click')
     await Promise.resolve()
-    expect(editLane).not.toHaveBeenCalled()
+    expect(updateWorkflowLane).not.toHaveBeenCalled()
+  })
+})
+
+describe('LaneSettingsModal text held across a workflow switch (#308)', () => {
+  const workflows = ['default', 'copy'].map((id) => ({ id, name: id, lanes: [] }))
+  const showWorkflow = (activeWorkflowId: string) => {
+    shownBoard.value = { ...emptyBoard, workflows, activeWorkflowId }
+  }
+  const PROMPT_VIEWS = { agent: 'text', orchestrator: 'text' } as const
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    updateWorkflowLane.mockClear()
+    preferences.value = { hiddenLaneModalFields: [], hiddenLaneModalFieldsByLane: {} }
+    Object.assign(lanePromptView, PROMPT_VIEWS)
+    showWorkflow('default')
+  })
+  afterEach(() => {
+    Object.assign(lanePromptView, PROMPT_VIEWS)
+    shownBoard.value = emptyBoard
+  })
+
+  const textFields = [
+    ['#lane-agent-prompt', { agentPrompt: 'typed' }],
+    ['#lane-orchestrator-prompt', { currentAgentOrchestratorPrompt: 'typed', orchestratorPrompt: '' }],
+    ['#lane-agent-file', { agentFilePath: 'typed' }],
+    ['#lane-orchestrator-file', { orchestratorFilePath: 'typed' }]
+  ] as const
+  const typeWithoutBlur = async (wrapper: ReturnType<typeof mountLane>, selector: string) => {
+    const field = wrapper.get(selector)
+    const element = field.element as HTMLTextAreaElement
+    element.value = 'typed'
+    await field.trigger('input')
+    return element
+  }
+
+  it.each(textFields)('saves %s to its own workflow and shows the other one\'s text', async (selector, patch) => {
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    const element = wrapper.get(selector).element as HTMLTextAreaElement
+    const savedText = element.value
+    await typeWithoutBlur(wrapper, selector)
+    expect(updateWorkflowLane).not.toHaveBeenCalled()
+
+    showWorkflow('copy')
+    await wrapper.vm.$nextTick()
+
+    expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', lane.id, patch]])
+    expect(element.value).toBe(savedText)
+  })
+
+  it.each(textFields)('saves %s to its own workflow when the switch closes the modal', async (selector, patch) => {
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    await typeWithoutBlur(wrapper, selector)
+    showWorkflow('copy')
+    wrapper.unmount()
+    expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', lane.id, patch]])
+  })
+
+  it('saves a Rules draft to its own workflow', async () => {
+    lanePromptView.agent = 'rules'
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    wrapper.getComponent(PromptRulesEditor).vm.$emit('draft', '- typed')
+    showWorkflow('copy')
+    await wrapper.vm.$nextTick()
+    expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', lane.id, { agentPrompt: '- typed' }]])
+  })
+
+  it('ignores what a replaced Rules editor emits while it is removed', async () => {
+    lanePromptView.agent = 'rules'
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    const replacedEditor = wrapper.getComponent(PromptRulesEditor)
+    const { onSave, onDraft } = replacedEditor.vm.$.vnode.props as Record<string, (text: string) => void>
+    replacedEditor.vm.$emit('draft', '- typed')
+    showWorkflow('copy')
+    await wrapper.vm.$nextTick()
+    onDraft('- typed')
+    onSave('- typed')
+    wrapper.unmount()
+    expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', lane.id, { agentPrompt: '- typed' }]])
+  })
+
+  it('keeps Save as app default on the workflow it was clicked in', async () => {
+    let finishSave = (_saved: boolean) => undefined as void
+    saveDefaultOrchestratorPrompt.mockImplementationOnce(() => new Promise<boolean>((resolve) => (finishSave = resolve)))
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    await typeWithoutBlur(wrapper, '#lane-orchestrator-prompt')
+    await wrapper.get('.lane-prompt-save-default').trigger('click')
+    showWorkflow('copy')
+    finishSave(true)
+    await wrapper.vm.$nextTick()
+    expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', lane.id, { currentAgentOrchestratorPrompt: '' }]])
+  })
+
+  it('keeps typed text on screen when the saved text changes underneath it', async () => {
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    const element = await typeWithoutBlur(wrapper, '#lane-agent-file')
+    await wrapper.setProps({ lane: { ...lane, agentFilePath: '/generated/AgentPrompt.md' } })
+    expect(element.value).toBe('typed')
+    wrapper.unmount()
+    expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', lane.id, { agentFilePath: 'typed' }]])
+  })
+
+  it('names the active workflow even when its row is missing from the list', async () => {
+    showWorkflow('removed elsewhere')
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    await typeWithoutBlur(wrapper, '#lane-agent-prompt')
+    wrapper.unmount()
+    expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'removed elsewhere', lane.id, { agentPrompt: 'typed' }]])
+  })
+
+  it('saves to the project it was typed in when the route changes first', async () => {
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    await typeWithoutBlur(wrapper, '#lane-agent-file')
+    shownProjectPath.value = '/other-project'
+    await wrapper.vm.$nextTick()
+    shownProjectPath.value = '/project'
+    expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', lane.id, { agentFilePath: 'typed' }]])
+  })
+
+  it('drops typing that was undone and shows what was saved meanwhile', async () => {
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    const element = await typeWithoutBlur(wrapper, '#lane-agent-file')
+    await wrapper.setProps({ lane: { ...lane, agentFilePath: '/generated/AgentPrompt.md' } })
+    element.value = ''
+    await wrapper.get('#lane-agent-file').trigger('input')
+    expect(element.value).toBe('/generated/AgentPrompt.md')
+    wrapper.unmount()
+    expect(updateWorkflowLane).not.toHaveBeenCalled()
+  })
+
+  it('keeps a revert typed while the earlier save is still in flight', async () => {
+    let finishSave = () => undefined as void
+    updateWorkflowLane.mockImplementationOnce(() => new Promise<void>((resolve) => (finishSave = resolve)))
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    const element = await typeWithoutBlur(wrapper, '#lane-agent-file')
+    const field = wrapper.get('#lane-agent-file')
+    await field.trigger('change')
+    element.value = ''
+    await field.trigger('input')
+    finishSave()
+    await wrapper.setProps({ lane: { ...lane, agentFilePath: 'typed' } })
+    await field.trigger('input')
+    await field.trigger('change')
+    expect(updateWorkflowLane.mock.calls.map((call) => call[3])).toEqual([{ agentFilePath: 'typed' }, { agentFilePath: '' }])
+  })
+
+  it('drops a Rules draft that was undone', async () => {
+    lanePromptView.agent = 'rules'
+    const lane = { ...laneWith(false), agentPrompt: 'Free text prompt.' }
+    const wrapper = mountLane(lane)
+    const editor = wrapper.getComponent(PromptRulesEditor)
+    editor.vm.$emit('draft', '- Free text prompt.\n- x')
+    editor.vm.$emit('draft', '- Free text prompt.')
+    wrapper.unmount()
+    expect(updateWorkflowLane).not.toHaveBeenCalled()
+  })
+
+  it('saves once on blur', async () => {
+    const lane = laneWith(false)
+    const wrapper = mountLane(lane)
+    await typeWithoutBlur(wrapper, '#lane-agent-file')
+    await wrapper.get('#lane-agent-file').trigger('change')
+    wrapper.unmount()
+    expect(updateWorkflowLane.mock.calls).toEqual([['/project', 'default', lane.id, { agentFilePath: 'typed' }]])
   })
 })
