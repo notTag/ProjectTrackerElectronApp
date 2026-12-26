@@ -3854,3 +3854,17 @@ UPDATE tickets SET description=CAST(readfile('<scratchpad>/t317-desc.md') AS TEX
 UPDATE tickets SET lane_id='prd', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3' AND lane_id='idea' RETURNING number, lane_id;
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — Ticket #317 · Product Requirements Document
+Live database `~/Library/Application Support/Project999/project999.sqlite`. `85cbe823-…` is the Design lane.
+
+```sql
+.schema tickets
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,lane_id,move_to_lane_id,title,updated_at FROM tickets WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3';
+SELECT move_on_complete, checklist_json, external_links_json, worktree_path, branch_name FROM tickets WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3';
+SELECT number, substr(description, instr(description,'docs/prd/')-80, 200) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND description LIKE '%docs/prd/%' ORDER BY number DESC LIMIT 3;
+UPDATE tickets SET description=description || <heading> || CAST(readfile('docs/prd/t317-swimlane-modal-updates.md') AS TEXT), move_to_lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3' AND lane_id='prd' RETURNING number, length(description), typeof(description), move_to_lane_id;
+UPDATE tickets SET lane_id='85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='fe8b6133-6102-42bf-9d7e-579fde63dca3' AND lane_id='prd' RETURNING number, lane_id;
+PRAGMA integrity_check;
+```
