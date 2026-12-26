@@ -35,7 +35,7 @@ Lane width is a fixed per-user preference today (`laneWidths`, drag-resized via 
 ### Setting
 - New range control in `UI_DEMO_CONTROLS` (`src/uiDemo.ts`), rendered automatically by `UiSettingsPanel.vue` (Settings → UI Settings).
 - `kind: 'range'`, key `laneHoverGrow`, label `Swimlane hover grow %`, cssVar `--ui-lane-hover-grow`, min 0, max 25, default 5, unit `''` (unitless integer, like the `alpha` controls).
-- Saved and restored like the other UI settings (`project-tracker-ui-demo` localStorage key via `saveUiDemo` / `normalizeUiDemoValues`). Reset restores 5. A change applies to the board live through `applyUiDemo`, with no reload.
+- Saved and restored like the other UI settings (`project999-ui-demo` localStorage key via `saveUiDemo` / `normalizeUiDemoValues`). Reset restores 5. A change applies to the board live through `applyUiDemo`, with no reload.
 - 0 means no growth. With `calc(... * (1 + 0 / 100))` this falls out naturally, so no special case is needed.
 
 ### Implementation sketch (CSS-only hover, no JS hover state)

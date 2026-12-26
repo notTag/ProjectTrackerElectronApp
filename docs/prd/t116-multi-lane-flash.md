@@ -17,7 +17,7 @@ BUG: The screen flashes when more than one swimlane is kicked off.
 	- Lane B start → lane A's toast fades out (300 ms, `styles.css:941`) → lane B's fades in → blink per lane. Lane A's result is lost
 	- Full-auto queue notice (`projects.ts:640`) and completion-move notice (`:605`) swap it more
 - S3 Warp launch race (confirmed in code, correctness bug)
-	- `openWarpWithCommands` (`electron/ipcHandlers.ts:301-307`) writes one fixed file `project-tracker-ticket.yaml` (`electron/terminalLaunch.ts:17`) then opens `warp://launch/project-tracker-ticket`
+	- `openWarpWithCommands` (`electron/ipcHandlers.ts:301-307`) writes one fixed file `project999-ticket.yaml` (`electron/terminalLaunch.ts:17`) then opens `warp://launch/project999-ticket`
 	- Two lanes within ms → second write lands before Warp reads the first → lane A's window opens lane B's tabs (twice), lane A's tickets never launch while their cards say running
 	- Each Warp launch opens a new window and activates Warp → 2+ window pops/focus switches = likely the visible "flash"
 - S2 Focus ping-pong (unverified)
@@ -28,7 +28,7 @@ BUG: The screen flashes when more than one swimlane is kicked off.
 	- Isolated DB copy + throwaway project, two lanes with 1+ ticket each, Auto Run both back to back (Warp terminal), screen record
 	- Note which surface flashes and whether Warp opened the right tabs per lane. Record result in the PR body
 2. S3: per-launch Warp config name
-	- Name `project-tracker-ticket-<short unique id>` (e.g. `randomUUID().slice(0, 8)`), write + open that name
+	- Name `project999-ticket-<short unique id>` (e.g. `randomUUID().slice(0, 8)`), write + open that name
 	- Delete the file once Warp has had time to read it (e.g. `setTimeout(unlink, 30_000)`, errors ignored), so files do not pile up — keeps the reason for the old single-file design
 	- Remove the ponytail race comment; `WARP_LAUNCH_CONFIG_NAME` becomes the prefix
 3. S1: don't blank the toast

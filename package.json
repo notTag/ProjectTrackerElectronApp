@@ -1,8 +1,8 @@
 {
-  "name": "project-tracker",
+  "name": "project999",
   "version": "0.12.0",
-  "description": "Native macOS Project Tracker desktop app",
-  "author": "Project Tracker",
+  "description": "Native macOS Project999 desktop app",
+  "author": "Project999",
   "type": "module",
   "main": "out/main/electron/main.js",
   "scripts": {
@@ -47,8 +47,8 @@
   },
   "build": {
     "appId": "com.projecttracker.desktop",
-    "productName": "Project Tracker",
-    "executableName": "Project Tracker",
+    "productName": "Project999",
+    "executableName": "Project999",
     "publish": [
       {
         "provider": "github",
@@ -59,11 +59,11 @@
     "mac": {
       "category": "public.app-category.developer-tools",
       "icon": "assets/app-icon.png",
-      "artifactName": "Project-Tracker-${version}-${arch}-mac.${ext}",
+      "artifactName": "Project999-${version}-${arch}-mac.${ext}",
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSAppleEventsUsageDescription": "Project Tracker uses your terminal app to open a project and run the command for each ticket you hand off."
+        "NSAppleEventsUsageDescription": "Project999 uses your terminal app to open a project and run the command for each ticket you hand off."
       },
       "target": [
         "dmg",
@@ -71,7 +71,7 @@
       ]
     },
     "dmg": {
-      "artifactName": "Project-Tracker-${version}-${arch}.${ext}",
+      "artifactName": "Project999-${version}-${arch}.${ext}",
       "sign": true,
       "writeUpdateInfo": false
     },

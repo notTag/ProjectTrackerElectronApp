@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toPlainJson } from '@/shared/plainJson'
 import {
   getBoard,
-  type ProjectTrackerState
+  type Project999State
 } from '@/shared/projectTypes'
 import { originSpaceId } from '@/stores/agentRuns'
 import { useMachinesStore } from '@/stores/machines'
@@ -18,8 +18,8 @@ import {
   stateWithTicketIn
 } from '@/stores/projectsStoreHarness'
 
-vi.mock('@/services/projectTrackerApi', async () => ({
-  projectTrackerApi: (await import('@/stores/projectsApiMock')).api
+vi.mock('@/services/project999Api', async () => ({
+  project999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
 describe('full auto handoff', () => {
@@ -27,7 +27,7 @@ describe('full auto handoff', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     api.autoRunLane.mockImplementation(openedInProject)
-    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
     mockEntityWrites()
   })
 
@@ -49,7 +49,7 @@ describe('full auto handoff', () => {
   })
 
   it('holds a hidden ticket handoff until its workflow is active again, then launches it', async () => {
-    const onWorkflow = (activeWorkflowId: string, ticketLaneId: string): ProjectTrackerState => {
+    const onWorkflow = (activeWorkflowId: string, ticketLaneId: string): Project999State => {
       const state = stateWithTicketIn(ticketLaneId)
       const developmentBoard = getBoard(state, PROJECT_PATH)
       const developmentLanes = developmentBoard.lanes.map(({ id, name }) => ({ id, name }))
@@ -83,7 +83,7 @@ describe('full auto handoff', () => {
   })
 
   it('hands off a hidden ticket whose move first shows up in the workflow switch result', async () => {
-    const onWorkflow = (activeWorkflowId: string, ticketLaneId: string): ProjectTrackerState => {
+    const onWorkflow = (activeWorkflowId: string, ticketLaneId: string): Project999State => {
       const state = stateWithTicketIn(ticketLaneId)
       const developmentBoard = getBoard(state, PROJECT_PATH)
       const developmentLanes = developmentBoard.lanes.map(({ id, name }) => ({ id, name }))
@@ -574,7 +574,7 @@ describe('autoRunLaneHeadless', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
     mockEntityWrites()
     api.prepareTicketWorktrees.mockResolvedValue({ worktreePaths: [WORKTREE_PATH] })
     api.runTicketAgent.mockImplementation(

@@ -1,7 +1,7 @@
 # PRD — Ticket #43: Save To Agent Markdown
 
 ## Problem
-A lane's Agent prompt lives only in the DB (`swim_lanes.agent_prompt`). The Agent markdown file has to be written by hand and its path pasted into the lane settings modal. The guidance can't be versioned with the repo, edited in an editor, or used by agents running outside Project Tracker.
+A lane's Agent prompt lives only in the DB (`swim_lanes.agent_prompt`). The Agent markdown file has to be written by hand and its path pasted into the lane settings modal. The guidance can't be versioned with the repo, edited in an editor, or used by agents running outside Project999.
 
 ## Goal
 One click in the lane settings modal writes the lane's Agent prompt to a markdown file in the project and links that file to the lane.
@@ -39,7 +39,7 @@ One click in the lane settings modal writes the lane's Agent prompt to a markdow
 - New `agentMarkdownFileName(projectName, laneName)` in `src/shared/projectTypes.ts`.
 - Per part: trim → whitespace runs → `-` → strip `/ \ : * ? " < > |` → strip leading dots → collapse repeated `-` → trim `-`.
 - Empty after sanitizing → fallback (`project` / `lane`), so the result is never `--AgentContext.md`.
-- The real project name here is `ProjectTracker/electron-app`. Stripping `/` gives `ProjectTrackerelectron-app`. See open question Q4.
+- The real project name here is `ProjectTracker/electron-app`. Stripping `/` gives `Project999electron-app`. See open question Q4.
 
 ### R4 — Confinement (default path)
 - Main process resolves the final path and asserts it's inside `<projectPath>/agent-context/`, using `path.resolve` + an `isInsideAny`-style check (`electron/main.ts:176`).
@@ -52,7 +52,7 @@ One click in the lane settings modal writes the lane's Agent prompt to a markdow
   - validate payload types: `{ projectPath: string, laneName: string, agentFilePath: string, content: string }`
   - returns `{ filePath: string }` (absolute)
 - Preload (`electron/preload.cts`): `saveLaneAgentMarkdown: (projectPath, laneName, agentFilePath, content) => invokePlain('lane:save-agent-markdown', {...})`.
-- Add the type to `src/env.d.ts` and the `src/services/projectTrackerApi.ts` wrapper.
+- Add the type to `src/env.d.ts` and the `src/services/project999Api.ts` wrapper.
 - The renderer never touches the filesystem.
 
 ### R6 — Persist
@@ -98,6 +98,6 @@ One click in the lane settings modal writes the lane's Agent prompt to a markdow
 - `src/views/BoardView.vue` — button, live-prompt ref, hint/error
 - `src/shared/projectTypes.ts` (+ test) — `agentMarkdownFileName`
 - `electron/main.ts` — IPC handler
-- `electron/preload.cts`, `src/env.d.ts`, `src/services/projectTrackerApi.ts` — bridge
+- `electron/preload.cts`, `src/env.d.ts`, `src/services/project999Api.ts` — bridge
 - `electron/storage/stateRepository.test.ts` — unassigned-row test
 - `feature-map.md` §3.9

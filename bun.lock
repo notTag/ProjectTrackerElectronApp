@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "project-tracker-electron",
+      "name": "project999",
       "dependencies": {
         "@nick_tag_tech/themes": "^0.1.2",
         "@vitejs/plugin-vue": "^5.2.4",

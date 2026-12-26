@@ -20,7 +20,7 @@ So on the Project Dashboard you can change settings that do nothing there. They 
 
 1. Settings opened from the Project Dashboard lists only controls that affect the Project Dashboard: Button radius, Modal radius, Modal opacity %, plus App Settings (Machine, API Keys).
 2. Settings opened from the Ticket board is unchanged: every UI control, plus the Board group.
-3. Values stay per machine in the same localStorage key (`project-tracker-ui-demo`). Hiding a control on the dashboard does not reset or change its value.
+3. Values stay per machine in the same localStorage key (`project999-ui-demo`). Hiding a control on the dashboard does not reset or change its value.
 4. "Reset" in UI Settings resets only the controls listed in that view.
 
 ## Approach

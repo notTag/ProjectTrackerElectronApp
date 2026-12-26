@@ -32,12 +32,12 @@ function search(forward = true, newSession = true) {
   if (!query.value) {
     result.value = { activeMatchOrdinal: 0, matches: 0 }
     findInFlight = false
-    const findStopped = window.projectTracker?.stopFindInPage?.()
+    const findStopped = window.project999?.stopFindInPage?.()
     void findStopped?.then(reviveCaret)
     return
   }
   findInFlight = true
-  void window.projectTracker?.findInPage?.(query.value, forward, newSession)
+  void window.project999?.findInPage?.(query.value, forward, newSession)
 }
 function rememberCaret() {
   const field = input.value
@@ -123,7 +123,7 @@ function close() {
   findInFlight = false
   if (!visible.value) return
   visible.value = false
-  void window.projectTracker?.stopFindInPage?.()
+  void window.project999?.stopFindInPage?.()
   previousFocus?.focus()
 }
 async function keydown(event: KeyboardEvent) {
@@ -159,7 +159,7 @@ watch(
 onMounted(() => {
   window.addEventListener('keydown', keydown, true)
   window.addEventListener('pointerdown', notePointerDown, true)
-  unsubscribe = window.projectTracker?.onFindResult?.(showResult)
+  unsubscribe = window.project999?.onFindResult?.(showResult)
 })
 onBeforeUnmount(() => {
   pageFindActive.value = false
@@ -167,7 +167,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', keydown, true)
   window.removeEventListener('pointerdown', notePointerDown, true)
   unsubscribe?.()
-  void window.projectTracker?.stopFindInPage?.()
+  void window.project999?.stopFindInPage?.()
 })
 </script>
 

@@ -1,4 +1,4 @@
-import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { project999Api } from '@/services/project999Api'
 import { ipcErrorMessage } from '@/shared/ipcError'
 import {
   autoRunAgentFor,
@@ -155,7 +155,7 @@ const interruptedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
   output: run.output || INTERRUPTED_OUTPUT
 })
 
-const KILLED_OUTPUT = 'Killed from Project Tracker. Resume picks it back up; Run starts over.'
+const KILLED_OUTPUT = 'Killed from Project999. Resume picks it back up; Run starts over.'
 
 const killedRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
   ...interruptedRun(run, at),
@@ -173,7 +173,7 @@ const closedOutRun = (run: TicketAgentRun, at: string): TicketAgentRun => ({
 let appStartedAtPromise: Promise<number> | undefined
 const appStartedAt = () => {
   // A failed fetch is forgotten, or one early IPC error would stop every later reconcile.
-  appStartedAtPromise ??= projectTrackerApi
+  appStartedAtPromise ??= project999Api
     .appStartedAt()
     .then((startedAt) => Date.parse(startedAt))
     .catch((error: unknown) => {
@@ -288,7 +288,7 @@ export async function startFullAutoHandoffs(store: ProjectsStore, projectHandoff
 const tabLiveness = async (terminalId: string, title: string | undefined): Promise<TabLiveness> => {
   if (!title) return 'gone'
   try {
-    const liveness = await projectTrackerApi.terminalTabsAlive(terminalId, [title])
+    const liveness = await project999Api.terminalTabsAlive(terminalId, [title])
     return liveness?.[0] === 'alive' ? 'alive' : 'gone'
   } catch {
     return 'unknown'
@@ -296,7 +296,7 @@ const tabLiveness = async (terminalId: string, title: string | undefined): Promi
 }
 
 export const originSpaceId = async (): Promise<number | undefined> => {
-  const spaceId = await projectTrackerApi.activeSpaceId().catch(() => null)
+  const spaceId = await project999Api.activeSpaceId().catch(() => null)
   return spaceId ?? undefined
 }
 
@@ -391,7 +391,7 @@ export async function autoRunLane(
     const hasNothingToOpen = opensOnlyOrchestrators && !launchesOnOrchestratorMachine
     const { runDirectories } = hasNothingToOpen
       ? { runDirectories: [] }
-      : await projectTrackerApi.autoRunLane(
+      : await project999Api.autoRunLane(
           path,
           targetId,
           ticketLaunches,
@@ -552,7 +552,7 @@ const remoteOfRun = (path: string, run: Pick<HeadlessOrchestratorRun, 'host'>) =
   useMachinesStore().remoteTarget(path, run.host ?? LOCAL_MACHINE)
 
 const runningOrchestratorIds = async (path: string, run: HeadlessOrchestratorRun): Promise<string[]> =>
-  projectTrackerApi.runningBackgroundAgents(path, run.agentId, remoteOfRun(path, run))
+  project999Api.runningBackgroundAgents(path, run.agentId, remoteOfRun(path, run))
 
 const isOrchestratorAlive = async (path: string, run: HeadlessOrchestratorRun | undefined): Promise<boolean> => {
   if (run?.status !== 'running' || !run.backgroundId) return false
@@ -569,7 +569,7 @@ export async function startHeadlessOrchestrator(
   const { machine, ...backgroundLaunch } = launch
   const remote = useMachinesStore().remoteTarget(path, machine)
   const startedAt = new Date().toISOString()
-  const start = await projectTrackerApi
+  const start = await project999Api
     .startBackgroundAgent(path, backgroundLaunch, remote)
     .catch((error: unknown) => ({ started: false, backgroundId: undefined, output: errorText(error) }))
   const run: HeadlessOrchestratorRun = {
@@ -654,7 +654,7 @@ export async function stopHeadlessOrchestrator(store: ProjectsStore, path: strin
   const run = store.headlessOrchestratorRun(path, laneId)
   if (!run?.backgroundId || run.status !== 'running') return
   try {
-    const stop = await projectTrackerApi.stopBackgroundAgent(path, run.agentId, run.backgroundId, remoteOfRun(path, run))
+    const stop = await project999Api.stopBackgroundAgent(path, run.agentId, run.backgroundId, remoteOfRun(path, run))
     if (!stop.stopped) {
       store.error = `Headless orchestrator did not stop: ${stop.output}`
       return
@@ -682,7 +682,7 @@ export async function placeInTicketWorktrees(
   remote?: RemoteTarget
 ): Promise<string[]> {
   const requests = entries.map(({ ticket, branchName }) => ({ number: ticket.number, branchName }))
-  const { worktreePaths } = await projectTrackerApi.prepareTicketWorktrees(path, requests, remote)
+  const { worktreePaths } = await project999Api.prepareTicketWorktrees(path, requests, remote)
   const updatedAt = new Date().toISOString()
   const placementEntries = entries.map(({ ticket, branchName }, index) => {
     const worktreePath = remote ? ticket.worktreePath : worktreePaths[index]
@@ -774,7 +774,7 @@ export async function runTicketAgent(
     await store.updateTicket(projectPath, ticket.id, { agentRun: runningRecord })
     // A run that throws is still recorded as a failed run, so an older
     // success in this lane stops showing its checkmark.
-    const result = await projectTrackerApi
+    const result = await project999Api
       .runTicketAgent(projectPath, agentId, prompt, model, runningRecord.sessionId, cwd, remote, sessionName)
       .catch((error: unknown) => ({
         output: error instanceof Error ? error.message : String(error),
@@ -831,7 +831,7 @@ export async function killTicketAgentRun(store: ProjectsStore, projectPath: stri
   store.error = null
   try {
     const remote = run.host ? { machine: run.host } : undefined
-    const kill = await projectTrackerApi.killTicketAgentRun(projectPath, run.sessionId, remote)
+    const kill = await project999Api.killTicketAgentRun(projectPath, run.sessionId, remote)
     if (kill.outcome === 'failed') {
       store.error = killFailureNotice(ticket, kill.error ?? 'unknown error')
       return
@@ -882,7 +882,7 @@ export async function tabLivenessFor(board: ProjectBoard, candidates: Ticket[]):
       const runLane = currentLaneOf(board, run ?? ticket)
       return ticketTabTitle(ticket, runLane)
     })
-    const liveness = await projectTrackerApi
+    const liveness = await project999Api
       .terminalTabsAlive(terminalId, titles)
       .catch((): TabLiveness[] => titles.map(() => 'unknown'))
     tickets.forEach((ticket, index) => {

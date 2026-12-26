@@ -10,7 +10,7 @@ Branch `t251-on-the-project` · Worktree `.worktrees/t251` · Base `main @ 11f8e
 A `⚙ Settings` button in the top right of the project dashboard titlebar. It opens the same floating Settings panel the board uses, showing only the app-wide groups: **UI Settings** and **App Settings → Machine**.
 
 ## Who it's for
-Project Tracker users on the dashboard (project list) who want to change app-wide settings: UI sliders, or Machine settings such as the machine name and agent CLI paths.
+Project999 users on the dashboard (project list) who want to change app-wide settings: UI sliders, or Machine settings such as the machine name and agent CLI paths.
 
 ## Problem it solves
 UI Settings and Machine settings apply to the whole app, but today the only way in is the board titlebar. To change them, the user has to open some project board first. The dashboard, where the user starts, has no way in.

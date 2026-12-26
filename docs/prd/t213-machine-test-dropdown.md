@@ -36,7 +36,7 @@ One "Test connection" row: pick a machine, press one button, read the result in 
 - Remove the `.machine-test-result` CSS if nothing else uses it.
 
 ## Tests
-New `src/components/machines/MachineSettings.test.ts` (Vitest + @vue/test-utils with Pinia, following existing component tests and stubbing `projectTrackerApi` the same way the `machines.test.ts` store tests do):
+New `src/components/machines/MachineSettings.test.ts` (Vitest + @vue/test-utils with Pinia, following existing component tests and stubbing `project999Api` the same way the `machines.test.ts` store tests do):
 - The select lists saved machines and config hosts, in `remoteOptions` order, with the first selected.
 - Choosing an option and clicking the button calls `testMachine` with that ref, and the button is disabled while the test runs.
 - `{ ok: true }` → console reads `Success!`; `{ ok: false, message: 'x' }` → `Err: x`; a thrown error → `Err: <message>`.

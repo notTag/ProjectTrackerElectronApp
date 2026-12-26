@@ -13,7 +13,7 @@ import type {
   LaneStoreVersion,
   NewProjectRequest,
   ProjectRecord,
-  ProjectTrackerState,
+  Project999State,
   ProjectWritePatch,
   RemoteTarget,
   SavedMachine,
@@ -38,7 +38,7 @@ type TicketPatch = Partial<Omit<Ticket, 'id' | 'number' | 'createdAt'>>
 type LanePatch = Partial<Omit<SwimLane, 'id'>>
 
 const outdatedBridgeError = (method: string) =>
-  new Error(`App bridge is out of date (missing "${method}") — restart Project Tracker.`)
+  new Error(`App bridge is out of date (missing "${method}") — restart Project999.`)
 
 const failOnMissingMethods = <Bridge extends object>(installedBridge: Bridge): Bridge =>
   new Proxy(installedBridge, {
@@ -52,16 +52,16 @@ const failOnMissingMethods = <Bridge extends object>(installedBridge: Bridge): B
 
 // Installed by the Electron preload, or by src/main.ts in the web build.
 const bridge = () => {
-  if (!window.projectTracker) throw new Error('Project Tracker bridge is not installed.')
-  return failOnMissingMethods(window.projectTracker)
+  if (!window.project999) throw new Error('Project999 bridge is not installed.')
+  return failOnMissingMethods(window.project999)
 }
 
-export const projectTrackerApi = {
+export const project999Api = {
   getProjectState() {
     return bridge().getProjectState()
   },
 
-  saveProjectState(state: ProjectTrackerState) {
+  saveProjectState(state: Project999State) {
     return bridge().saveProjectState(toPlainJson(state))
   },
 
@@ -103,15 +103,15 @@ export const projectTrackerApi = {
     return bridge().trashLanePromptFolder(projectPath, laneName)
   },
 
-  activateWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
+  activateWorkflow(projectPath: string, workflowId: string): Promise<Project999State> {
     return bridge().activateWorkflow(projectPath, workflowId)
   },
 
-  createEmptyWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState> {
+  createEmptyWorkflow(projectPath: string, name: string): Promise<Project999State> {
     return bridge().createEmptyWorkflow(projectPath, name)
   },
 
-  cloneWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState> {
+  cloneWorkflow(projectPath: string, name: string): Promise<Project999State> {
     return bridge().cloneWorkflow(projectPath, name)
   },
 
@@ -123,11 +123,11 @@ export const projectTrackerApi = {
     return bridge().listLaneStore()
   },
 
-  publishLane(projectPath: string, laneId: string): Promise<ProjectTrackerState> {
+  publishLane(projectPath: string, laneId: string): Promise<Project999State> {
     return bridge().publishLane(projectPath, laneId)
   },
 
-  deleteLaneStoreEntry(entryId: string): Promise<ProjectTrackerState> {
+  deleteLaneStoreEntry(entryId: string): Promise<Project999State> {
     return bridge().deleteLaneStoreEntry(entryId)
   },
 
@@ -135,15 +135,15 @@ export const projectTrackerApi = {
     return bridge().laneStoreHistory(entryId)
   },
 
-  restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<ProjectTrackerState> {
+  restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<Project999State> {
     return bridge().restoreLaneStoreVersion(projectPath, entryId, versionId)
   },
 
-  getLaneUpdate(projectPath: string, laneId: string): Promise<ProjectTrackerState> {
+  getLaneUpdate(projectPath: string, laneId: string): Promise<Project999State> {
     return bridge().getLaneUpdate(projectPath, laneId)
   },
 
-  addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState> {
+  addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<Project999State> {
     return bridge().addLaneFromStore(projectPath, entryId, versionId)
   },
 
@@ -151,15 +151,15 @@ export const projectTrackerApi = {
     return bridge().listWorkflowStore()
   },
 
-  publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode): Promise<ProjectTrackerState> {
+  publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode): Promise<Project999State> {
     return bridge().publishWorkflow(projectPath, workflowId, mode)
   },
 
-  deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState> {
+  deleteWorkflowStoreEntry(entryId: string): Promise<Project999State> {
     return bridge().deleteWorkflowStoreEntry(entryId)
   },
 
-  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState> {
+  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<Project999State> {
     return bridge().addWorkflowFromStore(projectPath, entryId, versionId)
   },
 
@@ -167,31 +167,31 @@ export const projectTrackerApi = {
     return bridge().listWorkflowStoreHistory(entryId)
   },
 
-  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<ProjectTrackerState> {
+  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<Project999State> {
     return bridge().restoreWorkflowStoreVersion(projectPath, workflowId, versionId)
   },
 
-  getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
+  getWorkflowUpdate(projectPath: string, workflowId: string): Promise<Project999State> {
     return bridge().getWorkflowUpdate(projectPath, workflowId)
   },
 
-  deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState> {
+  deleteWorkflow(projectPath: string, workflowId: string): Promise<Project999State> {
     return bridge().deleteWorkflow(projectPath, workflowId)
   },
 
-  setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<ProjectTrackerState> {
+  setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Project999State> {
     return bridge().setDefaultWorkflow(projectPath, workflowId)
   },
 
-  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<ProjectTrackerState> {
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Project999State> {
     return bridge().setGlobalRules(projectPath, kind, rules)
   },
 
-  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<ProjectTrackerState> {
+  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Project999State> {
     return bridge().setLeadOrchestratorPrompt(projectPath, prompt)
   },
 
-  renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState> {
+  renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Project999State> {
     return bridge().renameWorkflow(projectPath, workflowId, name)
   },
 
@@ -199,7 +199,7 @@ export const projectTrackerApi = {
     return bridge().updateProject(path, toPlainJson(patch))
   },
 
-  refreshProjectState(): Promise<ProjectTrackerState | null> {
+  refreshProjectState(): Promise<Project999State | null> {
     return bridge().refreshProjectState()
   },
 
@@ -340,7 +340,7 @@ export const projectTrackerApi = {
     return bridge().terminalTabsAlive(targetId, titles)
   },
   canFocusTerminalTab(): boolean {
-    return Boolean(window.projectTracker?.focusTerminalTab)
+    return Boolean(window.project999?.focusTerminalTab)
   },
   focusTerminalTab(targetId: string, title: string) {
     return bridge().focusTerminalTab!(targetId, title)
@@ -367,11 +367,11 @@ export const projectTrackerApi = {
   },
 
   async activeSpaceId(): Promise<number | null> {
-    return (await window.projectTracker?.activeSpaceId?.()) ?? null
+    return (await window.project999?.activeSpaceId?.()) ?? null
   },
 
   canGenerateMetricsReport() {
-    return Boolean(window.projectTracker?.generateMetricsReport)
+    return Boolean(window.project999?.generateMetricsReport)
   },
 
   generateMetricsReport(request: ReportRequest) {
@@ -387,11 +387,11 @@ export const projectTrackerApi = {
   },
 
   canManageApiKeys() {
-    return Boolean(window.projectTracker?.apiKeyStatuses)
+    return Boolean(window.project999?.apiKeyStatuses)
   },
 
   detectedModels() {
-    return window.projectTracker?.detectedModels?.()
+    return window.project999?.detectedModels?.()
   },
 
   refreshModels() {

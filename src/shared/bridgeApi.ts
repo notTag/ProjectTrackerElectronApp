@@ -17,7 +17,7 @@ import type {
   ProjectGithubData,
   ProjectMetrics,
   ProjectRecord,
-  ProjectTrackerState,
+  Project999State,
   ProjectWritePatch,
   PullRequestStatus,
   RemoteTarget,
@@ -131,9 +131,9 @@ export interface LanePromptFolderStatus {
 
 export type PageFindResult = { activeMatchOrdinal: number; matches: number; finalUpdate: boolean }
 
-// window.projectTracker. The preload and src/services/webBridge.ts both
+// window.project999. The preload and src/services/webBridge.ts both
 // `satisfies` this, so neither can drift from what the renderer calls.
-export interface ProjectTrackerBridge {
+export interface Project999Bridge {
   // Electron-only: the web build leaves them out and the browser's own find and
   // theme handling take over.
   findInPage?(text: string, forward?: boolean, newSession?: boolean): Promise<void>
@@ -149,10 +149,10 @@ export interface ProjectTrackerBridge {
   setApiKey?(provider: ApiKeyProvider, key: string): Promise<ApiKeyStatus[]>
   clearApiKey?(provider: ApiKeyProvider): Promise<ApiKeyStatus[]>
 
-  getProjectState(): Promise<ProjectTrackerState>
-  saveProjectState(state: ProjectTrackerState): Promise<ProjectTrackerState>
+  getProjectState(): Promise<Project999State>
+  saveProjectState(state: Project999State): Promise<Project999State>
   // Null when nothing outside this app has written since the last read.
-  refreshProjectState(): Promise<ProjectTrackerState | null>
+  refreshProjectState(): Promise<Project999State | null>
   createTicket(projectPath: string, ticket: Omit<Ticket, 'number'>): Promise<Ticket>
   updateTicket(id: string, patch: TicketWritePatch): Promise<Ticket>
   deleteTicket(id: string): Promise<void>
@@ -171,29 +171,29 @@ export interface ProjectTrackerBridge {
   lanePromptFolderStatus(projectPath: string, laneId: string): Promise<LanePromptFolderStatus | null>
   trashLanePromptFolder(projectPath: string, laneName: string): Promise<void>
   // Both return a fresh read: the board's lanes are replaced wholesale.
-  activateWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
-  createEmptyWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
-  cloneWorkflow(projectPath: string, name: string): Promise<ProjectTrackerState>
+  activateWorkflow(projectPath: string, workflowId: string): Promise<Project999State>
+  createEmptyWorkflow(projectPath: string, name: string): Promise<Project999State>
+  cloneWorkflow(projectPath: string, name: string): Promise<Project999State>
   workflowSummaries(projectPath: string): Promise<WorkflowSummary[]>
   listLaneStore(): Promise<LaneStoreEntry[]>
-  publishLane(projectPath: string, laneId: string): Promise<ProjectTrackerState>
-  deleteLaneStoreEntry(entryId: string): Promise<ProjectTrackerState>
+  publishLane(projectPath: string, laneId: string): Promise<Project999State>
+  deleteLaneStoreEntry(entryId: string): Promise<Project999State>
   laneStoreHistory(entryId: string): Promise<LaneStoreVersion[]>
-  restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<ProjectTrackerState>
-  getLaneUpdate(projectPath: string, laneId: string): Promise<ProjectTrackerState>
+  restoreLaneStoreVersion(projectPath: string, entryId: string, versionId: string): Promise<Project999State>
+  getLaneUpdate(projectPath: string, laneId: string): Promise<Project999State>
   listWorkflowStore(): Promise<WorkflowStoreEntry[]>
-  publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode): Promise<ProjectTrackerState>
-  deleteWorkflowStoreEntry(entryId: string): Promise<ProjectTrackerState>
-  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
+  publishWorkflow(projectPath: string, workflowId: string, mode: PublishMode): Promise<Project999State>
+  deleteWorkflowStoreEntry(entryId: string): Promise<Project999State>
+  addWorkflowFromStore(projectPath: string, entryId: string, versionId?: string): Promise<Project999State>
   listWorkflowStoreHistory(entryId: string): Promise<WorkflowStoreVersion[]>
-  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<ProjectTrackerState>
-  getWorkflowUpdate(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
-  deleteWorkflow(projectPath: string, workflowId: string): Promise<ProjectTrackerState>
-  setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<ProjectTrackerState>
-  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<ProjectTrackerState>
-  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<ProjectTrackerState>
-  renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<ProjectTrackerState>
-  addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<ProjectTrackerState>
+  restoreWorkflowStoreVersion(projectPath: string, workflowId: string, versionId: string): Promise<Project999State>
+  getWorkflowUpdate(projectPath: string, workflowId: string): Promise<Project999State>
+  deleteWorkflow(projectPath: string, workflowId: string): Promise<Project999State>
+  setDefaultWorkflow(projectPath: string, workflowId: string | null): Promise<Project999State>
+  setGlobalRules(projectPath: string, kind: LaneMarkdownKind, rules: string[]): Promise<Project999State>
+  setLeadOrchestratorPrompt(projectPath: string, prompt: string): Promise<Project999State>
+  renameWorkflow(projectPath: string, workflowId: string, name: string): Promise<Project999State>
+  addLaneFromStore(projectPath: string, entryId: string, versionId?: string): Promise<Project999State>
   updateProject(path: string, patch: ProjectWritePatch): Promise<ProjectRecord>
   onExternalChange(callback: () => void): () => void
   scanProjectDirectories(scanDirectories: string[], hiddenPaths: string[], thirdPartyPaths: string[]): Promise<ScanResult>

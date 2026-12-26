@@ -4,8 +4,8 @@ import { isLiveUserData, isTestInstance, originSpaceIdFrom } from './testInstanc
 
 describe('test instance environment', () => {
   it('is a test instance only when the flag is 1', () => {
-    expect(isTestInstance({ PROJECT_TRACKER_TEST_INSTANCE: '1' })).toBe(true)
-    expect(isTestInstance({ PROJECT_TRACKER_TEST_INSTANCE: 'true' })).toBe(false)
+    expect(isTestInstance({ PROJECT999_TEST_INSTANCE: '1' })).toBe(true)
+    expect(isTestInstance({ PROJECT999_TEST_INSTANCE: 'true' })).toBe(false)
     expect(isTestInstance({})).toBe(false)
   })
 
@@ -18,7 +18,7 @@ describe('test instance environment', () => {
     ['-4', null],
     ['4.5', null]
   ])('reads origin Space %j as %j', (value, expected) => {
-    expect(originSpaceIdFrom({ PROJECT_TRACKER_ORIGIN_SPACE: value })).toBe(expected)
+    expect(originSpaceIdFrom({ PROJECT999_ORIGIN_SPACE: value })).toBe(expected)
   })
 })
 
@@ -26,9 +26,13 @@ describe('isLiveUserData', () => {
   const home = '/Users/someone'
 
   it('flags the real userData folder, however it is spelled', () => {
+    expect(isLiveUserData('/Users/someone/Library/Application Support/Project999', home)).toBe(true)
+    expect(isLiveUserData('/Users/someone/Library/Application Support/Project999/', home)).toBe(true)
+    expect(isLiveUserData('/Users/someone/Library/../Library/Application Support/Project999', home)).toBe(true)
+  })
+
+  it('still flags the folder the app used before its rename', () => {
     expect(isLiveUserData('/Users/someone/Library/Application Support/Project Tracker', home)).toBe(true)
-    expect(isLiveUserData('/Users/someone/Library/Application Support/Project Tracker/', home)).toBe(true)
-    expect(isLiveUserData('/Users/someone/Library/../Library/Application Support/Project Tracker', home)).toBe(true)
   })
 
   it('allows a scratch folder', () => {

@@ -1,6 +1,6 @@
 # DB Query Log
 
-DB: ~/Library/Application Support/Project Tracker/project-tracker.sqlite
+DB: ~/Library/Application Support/Project999/project999.sqlite
 
 ## 2026-12-13 — ticket #248 (session a5728a59)
 ```sql
@@ -28,7 +28,7 @@ SELECT lane_id, typeof(description), branch_name, worktree_path FROM tickets WHE
 ```
 
 ## 2026-12-13 — Ticket #251 PRD lane (session 6539f600)
-DB: `~/Library/Application Support/Project Tracker/project-tracker.sqlite`, P = `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`
+DB: `~/Library/Application Support/Project999/project999.sqlite`, P = `/Users/nicktag/Code/Projects/ProjectTracker/electron-app`
 - `.schema tickets`
 - `SELECT id, lane_id, branch_name, worktree_path, substr(description,1,300), external_links_json FROM tickets WHERE project_path='P' AND number IN (251,242);`
 - `SELECT id,name FROM swim_lanes WHERE project_path='P' ORDER BY position;`
@@ -173,7 +173,7 @@ SELECT id,name,position FROM swim_lanes WHERE project_path='/Users/nicktag/Code/
 ## 2026-12-13 — ticket #255 (In Development, session a2acd197)
 ```sql
 -- real DB, read-only snapshot for isolated app run
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/userdata/project999.sqlite'
 -- scratch copy only
 SELECT kind, path FROM user_paths;
 DELETE FROM user_paths WHERE kind='scan';
@@ -183,8 +183,8 @@ INSERT INTO user_paths(user_id,kind,path) VALUES('local','scan','<scratchpad>/pr
 
 ## 2026-12-13 — ticket #251 (session 8b7150c7)
 ```sql
--- isolated copy (<scratchpad>/userdata/project-tracker.sqlite)
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+-- isolated copy (<scratchpad>/userdata/project999.sqlite)
+.backup '<scratchpad>/userdata/project999.sqlite'
 DELETE FROM user_paths WHERE kind='scan';
 INSERT INTO user_paths(user_id,kind,path) VALUES('local','scan','<scratchpad>/projects');
 SELECT kind,path FROM user_paths WHERE kind='scan';
@@ -201,8 +201,8 @@ PRAGMA integrity_check;
 
 ## 2026-12-13 — ticket #252 (session f554615c)
 ```sql
--- isolated copy (<scratchpad>/userdata/project-tracker.sqlite)
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+-- isolated copy (<scratchpad>/userdata/project999.sqlite)
+.backup '<scratchpad>/userdata/project999.sqlite'
 DELETE FROM user_paths WHERE kind='scan';
 INSERT INTO user_paths(user_id,kind,path) VALUES('local','scan','<scratchpad>/projects');
 SELECT kind,path FROM user_paths WHERE kind='scan';
@@ -249,7 +249,7 @@ PRAGMA integrity_check;
 ## 2026-12-13 — ticket #250 (In Development, session 5a0e38ab)
 ```sql
 -- isolated copy for the live app check (scratchpad userdata, not the real DB)
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/userdata/project999.sqlite'
 SELECT kind, count(*) FROM user_paths GROUP BY kind;
 .schema user_paths
 BEGIN; INSERT INTO user_paths SELECT DISTINCT user_id,'scan','<scratchpad>/projects' FROM user_paths WHERE kind='scan'; DELETE FROM user_paths WHERE kind='scan' AND path<>'<scratchpad>/projects'; COMMIT;
@@ -276,7 +276,7 @@ PRAGMA integrity_check;
 ## 2026-12-13 — ticket #255 verification (session a2acd197)
 ```sql
 -- real DB, read-only snapshot
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/userdata/project999.sqlite'
 -- scratch copy only
 DELETE FROM user_paths WHERE kind='scan';
 INSERT INTO user_paths(user_id,kind,path) VALUES('local','scan','<scratchpad>/projects');
@@ -420,7 +420,7 @@ PRAGMA integrity_check;
 
 # DB queries — ticket #260 (session c0b572ae, 2026-12-13)
 
-DB: ~/Library/Application Support/Project Tracker/project-tracker.sqlite
+DB: ~/Library/Application Support/Project999/project999.sqlite
 
 ```sql
 SELECT id, lane_id, title, branch, worktree_path FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=260; -- failed: no column branch
@@ -465,7 +465,7 @@ SELECT lane_id FROM tickets WHERE id='c1d6a230-97b3-42d3-a4e1-4fad277f4414';
 ## Session 1dc4abe2 (In Development, 2026-12-13)
 
 ```sql
-.backup '<scratchpad>/userdata/project-tracker.sqlite'   -- isolated copy for local app run
+.backup '<scratchpad>/userdata/project999.sqlite'   -- isolated copy for local app run
 SELECT number, lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=260;   -- on the copy
 ```
 SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=260;
@@ -489,8 +489,8 @@ SELECT id, lane_id, agent_run_json, pr_url FROM tickets WHERE project_path='/Use
 SELECT group_concat(name, ',') FROM pragma_table_info('tickets');
 SELECT id, lane_id, agent_run_json, github_pr_url FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=260; -- failed: no column github_pr_url
 SELECT id, lane_id, agent_run_json, pull_request_url, pull_request_state FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=260;
--- isolated copy only (<scratchpad>/userdata/project-tracker.sqlite):
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+-- isolated copy only (<scratchpad>/userdata/project999.sqlite):
+.backup '<scratchpad>/userdata/project999.sqlite'
 SELECT kind, path FROM user_paths;
 UPDATE user_paths SET path='<scratchpad>/projects' WHERE kind='scan' AND rowid=(SELECT min(rowid) FROM user_paths WHERE kind='scan'); DELETE FROM user_paths WHERE kind='scan' AND path!='<scratchpad>/projects';
 SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=260; -- ownership re-check (x2)
@@ -514,7 +514,7 @@ UPDATE tickets SET lane_id='in-dev', updated_at='2026-12-13T18:26:xx.000Z' WHERE
 PRAGMA integrity_check;
 SELECT lane_id FROM tickets WHERE id='aaa3405f-dd97-4e67-b5af-248bda6a7e8a';
 -- isolated scratch copy only (run-app check)
-.backup '<scratchpad>/t251/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/t251/userdata/project999.sqlite'
 DELETE FROM user_paths WHERE kind='scan';
 INSERT INTO user_paths(user_id,kind,path) VALUES('local','scan','<scratchpad>/t251/projects');
 ```
@@ -633,7 +633,7 @@ SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path='/Users/nickt
 PRAGMA table_info(tickets);
 SELECT pull_request_url FROM tickets WHERE id='a9f3fd59-9826-4cd8-8068-cf3d35d65ed8';
 -- isolated app run, on a scratch copy only
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/userdata/project999.sqlite'
 SELECT kind, path FROM user_paths;
 DELETE FROM user_paths WHERE kind='scan';
 PRAGMA table_info(user_paths);
@@ -650,7 +650,7 @@ PRAGMA integrity_check;
 ## 2026-12-13 — ticket #256 (In Development lane)
 ```sql
 -- isolated app run, on a scratch copy only
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/userdata/project999.sqlite'
 SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%project_path%';
 SELECT kind, path FROM user_paths;
 SELECT sql FROM sqlite_master WHERE name IN ('project_paths','tickets');
@@ -707,7 +707,7 @@ SELECT lane_id FROM tickets WHERE id='58da4a07-8366-45d9-9663-107527b7613a';
 SELECT name FROM pragma_table_info('tickets');
 SELECT id, lane_id, agent_run_json FROM tickets WHERE project_path = '/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number = 256;
 -- isolated app run, scratch copy only
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/userdata/project999.sqlite'
 BEGIN;
 DELETE FROM user_paths WHERE kind='scan';
 INSERT INTO user_paths(user_id,kind,path) VALUES('local','scan','<scratchpad>/projects');
@@ -869,7 +869,7 @@ PRAGMA integrity_check;
 ## 2026-12-13 — ticket #264 (In Development lane)
 ```sql
 -- isolated app copy for local verification
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/userdata/project999.sqlite'
 DELETE FROM user_paths WHERE kind='scan';  -- on the scratchpad copy only
 -- lane move
 SELECT id, lane_id, title FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=264;
@@ -893,7 +893,7 @@ UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerEle
 SELECT pull_request_url FROM tickets WHERE id='57b2945e-537c-46a2-8317-d2bc9eea0446';
 PRAGMA integrity_check;
 -- isolated app copy for local verification
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/userdata/project999.sqlite'
 DELETE FROM user_paths WHERE kind='scan';  -- on the scratchpad copy only
 -- post-merge lane move
 SELECT id, name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
@@ -930,7 +930,7 @@ PRAGMA integrity_check;
 ## 2026-12-13 — ticket #263 (In Development lane, session 8250a680)
 ```sql
 -- real DB
-.backup '<scratchpad>/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/userdata/project999.sqlite'
 -- isolated copy (<scratchpad>/userdata) for app test
 .tables
 SELECT kind, path FROM user_paths;
@@ -981,7 +981,7 @@ SELECT agent_run_json FROM tickets WHERE project_path='/Users/nicktag/Code/Proje
 PRAGMA table_info(tickets);
 SELECT pull_request_url, lane_id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=248;
 -- copy for the app run: isolated DB
-.backup '<scratchpad>/app/userdata/project-tracker.sqlite'
+.backup '<scratchpad>/app/userdata/project999.sqlite'
 DELETE FROM user_paths WHERE kind='scan'; INSERT INTO user_paths(user_id,kind,path) VALUES('local','scan','<scratchpad>/app/projects');
 -- ownership check before merge
 SELECT json_extract(agent_run_json,'$.sessionId'), json_extract(agent_run_json,'$.startedAt') FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=248;
@@ -1025,7 +1025,7 @@ PRAGMA integrity_check;
 ```
 
 ## 2026-12-13 — ticket #266 (In Development lane, session ff5cd300)
-Isolated test-app copy (`<scratch>/userdata/project-tracker.sqlite`):
+Isolated test-app copy (`<scratch>/userdata/project999.sqlite`):
 ```sql
 SELECT (SELECT count(*) FROM tickets WHERE coalesce(move_to_lane_id,'')<>''), (SELECT count(*) FROM tickets WHERE next_lane_rules_json LIKE '[{"rule":"",%'), (SELECT version FROM schema_meta);
 SELECT number, lane_id, next_lane_rules_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND next_lane_rules_json LIKE '[{"rule":"",%' AND id NOT IN (SELECT id FROM tickets WHERE agent_run_json LIKE '%"running"%') LIMIT 3;
@@ -1051,7 +1051,7 @@ SELECT agent_run_json, pull_request_url FROM tickets WHERE project_path='/Users/
 UPDATE tickets SET pull_request_url='https://github.com/notTag/ProjectTrackerElectronApp/pull/296', updated_at='<now>' WHERE id='f79f3c7c-18ae-403f-a028-5749b2071ea5';
 PRAGMA integrity_check;
 ```
-Isolated test-app copy (`<scratch>/userdata/project-tracker.sqlite`):
+Isolated test-app copy (`<scratch>/userdata/project999.sqlite`):
 ```sql
 SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
 SELECT max(number), (SELECT id FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND number=1) FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app';
@@ -3011,4 +3011,35 @@ UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/t302-p
 UPDATE tickets SET lane_id='in-development', updated_at='<now>' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c' AND lane_id='prd';
 PRAGMA integrity_check;
 SELECT lane_id,move_to_lane_id,branch_name,worktree_path,images_json,length(description) FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+```
+
+## 2026-12-26 — ticket #302 In Development (session 3c9bff64)
+```sql
+SELECT number,id FROM tickets WHERE images_json IS NOT NULL AND project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY number DESC LIMIT 3;
+SELECT count(*) FROM tickets;
+SELECT count(*) FROM tickets WHERE images_json LIKE '%Project Tracker/attachments/%';
+SELECT DISTINCT kind FROM user_paths;
+.backup '<scratchpad>/home/Library/Application Support/Project Tracker/project-tracker.sqlite'
+-- on the throwaway copy only
+UPDATE tickets SET images_json=replace(images_json,'<real userData>/attachments/','<throwaway userData>/attachments/') WHERE images_json IS NOT NULL;
+DELETE FROM user_paths WHERE kind='scan';
+INSERT INTO user_paths (user_id,kind,path) SELECT id,'scan','<throwaway projects>' FROM users;
+UPDATE tickets SET title='WAL ONLY ROW' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+UPDATE tickets SET title='x' WHERE number=302; -- refused: read-only database
+SELECT count(*), sum(images_json LIKE '%Project999/attachments/%'), sum(images_json LIKE '%Project Tracker/attachments/%') FROM tickets;
+SELECT count(*) FROM projects;
+SELECT group_concat(path) FROM user_paths WHERE kind='scan';
+-- app: one-time migration (electron/userDataMigration.ts), old database opened read-only
+PRAGMA busy_timeout = 5000;
+VACUUM INTO '<userData>/project999.sqlite.partial';
+PRAGMA table_info(tickets);
+UPDATE tickets SET images_json = replace(images_json, <old attachments prefix>, <new attachments prefix>) WHERE images_json IS NOT NULL;
+PRAGMA integrity_check;
+SELECT count(*) AS total FROM tickets;
+-- live board: hand the ticket on
+SELECT lane_id,move_to_lane_id,pull_request_url,checklist_json,move_on_complete,full_auto FROM tickets WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c';
+SELECT id,name FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+.backup '<scratchpad>/db-backup.sqlite'
+UPDATE tickets SET description=description || CAST(readfile('<scratchpad>/dev-notes.md') AS TEXT), lane_id='in-pr', updated_at='<now>' WHERE id='e82d21e9-7c0c-4fb6-a282-c4b21cdfcf2c' AND lane_id='in-development';
+PRAGMA integrity_check;
 ```

@@ -24,7 +24,7 @@ Anyone who edits lanes on a board and then shares the workflow (Publish / Republ
 - Upgrade: no migration. Pending edits from before the upgrade are live rows; the next lane edit, switch or publish snapshots them. Nothing is discarded.
 
 ### IPC / bridge
-- Remove `workflow:save` (`electron/ipcHandlers.ts:784`), its preload/bridge/`projectTrackerApi` entries.
+- Remove `workflow:save` (`electron/ipcHandlers.ts:784`), its preload/bridge/`project999Api` entries.
 - `workflow:activate` (:759): ignore/drop `saveFirst`.
 
 ### Types

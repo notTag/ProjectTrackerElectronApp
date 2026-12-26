@@ -5,7 +5,7 @@ import {
   type NewProjectRequest,
   type ProjectPriority,
   type ProjectStatus,
-  type ProjectTrackerState,
+  type Project999State,
   type ProjectWritePatch,
   type SwimLane,
   type Ticket,
@@ -44,9 +44,9 @@ export const isNewProjectRequest = (value: unknown): value is NewProjectRequest 
   return typeof candidate?.name === 'string' && typeof candidate.parentDirectory === 'string'
 }
 
-export const isProjectTrackerState = (value: unknown): value is ProjectTrackerState => {
+export const isProject999State = (value: unknown): value is Project999State => {
   if (!value || typeof value !== 'object') return false
-  const candidate = value as ProjectTrackerState
+  const candidate = value as Project999State
   return (
     typeof candidate.version === 'number' &&
     typeof candidate.updatedAt === 'string' &&

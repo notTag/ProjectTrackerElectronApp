@@ -9,7 +9,7 @@
 
 ## Today (verified on `adcf96a`, 2026-11-22)
 - `COMMAND_RUNNERS.warp` → `openWarpWithCommands` `electron/ipcHandlers.ts:303`
-	- writes `~/.warp/launch_configurations/project-tracker-ticket.yaml` (single reused file) → `openUri('warp://launch/project-tracker-ticket')`
+	- writes `~/.warp/launch_configurations/project999-ticket.yaml` (single reused file) → `openUri('warp://launch/project999-ticket')`
 	- `ponytail:` comment above it `:296-297` names the single-file race
 - YAML built by `warpLaunchConfigYaml` / `warpTabYaml` `electron/terminalLaunch.ts:51-73`; strings via `yamlDoubleQuoted` = `JSON.stringify` `:49`
 - `WARP_LAUNCH_CONFIG_NAME` `terminalLaunch.ts:17`
@@ -30,7 +30,7 @@
 ### R1. TOML builder replaces YAML builder (`electron/terminalLaunch.ts`)
 - Delete `warpLaunchConfigYaml` / `warpTabYaml`; add `warpTabConfigToml(projectPath, tab): string` (one tab):
 	```toml
-	name = "Project Tracker ticket"
+	name = "Project999 ticket"
 	title = "<tab.title>"          # only when tab.title set
 	[[panes]]
 	id = "main"
@@ -42,13 +42,13 @@
 	- JSON string ⊂ TOML basic string (`\"`, `\\`, `\n`, `\uXXXX` all valid TOML)
 	- before: lone surrogates → `U+FFFD` by `\p{Surrogate}` regex — valid JSON escape (`\ud800`) but invalid TOML; `toWellFormed` is ES2024, outside the ES2022 lib
 	- after: raw DEL (`U+007F`) → `\u007f` — JSON leaves it raw, TOML requires it escaped
-- `WARP_LAUNCH_CONFIG_NAME` → `WARP_TAB_CONFIG_PREFIX = 'project_tracker_ticket_'`
+- `WARP_LAUNCH_CONFIG_NAME` → `WARP_TAB_CONFIG_PREFIX = 'project999_ticket_'`
 - Header comment: Warp reads a Tab Config file per tab
 
 ### R2. Runner opens one Tab Config per tab (`electron/ipcHandlers.ts`)
 - `openWarpWithCommands(projectPath, tabs)`:
 	- dir = `<homeDirectory>/.warp/tab_configs`, `mkdirSync({ recursive: true })`
-	- sweep first: delete `project_tracker_ticket_*.toml` with mtime older than 60 s (app quit before a timer fired)
+	- sweep first: delete `project999_ticket_*.toml` with mtime older than 60 s (app quit before a timer fired)
 	- per tab, in order:
 		- stem = prefix + `randomUUID()` with `-` → `_`
 		- write `<stem>.toml`
@@ -57,7 +57,7 @@
 - Unique stem per tab fixes the single-file race → delete the `ponytail:` race comment
 - Keep the safety comment: commands execute; safe because `ticketShellCommand` single-quote wraps ticket text
 - `COMMAND_RUNNERS` comment: Warp adds tabs to the focused Warp window (Ghostty: its last window; Terminal/iTerm2: new window)
-- Legacy `~/.warp/launch_configurations/project-tracker-ticket.yaml`: leave it, no migration
+- Legacy `~/.warp/launch_configurations/project999-ticket.yaml`: leave it, no migration
 
 ### R3. Tests (`electron/terminalLaunch.test.ts`)
 - Port the `warpLaunchConfigYaml` cases to `warpTabConfigToml`: cwd with spaces, `AWKWARD_COMMAND`, multi-line command, hostile title round-trip, untitled tab → no `title` line
@@ -76,7 +76,7 @@
 - Full auto: 2 handoffs back to back → both tabs in the same window
 - Tab titles, cwd, agent command same as today
 - Ticket text with `{{name}}` and `"quotes"` → command runs verbatim, no params modal (see Risks)
-- ~60 s later `~/.warp/tab_configs/` has no `project_tracker_ticket_*` files
+- ~60 s later `~/.warp/tab_configs/` has no `project999_ticket_*` files
 
 ## Acceptance criteria
 - [ ] Warp launches open as tabs in the focused Warp window when one exists

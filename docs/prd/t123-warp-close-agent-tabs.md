@@ -6,7 +6,7 @@
 - Auto Run / full auto in Warp → finished ticket agents' tabs pile up, nothing closes them
 - `TERMINAL_TAB_RECIPES` (`src/shared/projectTypes.ts:1052`) has list/close recipes for Ghostty, iTerm2, Terminal only. Warp has no AppleScript dictionary, so no recipe
 - `tabSection()` (`projectTypes.ts:1091`) falls back for Warp: report every agent "unknown", "tell the user to close its tab by hand"
-- Warp launch: `openWarpWithCommands` (`electron/ipcHandlers.ts:303`) writes `~/.warp/launch_configurations/project-tracker-ticket.yaml` via `warpLaunchConfigYaml` (`electron/terminalLaunch.ts:62`). `exec:` types the agent command into the tab's shell → shell outlives the agent → tab stays
+- Warp launch: `openWarpWithCommands` (`electron/ipcHandlers.ts:303`) writes `~/.warp/launch_configurations/project999-ticket.yaml` via `warpLaunchConfigYaml` (`electron/terminalLaunch.ts:62`). `exec:` types the agent command into the tab's shell → shell outlives the agent → tab stays
 
 ## Goal
 In Warp, the orchestrator closes a done ticket's tab under the same rules as the other terminals, with no tab titles and no UI scripting.

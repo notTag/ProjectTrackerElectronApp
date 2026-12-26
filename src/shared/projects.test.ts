@@ -6,7 +6,7 @@ import {
   mergeScannedProjects,
   removeScanDirectory,
   type ProjectRecord,
-  type ProjectTrackerState
+  type Project999State
 } from './projects'
 
 describe('scan directory removal', () => {
@@ -23,7 +23,7 @@ describe('scan directory removal', () => {
     lastScannedAt: '2026-01-01T00:00:00.000Z'
   })
 
-  const stateWith = (scanDirectories: string[], projectPaths: string[]): ProjectTrackerState => ({
+  const stateWith = (scanDirectories: string[], projectPaths: string[]): Project999State => ({
     ...createSeedState(),
     scanDirectories,
     hiddenPaths: ['/code/a/secret'],
@@ -64,7 +64,7 @@ describe('scan directory removal', () => {
   })
 
   const unknownAt = (path: string): ProjectRecord => ({ ...projectAt(path), status: 'unknown' })
-  const statusesOf = (state: ProjectTrackerState) => state.snapshot.projects.map((project) => project.status)
+  const statusesOf = (state: Project999State) => state.snapshot.projects.map((project) => project.status)
 
   it('makes the first project ever added active and leaves later ones unknown', () => {
     const seedState = createSeedState()

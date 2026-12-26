@@ -56,7 +56,7 @@ New `src/shared/orchestratorDefaultPrompts.ts`:
 ### R3 — Storage of the app default
 
 - `schema.ts`: `SETTING_DEFAULT_AGENT_ORCHESTRATOR_PROMPT = 'default_agent_orchestrator_prompt'`
-- `ProjectTrackerState` gets `defaultAgentOrchestratorPrompt: string`, read via `readSetting` and written via the state→settings map, like `themeId`
+- `Project999State` gets `defaultAgentOrchestratorPrompt: string`, read via `readSetting` and written via the state→settings map, like `themeId`
 - The repository guarantees a non-blank value: missing or blank row → `CURRENT_ORCHESTRATOR_DEFAULT_PROMPT` (seeded, R4)
 - Web server path uses the same repository, so it gets the field with no extra work. Check the web bridge passes it through
 

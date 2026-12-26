@@ -34,10 +34,10 @@ Not needed. It's an inline text input that reuses patterns the modal already has
   5. Write nothing else. `lanes_json`, `swim_lanes`, `store_entry_id`, `synced_*` and the unsaved state are left alone.
 - R8 **Legacy migration clash:** `renameLegacyDefaultWorkflow()` (`:435`) runs on *every* startup. It renames the `default` workflow from `Default` to `Development Workflow`, so a user who deliberately renames Default to "Default" gets reverted on the next launch. Change it to a one-time migration using the existing `*Once` pattern: `if (this.storedSchemaVersion() >= <VERSION>) return`, like `seedClosingLanesOnce` (`:353`). Bump `SCHEMA_VERSION` if needed.
 - R9 Wiring follows `workflow:delete` exactly:
-  - IPC `workflow:rename` `{ projectPath, workflowId, name }` → `electron/ipcHandlers.ts` (next to `:671`). Returns `ProjectTrackerState`.
+  - IPC `workflow:rename` `{ projectPath, workflowId, name }` → `electron/ipcHandlers.ts` (next to `:671`). Returns `Project999State`.
   - Channel list and `renameWorkflow` signature in `src/shared/bridgeApi.ts`.
   - `electron/preload.cts`. Not listed in the ticket, but delete goes through it (`:95`).
-  - `webBridge.ts`, `projectTrackerApi.ts`.
+  - `webBridge.ts`, `project999Api.ts`.
   - Store action `renameWorkflow(projectPath, workflowId, name)` in `src/stores/projects.ts`, via `writeWorkflow`, like `deleteWorkflow` (`:545`).
 
 ### Propagation

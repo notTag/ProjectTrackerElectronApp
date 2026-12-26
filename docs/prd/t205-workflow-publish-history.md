@@ -57,7 +57,7 @@ SQLite has no UUID function: select the ids first and insert per row in JS with 
 ### Repository — `electron/storage/stateRepository.ts`
 - `publishWorkflow`: after `upsertWorkflowStoreEntry`, insert a version row (`entryId`, same lanes/prompts JSON, `projectPath`, `publishedAt`). Have `upsertWorkflowStoreEntry` return the JSON it wrote, or add a small `insertWorkflowVersion(entryId, lanesJson, promptsJson, projectPath, publishedAt)` helper used by publish, restore and backfill.
 - `listWorkflowStoreHistory(entryId): WorkflowStoreVersion[]` newest first: `{ id, versionNumber, publishedAt, publishedByProjectPath, laneCount, isCurrent }`. `isCurrent` = first row.
-- `restoreWorkflowStoreVersion(projectPath, workflowId, versionId, promptFiles): ProjectTrackerState`, inside `this.transaction`:
+- `restoreWorkflowStoreVersion(projectPath, workflowId, versionId, promptFiles): Project999State`, inside `this.transaction`:
   1. `ensureActiveWorkflow`; `workflowRow`; workflow must have `store_entry_id`, and the version's `entry_id` must equal it ("That version belongs to another workflow.").
   2. Refuse `updatePending` ("The store has a newer version of this workflow. Get the update first."), `hasUnpublishedEdits` ("Save or publish this workflow's edits before restoring."), version already current ("This version is already current.").
   3. `publishedAt = now`; insert version row copying the chosen lanes/prompts with `published_by_project_path = projectPath`; UPDATE `workflow_store` lanes/prompts/`updated_at`.
@@ -71,7 +71,7 @@ SQLite has no UUID function: select the ids first and insert per row in JS with 
 - `workflow-store:add`: accept optional `versionId` (string or undefined; reject other types).
 
 ### Bridge wiring
-`electron/preload.cts`, `src/shared/bridgeApi.ts`, `src/services/webBridge.ts`, `src/services/projectTrackerApi.ts`, `src/stores/projects.ts`:
+`electron/preload.cts`, `src/shared/bridgeApi.ts`, `src/services/webBridge.ts`, `src/services/project999Api.ts`, `src/stores/projects.ts`:
 - `listWorkflowStoreHistory(entryId)`
 - `restoreWorkflowStoreVersion(projectPath, workflowId, versionId)` via `writeWorkflow`
 - `addWorkflowFromStore(projectPath, entryId, versionId?)`

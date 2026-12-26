@@ -49,7 +49,7 @@ One click in the lane ⚙ modal writes the lane's Orchestrator prompt to a markd
   - Main validates `kind` is exactly `'agent'` or `'orchestrator'`, else `Invalid save request.`
   - Keep every guard: `assertTrustedSender`, all-strings payload check, `assertScannedProjectPath`, project name from `stateRepository` (never the renderer), `isInsideAny(filePath, scanDirectories)`
   - Writes through `saveAgentMarkdown` unchanged: blank/missing file → write; existing content → append after a blank line; same text re-saved → no-op. Returns `{ filePath, appended }`
-- Pass `kind` through `electron/preload.cts` (~L1303), `src/env.d.ts` (~L1387), `src/services/projectTrackerApi.ts` (~L1630). Existing agent caller passes `'agent'`
+- Pass `kind` through `electron/preload.cts` (~L1303), `src/env.d.ts` (~L1387), `src/services/project999Api.ts` (~L1630). Existing agent caller passes `'agent'`
 - Store: `saveLaneOrchestratorMarkdown(projectPath, lane, orchestratorPrompt, orchestratorFilePath)` next to `saveLaneAgentMarkdown` (`src/stores/projects.ts:315`), or one action with `kind` — pick the smaller diff
 
 ### R5 — Persist after write

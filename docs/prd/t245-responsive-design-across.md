@@ -10,7 +10,7 @@ No separate mockups. The layout decisions (what wraps, what collapses, where thi
 Every screen, modal and floating panel adapts to any window width from the 960px minimum (`electron/main.ts` `minWidth: 960`, `minHeight: 680`) up to full screen on a large display. Nothing overflows, overlaps, gets clipped, or adds a page-level horizontal scrollbar. Fixed pixel widths give way to flexible sizing (`min()`, `clamp()`, `flex`, `minmax()`), wrapping, or collapsing.
 
 ## Who
-Anyone running Project Tracker in a window narrower than the 1280px default: split screen, a laptop display, a window next to a terminal or editor. That is the normal setup for this app's main user, who runs many agent tabs side by side.
+Anyone running Project999 in a window narrower than the 1280px default: split screen, a laptop display, a window next to a terminal or editor. That is the normal setup for this app's main user, who runs many agent tabs side by side.
 
 ## Problem
 Layouts were tuned at about 1280px. Below that:

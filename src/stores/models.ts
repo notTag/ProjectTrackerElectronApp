@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 
-import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { project999Api } from '@/services/project999Api'
 import type { DetectedModels, ModelDetection } from '@/shared/projectTypes'
 
 export const useModelsStore = defineStore('models', {
@@ -21,7 +21,7 @@ export const useModelsStore = defineStore('models', {
       if (this.fetchedAt || this.loading) return
       this.loading = true
       try {
-        const detection = await projectTrackerApi.detectedModels()?.catch(() => undefined)
+        const detection = await project999Api.detectedModels()?.catch(() => undefined)
         this.apply(detection)
       } finally {
         this.loading = false
@@ -31,7 +31,7 @@ export const useModelsStore = defineStore('models', {
     async refresh() {
       this.loading = true
       try {
-        this.apply(await projectTrackerApi.refreshModels())
+        this.apply(await project999Api.refreshModels())
       } finally {
         this.loading = false
       }

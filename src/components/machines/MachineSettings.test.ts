@@ -8,8 +8,8 @@ import { savedMachineRef, type MachineSettings as MachineSettingsData, type Mach
 import { useMachinesStore } from '@/stores/machines'
 import { api } from '@/stores/projectsApiMock'
 
-vi.mock('@/services/projectTrackerApi', async () => ({
-  projectTrackerApi: (await import('@/stores/projectsApiMock')).api
+vi.mock('@/services/project999Api', async () => ({
+  project999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
 const SAVED_BOX = { id: 'box-1', name: 'Build box', host: '203.0.113.7' }

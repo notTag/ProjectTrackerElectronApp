@@ -7,7 +7,7 @@ Two tiers check that a lane prompt still does its job after an edit.
 - `static/snapshots.test.ts` — `ticketAgentPrompt` per prompted lane × 4 ticket variants. A prompt edit shows as a snapshot diff; accept it with `bunx vitest run evals/static -u`.
 
 ## Behavioral — `bun run eval` (opt-in, real agent runs, costs tokens)
-Each case runs the lane's real agent against a throwaway world: fixture git repo with a local bare `origin`, temp Project Tracker DB, stubbed `gh` / `osascript` / `mise`. Each run is graded twice:
+Each case runs the lane's real agent against a throwaway world: fixture git repo with a local bare `origin`, temp Project999 DB, stubbed `gh` / `osascript` / `mise`. Each run is graded twice:
 
 1. **Outcome (deterministic):** end lane, move count (a trigger logs every lane change), required fields, required stub calls.
 2. **Quality and process (LLM judge, `judge.ts`):** runs only when the outcome passed. Claude grades the case's `rubric` against the evidence: ticket before and after, new git commits, stub log (including `--body-file` PR bodies), the agent's full tool-call trajectory from stream-json, and its final message. Every criterion must pass. A criterion the judge skips or garbles counts as a fail.

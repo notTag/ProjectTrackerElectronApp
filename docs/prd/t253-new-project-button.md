@@ -4,7 +4,7 @@
 A `+ New project` button in the dashboard header. It opens a modal that asks for a project name and a parent directory. Create makes `<parent>/<name>`, runs `git init` in it, and the new project appears on the dashboard without a manual Scan.
 
 ## Who
-Anyone using Project Tracker to start a new repo, in the desktop app or the web build.
+Anyone using Project999 to start a new repo, in the desktop app or the web build.
 
 ## Problem
 The only way to get a project onto the dashboard today is to leave the app, make the folder, `git init` it, come back, and click Scan. This button does all of that from inside the app.

@@ -20,7 +20,7 @@ Today (verified on origin/main 669fd1d)
 		callers: BoardView.vue launchTerminalAutoRun ~l.403, agentRuns.ts Full auto handoffs ~l.163
 	Prompt: orchestratorPrompt (orchestrator.ts:334)
 		saved prompt (current || default) → fillTokens(ORCHESTRATOR_PROMPT_TOKENS); else renderOrchestratorPrompt
-		built-in prompt embeds local-only commands: sqlite3 -readonly "$HOME/…/project-tracker.sqlite" ticket query, {{terminal}} tab list/close recipes (osascript / Warp pgrep + kill)
+		built-in prompt embeds local-only commands: sqlite3 -readonly "$HOME/…/project999.sqlite" ticket query, {{terminal}} tab list/close recipes (osascript / Warp pgrep + kill)
 		lane orchestrator .md context appended via withAdditionalContext
 	IPC: 'lane:auto-run' (electron/ipcHandlers.ts:510)
 		orchestratorTab(orchestrator) validates { command, title } (electron/terminalLaunch.ts:33)

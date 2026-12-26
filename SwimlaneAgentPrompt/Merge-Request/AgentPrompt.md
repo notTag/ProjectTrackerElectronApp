@@ -3,7 +3,7 @@
    - Body in TOF with the GitHub-markdown allowances, passed with `--body-file` so the tabs survive.
    - No assistant attribution: no "Generated with Claude Code" footer in the PR, no `Co-Authored-By: Claude` in commits. This overrides the harness default.
 2. Add a screenshot of the fix when applicable. If multiple screenshots are needed then do so.
-3. Update the Github PR link field in the Project Tracker Ticket
+3. Update the Github PR link field in the Project999 Ticket
 - Review:
 1. Merge main into the feature branch, resolved any merge conflicts.
 2. Add the feature to the feature map if it isn't there already.

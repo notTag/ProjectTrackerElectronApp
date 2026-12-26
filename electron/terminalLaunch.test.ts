@@ -34,12 +34,12 @@ describe('warpLaunchConfigYaml', () => {
   }
 
   it('puts every tab in one window, named after the file so warp://launch/<name> finds it', () => {
-    const yaml = warpLaunchConfigYaml('project_tracker_launch_abc', '/tmp/project', [
+    const yaml = warpLaunchConfigYaml('project999_launch_abc', '/tmp/project', [
       { command: 'claude one', title: '#1 One' },
       { command: 'claude orchestrate', title: 'AUTORUN-ORCHESTRATOR-PRD' }
     ])
     expect(yaml.split('\n').filter((line) => line === '  - tabs:')).toHaveLength(1)
-    expect(scalarAfter(yaml, 'name')).toEqual(['project_tracker_launch_abc'])
+    expect(scalarAfter(yaml, 'name')).toEqual(['project999_launch_abc'])
     expect(scalarAfter(yaml, 'title')).toEqual(['#1 One', 'AUTORUN-ORCHESTRATOR-PRD'])
     expect(scalarAfter(yaml, 'cwd')).toEqual(['/tmp/project', '/tmp/project'])
     expect(scalarAfter(yaml, 'exec')).toEqual(['claude one; exit 0', 'claude orchestrate; exit 0'])
@@ -74,7 +74,7 @@ describe('warpTabConfigToml', () => {
 
   it('declares one terminal pane with the Tab Config schema Warp requires', () => {
     const toml = warpTabConfigToml('/tmp/project', { command: 'claude hello' })
-    expect(tomlValue(toml, 'name')).toBe('Project Tracker ticket')
+    expect(tomlValue(toml, 'name')).toBe('Project999 ticket')
     expect(toml.split('\n').filter((line) => line === '[[panes]]')).toHaveLength(1)
     expect(toml).toContain('id = "main"')
     expect(toml).toContain('type = "terminal"')

@@ -1,8 +1,8 @@
-# Project Tracker — DESIGN.md
+# Project999 — DESIGN.md
 
 Stitch project: ProjectTracker — id `11619235795664756494`
 
-Governing visual, interaction, accessibility and motion design specification for Project Tracker (Electron + Vue 3, with a local web build). Project-specific defaults originate from the supplied implementation record (`src/styles/*.css`, `src/uiDemo.ts`, `src/modalWidth.ts`, `@nick_tag_tech/themes`); they have not been reverified against code. See `feature-map.md` for functional behavior and `Design/README.md` for screenshot and Stitch mappings.
+Governing visual, interaction, accessibility and motion design specification for Project999 (Electron + Vue 3, with a local web build). Project-specific defaults originate from the supplied implementation record (`src/styles/*.css`, `src/uiDemo.ts`, `src/modalWidth.ts`, `@nick_tag_tech/themes`); they have not been reverified against code. See `feature-map.md` for functional behavior and `Design/README.md` for screenshot and Stitch mappings.
 
 ## 0. Governing design specification
 
@@ -169,7 +169,7 @@ These are approved design defaults, not claims about existing CSS. Use one centr
 - [ ] Packaged Electron and local web behavior are checked where relevant; large virtualized boards retain stable scroll, drag and find behavior; adaptive layouts preserve readable controls.
 - [ ] No new accessibility, performance or functional regression is introduced; untested scenarios are reported.
 
-Source: the previously extracted 50 design rules (20 animation, 9 interaction, 10 usability, 3 navigation, 8 menu). The withheld tenth interaction tip is unknown and excluded. Token values and Project Tracker-specific adaptations are recommendations, not verified existing behavior.
+Source: the previously extracted 50 design rules (20 animation, 9 interaction, 10 usability, 3 navigation, 8 menu). The withheld tenth interaction tip is unknown and excluded. Token values and Project999-specific adaptations are recommendations, not verified existing behavior.
 
 ---
 

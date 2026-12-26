@@ -7,7 +7,7 @@ Branch `t290-bug-the-app` · worktree `.worktrees/t290`
 - Design lane: not needed. Nothing new to see. The fix removes an unwanted flash and adds no new screen, control, or wording. Next lane after PRD: In Development.
 
 ## What we're building
-A fix so that launching N tickets from the Auto Run confirm modal (`AutoRunConfirmModal.vue` → `lane:auto-run`, `electron/ipcHandlers.ts`) does not make the Project Tracker window blink or re-render while the terminal tabs open.
+A fix so that launching N tickets from the Auto Run confirm modal (`AutoRunConfirmModal.vue` → `lane:auto-run`, `electron/ipcHandlers.ts`) does not make the Project999 window blink or re-render while the terminal tabs open.
 
 ## Who it's for
 Anyone who uses Auto Run, which is the main way to start a batch of agents. The flash happens every time they launch one, and the app looks broken right when they want to watch the agents start.
@@ -16,7 +16,7 @@ Anyone who uses Auto Run, which is the main way to start a batch of agents. The 
 Two causes are likely, and they make each other worse:
 
 1. OS-level focus ping-pong (`electron/terminalLaunch.ts`)
-   - `ghosttyOsascriptArgs` opens every ticket tab plus the orchestrator tab. Ghostty raises itself while doing this (`waitForGhosttyToRaiseItself`), then `restoreFocus` / `handFocusBackIfGhosttyTookIt` (~l.224–307) activate Project Tracker again.
+   - `ghosttyOsascriptArgs` opens every ticket tab plus the orchestrator tab. Ghostty raises itself while doing this (`waitForGhosttyToRaiseItself`), then `restoreFocus` / `handFocusBackIfGhosttyTookIt` (~l.224–307) activate Project999 again.
    - Terminal and iTerm2 `activate`, and Terminal also sets `frontmost` before each ⌘T (~l.173–209, 370–399).
    - Result: the window loses and regains focus at least once per launch, and maybe once per tab.
 2. A full renderer refresh on every focus (`src/App.vue:22–26`, `src/stores/projects.ts:757`)
@@ -41,16 +41,16 @@ Two causes are likely, and they make each other worse:
 - When a refresh does bring changes, avoid swapping out unchanged boards or tickets if that is what causes the visible re-render. Confirm with step 1 data before adding any patch/merge logic. Do not add it on speculation.
 
 ### Step 3: Fix focus handling in main (only if step 1 shows an OS-level flash)
-- Keep Project Tracker from losing focus more than the OS requires. For example, hand focus back once at the end of the script, not after each tab, and drop the extra `activate` / `frontmost` calls where ⌘T does not need them.
-- A short terminal activation is acceptable. Project Tracker must not blink repeatedly.
+- Keep Project999 from losing focus more than the OS requires. For example, hand focus back once at the end of the script, not after each tab, and drop the extra `activate` / `frontmost` calls where ⌘T does not need them.
+- A short terminal activation is acceptable. Project999 must not blink repeatedly.
 
 ## Acceptance criteria
 - An Auto Run of N ≥ 3 tickets (Ghostty) does not visibly blink or re-render the board or the Auto Run modal.
 - A burst of focus / external-change events during a launch causes at most one in-flight `refresh()` plus one trailing refresh, not one refresh per event.
 - The board still shows the new agent runs (`agent_run_json`) and lane moves that the launched agents write.
 - No regressions:
-  - #53: tabs go only into a terminal window that Project Tracker opened.
-  - Focus hand-back: Project Tracker ends up frontmost if it was frontmost before the launch.
+  - #53: tabs go only into a terminal window that Project999 opened.
+  - Focus hand-back: Project999 ends up frontmost if it was frontmost before the launch.
   - Outside-write pickup: a DB edit made while the app is in the background shows when the window is focused.
   - The `userIsTyping` guard still blocks refreshes while a field has focus.
 - Regression test for the chosen fix: refresh coalescing in the projects store tests (fire N `refresh()` calls → assert `refreshProjectState` runs ≤ 2 times and the final state is the latest), and/or focus handling in the `terminalLaunch` tests.

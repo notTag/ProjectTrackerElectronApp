@@ -4,7 +4,7 @@ Branch `t276-multiple-instances` · worktree `.worktrees/t276` (`/Users/nicktag/
 Design: none needed (one native menu item; each window reuses the existing UI) · PRD → In Development
 
 ## What we're building
-A second, third, … Project Tracker window in the same Electron process, opened with Cmd+Shift+N (Ctrl+Shift+N off macOS) or `File > New Window`. It works like a browser's New Window. We are not starting a second app process.
+A second, third, … Project999 window in the same Electron process, opened with Cmd+Shift+N (Ctrl+Shift+N off macOS) or `File > New Window`. It works like a browser's New Window. We are not starting a second app process.
 
 ## Who it's for
 Users who work on several projects at once: one board per project, side by side or on separate Spaces/monitors.
@@ -63,7 +63,7 @@ Today the app has a single global `mainWindow`. To switch projects you have to l
 - Find-in-page results, the folder picker and the save-report dialog attach to the window that triggered them
 - Closing one window leaves the others running. macOS keeps the app alive with zero windows, and a Dock click with zero windows opens one window
 - Agent runs, scan progress and page-gone watchers stay tied to their own window
-- Test-instance / isolated-DB launch (`PROJECT_TRACKER_USER_DATA`) still works with multiple windows
+- Test-instance / isolated-DB launch (`PROJECT999_USER_DATA`) still works with multiple windows
 - Unit test (`electron/storage`): two repositories on one temp DB. A write through one makes `hasExternalChanges()` true on the other, and the other's next save keeps the first write
 - Manual check before merge: run on an isolated DB copy, open 2 windows on 2 projects, move a ticket in A, and confirm it shows in B within about 10 s
 

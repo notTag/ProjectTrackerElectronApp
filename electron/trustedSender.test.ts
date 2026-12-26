@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { assertTrustedSenderUrl } from './trustedSender.js'
 
 const DEV = 'http://127.0.0.1:5173'
-const PACKAGED = 'file:///Applications/Project%20Tracker.app/Contents/Resources/app.asar/out/renderer/index.html'
+const PACKAGED = 'file:///Applications/Project999.app/Contents/Resources/app.asar/out/renderer/index.html'
 
 describe('assertTrustedSenderUrl', () => {
   it('rejects a frame with no URL', () => {

@@ -26,7 +26,7 @@ Secondary: `isTabOpen()` collapses `'unknown'` and IPC errors to `false`, so the
 1. `autoRunLane()` checks for the open lane orchestrator on every all-local launch, polling or not:
    - `canReuseOrchestrator = runsAllLocal && lane !== undefined` (drop `orchestratorPollActive(lane)`).
 2. Liveness of the orchestrator tab title:
-   - `alive` → pass `undefined` orchestrator to `projectTrackerApi.autoRunLane`; notice: `… (handed to the lane orchestrator already open) …` (existing string).
+   - `alive` → pass `undefined` orchestrator to `project999Api.autoRunLane`; notice: `… (handed to the lane orchestrator already open) …` (existing string).
    - `gone` → launch as today.
    - `unknown` / IPC error → launch as today, and the notice says so, e.g. `plus an orchestrator tab (couldn't check for an open one)`. Minimal shape: have `isTabOpen` return the liveness value (`'alive' | 'gone' | 'unknown'`, error → `'unknown'`) instead of a boolean.
 3. Remote launches (`runsAllLocal` false): unchanged, always launch. Out of scope.

@@ -1,7 +1,7 @@
 # PRD — Ticket #7: Sign and notarize the packaged macOS app
 
 ## Problem
-`bun run dist` can exit 0 with a build that is signed but not notarized, and the `.dmg` is never notarized at all. A downloaded, quarantined copy then shows "Project Tracker is damaged" or needs right-click → Open on another Mac.
+`bun run dist` can exit 0 with a build that is signed but not notarized, and the `.dmg` is never notarized at all. A downloaded, quarantined copy then shows "Project999 is damaged" or needs right-click → Open on another Mac.
 
 ## Done when
 - `bun run dist` produces a signed, notarized, stapled `.dmg` (and a notarized `.app` inside the `.zip`).
@@ -45,8 +45,8 @@
 - Unsigned escape hatch: `CSC_IDENTITY_AUTO_DISCOVERY=false bunx electron-builder --mac --dir` (after `bun run build`). No new script.
 
 ### R5 Verify (record outputs in the PR)
-- `codesign --verify --deep --strict --verbose=2 "dist/mac-arm64/Project Tracker.app"`
-- `spctl -a -vvv -t exec "dist/mac-arm64/Project Tracker.app"` → `source=Notarized Developer ID`
+- `codesign --verify --deep --strict --verbose=2 "dist/mac-arm64/Project999.app"`
+- `spctl -a -vvv -t exec "dist/mac-arm64/Project999.app"` → `source=Notarized Developer ID`
 - `xcrun stapler validate dist/*.dmg`
 - `spctl -a -vvv -t open --context context:primary-signature dist/*.dmg` → accepted, Notarized Developer ID
 - `dist/latest-mac.yml` lists only the `.zip`, and no `.dmg.blockmap` is produced

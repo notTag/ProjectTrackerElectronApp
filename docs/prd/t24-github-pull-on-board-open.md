@@ -9,7 +9,7 @@ GitHub issues reach a board only when the user clicks the manual import (`pullIs
 
 ## Decision: push vs. pull (settled)
 
-**One-way pull. The Project Tracker ticket wins every conflict. Nothing is written back to GitHub.**
+**One-way pull. The Project999 ticket wins every conflict. Nothing is written back to GitHub.**
 
 - "Update existing issues using the tickets as source of truth" means: an issue already on the board is never overwritten by GitHub data. It does not mean PATCHing GitHub.
 - Write-back needs a write-scoped token, conflict rules, and lane → issue-state mapping. That is a separate feature; file a ticket if it's wanted.

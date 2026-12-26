@@ -17,7 +17,7 @@ import UiSettingsPanel from '@/components/UiSettingsPanel.vue'
 import { uiDemoPanelOpen } from '@/uiDemo'
 import { useOpenInStore } from '@/stores/openIn'
 import { useProjectsStore } from '@/stores/projects'
-import { projectTrackerApi } from '@/services/projectTrackerApi'
+import { project999Api } from '@/services/project999Api'
 import * as projectFilters from '@/shared/projectFilters'
 import type { ProjectFilters } from '@/shared/projectFilters'
 import type { ProjectMetrics, ProjectPriority, ProjectRecord, ProjectStatus } from '@/shared/projectTypes'
@@ -328,7 +328,7 @@ const loadCardMetrics = async (projectPath: string) => {
   cardMetricsState.value = { requestId, loading: true }
   const isLatestRequest = () => cardMetricsState.value?.requestId === requestId
   try {
-    const [metrics] = await projectTrackerApi.getMetrics([projectPath])
+    const [metrics] = await project999Api.getMetrics([projectPath])
     if (!isLatestRequest()) return
     const missingMessage = metrics ? undefined : 'No metrics returned for this project'
     cardMetricsState.value = { requestId, loading: false, metrics, error: missingMessage, fetchedAt: new Date() }
@@ -442,7 +442,7 @@ const renderMarkdown = (markdown: string | null) => {
 
 <template>
   <header class="titlebar">
-    <span class="titlebar-title">Project Tracker</span>
+    <span class="titlebar-title">Project999</span>
     <div class="titlebar-actions">
       <OfflineBadge />
       <MetricsPanel :project-paths="metricsProjectPaths" scope="dashboard" />

@@ -4,10 +4,10 @@ import type { DatabaseSync } from 'node:sqlite'
 
 // Copied once, the first time a database written by the old sql.js engine is
 // switched to WAL mode. Cheap insurance for the one-way upgrade.
-export const LEGACY_BACKUP_FILE_NAME = 'project-tracker.pre-wal-backup.sqlite'
+export const LEGACY_BACKUP_FILE_NAME = 'project999.pre-wal-backup.sqlite'
 export const SNAPSHOTS_DIRECTORY_NAME = 'snapshots'
 export const SNAPSHOT_RETENTION_COUNT = 7
-const SNAPSHOT_PREFIX = 'project-tracker-'
+const SNAPSHOT_PREFIX = 'project999-'
 const SNAPSHOT_SUFFIX = '.sqlite'
 const SNAPSHOT_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const isSnapshotFileName = (fileName: string) =>

@@ -11,7 +11,7 @@ The Idea lane already produced it. This PRD checks it against the ticket and sco
 
 ## State today (verified 2026-11-28 on `5d99574`)
 
-- Canonical deliverable (linked on the ticket), in `~/Library/Application Support/Project Tracker/attachments/413fa06f-61a5-468d-83ad-2d58b0bef9b9/`:
+- Canonical deliverable (linked on the ticket), in `~/Library/Application Support/Project999/attachments/413fa06f-61a5-468d-83ad-2d58b0bef9b9/`:
   - `t78-cloud-db-cost-analysis.pdf`: 7 pages
   - `t78-cost-model.py`: stdlib Python model you can re-run
   - `t78-cost-model-template.html`: the model renders it to `report.html`, which headless Chrome prints to the PDF

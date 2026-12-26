@@ -1,7 +1,7 @@
 # PRD — Ticket #53: Auto Run opens a new Ghostty window per launch
 
 ## Problem
-Every Ghostty launch from Project Tracker opens a new window. One launch with N tickets gets N tabs in one window. But tickets usually arrive in separate launches: Full auto handoffs, deferred handoffs, `groupByLaunch` splits, and single-ticket Runs. So the user ends up with one Ghostty window per ticket instead of one window with a tab per ticket.
+Every Ghostty launch from Project999 opens a new window. One launch with N tickets gets N tabs in one window. But tickets usually arrive in separate launches: Full auto handoffs, deferred handoffs, `groupByLaunch` splits, and single-ticket Runs. So the user ends up with one Ghostty window per ticket instead of one window with a tab per ticket.
 
 ## Root cause (verified on `404859b`)
 - Every launch path goes through one IPC: `BoardView.vue:762` (Auto Run / Run) and `startFullAutoHandoffs` (`src/stores/projects.ts:459`) → `store.autoRunLane` (`src/stores/projects.ts:673`) → `lane:auto-run` (`electron/main.ts:470`) → `COMMAND_RUNNERS.ghostty` → `openGhosttyWithCommands` (`electron/main.ts:104`).
@@ -70,7 +70,7 @@ Every Ghostty launch from Project Tracker opens a new window. One launch with N 
 - Turn on Full auto for a lane, move 2 tickets into it in separate refreshes. Expect both tabs in the same window.
 - Close the app's window, Run again. Expect a new window. Run once more and expect a tab in that new window.
 - Open a Ghostty window yourself and bring it to the front, then Run. The tab must not go into your window.
-- Restart Project Tracker, then Run. Expect a new window.
+- Restart Project999, then Run. Expect a new window.
 - Tab titles and working directory match today's behavior.
 
 ## Acceptance criteria

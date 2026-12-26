@@ -14,14 +14,14 @@ A ticket launched into Warp opens its own tab plus one extra empty tab with no c
 - Same pattern on 2026-11-25 07:58:19Z: the first URI opened a new window with 2 terminal models; later URIs opened 1 each.
 
 ## Code today
-- `electron/ipcHandlers.ts:318` `openWarpWithCommands`: queued (#116) and sweeps stale files. Per tab it writes `~/.warp/tab_configs/project_tracker_ticket_<uuid>.toml` (`warpTabConfigToml`, `electron/terminalLaunch.ts:61`), runs `openUri('warp://tab_config/<stem>')`, then deletes the file after `WARP_TAB_CONFIG_LIFETIME_MS` (60 s).
+- `electron/ipcHandlers.ts:318` `openWarpWithCommands`: queued (#116) and sweeps stale files. Per tab it writes `~/.warp/tab_configs/project999_ticket_<uuid>.toml` (`warpTabConfigToml`, `electron/terminalLaunch.ts:61`), runs `openUri('warp://tab_config/<stem>')`, then deletes the file after `WARP_TAB_CONFIG_LIFETIME_MS` (60 s).
 - `src/stores/projects.ts:711` `startFullAutoHandoffs` → `this.autoRunLane(projectPath, toLane.id, terminal.id, terminal.label, launches, useWorktrees)`. It passes no orchestrator argument.
 - `src/views/BoardView.vue:1498-1517` `confirmAutoRunLane`: `orchestratorContextFor(terminal)` (`BoardView.vue:1257`, a view-local closure over `projectPath` and `board`) → `orchestratorAgentChoice(...)` → `buildOrchestratorLaunch(...)` → `store.autoRunLane(..., orchestrator)`.
 - `buildOrchestratorLaunch` (`src/shared/projectTypes.ts:1339`) always returns a tab. Since #114, poll Active off (`∞`) means "an orchestrator with no poll loop", not "no orchestrator". BoardView never gates on it.
 - #69 PRD (`docs/prd/t69-orchestrator-always-open.md`) listed handoffs as out of scope. That is where this gap comes from.
 
 ## Decisions
-- D1. **Fix A, the no-window path.** When Warp has no on-screen window, launch the whole batch as one Warp Launch Configuration: `~/.warp/launch_configurations/project_tracker_launch_<uuid>.yaml`, opened with `warp://launch/<file path>`. This opens a new window containing exactly these tabs and no default tab.
+- D1. **Fix A, the no-window path.** When Warp has no on-screen window, launch the whole batch as one Warp Launch Configuration: `~/.warp/launch_configurations/project999_launch_<uuid>.yaml`, opened with `warp://launch/<file path>`. This opens a new window containing exactly these tabs and no default tab.
 - D2. **Fix A, the window path.** When Warp has a window, keep today's per-tab `tab_config` path unchanged, so tabs land in the focused window. The #116 queue covers both paths: the window check runs inside the queued step, so a second launch sees the window the first one opened.
 - D3. **Window check.** Use `osascript -l JavaScript` with the ObjC bridge: `$.CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, 0)`, then count entries with `kCGWindowOwnerName === 'Warp'` and `kCGWindowLayer === 0`. It needs no Accessibility, Automation or Screen Recording permission, because it reads owner names only, never titles. Run it with the existing `run()` helper (`ipcHandlers.ts:117`, which has a timeout). If the check fails or times out, use the tab_config path (today's behaviour, at worst an empty tab).
   - [~75% confidence: a minimized or other-Space Warp window is not "on-screen", so it would get a new window. That's acceptable: the new window opens with no empty tab.]

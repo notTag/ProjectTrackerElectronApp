@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { execFileSync, spawn } from 'node:child_process'
 import path from 'node:path'
 
-const APP_NAME = 'Project Tracker'
+const APP_NAME = 'Project999'
 const outputRoots = [path.resolve('dist')]
 
 // Quit any running instance so `open` can't just refocus a stale window from a
@@ -32,7 +32,7 @@ const findFiles = (directory, predicate) => {
 
 const appPath = outputRoots
   .flatMap((root) => findFiles(root, (entryPath, entry) => entry.isDirectory() && entryPath.endsWith('.app')))
-  .find((candidate) => path.basename(candidate) === 'Project Tracker.app') ??
+  .find((candidate) => path.basename(candidate) === 'Project999.app') ??
   outputRoots.flatMap((root) => findFiles(root, (entryPath, entry) => entry.isDirectory() && entryPath.endsWith('.app')))[0]
 
 if (appPath) {
@@ -44,7 +44,7 @@ if (appPath) {
     outputRoots.flatMap((root) => findFiles(root, (entryPath, entry) => entry.isFile() && /\.(dmg|zip)$/.test(entryPath)))[0]
 
   if (!installerPath) {
-    throw new Error('No packaged Project Tracker app or installer found. Run `bun run dist` first.')
+    throw new Error('No packaged Project999 app or installer found. Run `bun run dist` first.')
   }
 
   console.log(`No unpacked .app found. Opening installer artifact: ${installerPath}`)

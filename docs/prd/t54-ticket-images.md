@@ -27,7 +27,7 @@ Agents (Claude Code, Codex) read local image files by path, so the prompt only n
 
 ## Design
 ### Storage
-- Dir: `<userData>/attachments/<ticketId>/<randomUUID><ext>` (`app.getPath('userData')`, respects `PROJECT_TRACKER_USER_DATA` → evals/tests isolated).
+- Dir: `<userData>/attachments/<ticketId>/<randomUUID><ext>` (`app.getPath('userData')`, respects `PROJECT999_USER_DATA` → evals/tests isolated).
 - Not in the repo: images are working notes, not source; worktrees would otherwise each need a copy.
 - Ticket field: `images?: string[]` — absolute paths, column `images_json TEXT`. Absent = none.
 
@@ -52,7 +52,7 @@ Agents (Claude Code, Codex) read local image files by path, so the prompt only n
 
 ## Implementation steps
 1. `Ticket.images`, schema column + added-columns entry, row mapping, insert/update SQL, `TICKET_PATCH_FIELDS`.
-2. `electron/ticketImages.ts` + IPC handlers + preload methods + `projectTrackerApi` wrappers.
+2. `electron/ticketImages.ts` + IPC handlers + preload methods + `project999Api` wrappers.
 3. `ticket-image:` protocol + CSP.
 4. `BoardView.vue` Images section (button, paste, drop, thumbnails, remove, open).
 5. `ticketMetadataLines` Images block.

@@ -8,7 +8,7 @@ Worktree: `/Users/nicktag/Code/Projects/ProjectTracker/electron-app/.worktrees/t
 README → Known limits: "Every save still sends the entire state over IPC … The renderer doesn't call the row-level repository methods yet."
 
 The main-process diff (`saveState` vs `baseline`) already stopped the SQLite write amplification. What is left:
-- Every edit ships the whole `ProjectTrackerState` over IPC, then a full `getState()` read back. Completion moves add a second full round trip
+- Every edit ships the whole `Project999State` over IPC, then a full `getState()` read back. Completion moves add a second full round trip
 - Correctness depends on main's `baseline` matching what the renderer holds. That's why `refresh()` and `writeState()` share `saveQueue`
 - The row-level repo methods have no IPC channel and no caller
 
@@ -26,7 +26,7 @@ The main-process diff (`saveState` vs `baseline`) already stopped the SQLite wri
   - `deleteTicket`, `upsertSwimLane`, `deleteSwimLane`, `setSetting`: bare `run`, no `transaction()`
   - `upsertProject` writes the whole row from the caller's copy. There's no patch variant
   - None of them touch `baseline`
-- `electron/main.ts:391` `project-state:save` → `isProjectTrackerState` (`:244`) validation, `assertTrustedSender`, `toPlainJson`
+- `electron/main.ts:391` `project-state:save` → `isProject999State` (`:244`) validation, `assertTrustedSender`, `toPlainJson`
 
 ## Decisions (defaults, no blockers)
 - D1 Keep the scope: the goals are a smaller IPC payload, no renderer↔baseline coupling for edits, and row-level methods that agents / the CLI can share later
@@ -40,7 +40,7 @@ The main-process diff (`saveState` vs `baseline`) already stopped the SQLite wri
 ## Requirements
 
 ### R1 IPC channels
-Each new handler calls `assertTrustedSender`, validates its payload (throws `Invalid … payload.` like the existing handlers) and returns `toPlainJson(...)`. Wire every channel through `electron/main.ts`, `electron/preload.cts` (`invokePlain`), `src/env.d.ts` and `src/services/projectTrackerApi.ts` (with the same plain-JSON and no-bridge fallback as `saveProjectState`)
+Each new handler calls `assertTrustedSender`, validates its payload (throws `Invalid … payload.` like the existing handlers) and returns `toPlainJson(...)`. Wire every channel through `electron/main.ts`, `electron/preload.cts` (`invokePlain`), `src/env.d.ts` and `src/services/project999Api.ts` (with the same plain-JSON and no-bridge fallback as `saveProjectState`)
 - `ticket:create` `{ projectPath, ticket: Omit<Ticket,'number'> }` → `Ticket` (repo-numbered)
 - `ticket:update` `{ id, patch }` → `Ticket`. Patch keys must be ticket fields other than `id` / `number` / `createdAt`
 - `ticket:move` `{ id, laneId }` → `Ticket`
@@ -50,7 +50,7 @@ Each new handler calls `assertTrustedSender`, validates its payload (throws `Inv
 - `lane:reorder` `{ projectPath, laneIds: string[] }` → `void`
 - `lane:delete` `{ projectPath, laneId }` → `void`
 - `project:update` `{ path, patch: Partial<Pick<ProjectRecord,'notes'|'priority'|'status'>> }` → `ProjectRecord`
-- Validation: reuse the ticket / lane shape checks behind `isProjectTrackerState`, extracting them into `isTicket` / `isSwimLane` if they're inline. Normalize `projectPath` with `normalizePath` like the scan handlers do
+- Validation: reuse the ticket / lane shape checks behind `isProject999State`, extracting them into `isTicket` / `isSwimLane` if they're inline. Normalize `projectPath` with `normalizePath` like the scan handlers do
 - Repo throws (unknown id, etc.) propagate to the renderer as a rejected invoke
 
 ### R2 Repository

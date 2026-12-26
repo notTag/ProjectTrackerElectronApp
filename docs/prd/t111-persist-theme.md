@@ -7,7 +7,7 @@
 - The selected theme is lost across restarts.
 
 ## Root cause (verified in code, 2026-11-19)
-- `src/stores/theme.ts` → `createThemeStore` (`@nick_tag_tech/themes/pinia`, `dist/adapters/pinia.js`) persists only to `localStorage['project-tracker-theme']`.
+- `src/stores/theme.ts` → `createThemeStore` (`@nick_tag_tech/themes/pinia`, `dist/adapters/pinia.js`) persists only to `localStorage['project999-theme']`.
 	- `loadThemeId()` runs once at store creation: `resolveThemeId(localStorage.getItem(key))`.
 	- `setTheme(id)` sets `themeId`, clears preview, writes localStorage. `previewTheme`/`revertPreview` touch only `previewingId`.
 - localStorage is origin-scoped. Dev loads `VITE_DEV_SERVER_URL` (port moves when 5173 is taken), packaged loads `file://`. Each origin has its own storage.
@@ -21,7 +21,7 @@
 - `App.vue:61` already owns the theme effect (`useThemeEffect(currentTheme)`).
 
 ## Changes
-1. Types — `src/shared/projectTypes.ts` `ProjectTrackerState`: add `themeId?: string` (optional, so older state still loads; per-user like `boardPreferences`).
+1. Types — `src/shared/projectTypes.ts` `Project999State`: add `themeId?: string` (optional, so older state still loads; per-user like `boardPreferences`).
 2. Schema — `electron/storage/schema.ts`: `export const SETTING_THEME = 'theme'`. No migration; `user_settings` is key/value.
 3. Repository — `stateRepository.ts`:
 	- `settingsOf`: `[SETTING_THEME]: state.themeId`. When the value is `undefined`, follow `SETTING_SCANNED_AT` (it can already be undefined).
