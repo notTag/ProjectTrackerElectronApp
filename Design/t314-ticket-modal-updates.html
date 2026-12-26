@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<!-- #314 Design 1: ticket modal header groups, trash button, timestamp line, on the app's real CSS.
+     Open from the repo so ../src/styles resolves. ?check shows one modal in a real window and prints layout measurements. -->
+<html lang="en" data-theme-type="light">
+<head>
+<meta charset="utf-8">
+<title>#314 Ticket modal updates</title>
+<link rel="stylesheet" href="../src/styles/index.css">
+<style>
+  /* NEW CSS for ticket-modal.css. .ticket-modal-header is shared with the lane and new-ticket modals, so every rule needs .ticket-modal-actions-header. */
+  .ticket-modal-actions-header { flex-wrap: wrap; gap: 8px 16px; }
+  .ticket-modal-header-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  /* Auto margin, not space-between: a wrapped group stays on the right edge. */
+  .ticket-modal-header-group.is-actions { margin-left: auto; justify-content: flex-end; }
+  .ticket-modal-actions-header .eyebrow { margin: 0 4px; }
+  .ticket-modal-actions-header button { white-space: nowrap; }
+  /* The modal shares the secondary fill, so these need an edge to read as buttons. */
+  .ticket-modal-actions-header button.secondary { border: 1px solid var(--color-border); }
+  .ticket-modal-actions-header button.secondary:not(:disabled):hover { border-color: var(--color-accent); box-shadow: none; }
+  .ticket-modal-actions-header button.ticket-delete { margin-left: 8px; color: var(--color-destructive); border-color: var(--color-destructive); }
+  .ticket-modal-actions-header button.ticket-delete:not(:disabled):hover {
+    border-color: var(--color-destructive);
+    background: color-mix(in srgb, var(--color-destructive) 14%, transparent);
+  }
+  /* Fixed + anchored: .modal scrolls, so an absolute popover is cut off in a short modal.
+     Anchor on the wrapper: TitleTooltip overwrites anchor-name on the hovered button. */
+  .ticket-modal-actions-header .filter-menu { anchor-name: --ticket-fields-menu; }
+  .ticket-modal-actions-header .filter-popover {
+    position: fixed;
+    position-anchor: --ticket-fields-menu;
+    position-area: bottom span-right;
+    inset: auto;
+    margin: 6px 0;
+    max-height: calc(100% - 12px);
+    overflow-y: auto;
+  }
+  .modal p.go-to-tab-error { margin: 0; color: var(--color-destructive); }
+  .modal p.ticket-timestamps { margin: 0; font-size: 0.75rem; }
+  /* The panel's 280px floor leaves 230px: tighter text buttons and no extra trash gap keep the actions on one row. */
+  .graph-ticket-panel .ticket-modal-actions-header button:not(.icon-button) { padding: 0 10px; }
+  .graph-ticket-panel .ticket-modal-actions-header button.ticket-delete { margin-left: 0; }
+</style>
+<style>
+  /* Mock layout only */
+  :root, .light {
+    --color-surface: #FDF6E3; --color-surface-raised: #EEE8D5; --color-surface-overlay: #DDD6C1;
+    --color-text: #657B83; --color-text-muted: #93A1A1; --color-text-on-accent: #FFFFFF;
+    --color-accent: #AC9D57; --color-accent-cyan: #2AA198; --color-border: #DDD6C1; --color-header-bg: #EEE8D5;
+    --color-destructive: #DC322F; --color-hover: #D3CBB880;
+  }
+  .dark {
+    --color-surface: #002B36; --color-surface-raised: #00212B; --color-surface-overlay: #003847;
+    --color-text: #839496; --color-text-muted: #657B83; --color-accent: #2AA198; --color-border: #2b3c41;
+    --color-header-bg: #002C39; --color-hover: #073642cc; color-scheme: dark; color: var(--color-text);
+  }
+  body.sheet { width: 1656px; margin: 0; padding: 24px; box-sizing: border-box; background: #fff; }
+  .sheet main { display: grid; grid-template-columns: 808px 776px; gap: 24px; align-items: start; }
+  .sheet .column { display: grid; gap: 24px; }
+  .row { display: flex; gap: 16px; align-items: flex-start; }
+  .frame-name { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #333; }
+  .sheet .stage { position: relative; padding: 24px; background: color-mix(in srgb, var(--color-surface) 58%, #000); }
+  .sheet .modal { max-height: none; }
+  .sheet .graph-ticket-panel { position: static; display: block; width: auto; }
+  .trash-states { display: flex; gap: 24px; padding: 20px 24px; background: var(--color-surface-raised); }
+  .trash-states div { display: grid; gap: 8px; justify-items: center; font-size: 12px; color: var(--color-text); }
+  .trash-states button.ticket-delete { margin: 0; }
+  .show-hover { background: color-mix(in srgb, var(--color-destructive) 14%, transparent) !important; }
+  .show-focus { outline: auto 1px -webkit-focus-ring-color; }
+  #measurements { position: fixed; bottom: 0; left: 0; z-index: 999; margin: 0; font-size: 11px; background: #fff; }
+</style>
+</head>
+<body>
+<script>
+const icon = (paths) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+const EXPAND = icon('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>')
+const COPY = icon('<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>')
+const FIELDS = icon('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>')
+const TRASH = icon('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>')
+const FIELD_LABELS = ['Status', 'Assignee', 'Description', 'Labels', 'Version', 'Branch', 'Worktree', 'Merge Request', 'External Links', 'Attachments', 'Action Item List', 'Agent', 'Model', 'Full auto', 'Machine', 'Next Lane', 'Last agent run', 'Time in lanes']
+const SECTIONS = ['Git', 'Links & attachments', 'Action items', 'Auto Run', 'Time in lanes']
+
+const trashButton = (extraClass = '') => `<button class="icon-button secondary ticket-delete ${extraClass}" title="Delete ticket" aria-label="Delete ticket">${TRASH}</button>`
+
+const fieldsMenu = () => `<div class="filter-popover" role="group" aria-label="Shown ticket fields">
+  ${FIELD_LABELS.map((label) => `<label><input type="checkbox" checked><span>${label}</span></label>`).join('')}</div>`
+
+const header = ({ graph, menuOpen, running, fullAutoOn, goToTab = true }) => `
+  <div class="ticket-modal-header ticket-modal-actions-header">
+    <div class="ticket-modal-header-group">
+      ${graph ? '' : `<button class="icon-button" aria-label="Fullscreen">${EXPAND}</button>`}
+      <button class="icon-button" aria-label="Clone ticket">${COPY}</button>
+      <div class="filter-menu"><button class="icon-button" aria-label="Ticket fields">${FIELDS}</button>${menuOpen ? fieldsMenu() : ''}</div>
+      <p class="eyebrow">#314</p>
+      <button class="full-auto-toggle" aria-pressed="${Boolean(fullAutoOn)}">Full auto: ${fullAutoOn ? 'On' : 'Off'}</button>
+    </div>
+    <div class="ticket-modal-header-group is-actions">
+      <button ${running ? 'disabled' : ''}>${running ? 'Running…' : '▶ Run'}</button>
+      ${goToTab ? '<button class="secondary">↗ Go to tab</button>' : ''}
+      ${trashButton()}
+    </div>
+  </div>`
+
+const details = (short) => `<details class="modal-section" ${short ? '' : 'open'}><summary class="eyebrow">Details</summary>
+  <div class="modal-section-body"><label>Status<select><option>Design</option></select></label>
+  <label>Description<textarea>Group the ticket controls at the top and move the timestamps to the bottom.</textarea></label></div></details>`
+
+const footer = (running) => `<div class="modal-actions">
+  ${running ? '<button class="secondary danger kill-agent">■ Kill agent</button><span class="agent-run-status">Running 4m 12s</span>' : ''}
+  <button class="secondary">Cancel</button><button class="secondary ticket-done">Done</button></div>`
+
+const modal = (options) => `<section class="modal ticket-modal" style="${options.width ? `width:${options.width}px` : ''}">
+  ${header(options)}
+  ${options.error ? '<p class="field-hint field-error go-to-tab-error" role="status">That tab is no longer open.</p>' : ''}
+  <input class="ticket-title-input" value="Ticket modal updates">
+  ${details(options.short)}
+  ${SECTIONS.map((name) => `<details class="modal-section"><summary class="eyebrow">${name}</summary></details>`).join('')}
+  ${footer(options.running)}
+  <p class="ticket-timestamps">Created Dec 26, 2026${options.neverUpdated ? '' : ' · Updated Dec 26, 2026, 1:42 PM'}</p>
+</section>`
+
+const frame = (name, options) => `<div class="${options.dark ? 'dark' : 'light'}"><p class="frame-name">${name}</p>
+  <div class="stage ${options.graph ? 'graph' : ''}" ${options.graph ? 'style="padding:0"' : ''}>
+  <div class="${options.graph ? 'graph-ticket-panel' : ''}" ${options.graph ? `style="width:${options.graph}px"` : ''}>${modal(options)}</div></div></div>`
+
+const trashStates = (theme) => `<div class="${theme}"><div class="trash-states ticket-modal-header ticket-modal-actions-header" style="justify-content:flex-start;margin:0">
+  <div>${trashButton()}Default</div><div>${trashButton('show-hover')}Hover</div><div>${trashButton('show-focus')}Focus</div>
+  <div><button class="icon-button show-focus" style="padding:0">${COPY}</button>Neighbor focus</div></div></div>`
+
+function renderSheet() {
+  document.body.className = 'sheet'
+  document.body.innerHTML = `<main><div class="column">
+    ${frame('1 · Normal (760px): one row', { width: 760 })}
+    ${frame('2 · Dark, live agent, Go to tab failed: message sits under the header', { width: 760, dark: true, running: true, fullAutoOn: true, error: true, short: true })}
+    ${frame('3 · Narrow modal (560px): actions wrap, right-aligned. Never updated: no Updated part', { width: 560, neverUpdated: true, short: true })}
+  </div><div class="column">
+    <div class="row">${frame('4 · Graph panel, 440px: no Fullscreen', { graph: 440, short: true })}${frame('5 · Graph panel floor, 280px', { graph: 280, short: true })}</div>
+    <div><p class="frame-name">6 · Trash button beside a neighbor, light and dark</p><div class="row">${trashStates('light')}${trashStates('dark')}</div></div>
+    ${frame('7 · Fields menu: opens right from its button, over the modal edge, never clipped', { width: 728, menuOpen: true, short: true })}
+    <div style="height:260px"></div>
+  </div></main>`
+}
+
+function renderCheck(params) {
+  const graph = Number(params.get('graph'))
+  const options = { graph, menuOpen: true, short: params.has('short'), running: params.has('running') }
+  const panelStyle = graph ? `style="width:${graph}px"` : ''
+  document.body.innerHTML = `<div class="modal-backdrop ${graph ? 'graph-ticket-panel' : ''}" ${panelStyle}>${modal(options)}</div><pre id="measurements"></pre>`
+  if (params.has('width')) document.querySelector('.modal').style.width = `${params.get('width')}px`
+
+  const box = (element) => { const r = element.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }
+  const modalElement = document.querySelector('.modal')
+  const menu = box(document.querySelector('.filter-popover'))
+  const headerButtons = [...document.querySelectorAll('.ticket-modal-header-group > button, .filter-menu > button')].map(box)
+  const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  const rowTops = new Set(headerButtons.map((button) => Math.round(button.top)))
+  document.getElementById('measurements').textContent = JSON.stringify({
+    window: [innerWidth, innerHeight],
+    modalWidth: modalElement.offsetWidth,
+    headerRows: rowTops.size,
+    buttonHeights: [...new Set(headerButtons.map((button) => button.bottom - button.top))],
+    overlap: headerButtons.some((a, i) => headerButtons.slice(i + 1).some((b) => overlaps(a, b))),
+    sidewaysScroll: modalElement.scrollWidth > modalElement.clientWidth,
+    menu,
+    menuInWindow: menu.left >= 0 && menu.top >= 0 && menu.right <= innerWidth && menu.bottom <= innerHeight
+  })
+}
+
+const params = new URLSearchParams(location.search)
+if (params.has('check')) renderCheck(params)
+else renderSheet()
+</script>
+</body>
+</html>

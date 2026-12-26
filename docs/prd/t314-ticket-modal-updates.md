@@ -77,10 +77,17 @@ Cancel, Done and Resume, plus Kill agent and the agent status while a run is liv
 - The new-ticket dialog and board cards
 
 ## Design
-Needed: this is a UI layout change, so Next Lane rule 1 matches and the ticket goes to Design. Design should settle:
-- The wrapped header at 512px of content and at the 280px graph panel
-- The trash button's outline and focus ring in both themes
-- The timestamp line's spacing below the footer
+Mock: `Design/t314-ticket-modal-updates.html` (on the app's real CSS; its "NEW CSS" block is the proposed change). Attached to the ticket as "Design 1". First pass: Stitch screen `90a2950b8828472a9c5586d03e0e018b`.
+
+- **Header:** two groups, 8px gaps. The right group has `margin-left: auto`, so it stays on the right edge when it wraps
+- **Rows:** one at 760px and wider, two at 560px and in the 440px graph panel, three at the 280px panel floor (four there while Run reads `Running…`)
+- **Width correction:** the ticket modal's normal width and resize floor are 760px, not 560px, so one row is the usual case. It only gets narrower in a window under 808px, or when the step zones take room
+- **Go to tab:** 1px `--color-border` outline. Its fill matches the modal, so without one it doesn't read as a button either
+- **Trash:** 40×40 icon button, 18px icon, 1px `--color-destructive` outline, 14% destructive wash on hover. 16px from Go to tab, 8px in the graph panel
+- **Focus ring:** the browser default, as on its neighbors, in both themes. No new CSS
+- **Fields menu:** `left: 0` isn't enough. The full list is about 650px tall, so a modal with collapsed sections would still cut it off. Use `position: fixed` with CSS anchor positioning (already used by `InfoTip`), opening down and to the right, with its own scroll when the window is short. Anchor the `.filter-menu` wrapper, because `TitleTooltip` overwrites `anchor-name` on the hovered button
+- **Go to tab error:** directly under the header, destructive color
+- **Timestamps:** 0.75rem, muted, left-aligned, 12px below the footer (the modal's normal gap)
 
 ## Branch / worktree
 - Branch: `t314-ticket-modal-updates`

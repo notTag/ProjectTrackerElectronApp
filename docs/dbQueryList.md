@@ -3597,3 +3597,14 @@ UPDATE tickets SET lane_id = '85cbe823-60ff-4ab2-9268-6e025800da00', move_to_lan
 SELECT lane_id,move_to_lane_id,typeof(description),length(description),branch_name,worktree_path FROM tickets WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0';
 PRAGMA integrity_check;
 ```
+
+## 2026-12-26 — ticket #314 Design to In Development
+```sql
+SELECT lane_id,move_to_lane_id,move_on_complete,images_json,checklist_json,updated_at FROM tickets WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0';
+SELECT id,name,position,substr(next_lane_id,1,60) FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' ORDER BY position;
+SELECT number,images_json FROM tickets WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND images_json LIKE '%Design 1.png%' ORDER BY number DESC LIMIT 2;
+SELECT next_lane_rules_json, waits_for_pull_request_merge FROM swim_lanes WHERE project_path='/Users/nicktag/Code/Projects/ProjectTracker/electron-app' AND id='85cbe823-60ff-4ab2-9268-6e025800da00';
+UPDATE tickets SET images_json=json_insert(COALESCE(NULLIF(images_json,''),'[]'),'$[#]','<attachments>/5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0/<uuid>/Design 1.png'), description=description||char(10,10)||'---'||char(10)||'Design pass (replaces the Design section above)'||char(10,10)||CAST(readfile('<scratchpad>/design.md') AS TEXT), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING images_json,typeof(description),length(description);
+UPDATE tickets SET lane_id='in-development', move_to_lane_id=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='5dc9e8b8-a8ce-434d-8bd2-267acf5b1db0' AND lane_id='85cbe823-60ff-4ab2-9268-6e025800da00' RETURNING lane_id;
+PRAGMA integrity_check;
+```
