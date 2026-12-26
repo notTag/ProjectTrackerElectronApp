@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   createSeedState,
-  type ProjectTrackerState
+  type Project999State
 } from './projects'
 import {
   createDefaultBoardPreferences,
@@ -22,7 +22,7 @@ import {
 } from './preferences'
 
 describe('board preferences', () => {
-  const stateWith = (preferences: Partial<BoardPreferences>): ProjectTrackerState => ({
+  const stateWith = (preferences: Partial<BoardPreferences>): Project999State => ({
     ...createSeedState(),
     boardPreferences: { '/repo': preferences as BoardPreferences }
   })

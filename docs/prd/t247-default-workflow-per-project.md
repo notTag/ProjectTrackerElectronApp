@@ -26,7 +26,7 @@ The built-in workflow already has the id `default` (`DEFAULT_WORKFLOW_ID`, `src/
 - The built-in workflow (`'default'`) is a valid default.
 
 ### R2 — Repository (`electron/storage/stateRepository.ts`)
-- `setDefaultWorkflow(projectPath, workflowId: string | null): ProjectTrackerState`
+- `setDefaultWorkflow(projectPath, workflowId: string | null): Project999State`
   - null → `UPDATE projects SET default_workflow_id = NULL`.
   - Non-null → throw `Workflow <id> does not exist.` if there's no `workflows` row (same wording as `activateWorkflow`). Call `ensureActiveWorkflow` first so boards that haven't been migrated still have the built-in row.
   - Never touches `active_workflow_id` or `swim_lanes`.
@@ -37,8 +37,8 @@ The built-in workflow already has the id `default` (`DEFAULT_WORKFLOW_ID`, `src/
 ### R3 — Types + IPC + bridge
 - `ProjectBoard.defaultWorkflowId?: string` (`src/shared/board.ts`).
 - `workflow:setDefault` handler in `electron/ipcHandlers.ts`, shaped like the `deleteWorkflow` handler (`:676`): normalize the path, `toPlainJson(repository.setDefaultWorkflow(...))`.
-- Preload bridge method, `src/shared/bridgeApi.ts` type, `webBridge` parity, `projectTrackerApi.setDefaultWorkflow`.
-- `useProjectsStore.setDefaultWorkflow(projectPath, workflowId | null)` → `writeWorkflow(projectPath, () => projectTrackerApi.setDefaultWorkflow(...))`.
+- Preload bridge method, `src/shared/bridgeApi.ts` type, `webBridge` parity, `project999Api.setDefaultWorkflow`.
+- `useProjectsStore.setDefaultWorkflow(projectPath, workflowId | null)` → `writeWorkflow(projectPath, () => project999Api.setDefaultWorkflow(...))`.
 - No agent block on setting the default: it doesn't touch lanes or tickets.
 
 ### R4 — Opening on the default
@@ -46,7 +46,7 @@ New store action `openOnDefaultWorkflow(projectPath)`:
 1. `defaultWorkflowId` is undefined, or equals the active id → do nothing.
 2. `boardAgentsRunning(projectPath)` → do nothing (the condition behind `workflowBlockedTitle` today). No error, no notice.
 3. The active workflow has unsaved lane edits (`activeWorkflow(board).unsaved`, after `refreshWorkflowSummaries`) → do nothing. Opening a board must never pop the Save/Discard prompt or throw away edits.
-4. Otherwise → `writeWorkflow(projectPath, () => projectTrackerApi.activateWorkflow(projectPath, defaultId, false))`. This uses the same path as `switchWorkflow`, minus the prompt, which step 3 has already ruled out.
+4. Otherwise → `writeWorkflow(projectPath, () => project999Api.activateWorkflow(projectPath, defaultId, false))`. This uses the same path as `switchWorkflow`, minus the prompt, which step 3 has already ruled out.
 
 When it runs:
 - When the app starts, for each board that has a default: after `load()` resolves, once per board. Run it before or after `reconcileAgentRuns`, whichever keeps step 2 accurate (decide while building; agent runs restored from the DB count as running).

@@ -10,7 +10,7 @@ Ticket #51 added `tickets.version` (SemVer, set per ticket in the modal or by a 
 ## Code today (verified 2026-11-17 on `917d257`)
 - Column: `tickets.version TEXT`, NULL = unset. Ticket `number` unique per `project_path` only (`UNIQUE (project_path, number)`)
 - Validation: `normalizeSemanticVersion` (`src/shared/projectTypes.ts:618`) — trims, strips leading `v`, `undefined` empty, `null` invalid
-- DB path: `TRACKER_DATABASE_PATH` (`src/shared/projectTypes.ts:962`) = `~/Library/Application Support/Project Tracker/project-tracker.sqlite`
+- DB path: `TRACKER_DATABASE_PATH` (`src/shared/projectTypes.ts:962`) = `~/Library/Application Support/Project999/project999.sqlite`
 - App opens DB with `node:sqlite`, WAL + `busy_timeout`, polls `PRAGMA data_version` → outside writes show up live, no restart
 - Existing scripts: `scripts/*.mjs` + sibling `*.test.mjs` (e.g. `check-release-env.mjs`), wired in `package.json` `scripts`
 - Runtime: Node 22.23 (has `node:sqlite`); `.mjs` can't import the TS helper directly

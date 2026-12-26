@@ -4,7 +4,7 @@ Branch `t274-ticket-agents-orchestrator` · worktree `.worktrees/t274` · Labels
 Design needed: no (window placement only, no UI change)
 
 ## What we're building
-Ghostty launches from Project Tracker get a stable window per **project × Mission Control Space × role**:
+Ghostty launches from Project999 get a stable window per **project × Mission Control Space × role**:
 one window holds every ticket agent tab, a second window holds every orchestrator tab. New windows/tabs open
 without pulling Ghostty to the front.
 

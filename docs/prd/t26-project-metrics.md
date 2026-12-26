@@ -12,14 +12,14 @@ An expanded project card on the Dashboard shows type, status, priority, notes an
 - `metricWindows(now)` in `electron/metrics.ts`: today / rolling 7d / month / year, local time
 - PR counts: one GraphQL request per repo (`prCounts`), open + merged per window
 - Running agents: `runningAgentsByProject` via `ps` + `lsof` cwd (sees Auto Run terminal sessions too, so no renderer `agentRunning` count needed)
-- IPC `metrics:get({ projectPaths })` → `ProjectMetrics[]`; preload `getMetrics(projectPaths)`; renderer `projectTrackerApi.getMetrics`
+- IPC `metrics:get({ projectPaths })` → `ProjectMetrics[]`; preload `getMetrics(projectPaths)`; renderer `project999Api.getMetrics`
 - Types in `src/shared/projectTypes.ts`:
 	- `ProjectMetrics { projectPath, name, closed: MetricWindowCounts, hasClosingLanes, prs?: ProjectPrMetrics | { error }, agentsRunning: number | null }`
 	- `prs === undefined` → no GitHub repo; `{ error }` → PR fetch failed; `agentsRunning === null` → process listing failed
 - `MetricsPanel.vue` has the `prs` narrowing helpers (`prCounts`, `prUnavailableReason`)
 
 ## Decisions
-- D1. Data: call `projectTrackerApi.getMetrics([project.path])` on expand. No new IPC, no schema change, no store-wide cache
+- D1. Data: call `project999Api.getMetrics([project.path])` on expand. No new IPC, no schema change, no store-wide cache
 - D2. Freshness: fetch in `toggleProject()` (`src/views/DashboardView.vue:253` on main) when it expands, not on collapse. Clear that card's previous result before the call so stale numbers never show as current. Collapse + re-expand fetches again
 - D3. State: local refs in `DashboardView.vue` (`cardMetrics: Record<path, ProjectMetrics | undefined>`, `cardMetricsLoading`, `cardMetricsError`). Only one card expands at a time; a Pinia store entry is not needed
 	- Guard against out-of-order replies: ignore a response whose path is no longer `expandedProjectPath`

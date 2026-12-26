@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { LIVE_USER_DATA, assertNotLiveUserData, isLiveUserData, withoutDevServer } from './lib/isolated-app.mjs'
-import { asSpaceId, parseArgs, resolveOriginSpace, testAppLine } from './test-app.mjs'
+import { assertNotLiveUserData, isLiveUserData, withoutDevServer } from './lib/isolated-app.mjs'
+import { LEGACY_USER_DATA, LIVE_USER_DATA, existingDatabase } from './lib/live-data.mjs'
+import { appEnvironment, asSpaceId, parseArgs, resolveOriginSpace, testAppLine } from './test-app.mjs'
 
 describe('parseArgs', () => {
   it('reads ticket, port and dev', () => {
@@ -84,10 +85,33 @@ describe('live-path guard', () => {
   it('refuses the live userData folder', () => {
     expect(isLiveUserData(`${LIVE_USER_DATA}/`)).toBe(true)
     expect(() => assertNotLiveUserData(LIVE_USER_DATA)).toThrow('live userData')
+    expect(() => assertNotLiveUserData(LEGACY_USER_DATA)).toThrow('live userData')
   })
 
   it('allows a scratch folder', () => {
     expect(() => assertNotLiveUserData(path.join(os.tmpdir(), 'pt-test-app-x', 'userdata'))).not.toThrow()
+  })
+})
+
+describe('existingDatabase', () => {
+  it('uses the old database only while the new one does not exist', () => {
+    const present = process.execPath
+    expect(existingDatabase('/missing/new', present)).toBe(present)
+    expect(existingDatabase(present, process.argv[1])).toBe(present)
+    expect(existingDatabase('/missing/new', '/missing/old')).toBe('/missing/new')
+  })
+})
+
+describe('appEnvironment', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('passes on neither inherited origin Space name', () => {
+    vi.stubEnv('PROJECT999_ORIGIN_SPACE', '4')
+    vi.stubEnv('PROJECT_TRACKER_ORIGIN_SPACE', '5')
+    const env = appEnvironment({ dev: false, userData: '/s/userdata', space: null })
+    expect(env).not.toHaveProperty('PROJECT999_ORIGIN_SPACE')
+    expect(env).not.toHaveProperty('PROJECT_TRACKER_ORIGIN_SPACE')
+    expect(env.PROJECT999_USER_DATA).toBe('/s/userdata')
   })
 })
 

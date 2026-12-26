@@ -15,7 +15,7 @@
 import { shellQuote, type TabLiveness, type TerminalTab } from '../src/shared/projectTypes.js'
 
 // Warp's Tab Config file stems are snake_case.
-export const WARP_TAB_CONFIG_PREFIX = 'project_tracker_ticket_'
+export const WARP_TAB_CONFIG_PREFIX = 'project999_ticket_'
 
 // Formatting is ticketTabTitle's job; this only refuses garbage, and an
 // oversized title is dropped rather than failing the run over a nicety.
@@ -63,7 +63,7 @@ const commandThenCleanExit = (tab: TerminalTab) => `${tab.command}; exit 0`
 export const warpTabConfigToml = (projectPath: string, tab: TerminalTab): string => {
   const titleLine = tab.title ? [`title = ${doubleQuotedString(tab.title)}`] : []
   return [
-    'name = "Project Tracker ticket"',
+    'name = "Project999 ticket"',
     ...titleLine,
     '',
     '[[panes]]',
@@ -75,7 +75,7 @@ export const warpTabConfigToml = (projectPath: string, tab: TerminalTab): string
   ].join('\n')
 }
 
-export const WARP_LAUNCH_CONFIG_PREFIX = 'project_tracker_launch_'
+export const WARP_LAUNCH_CONFIG_PREFIX = 'project999_launch_'
 
 export const warpLaunchConfigYaml = (launchName: string, projectPath: string, tabs: TerminalTab[]): string => {
   const tabLines = tabs.flatMap((tab) => [
@@ -157,7 +157,7 @@ const LAUNCH_WITHOUT_DEFAULT_WINDOW = 'launch'
 
 // Terminal's dictionary can open a window running something (`do script`) but
 // has no verb for a new tab, so later tabs come from pressing ⌘T through System
-// Events — which needs Accessibility permission for Project Tracker. A keystroke
+// Events — which needs Accessibility permission for Project999. A keystroke
 // goes to whatever is frontmost, so Terminal is brought forward first and the
 // tab count is polled: if no tab appears the script errors rather than typing
 // the next command into the previous ticket's running agent. A single command
@@ -261,7 +261,7 @@ const handFocusBackIfGhosttyTookIt = [
 // window to add tabs to ('' = none), then [command, title] pairs; the commands
 // are not cd-prefixed, the configuration sets the directory.
 // #53: the window id is one this script returned earlier, so tabs only ever go
-// into a window Project Tracker opened, never the user's own front window. A
+// into a window Project999 opened, never the user's own front window. A
 // closed window's reference errors on first use, which falls back to a new one.
 // The tab's `name override` (1.4+) pins its title over the terminal's own. It is
 // written as its raw event code: AppleScript resolves dictionary terms at

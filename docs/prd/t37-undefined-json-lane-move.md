@@ -27,7 +27,7 @@ Moving a ticket Idea → In Development (PRD lane skipped, no agent run yet) sho
   export const toPlainJson = <T>(value: T): T =>
     value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T)
   ```
-- Main + renderer: move the helper to `src/shared/plainJson.ts` (already in the electron tsconfig `include`); `electron/main.ts:54` and `src/services/projectTrackerApi.ts:5` import it. Drop both local copies.
+- Main + renderer: move the helper to `src/shared/plainJson.ts` (already in the electron tsconfig `include`); `electron/main.ts:54` and `src/services/project999Api.ts:5` import it. Drop both local copies.
 - Preload: keeps its own inline copy with the same guard. `electron/preload.cts` runs with `sandbox: true` (`electron/main.ts:249`) and is compiled by plain `tsc`, no bundler, so it can only `require('electron')`. A runtime import of `src/shared/plainJson` would break preload load. Add a one-line comment saying why the copy exists.
 
 ### R3. In Development run uses ticket data when no PRD exists

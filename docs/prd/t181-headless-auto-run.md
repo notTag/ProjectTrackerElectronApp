@@ -64,7 +64,7 @@ button — with no terminal tabs and no orchestrator.
    `'lane:auto-run'` into a helper and expose it as a new IPC
    (e.g. `lane:prepare-worktrees`, payload `{ projectPath, tickets: [{ number, branchName }] }`
    → `{ worktreePaths }`). `'lane:auto-run'` calls the same helper. Wire through
-   `bridgeApi.ts`, `preload.cts`, `projectTrackerApi.ts`, `webBridge.ts`.
+   `bridgeApi.ts`, `preload.cts`, `project999Api.ts`, `webBridge.ts`.
 3. **Store: `runTicketAgent` options.** Add optional `{ model, cwd }` so the
    auto-run path passes the dialog's model and the worktree cwd; record
    `cwd` in the running record. Manual Run unchanged.

@@ -1,15 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs as parseNodeArgs } from 'node:util'
 
-const USAGE = 'Usage: bun run set-version <version> <ticket> [<ticket>...] [--project <path>] [--db <path>]'
+import { LIVE_DB } from './lib/live-data.mjs'
 
-// Same file as TRACKER_DATABASE_PATH in src/shared/projectTypes.ts.
-const DEFAULT_DATABASE_PATH = join(homedir(), 'Library/Application Support/Project Tracker/project-tracker.sqlite')
+const USAGE = 'Usage: bun run set-version <version> <ticket> [<ticket>...] [--project <path>] [--db <path>]'
 
 // Copy of SEMANTIC_VERSION_PATTERN in src/shared/projectTypes.ts (.mjs can't
 // import the TS helper); the parity test keeps the two from drifting.
@@ -94,7 +92,7 @@ const main = (argv) => {
   // The app stores project_path via path.resolve. `bun run` runs from the
   // package root and sets no INIT_CWD, so relative paths resolve there.
   const resolvedProjectPath = projectPath ? resolve(projectPath) : mainCheckoutPath()
-  const databasePath = dbPath ? resolve(dbPath) : DEFAULT_DATABASE_PATH
+  const databasePath = dbPath ? resolve(dbPath) : LIVE_DB
   // DatabaseSync creates missing files; an empty DB at the app's path would confuse its first launch.
   if (!existsSync(databasePath)) throw new Error(`No tracker database at ${databasePath}`)
   const db = new DatabaseSync(databasePath)

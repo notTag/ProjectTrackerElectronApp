@@ -60,7 +60,7 @@ Shared setup moves to `src/stores/projectsApiMock.ts` (`api` mock, `offlineError
 - `api` mock object (today `vi.hoisted` at `projects.test.ts:16`), `offlineError`, `REPO_TICKET_NUMBER`, `allTickets`, `allLanes`, `mockEntityWrites`, `PROJECT_PATH`, `stateWithTicketIn`, `flushLaunches`, `storeWithProject` (:608)
 - `vi.mock` is hoisted per file, so each test file keeps its own line, pulling the shared object:
   ```ts
-  vi.mock('@/services/projectTrackerApi', async () => ({ projectTrackerApi: (await import('@/stores/projectsApiMock')).api }))
+  vi.mock('@/services/project999Api', async () => ({ project999Api: (await import('@/stores/projectsApiMock')).api }))
   ```
   plus `await import('./projects')`; the `localStorage` stub loads with the mock module
 - The harness builds `api` with plain `vi.fn()` (no `vi.hoisted`; it's not inside a mock factory any more)

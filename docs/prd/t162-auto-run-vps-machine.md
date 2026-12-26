@@ -172,7 +172,7 @@ Renderer
 	Auto Run modal: D13, saves lane machine + paths on confirm when changed
 	Full auto handoff: resolve per ticket, send remotePaths; success notice names the machine
 	Resume: uses agentRun.host, not the current selection
-	Bridges: bridgeApi.ts, preload.cts, webBridge.ts, projectTrackerApi.ts
+	Bridges: bridgeApi.ts, preload.cts, webBridge.ts, project999Api.ts
 
 Known limits
 	remote agents cannot move tickets → a Full auto chain stops after a remote lane (#164)

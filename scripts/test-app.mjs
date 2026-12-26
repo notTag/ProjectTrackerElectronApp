@@ -16,6 +16,7 @@ import {
   sqlite,
   withoutDevServer
 } from './lib/isolated-app.mjs'
+import { appVariable } from './lib/live-data.mjs'
 
 const LOOPBACK = '127.0.0.1'
 const logToStderr = (message) => console.error(`[test-app] ${message}`)
@@ -74,11 +75,11 @@ const build = (dev) => {
   execFileSync('bun', buildArgs, { stdio: ['ignore', process.stderr, process.stderr] })
 }
 
-const appEnvironment = ({ dev, userData, space }) => {
+export const appEnvironment = ({ dev, userData, space }) => {
   const baseEnv = dev ? { ...process.env, VITE_DEV_SERVER_URL: ownDevServerUrl() } : withoutDevServer(process.env)
-  const { PROJECT_TRACKER_ORIGIN_SPACE: _inheritedSpace, ...env } = baseEnv
-  const spaceEnv = space ? { PROJECT_TRACKER_ORIGIN_SPACE: space } : {}
-  return { ...env, ...spaceEnv, PROJECT_TRACKER_USER_DATA: userData, PROJECT_TRACKER_TEST_INSTANCE: '1' }
+  const { PROJECT999_ORIGIN_SPACE: _inheritedSpace, PROJECT_TRACKER_ORIGIN_SPACE: _legacySpace, ...env } = baseEnv
+  const spaceEnv = space ? { PROJECT999_ORIGIN_SPACE: space } : {}
+  return { ...env, ...spaceEnv, PROJECT999_USER_DATA: userData, PROJECT999_TEST_INSTANCE: '1' }
 }
 
 const ownDevServerUrl = () => {
@@ -95,7 +96,7 @@ const launch = async () => {
   pointScanAtScratch(dbPath, projectsDir)
   makeThrowawayProject(path.join(projectsDir, 'test-board'))
 
-  const inheritedSpace = process.env.PROJECT_TRACKER_ORIGIN_SPACE
+  const inheritedSpace = appVariable(process.env, 'ORIGIN_SPACE')
   const projectPath = mainCheckoutPath()
   const space = resolveOriginSpace({ ticketId: options.ticketId, dbPath, inheritedSpace, projectPath })
   const port = options.port ?? (await freePort())

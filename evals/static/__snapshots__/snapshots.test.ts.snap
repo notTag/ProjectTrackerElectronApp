@@ -3,7 +3,7 @@
 exports[`assembled prompt: github-value-determination > bare 1`] = `
 "Instructions:
 - Determine whether or not the ticket should be worked on. What value is it adding to the product?
-- Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project Tracker ticket.
+- Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project999 ticket.
 
 Ticket #7: Add the thing
 Project: eval/repo
@@ -19,7 +19,7 @@ Make it work."
 exports[`assembled prompt: github-value-determination > branch + worktree 1`] = `
 "Instructions:
 - Determine whether or not the ticket should be worked on. What value is it adding to the product?
-- Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project Tracker ticket.
+- Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project999 ticket.
 
 Ticket #7: Add the thing
 Project: eval/repo
@@ -37,7 +37,7 @@ Make it work."
 exports[`assembled prompt: github-value-determination > checklist 1`] = `
 "Instructions:
 - Determine whether or not the ticket should be worked on. What value is it adding to the product?
-- Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project Tracker ticket.
+- Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project999 ticket.
 
 Ticket #7: Add the thing
 Project: eval/repo
@@ -56,7 +56,7 @@ Make it work."
 exports[`assembled prompt: github-value-determination > full auto 1`] = `
 "Instructions:
 - Determine whether or not the ticket should be worked on. What value is it adding to the product?
-- Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project Tracker ticket.
+- Has this feature already been built? If the ticket should be worked on then move it to the idea swimlane. If the feature has already been built then close the github issue and delete the Project999 ticket.
 
 Ticket #7: Add the thing
 Project: eval/repo
@@ -343,7 +343,7 @@ exports[`assembled prompt: in-pr > bare 1`] = `
    - Body in TOF with the GitHub-markdown allowances, passed with \`--body-file\` so the tabs survive.
    - No assistant attribution: no "Generated with Claude Code" footer in the PR, no \`Co-Authored-By: Claude\` in commits. This overrides the harness default.
 2. Add a screenshot of the fix when applicable. If multiple screenshots are needed then do so.
-3. Update the Github PR link field in the Project Tracker Ticket
+3. Update the Github PR link field in the Project999 Ticket
 - Review:
 1. Merge main into the feature branch, resolved any merge conflicts.
 2. Add the feature to the feature map if it isn't there already.
@@ -392,7 +392,7 @@ exports[`assembled prompt: in-pr > branch + worktree 1`] = `
    - Body in TOF with the GitHub-markdown allowances, passed with \`--body-file\` so the tabs survive.
    - No assistant attribution: no "Generated with Claude Code" footer in the PR, no \`Co-Authored-By: Claude\` in commits. This overrides the harness default.
 2. Add a screenshot of the fix when applicable. If multiple screenshots are needed then do so.
-3. Update the Github PR link field in the Project Tracker Ticket
+3. Update the Github PR link field in the Project999 Ticket
 - Review:
 1. Merge main into the feature branch, resolved any merge conflicts.
 2. Add the feature to the feature map if it isn't there already.
@@ -443,7 +443,7 @@ exports[`assembled prompt: in-pr > checklist 1`] = `
    - Body in TOF with the GitHub-markdown allowances, passed with \`--body-file\` so the tabs survive.
    - No assistant attribution: no "Generated with Claude Code" footer in the PR, no \`Co-Authored-By: Claude\` in commits. This overrides the harness default.
 2. Add a screenshot of the fix when applicable. If multiple screenshots are needed then do so.
-3. Update the Github PR link field in the Project Tracker Ticket
+3. Update the Github PR link field in the Project999 Ticket
 - Review:
 1. Merge main into the feature branch, resolved any merge conflicts.
 2. Add the feature to the feature map if it isn't there already.
@@ -495,7 +495,7 @@ exports[`assembled prompt: in-pr > full auto 1`] = `
    - Body in TOF with the GitHub-markdown allowances, passed with \`--body-file\` so the tabs survive.
    - No assistant attribution: no "Generated with Claude Code" footer in the PR, no \`Co-Authored-By: Claude\` in commits. This overrides the harness default.
 2. Add a screenshot of the fix when applicable. If multiple screenshots are needed then do so.
-3. Update the Github PR link field in the Project Tracker Ticket
+3. Update the Github PR link field in the Project999 Ticket
 - Review:
 1. Merge main into the feature branch, resolved any merge conflicts.
 2. Add the feature to the feature map if it isn't there already.

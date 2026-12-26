@@ -1,22 +1,25 @@
 import type { BrowserWindow, Screen } from 'electron'
 import path from 'node:path'
 
+import { appVariable, legacyUserDataPathBeside } from './legacyNames.js'
 import { decideWindowShow, readSpaceSnapshot } from './spaces.js'
 
 const ORIGIN_SPACE_POLL_MS = 1000
 
-export const isTestInstance = (env: NodeJS.ProcessEnv) => env.PROJECT_TRACKER_TEST_INSTANCE === '1'
+export const isTestInstance = (env: NodeJS.ProcessEnv) => appVariable(env, 'TEST_INSTANCE') === '1'
 
 export const originSpaceIdFrom = (env: NodeJS.ProcessEnv): number | null => {
-  const spaceId = Number(env.PROJECT_TRACKER_ORIGIN_SPACE)
+  const spaceId = Number(appVariable(env, 'ORIGIN_SPACE'))
   return Number.isInteger(spaceId) && spaceId > 0 ? spaceId : null
 }
 
 export const liveUserDataPath = (homeDirectory: string) =>
-  path.join(homeDirectory, 'Library/Application Support/Project Tracker')
+  path.join(homeDirectory, 'Library/Application Support/Project999')
 
-export const isLiveUserData = (userDataPath: string, homeDirectory: string) =>
-  path.resolve(userDataPath) === liveUserDataPath(homeDirectory)
+export const isLiveUserData = (userDataPath: string, homeDirectory: string) => {
+  const livePath = liveUserDataPath(homeDirectory)
+  return [livePath, legacyUserDataPathBeside(livePath)].includes(path.resolve(userDataPath))
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 

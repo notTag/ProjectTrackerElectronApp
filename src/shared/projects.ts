@@ -56,7 +56,7 @@ export interface User {
   name: string
 }
 
-export interface ProjectTrackerState {
+export interface Project999State {
   // Who this app instance is acting as. Projects and tickets are shared, so this
   // identifies the assignee, not an owner of the data.
   userId: string
@@ -94,7 +94,7 @@ export interface ScanResult {
   failures: ScanFailure[]
 }
 
-export const createSeedState = (): ProjectTrackerState => ({
+export const createSeedState = (): Project999State => ({
   userId: DEFAULT_USER_ID,
   users: [{ id: DEFAULT_USER_ID, name: DEFAULT_USER_NAME }],
   version: 1,
@@ -126,10 +126,10 @@ export const createSeedState = (): ProjectTrackerState => ({
 })
 
 export const mergeScannedProjects = (
-  previous: ProjectTrackerState,
+  previous: Project999State,
   scannedProjects: ProjectRecord[],
   failures: ScanFailure[]
-): ProjectTrackerState => {
+): Project999State => {
   const existingByPath = new Map(previous.snapshot.projects.map((project) => [project.path, project]))
   // Only the very first scan qualifies. A known path means an older state that
   // lost its scannedAt, not a new user.
@@ -176,7 +176,7 @@ const isInsideAny = (target: string, parents: string[]) =>
 // What the user sees as deleting a scan directory archives its projects
 // instead: nothing is ever destroyed, so re-adding the folder brings it all
 // back. Projects still covered by a remaining (nested) scan directory stay put.
-export const removeScanDirectory = (state: ProjectTrackerState, directory: string): ProjectTrackerState => {
+export const removeScanDirectory = (state: Project999State, directory: string): Project999State => {
   const remainingDirectories = state.scanDirectories.filter((entry) => entry !== directory)
   const isOrphaned = (target: string) =>
     isInsideAny(target, [directory]) && !isInsideAny(target, remainingDirectories)
@@ -188,7 +188,7 @@ export const removeScanDirectory = (state: ProjectTrackerState, directory: strin
 
 // Re-adding a directory brings back whatever was archived under it, with its
 // notes, status, priority and board exactly as they were left.
-export const addScanDirectory = (state: ProjectTrackerState, directory: string): ProjectTrackerState => {
+export const addScanDirectory = (state: Project999State, directory: string): Project999State => {
   const scanDirectories = [...new Set([...state.scanDirectories, directory])]
   const projects = state.snapshot.projects.map((project) =>
     project.archived && isInsideAny(project.path, [directory]) ? { ...project, archived: false } : project

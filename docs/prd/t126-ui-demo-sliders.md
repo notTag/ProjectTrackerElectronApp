@@ -45,7 +45,7 @@ A `🎚 UI Demo` button in the board header opens a floating, non-blocking panel
 - R5: Justify + align rows are 3-way segmented buttons (or `<select>`), same row layout.
 - R6: Every control writes exactly one var via `document.documentElement.style.setProperty`. CSS uses `var(--ui-…, <today's literal>)` so a missing var renders today's UI.
 - R7: "Reset" restores all defaults (removes the localStorage values and re-applies defaults). Panel position is not reset.
-- R8: Persist to localStorage key `project-tracker-ui-demo` as JSON. Read wrapped in try/catch; unknown keys ignored, each value re-clamped on load (corrupt storage can't break layout).
+- R8: Persist to localStorage key `project999-ui-demo` as JSON. Read wrapped in try/catch; unknown keys ignored, each value re-clamped on load (corrupt storage can't break layout).
 - R9: Apply stored values in `src/main.ts` before `mount` → no flash of defaults.
 - R10: Board view only. The vars are global on `:root`, but the Dashboard's selectors aren't switched to them, so it is unaffected. (Shared `button`/`.modal` rules do affect any dashboard buttons/modals — accepted; see Notes.)
 

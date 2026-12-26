@@ -3,17 +3,16 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const LIVE_USER_DATA = path.join(os.homedir(), 'Library/Application Support/Project Tracker')
-export const DATABASE_FILE_NAME = 'project-tracker.sqlite'
-export const LIVE_DB = path.join(LIVE_USER_DATA, DATABASE_FILE_NAME)
+import { DATABASE_FILE_NAME, LEGACY_USER_DATA, LIVE_DB, LIVE_USER_DATA } from './live-data.mjs'
+
 const SQLITE = '/usr/bin/sqlite3'
 
 export const sqlite = (dbPath, sql) => execFileSync(SQLITE, [dbPath, sql], { encoding: 'utf8' }).trim()
 export const ticketCountOf = (dbPath) => Number(sqlite(dbPath, 'SELECT count(*) FROM tickets'))
 export const quoteSql = (value) => `'${String(value).replaceAll("'", "''")}'`
 
-export const isLiveUserData = (userDataPath, liveUserDataPath = LIVE_USER_DATA) =>
-  path.resolve(userDataPath) === path.resolve(liveUserDataPath)
+export const isLiveUserData = (userDataPath) =>
+  [LIVE_USER_DATA, LEGACY_USER_DATA].includes(path.resolve(userDataPath))
 
 export const assertNotLiveUserData = (userDataPath) => {
   if (isLiveUserData(userDataPath)) throw new Error(`Refusing to run on the live userData: ${userDataPath}`)

@@ -71,7 +71,7 @@ Rung check: no new dependencies. Plain string CSV, inline SVG, `webContents.prin
 - Validate payload at the boundary (string path, format enum, date regex, start ≤ end); normalize path like `metrics:get`.
 - Flow in handler: ask for save path first (instant feedback) → build data → render → write. Cancel → `{ cancelled: true }`. Any error → throw the message, no partial file (write only once the full buffer exists).
 - Save path is a new injected dependency next to `pickDirectory` (`electron/ipcHandlers.ts:136`): `pickSavePath(defaultName, extension)`; Electron impl in `main.ts` uses `dialog.showSaveDialog(mainWindow, { defaultPath, filters: [{ name: 'CSV'|'PDF', extensions: [ext] }] })`. PDF rendering is also injected (`renderPdf(html) → Buffer`) so handler tests stay Node-only.
-- Add the channel to `src/shared/bridgeApi.ts`, preload (`electron/preload.cts`), and `projectTrackerApi`. Web server: not registered (button hidden).
+- Add the channel to `src/shared/bridgeApi.ts`, preload (`electron/preload.cts`), and `project999Api`. Web server: not registered (button hidden).
 
 ### UI — `MetricsPanel.vue`
 - "Generate report" button → inline options block (radio CSV/PDF, Start, End, Generate, Cancel). No modal.

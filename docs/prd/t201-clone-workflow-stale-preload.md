@@ -2,12 +2,12 @@
 
 ## Goal
 
-When the renderer is newer than the preload (dev session left running across a pull), the user gets a clear "restart Project Tracker" message instead of a raw `... is not a function` TypeError. Clone works after a restart.
+When the renderer is newer than the preload (dev session left running across a pull), the user gets a clear "restart Project999" message instead of a raw `... is not a function` TypeError. Clone works after a restart.
 
 ## Verified (2026-12-02, branch `t201-bug-cloning-a` @ 4fdd9be)
 
 - Source is wired end to end — not a missing-method bug:
-  - `src/services/projectTrackerApi.ts:88-90` → `bridge().cloneWorkflow(projectPath, name)`
+  - `src/services/project999Api.ts:88-90` → `bridge().cloneWorkflow(projectPath, name)`
   - `electron/preload.cts:68` → `cloneWorkflow` → IPC `workflow:clone`
   - `electron/ipcHandlers.ts` → `stateRepository.cloneWorkflow` (covered in `stateRepository.test.ts`)
   - `src/services/webBridge.ts` + `src/shared/bridgeApi.ts` also define it
@@ -22,21 +22,21 @@ When the renderer is newer than the preload (dev session left running across a p
 
 ## Fix
 
-One guard where every renderer call already routes: `bridge()` in `src/services/projectTrackerApi.ts:32-35`.
+One guard where every renderer call already routes: `bridge()` in `src/services/project999Api.ts:32-35`.
 
-- Today: throws only when `window.projectTracker` is absent
-- Change: when a requested method is missing on `window.projectTracker`, throw
-  `App bridge is out of date (missing "<method>") — restart Project Tracker.`
+- Today: throws only when `window.project999` is absent
+- Change: when a requested method is missing on `window.project999`, throw
+  `App bridge is out of date (missing "<method>") — restart Project999.`
 - Suggested shape (pick whichever is smaller once in the code):
-  - Return a `Proxy` over `window.projectTracker` whose `get` throws the message above for an `undefined` property — zero call-site changes
-  - Or `bridge(method)` that checks `typeof window.projectTracker[method] === 'function'` — touches every call site, so Proxy preferred
+  - Return a `Proxy` over `window.project999` whose `get` throws the message above for an `undefined` property — zero call-site changes
+  - Or `bridge(method)` that checks `typeof window.project999[method] === 'function'` — touches every call site, so Proxy preferred
 - Proxy caveat: don't throw for `then` / symbol keys (keeps it safe if a bridge ever lands in a Promise or devtools inspection)
 - Error surfaces through the existing clone error path in WorkflowPicker / WorkflowsModal — no new UI
 
 ## Tests
 
-- New `src/services/projectTrackerApi.test.ts`:
-  - `window.projectTracker` lacking `cloneWorkflow` → `projectTrackerApi.cloneWorkflow(...)` rejects/throws with "restart Project Tracker" and the method name
+- New `src/services/project999Api.test.ts`:
+  - `window.project999` lacking `cloneWorkflow` → `project999Api.cloneWorkflow(...)` rejects/throws with "restart Project999" and the method name
   - Bridge with the method → call passes through with args
   - No bridge at all → existing "not installed" error unchanged
 - `bun run test` + typecheck pass

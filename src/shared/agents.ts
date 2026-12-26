@@ -1,4 +1,4 @@
-import type { ProjectTrackerState } from './projects.js'
+import type { Project999State } from './projects.js'
 import { type AgentRunStatus, type SwimLane, type Ticket, type TicketAgentRun, formatLabels } from './tickets.js'
 import { boardLaneById, effectiveNextLaneId, routedNextLaneRules, UNASSIGNED_LANE_ID } from './board.js'
 import { isFullAuto, withGlobalRules } from './moveRules.js'
@@ -160,7 +160,7 @@ const withDetectedModels = (agent: Agent, detectedModels: DetectedModels): Agent
   return { ...agent, models: [...merged] }
 }
 
-export const availableAgents = (state: Pick<ProjectTrackerState, 'agents'>, detectedModels: DetectedModels = {}): Agent[] => {
+export const availableAgents = (state: Pick<Project999State, 'agents'>, detectedModels: DetectedModels = {}): Agent[] => {
   const savedAgents = (state.agents ?? []).filter((agent) => agent.id !== DEFAULT_AGENT.id)
   const savedAgentIds = new Set(savedAgents.map((agent) => agent.id))
   const unshadowedBuiltIns = OPTIONAL_BUILT_IN_AGENTS.filter((agent) => !savedAgentIds.has(agent.id))
@@ -679,7 +679,7 @@ export const isAppWrittenOrchestratorCopy = (content: string): boolean => conten
 
 // Fixed in dev and packaged builds alike: main sets the app name before
 // Electron resolves userData.
-export const TRACKER_DATABASE_PATH = '$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite'
+export const TRACKER_DATABASE_PATH = '$HOME/Library/Application Support/Project999/project999.sqlite'
 
 export interface LaneMarkdownContext {
   filePath: string

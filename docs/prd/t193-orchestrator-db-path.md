@@ -5,8 +5,8 @@ Ticket #193 · Branch `t193-bug-orchestrator-prompt` · Worktree `.worktrees/t19
 ## Problem
 
 Agent prompts tell agents to run `sqlite3` against the default DB
-(`$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite`), whatever DB the app has open.
-With `PROJECT_TRACKER_USER_DATA=<dir>` (smoke tests, evals, scalability harness) the orchestrator queries the
+(`$HOME/Library/Application Support/Project999/project999.sqlite`), whatever DB the app has open.
+With `PROJECT999_USER_DATA=<dir>` (smoke tests, evals, scalability harness) the orchestrator queries the
 real DB, finds no rows for the test project, and reports every ticket as lane unknown forever.
 Ticket agents have the same gap: no production code sets `TicketPromptContext.databasePath`.
 
@@ -30,7 +30,7 @@ Ticket agents have the same gap: no production code sets `TicketPromptContext.da
 1. **One read-only value, one channel.** Add IPC channel `app:database-path` to `createIpcHandlers`, returning
    `path.join(userDataPath, DATABASE_FILE_NAME)`. Pass `userDataPath` (or the path) in `HandlerDependencies` from both
    `electron/main.ts` and `electron/web/server.ts` — the shared table means one handler serves desktop and web.
-   Add `getDatabasePath(): Promise<string>` to `ProjectTrackerBridge` (`src/shared/bridgeApi.ts`), `electron/preload.cts`
+   Add `getDatabasePath(): Promise<string>` to `Project999Bridge` (`src/shared/bridgeApi.ts`), `electron/preload.cts`
    and `src/services/webBridge.ts`.
 2. **Fetch once.** Projects store reads it alongside the initial `getProjectState` load and keeps it in store state
    (not persisted). Value never changes for the life of the process.
@@ -49,12 +49,12 @@ therefore show the absolute path instead of `$HOME/…`; evals/tests without `da
 
 ## Acceptance
 
-- Unit: orchestrator prompt with `databasePath: '/tmp/x y/project-tracker.sqlite'` → both `sqlite3 -readonly` lines use
+- Unit: orchestrator prompt with `databasePath: '/tmp/x y/project999.sqlite'` → both `sqlite3 -readonly` lines use
   `shellQuote`d path; neither contains `TRACKER_DATABASE_PATH`'s text.
 - Unit: orchestrator prompt without `databasePath` → byte-identical to today (existing snapshots pass untouched).
-- Unit: `app:database-path` handler returns `<userDataPath>/project-tracker.sqlite`.
-- Manual (isolated DB per memory "Drive app via CDP"): launch with `PROJECT_TRACKER_USER_DATA=<dir>`; copied ticket
-  prompt and generated orchestrator prompt both name `<dir>/project-tracker.sqlite`.
+- Unit: `app:database-path` handler returns `<userDataPath>/project999.sqlite`.
+- Manual (isolated DB per memory "Drive app via CDP"): launch with `PROJECT999_USER_DATA=<dir>`; copied ticket
+  prompt and generated orchestrator prompt both name `<dir>/project999.sqlite`.
 - Eval prompt snapshots refreshed only if their text changes (expected: no change, evals pass the path explicitly or not at all).
 - `bun run` typecheck + test suite green.
 

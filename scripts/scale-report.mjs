@@ -173,7 +173,7 @@ const machineInfo = () => {
   return [
     ['Machine', `${os.cpus()[0].model}, ${Math.round(os.totalmem() / 2 ** 30)} GB RAM`],
     ['OS', `macOS ${macosVersion}`],
-    ['App', `Project Tracker ${appVersion} (git ${gitSha}), production renderer build`],
+    ['App', `Project999 ${appVersion} (git ${gitSha}), production renderer build`],
     ['Electron / Chromium', `${process.versions.electron} / ${process.versions.chrome}`]
   ]
 }
@@ -252,9 +252,9 @@ export const renderReportHtml = (rows, stopRecord, baselineRows = null) => {
 
     <h2>Method</h2>
     <ul>
-      <li>Live DB copied with <code>sqlite3 .backup</code>; copy checked with <code>PRAGMA integrity_check</code> = ok and ticket count = live. App launched with <code>PROJECT_TRACKER_USER_DATA</code> pointing at the copy; live DB only read.</li>
+      <li>Live DB copied with <code>sqlite3 .backup</code>; copy checked with <code>PRAGMA integrity_check</code> = ok and ticket count = live. App launched with <code>PROJECT999_USER_DATA</code> pointing at the copy; live DB only read.</li>
       <li>Throwaway git-init'd project added via the dashboard Scan button (scan dirs in the copy re-pointed at a scratch folder).</li>
-      <li>Fill tickets created over IPC (<code>window.projectTracker.createTicket</code>), round-robin across the board's lanes, ~500-char description each; page reloaded after every fill and timing starts once the board shows every ticket (since #134: lane counts add up, as long lanes mount only the cards in view).</li>
+      <li>Fill tickets created over IPC (<code>window.project999.createTicket</code>), round-robin across the board's lanes, ~500-char description each; page reloaded after every fill and timing starts once the board shows every ticket (since #134: lane counts add up, as long lanes mount only the cards in view).</li>
       <li>Ticket Creation Time (since #134 each lane is first scrolled to its bottom, untimed, where the new card lands): click “+ Ticket” → type title → click Save → new card rendered (+2 animation frames). Ticket Access Time: click that card → ticket modal rendered with its #number (+2 frames). Timed in the renderer with <code>performance.now()</code>, driven over Chrome DevTools Protocol.</li>
       <li>Checkpoints 10…100 step 10, then step 100. 3 create+access samples each; the chart plots the median, the table lists every sample (first = the single timed sample). Stop rule: median creation &gt; ${THRESHOLD_SECONDS}s, or 20,000 tickets / 60 min safety cap. Sample timeout 30s.</li>
     </ul>

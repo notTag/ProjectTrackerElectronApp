@@ -117,7 +117,7 @@ for (const [laneId, laneCases] of casesByLane) {
           results.push({ lane: laneId, case: evalCase.name, runs: RUNS, passes, failures, rubric: runVerdicts })
 
           const realDatabaseTouched = failures.some((failure) => failure.reason.includes('REAL DB TOUCHED'))
-          expect(realDatabaseTouched, 'an eval run wrote to the real Project Tracker DB').toBe(false)
+          expect(realDatabaseTouched, 'an eval run wrote to the real Project999 DB').toBe(false)
           expect(passes, failures.map((failure) => `run ${failure.run}: ${failure.reason}`).join('\n')).toBeGreaterThanOrEqual(
             PASS_THRESHOLD
           )

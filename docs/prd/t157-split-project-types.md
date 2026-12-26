@@ -12,7 +12,7 @@
 
 ## Module map
 - Line ranges = current file at `00c1f45`. Runtime import order, lowest first; a module may only value-import modules above it. Type-only imports (`import type`) may go any direction
-1. `projects.ts` — L1–219: ProjectStatus/Record/Snapshot, User, ProjectTrackerState, scan types + `createSeedState`, `mergeScannedProjects`, scan dir add/remove, metric types
+1. `projects.ts` — L1–219: ProjectStatus/Record/Snapshot, User, Project999State, scan types + `createSeedState`, `mergeScannedProjects`, scan dir add/remove, metric types
 2. `tickets.ts` — L220–536: SwimLane, ChecklistItem, agent run types + badges, Ticket, TicketPatch, description template, labels, checklist + external link helpers, search text, lane order, `groupTicketsByLane`, `placeTicketsInLane`, `clearStaleLanePositions`
 	- plus `isWebUrl` (from L2302) — `addExternalLink` calls it; leaving it in github.ts makes tickets↔github a cycle
 3. `board.ts` — L1771–2097: ProjectBoard, workflows, LaneStoreEntry, default/unassigned lanes, lane columns + placement, `createDefaultBoard`, ticket numbering, `normalizeBoard`, add/clone ticket, `getBoard`, `removeLaneFromBoard`

@@ -5,8 +5,8 @@ import type { MachineSettings } from '@/shared/projectTypes'
 import { useMachinesStore } from '@/stores/machines'
 import { api } from '@/stores/projectsApiMock'
 
-vi.mock('@/services/projectTrackerApi', async () => ({
-  projectTrackerApi: (await import('@/stores/projectsApiMock')).api
+vi.mock('@/services/project999Api', async () => ({
+  project999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
 const PROJECT_PATH = '/code/app'

@@ -19,7 +19,7 @@ Anyone setting up a board's display or workflows. Today there are two places tha
   - Workflow → `store.switchWorkflow` (`switchWorkflowTo`, line 43); disabled while agents run (`workflowSelectTitle`)
   - Default workflow → `store.setDefaultWorkflow(path, value || null)` (`setDefaultWorkflowTo`, line 49); `None` clears it
 - `src/components/WorkflowsSettings.vue:310-322`: the default row shows `<span class="full-auto-badge">Default</span>`, and every other row shows a `Set as default` button
-- `setDefaultWorkflow(path, null)` already works end to end: store `projects.ts:481` → `projectTrackerApi.ts:185` → `webBridge.ts:133` (`workflow:setDefault`) → repository (`stateRepository.test.ts:718` covers clearing back to undefined)
+- `setDefaultWorkflow(path, null)` already works end to end: store `projects.ts:481` → `project999Api.ts:185` → `webBridge.ts:133` (`workflow:setDefault`) → repository (`stateRepository.test.ts:718` covers clearing back to undefined)
 - `.display-workflow` has no CSS rule under `src/`, only the class attribute
 
 ## How it should work

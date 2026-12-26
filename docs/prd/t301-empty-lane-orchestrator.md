@@ -46,7 +46,7 @@ The ticket said a lane with `orchestratorPollActive === false` has its orchestra
 - `src/components/board/AutoRunConfirmModal.vue`: orchestrator-only form when `ticketCount === 0`.
 - `src/components/board/BoardLanes.vue` `autoRunTooltip` + `aria-label`: wording for 0.
 - `src/stores/agentRuns.ts`:
-	- `autoRunLane`: notice text for empty `launches`; skip `projectTrackerApi.autoRunLane` when there is no ticket, orchestrator or Lead tab to open (orchestrator reused).
+	- `autoRunLane`: notice text for empty `launches`; skip `project999Api.autoRunLane` when there is no ticket, orchestrator or Lead tab to open (orchestrator reused).
 	- `autoRunLaneHeadless`: the `startable.length === 0` early return must let an empty `entries` with an orchestrator through. Non-empty `entries` that are all already running keep today's return.
 - `electron/ipcHandlers.ts` `lane:auto-run` (:1065): throws `No tickets to run.` on `[]` today. Accept an empty array when an orchestrator or Lead launch is present; still reject a non-array, and `[]` with neither. Leave the worktree handler's identical guard (:1152) alone.
 - Prompt unchanged. The default prompt handles no followed tickets (`0 when none`); a custom prompt that yields `number IN ()` is valid SQLite.

@@ -8,7 +8,7 @@ import {
   FORCE_LOCAL_MACHINE,
   getBoard,
   type ProjectRecord,
-  type ProjectTrackerState,
+  type Project999State,
   type ScanProgress,
   type TicketAgentRun
 } from '@/shared/projectTypes'
@@ -24,19 +24,19 @@ import {
   stateWithTicketIn
 } from '@/stores/projectsStoreHarness'
 
-vi.mock('@/services/projectTrackerApi', async () => ({
-  projectTrackerApi: (await import('@/stores/projectsApiMock')).api
+vi.mock('@/services/project999Api', async () => ({
+  project999Api: (await import('@/stores/projectsApiMock')).api
 }))
 
 describe('markAgentRunSeen', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
     mockEntityWrites()
   })
 
-  const withRun = (at: string): ProjectTrackerState => {
+  const withRun = (at: string): Project999State => {
     const state = stateWithTicketIn('dev')
     const [ticket] = getBoard(state, PROJECT_PATH).tickets
     ticket.agentRun = { at, laneId: 'dev', output: `run at ${at}`, succeeded: false }
@@ -178,7 +178,7 @@ describe('Move to on completion', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     api.autoRunLane.mockImplementation(openedInProject)
-    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
     mockEntityWrites()
   })
 
@@ -348,7 +348,7 @@ describe('Move to on completion', () => {
 
   it('moves on a checklist an agent completed in the DB, picked up by refresh', async () => {
     const { store } = armedStore()
-    const fresh: ProjectTrackerState = JSON.parse(JSON.stringify(store.state))
+    const fresh: Project999State = JSON.parse(JSON.stringify(store.state))
     getBoard(fresh, PROJECT_PATH).tickets[0].checklist = [{ text: 'a', done: true }]
     api.refreshProjectState.mockResolvedValue(fresh)
 
@@ -369,7 +369,7 @@ describe('dropTickets', () => {
     mockEntityWrites()
   })
 
-  const stateWithThreeTickets = (): ProjectTrackerState => {
+  const stateWithThreeTickets = (): Project999State => {
     const state = stateWithTicketIn('idea')
     const board = state.boards![PROJECT_PATH]
     const [ideaTicket] = board.tickets
@@ -596,7 +596,7 @@ describe('per-entity writes', () => {
   it('scans and board preferences still save the whole state', async () => {
     const store = useProjectsStore()
     store.state = stateWithTicketIn('idea')
-    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
     api.scanProjectDirectories.mockResolvedValue({ snapshot: { projects: [] }, failures: [] })
     const expectedPreferences = toPlainJson({ ...store.boardPreferences(PROJECT_PATH), hiddenLaneIds: ['idea'] })
 
@@ -614,7 +614,7 @@ describe('scan progress and cancel', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
   })
 
   const emptyScan = { snapshot: { projects: [] }, failures: [] }
@@ -698,7 +698,7 @@ describe('load', () => {
     await store.load()
 
     const [ticket] = getBoard(store.state, PROJECT_PATH).tickets
-    expect(store.promptContextFor(ticket, PROJECT_PATH).databasePath).toBe('/tmp/x y/project-tracker.sqlite')
+    expect(store.promptContextFor(ticket, PROJECT_PATH).databasePath).toBe('/tmp/x y/project999.sqlite')
   })
 
   it('learns the database from a refresh that lands before load', async () => {
@@ -707,7 +707,7 @@ describe('load', () => {
 
     await store.refresh()
 
-    expect(store.databasePath).toBe('/tmp/x y/project-tracker.sqlite')
+    expect(store.databasePath).toBe('/tmp/x y/project999.sqlite')
   })
 
   it('still loads the boards when the database path is unavailable', async () => {
@@ -736,7 +736,7 @@ describe('Auto Run on a remote machine', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    api.saveProjectState.mockImplementation(async (state: ProjectTrackerState) => state)
+    api.saveProjectState.mockImplementation(async (state: Project999State) => state)
     api.listMachines.mockResolvedValue(MACHINE_SETTINGS)
     mockEntityWrites()
   })

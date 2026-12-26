@@ -25,7 +25,7 @@ On pull, reconcile imported tickets (`externalId` = `github:<n>`) with GitHub's 
 - D1. `state_reason: completed` → production lane. `not_planned`, `duplicate`, `null` → remove. Title/body/labels from GitHub NOT synced (keeps #24 never-clobber rule)
 - D2. Production lane = rightmost lane with `closesTicket`. None → completed tickets stay put
 - D3. Closed fetch: `state=closed&since=<oldest createdAt among imported tickets on the board>`, same 5×100 cap, PRs filtered. No imported tickets → skip closed fetch (no `since` arg passed)
-- D4. One IPC call: `project:fetch-github-issues(githubUrl, since?)` → `{ open: GithubIssue[], closed: GithubClosedIssue[] }`; `GithubClosedIssue = GithubIssue & { stateReason: string | null }`. Update preload, `src/env.d.ts:57`, `projectTrackerApi`
+- D4. One IPC call: `project:fetch-github-issues(githubUrl, since?)` → `{ open: GithubIssue[], closed: GithubClosedIssue[] }`; `GithubClosedIssue = GithubIssue & { stateReason: string | null }`. Update preload, `src/env.d.ts:57`, `project999Api`
 - D5. Ticket with local work (`worktreePath` or `pullRequestUrl`) closed as not-completed → kept, counted `keptWithWork`
 - D6. Issue missing from both lists (deleted/transferred, or outside `since`) → untouched
 - D7. Reopened issue whose ticket is in production lane → untouched

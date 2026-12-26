@@ -11,7 +11,7 @@ import {
   legacyLaneTemplate,
   UNASSIGNED_LANE_ID,
   updateLaneInBoard,
-  type ProjectTrackerState
+  type Project999State
 } from '../../src/shared/projectTypes.js'
 import { SCHEMA_SQL } from './schema.js'
 import {
@@ -24,10 +24,10 @@ import { DATABASE_FILE_NAME, StateRepository, type LanePrompts, type WorkflowPro
 
 const createdUserDataPaths: string[] = []
 
-const workflowIdNamed = (state: ProjectTrackerState, projectPath: string, name: string) =>
+const workflowIdNamed = (state: Project999State, projectPath: string, name: string) =>
   state.boards?.[projectPath]?.workflows?.find((workflow) => workflow.name === name)?.id ?? ''
 
-const switchToNamed = (repository: StateRepository, projectPath: string, name: string, state: ProjectTrackerState) =>
+const switchToNamed = (repository: StateRepository, projectPath: string, name: string, state: Project999State) =>
   repository.activateWorkflow(projectPath, workflowIdNamed(state, projectPath, name))
 
 const cloneAndSwitch = (repository: StateRepository, projectPath: string, name: string) =>
@@ -37,7 +37,7 @@ const createAndSwitch = (repository: StateRepository, projectPath: string, name:
   switchToNamed(repository, projectPath, name, repository.createEmptyWorkflow(projectPath, name))
 
 const freshUserDataPath = () => {
-  const userDataPath = mkdtempSync(path.join(tmpdir(), 'project-tracker-test-'))
+  const userDataPath = mkdtempSync(path.join(tmpdir(), 'project999-test-'))
   createdUserDataPaths.push(userDataPath)
   return userDataPath
 }
@@ -48,7 +48,7 @@ afterEach(() => {
   }
 })
 
-const stateWithBoard = (): ProjectTrackerState => {
+const stateWithBoard = (): Project999State => {
   const seed = createSeedState()
   const projectPath = seed.snapshot.projects[0].path
   return {
@@ -146,10 +146,10 @@ describe('StateRepository', () => {
     const stateA = windowA.getState()
     const stateB = windowB.getState()
 
-    const ticketsOf = (state: ProjectTrackerState) => state.boards![projectPath].tickets
-    const movedTicket = (state: ProjectTrackerState) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-a' ? { ...ticket, laneId: 'prd' } : ticket))
-    const retitledTicket = (state: ProjectTrackerState) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-b' ? { ...ticket, title: 'B renamed' } : ticket))
-    const withTickets = (state: ProjectTrackerState, tickets: ReturnType<typeof ticketsOf>) => ({
+    const ticketsOf = (state: Project999State) => state.boards![projectPath].tickets
+    const movedTicket = (state: Project999State) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-a' ? { ...ticket, laneId: 'prd' } : ticket))
+    const retitledTicket = (state: Project999State) => ticketsOf(state).map((ticket) => (ticket.id === 'ticket-b' ? { ...ticket, title: 'B renamed' } : ticket))
+    const withTickets = (state: Project999State, tickets: ReturnType<typeof ticketsOf>) => ({
       ...state,
       boards: { ...state.boards, [projectPath]: { ...state.boards![projectPath], tickets } }
     })
@@ -990,7 +990,7 @@ describe('row-level writes', () => {
       return { repository, projectPath, opsId }
     }
 
-    const workflowNamed = (state: ProjectTrackerState, projectPath: string, workflowId: string) =>
+    const workflowNamed = (state: Project999State, projectPath: string, workflowId: string) =>
       state.boards?.[projectPath]?.workflows?.find((workflow) => workflow.id === workflowId)
 
     it('renames in place, trimmed, and survives a reopen', () => {
@@ -2348,7 +2348,7 @@ describe('snapshots', () => {
     const userDataPath = freshUserDataPath()
     const repository = new StateRepository(userDataPath)
     mkdirSync(snapshotsIn(userDataPath), { recursive: true })
-    const oldNames = [1, 2, 3, 4, 5, 6, 7, 8].map((day) => `project-tracker-2000-01-0${day}T00-00-00-000Z.sqlite`)
+    const oldNames = [1, 2, 3, 4, 5, 6, 7, 8].map((day) => `project999-2000-01-0${day}T00-00-00-000Z.sqlite`)
     for (const name of oldNames) writeFileSync(path.join(snapshotsIn(userDataPath), name), '')
     writeFileSync(path.join(snapshotsIn(userDataPath), 'keep-me.sqlite'), '')
 
@@ -2478,7 +2478,7 @@ describe('workflow store (#204)', () => {
     return rows
   }
 
-  const summaryOf = (state: ProjectTrackerState, projectPath: string, name: string) =>
+  const summaryOf = (state: Project999State, projectPath: string, name: string) =>
     state.boards?.[projectPath].workflows?.find((workflow) => workflow.name === name)
 
   afterEach(() => {

@@ -17,8 +17,8 @@ Source: https://github.com/notTag/ProjectTrackerElectronApp/issues/16
 - Runs on the Electron main process → a long walk blocks all IPC and `webContents.send`. Progress cannot be bolted onto the sync walk; the walk itself must yield
 - IPC handler `projects:scan` (`electron/main.ts:402`): validates payload, returns `toPlainJson(scanProjectDirectories(...))`
 - Push-event pattern to copy: `onExternalChange` / `onFindResult` in `electron/preload.cts` (listener wrapper that withholds the IPC event, returns an unsubscribe fn)
-- Renderer API: `projectTrackerApi.scanProjectDirectories` (`src/services/projectTrackerApi.ts:39`) — Electron path, plus a browser fallback `POST /api/project-scan`
-- Types: `ProjectTrackerElectronApi` in `src/env.d.ts`
+- Renderer API: `project999Api.scanProjectDirectories` (`src/services/project999Api.ts:39`) — Electron path, plus a browser fallback `POST /api/project-scan`
+- Types: `Project999ElectronApi` in `src/env.d.ts`
 - Store: `scan()` (`src/stores/projects.ts:548`) sets `scanning`, awaits IPC, then `save(mergeScannedProjects(...))`. State is only written after the scan resolves → cancel = skip that `save`, no rollback
 - Dashboard: "Scanning..." label on the main Scan button (`src/views/DashboardView.vue:401`) and onboarding "Scan Folder" button (`:669`); Add button also disabled while scanning (`:394`)
 - Tests: `electron/scanner/projectScanner.test.ts` has 3 tests (README detection, GitHub URLs, nested names). **No failure-path tests exist** — the ticket's "covered by #4" assumption is wrong. No store tests touch `scan()`
@@ -47,13 +47,13 @@ Source: https://github.com/notTag/ProjectTrackerElectronApp/issues/16
   - New `projects:scan-cancel` handler per D5
 - R4. Preload + API + types:
   - `electron/preload.cts`: `onScanProgress(callback) → unsubscribe` (copy `onFindResult` shape), `cancelScan: () => ipcRenderer.invoke('projects:scan-cancel')`
-  - `src/env.d.ts`: add both to `ProjectTrackerElectronApi`
-  - `src/services/projectTrackerApi.ts`: `onScanProgress` / `cancelScan` with D7 fallbacks
+  - `src/env.d.ts`: add both to `Project999ElectronApi`
+  - `src/services/project999Api.ts`: `onScanProgress` / `cancelScan` with D7 fallbacks
 - R5. Store (`src/stores/projects.ts`):
   - State: `scanProgress: ScanProgress | null` (default `null`)
   - `scan()`: subscribe `onScanProgress` → `this.scanProgress = progress` before the IPC call; unsubscribe and clear `scanProgress` in `finally`. Reset `cancelRequested = false` at start
   - After the IPC settles: if `cancelRequested` → `notice = 'Scan cancelled.'`, `error = null`, return `false`, no `save` (both resolve and reject paths)
-  - New action `cancelScan()`: no-op unless `scanning`; sets `cancelRequested`, calls `projectTrackerApi.cancelScan()`
+  - New action `cancelScan()`: no-op unless `scanning`; sets `cancelRequested`, calls `project999Api.cancelScan()`
 - R6. Dashboard (`src/views/DashboardView.vue`):
   - While `store.scanning`: show "Scanned N folders" + current path (single line, CSS ellipsis, full path in `title`) next to the Scan button, and a secondary "Cancel" button calling `store.cancelScan()`
   - Same progress line + Cancel in the onboarding modal's actions

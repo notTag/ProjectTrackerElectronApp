@@ -3,17 +3,17 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
-import { createSeedState, type ProjectTrackerState } from '@/shared/projectTypes'
+import { createSeedState, type Project999State } from '@/shared/projectTypes'
 
 const api = vi.hoisted(() => ({
   getProjectState: vi.fn(),
   refreshProjectState: vi.fn(),
   saveProjectState: vi.fn(async (state: unknown) => state),
   appStartedAt: vi.fn(async () => '2026-01-02T12:00:00.000Z'),
-  getDatabasePath: vi.fn(async () => '/tmp/project-tracker.sqlite'),
+  getDatabasePath: vi.fn(async () => '/tmp/project999.sqlite'),
   terminalTabsAlive: vi.fn(async () => ({}))
 }))
-vi.mock('@/services/projectTrackerApi', () => ({ projectTrackerApi: api }))
+vi.mock('@/services/project999Api', () => ({ project999Api: api }))
 
 const cache = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -27,7 +27,7 @@ const { useThemePersistence, useThemeStore } = await import('./theme')
 const OTHER_THEME_ID = themeList.map((theme) => theme.id).find((id) => id !== DEFAULT_THEME_ID)!
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0)).then(nextTick)
 
-const boot = async (dbState: Partial<ProjectTrackerState>) => {
+const boot = async (dbState: Partial<Project999State>) => {
   api.getProjectState.mockResolvedValue({ ...createSeedState(), ...dbState })
   const projects = useProjectsStore()
   const theme = useThemeStore()
@@ -36,7 +36,7 @@ const boot = async (dbState: Partial<ProjectTrackerState>) => {
   return { projects, theme }
 }
 
-const savedThemeIds = () => api.saveProjectState.mock.calls.map(([state]) => (state as ProjectTrackerState).themeId)
+const savedThemeIds = () => api.saveProjectState.mock.calls.map(([state]) => (state as Project999State).themeId)
 
 describe('useThemePersistence', () => {
   beforeEach(() => {
@@ -73,7 +73,7 @@ describe('useThemePersistence', () => {
   })
 
   it('adopts an existing localStorage theme into an empty DB once', async () => {
-    cache.set('project-tracker-theme', OTHER_THEME_ID)
+    cache.set('project999-theme', OTHER_THEME_ID)
     const { projects } = await boot({})
     await projects.load()
     await settle()
@@ -88,7 +88,7 @@ describe('useThemePersistence', () => {
   })
 
   it('falls back to the default for an unknown DB theme id', async () => {
-    cache.set('project-tracker-theme', OTHER_THEME_ID)
+    cache.set('project999-theme', OTHER_THEME_ID)
     const { projects, theme } = await boot({ themeId: 'removed-theme' })
     await projects.load()
     await settle()
@@ -97,7 +97,7 @@ describe('useThemePersistence', () => {
   })
 
   it('does not migrate an unknown cached theme id', async () => {
-    cache.set('project-tracker-theme', 'removed-theme')
+    cache.set('project999-theme', 'removed-theme')
     const { projects } = await boot({})
     await projects.load()
     await settle()

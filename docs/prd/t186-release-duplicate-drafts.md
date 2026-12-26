@@ -6,7 +6,7 @@
 - PRD file: `docs/prd/t186-release-duplicate-drafts.md`
 
 ## Goal
-One `mise run release:*` ends with exactly one draft release for the tag. It holds the zip, the dmg, `latest-mac.yml` and `Project-Tracker-<v>-arm64-mac.zip.blockmap`. Nobody has to fix it by hand, and differential auto-update works again.
+One `mise run release:*` ends with exactly one draft release for the tag. It holds the zip, the dmg, `latest-mac.yml` and `Project999-<v>-arm64-mac.zip.blockmap`. Nobody has to fix it by hand, and differential auto-update works again.
 
 ## Two bugs, both must be fixed
 
@@ -18,9 +18,9 @@ Checked in installed source (app-builder-lib 26.15.2, electron-publish 26.15.1):
 - If a draft already exists before electron-builder runs, both publishers reuse it. That is the fix.
 
 ### Bug 2: blockmap uploaded under the wrong name
-- `ArchiveTarget.js:66` passes the raw `artifactName` (`Project Tracker-<v>-arm64-mac.zip`, with the space from `productName`) to `createBlockmap`. The zip goes through `computeSafeArtifactName` instead, which turns the space into `-`.
+- `ArchiveTarget.js:66` passes the raw `artifactName` (`Project999-<v>-arm64-mac.zip`, with the space from `productName`) to `createBlockmap`. The zip goes through `computeSafeArtifactName` instead, which turns the space into `-`.
 - GitHub turns the space into `.`, so the asset becomes `Project.Tracker-…zip.blockmap`. electron-updater asks for `<zip url>.blockmap`, gets a 404, and quietly falls back to a full download.
-- Fixing only Bug 1 still leaves this bug, and the acceptance criteria require the `Project-Tracker-…` name.
+- Fixing only Bug 1 still leaves this bug, and the acceptance criteria require the `Project999-…` name.
 
 ## Changes
 
@@ -41,9 +41,9 @@ Checked in installed source (app-builder-lib 26.15.2, electron-publish 26.15.1):
 - The `mise.toml` release tasks live in the parent `ProjectTracker/` dir, outside this repo, and need no change because they call `bun run release`.
 
 ### 2. Space-free artifact names in `package.json` `build`
-- `build.mac.artifactName`: `Project-Tracker-${version}-${arch}-mac.${ext}`
-- `build.dmg.artifactName`: `Project-Tracker-${version}-${arch}.${ext}`
-- With these, the raw and safe names are the same, so the blockmap becomes `Project-Tracker-<v>-arm64-mac.zip.blockmap`. The published zip and dmg names don't change, and neither do the `latest-mac.yml` URLs, so auto-update from older versions keeps working.
+- `build.mac.artifactName`: `Project999-${version}-${arch}-mac.${ext}`
+- `build.dmg.artifactName`: `Project999-${version}-${arch}.${ext}`
+- With these, the raw and safe names are the same, so the blockmap becomes `Project999-<v>-arm64-mac.zip.blockmap`. The published zip and dmg names don't change, and neither do the `latest-mac.yml` URLs, so auto-update from older versions keeps working.
 - Local `dist/` filenames gain a `-`. Checked: `scripts/notarize-dmg.mjs` only tests `.endsWith('.dmg')`, and `scripts/open-packaged-app.mjs` finds the `.app` by `APP_NAME`, not by the zip or dmg name, so neither is affected.
 
 ### 3. Optional, not required for done
@@ -59,15 +59,15 @@ Checked in installed source (app-builder-lib 26.15.2, electron-publish 26.15.1):
 - `bun run test` and `bun run typecheck` pass.
 
 ## Verification (before merge)
-1. `bun run dist` (no publish): `dist/` holds `Project-Tracker-<v>-arm64-mac.zip`, `Project-Tracker-<v>-arm64-mac.zip.blockmap` and `Project-Tracker-<v>-arm64.dmg`, and the blockmap name has no space.
+1. `bun run dist` (no publish): `dist/` holds `Project999-<v>-arm64-mac.zip`, `Project999-<v>-arm64-mac.zip.blockmap` and `Project999-<v>-arm64.dmg`, and the blockmap name has no space.
 2. Real release run (the next `mise run release:patch`, or a throwaway prerelease version):
    - Build log shows one `creating GitHub release` line at most. With the pre-created draft there should be none from electron-builder.
-   - `gh api repos/notTag/ProjectTrackerElectronApp/releases` shows one draft for the tag with zip, dmg, `latest-mac.yml` and `Project-Tracker-<v>-arm64-mac.zip.blockmap`.
+   - `gh api repos/notTag/ProjectTrackerElectronApp/releases` shows one draft for the tag with zip, dmg, `latest-mac.yml` and `Project999-<v>-arm64-mac.zip.blockmap`.
 3. Auto-update: install the previous version, publish the draft, and confirm the update is found and applied. The updater log should show the blockmap fetched, with no 404 and no fallback to a full download.
 - Step 2 needs real publish credentials and makes a real release, so the user or orchestrator runs it. The dev lane can finish steps 1 and the tests by itself.
 
 ## Acceptance criteria
-- A release run ends with exactly one release for the tag, holding the zip, the dmg, `latest-mac.yml` and the zip `.blockmap` under the `Project-Tracker-…` name.
+- A release run ends with exactly one release for the tag, holding the zip, the dmg, `latest-mac.yml` and the zip `.blockmap` under the `Project999-…` name.
 - No manual blockmap re-upload or draft deletion.
 - Auto-update from the previous version still works against the published release.
 

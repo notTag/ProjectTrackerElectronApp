@@ -7,7 +7,7 @@ const respondWith = (status: number, body: unknown = {}) =>
   vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }))
 
 const requestWith = (fetchImpl: typeof fetch, token?: string) =>
-  createGithubRequest(fetchImpl, async () => token, 'Project Tracker')
+  createGithubRequest(fetchImpl, async () => token, 'Project999')
 
 describe('requestGithub error mapping', () => {
   it.each([
@@ -77,6 +77,6 @@ describe('requestGithub success', () => {
     const [, init] = fetchImpl.mock.calls[0]
     expect(init?.method).toBe('POST')
     expect(init?.body).toBe(JSON.stringify({ query: '{ viewer { login } }' }))
-    expect(init?.headers).toMatchObject({ Authorization: 'Bearer tok', 'User-Agent': 'Project Tracker' })
+    expect(init?.headers).toMatchObject({ Authorization: 'Bearer tok', 'User-Agent': 'Project999' })
   })
 })

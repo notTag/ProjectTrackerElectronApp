@@ -6,7 +6,7 @@ import {
   type OpenInTarget
 } from '@/shared/openInTargets'
 
-const STORAGE_KEY = 'project-tracker-open-in'
+const STORAGE_KEY = 'project999-open-in'
 
 // Restore the saved target, ignoring stale/unknown ids (e.g. a removed app).
 const loadInitialTargetId = (): string => {

@@ -4,11 +4,11 @@ import { watch } from 'vue'
 
 import { useProjectsStore } from '@/stores/projects'
 
-const THEME_STORAGE_KEY = 'project-tracker-theme'
+const THEME_STORAGE_KEY = 'project999-theme'
 
 /**
  * App-wide theme store backed by the shared design system.
- * localStorage (`project-tracker-theme`) is only a first-paint cache; the DB is
+ * localStorage (`project999-theme`) is only a first-paint cache; the DB is
  * the source of truth — see useThemePersistence.
  */
 export const useThemeStore = createThemeStore({

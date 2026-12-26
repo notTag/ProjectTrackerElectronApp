@@ -17,7 +17,7 @@ Project id: /Users/me/Code/it's-mine
   - done — Done — agent work: no
   - unassigned — No status — agent work: no
 - Ticket state (read-only):
-  sqlite3 -readonly "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/Users/me/Code/it'\\'''\\''s-mine'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
+  sqlite3 -readonly "$HOME/Library/Application Support/Project999/project999.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/Users/me/Code/it'\\'''\\''s-mine'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
 - PR state per ticket (use the branch_name from the database when it differs from the one above):
   gh pr list --head <branch> --state all --json number,url,state
 - Open tab titles in Ghostty:
@@ -79,12 +79,12 @@ Project id: /code/app
   - done — Done — agent work: no
   - unassigned — No status — agent work: no
 - Ticket state (read-only):
-  sqlite3 -readonly "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
+  sqlite3 -readonly "$HOME/Library/Application Support/Project999/project999.sqlite" 'SELECT number, id, title, lane_id, branch_name, pull_request_url, json_extract(agent_run_json, '\\''$.tabTitle'\\'') AS tab_title, description FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
 - PR state per ticket (use the branch_name from the database when it differs from the one above):
   gh pr list --head <branch> --state all --json number,url,state
 - Headless run: there are no tabs. Each ticket agent runs in the background under the session name listed above, and SendMessage reaches it only while it runs.
   A ticket's agent is running while its run's lane id is this lane and its status is running (number, ticket id, lane id, run lane id, run status):
-  sqlite3 -readonly "$HOME/Library/Application Support/Project Tracker/project-tracker.sqlite" 'SELECT number, id, lane_id, json_extract(agent_run_json, '\\''$.laneId'\\''), json_extract(agent_run_json, '\\''$.status'\\'') FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
+  sqlite3 -readonly "$HOME/Library/Application Support/Project999/project999.sqlite" 'SELECT number, id, lane_id, json_extract(agent_run_json, '\\''$.laneId'\\''), json_extract(agent_run_json, '\\''$.status'\\'') FROM tickets WHERE project_path = '\\''/code/app'\\'' AND ((lane_id = '\\''in-dev'\\'' AND json_extract(agent_run_json, '\\''$.laneId'\\'') = '\\''in-dev'\\'') OR number IN (<FOLLOWED>));'
   Wherever these instructions mention tabs: never close one, there are none.
   "Its tab is gone while it is still in this lane" means its run status is not running while it is still in this lane.
   Ignore any rule to keep your own tab open or never exit: you run in the background and stay reachable after your turn ends.

@@ -13,7 +13,7 @@ const fixtureLaneIds = new Set(fixtureLanes.map((lane) => lane.id))
 
 // Prompts must defer to CLAUDE.md or the injected path. A hard-coded path
 // would also point eval runs at the real board.
-const REAL_DATABASE_PATH_PATTERN = /project-tracker\.sqlite|Library\/Application Support\/Project Tracker/
+const REAL_DATABASE_PATH_PATTERN = /(project999|project-tracker)\.sqlite|Library\/Application Support\/(Project999|Project Tracker)/
 
 // Only hyphenated tokens count as lane ids: plain words like `main` or "idea"
 // are as likely to be prose, and display names aren't checked at all.
