@@ -719,11 +719,25 @@ export const createIpcHandlers = (dependencies: HandlerDependencies): Record<Ipc
     },
 
     'lane:update': (payload, { repository }) => {
-      const { projectPath, laneId, patch } = (payload ?? {}) as { projectPath?: unknown; laneId?: unknown; patch?: unknown }
-      if (typeof projectPath !== 'string' || typeof laneId !== 'string') throw new Error('Invalid lane update payload.')
+      const { projectPath, laneId, patch, workflowId } = (payload ?? {}) as {
+        projectPath?: unknown
+        laneId?: unknown
+        patch?: unknown
+        workflowId?: unknown
+      }
+      const isWorkflowIdValid = workflowId === undefined || typeof workflowId === 'string'
+      if (typeof projectPath !== 'string' || typeof laneId !== 'string' || !isWorkflowIdValid) {
+        throw new Error('Invalid lane update payload.')
+      }
       const rejection = patchRejection(LANE_PATCH_KEYS, patch)
       if (rejection !== undefined) throw invalidPatchError('lane', rejection)
-      return toPlainJson(repository.updateSwimLane(normalizePath(projectPath), laneId, patch as LaneWritePatch))
+      const normalized = normalizePath(projectPath)
+      const lanePatch = patch as LaneWritePatch
+      const updated =
+        workflowId === undefined
+          ? repository.updateSwimLane(normalized, laneId, lanePatch)
+          : repository.updateWorkflowLane(normalized, workflowId, laneId, lanePatch)
+      return toPlainJson(updated)
     },
 
     'lane:reorder': (payload, { repository }) => {

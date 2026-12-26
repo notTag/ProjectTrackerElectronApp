@@ -8,6 +8,7 @@ import { ipcErrorMessage } from '@/shared/ipcError'
 import * as githubSync from '@/stores/githubSync'
 import {
   activeWorkflow,
+  activeWorkflowId,
   boardLaneById,
   type AgentRetryEvent,
   type AutoRunLaunchEntry,
@@ -210,7 +211,7 @@ const withoutStaleLanePositions =(state: Project999State, projectPath: string): 
 const storedBoard = (state: Project999State, projectPath: string): ProjectBoard =>
   state.boards?.[projectPath] ?? { lanes: [], tickets: [] }
 
-type WrittenEntity = Ticket | SwimLane | void
+type WrittenEntity = Ticket | SwimLane | null | void
 
 const sendBoardWrite = (projectPath: string, write: BoardWrite): Promise<WrittenEntity> => {
   switch (write.kind) {
@@ -394,6 +395,39 @@ export const useProjectsStore = defineStore('projects', {
 
     async updateLane(projectPath: string, laneId: string, patch: Partial<Omit<SwimLane, 'id'>>) {
       return this.updateBoard(projectPath, (board) => updateLaneInBoard(board, laneId, patch))
+    },
+
+    async updateWorkflowLane(
+      projectPath: string,
+      workflowId: string,
+      laneId: string,
+      patch: Partial<Omit<SwimLane, 'id'>>
+    ) {
+      return this.persist(async () => {
+        let handoffs: ProjectHandoffs[] = []
+        saveQueue = saveQueue
+          .catch(() => undefined)
+          .then(async () => {
+            try {
+              const writtenLane = await project999Api.updateLane(projectPath, laneId, patch, workflowId)
+              const wroteLiveLane = writtenLane !== null
+              const isWorkflowShown = activeWorkflowId(this.board(projectPath)) === workflowId
+              if (wroteLiveLane !== isWorkflowShown) {
+                const freshState = await project999Api.getProjectState()
+                if (freshState) handoffs = await this.adoptFreshState(freshState)
+                return
+              }
+              if (!writtenLane) return
+              const board = withWrittenLane(storedBoard(this.state, projectPath), writtenLane)
+              this.state = { ...this.state, boards: { ...this.state.boards, [projectPath]: board } }
+            } catch (error) {
+              await this.reloadAfterFailedWrite()
+              throw error
+            }
+          })
+        await saveQueue
+        return handoffs
+      })
     },
 
     async readLeadMarkdownContext(projectPath: string) {

@@ -1089,3 +1089,73 @@ describe('workflow:clone prompt copies (#295)', () => {
     expect(existsSync(path.join(sourcePath, 'SwimlaneAgentPrompt', 'In-Review-Review-Flow-2'))).toBe(false)
   })
 })
+
+describe('lane text across a workflow switch (#308)', () => {
+  type State = ReturnType<StateRepository['getState']>
+  const promptOf = (state: State, projectPath: string) =>
+    state.boards?.[projectPath].lanes.find((lane) => lane.id === 'review')?.agentPrompt
+  const setUpCopy = async () => {
+    const context = setUp()
+    const { call, sourcePath } = context
+    const cloned = call('workflow:clone', { projectPath: sourcePath, name: 'Copy' }) as State
+    const copyId = cloned.boards?.[sourcePath].workflows?.find((workflow) => workflow.name === 'Copy')?.id
+    const activate = async (workflowId?: string) =>
+      (await call('workflow:activate', { projectPath: sourcePath, workflowId })) as State
+    return { ...context, copyId, activate }
+  }
+
+  it('lane:update writes to the named workflow, or to the board without one', async () => {
+    const { call, sourcePath, copyId, activate } = await setUpCopy()
+    await activate(copyId)
+    const update = (agentPrompt: string, workflowId?: unknown) =>
+      call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentPrompt }, workflowId })
+    update('typed in A', 'default')
+    update('typed in B')
+    expect(promptOf(await activate('default'), sourcePath)).toBe('typed in A')
+    expect(promptOf(await activate(copyId), sourcePath)).toBe('typed in B')
+    expect(() => update('x', 7)).toThrow('Invalid lane update payload.')
+    expect(() => update('x', null)).toThrow('Invalid lane update payload.')
+  })
+
+  it('workflow:activate keeps prompt edits on a linked workflow with an update waiting', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    call('workflow:rename', { projectPath: sourcePath, workflowId: 'default', name: 'Shared Flow' })
+    const published = call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' }) as State
+    expect(published.boards?.[sourcePath].workflows?.[0].storeEntryId).toBeTruthy()
+    const [entry] = call('workflow-store:list') as { id: string }[]
+    const added = (await call('workflow-store:add', { projectPath: targetPath, entryId: entry.id })) as State
+    const linkedId = added.boards?.[targetPath].workflows?.find((workflow) => workflow.storeEntryId === entry.id)?.id
+    const activate = async (workflowId?: string) =>
+      (await call('workflow:activate', { projectPath: targetPath, workflowId })) as State
+    const updateReview = (projectPath: string, agentPrompt: string, workflowId: string | undefined) =>
+      call('lane:update', { projectPath, laneId: 'review', patch: { agentPrompt }, workflowId })
+
+    updateReview(targetPath, 'local edit', linkedId)
+    updateReview(sourcePath, 'store edit', 'default')
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    call('workflow-store:publish', { projectPath: sourcePath, workflowId: 'default' })
+
+    expect(promptOf(await activate(linkedId), targetPath)).toBe('local edit')
+    await activate('default')
+    expect(promptOf(await activate(linkedId), targetPath)).toBe('local edit')
+  })
+
+  it('workflow:activate keeps prompt edits on a linked lane with an update waiting', async () => {
+    const { call, sourcePath, targetPath } = setUp()
+    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+    const [entry] = call('lane-store:list') as { id: string }[]
+    await call('lane-store:add', { projectPath: targetPath, entryId: entry.id })
+    const cloned = call('workflow:clone', { projectPath: targetPath, name: 'Copy' }) as State
+    const copyId = cloned.boards?.[targetPath].workflows?.find((workflow) => workflow.name === 'Copy')?.id
+    const activate = async (workflowId?: string) =>
+      (await call('workflow:activate', { projectPath: targetPath, workflowId })) as State
+
+    await activate(copyId)
+    call('lane:update', { projectPath: targetPath, laneId: 'review', patch: { agentPrompt: 'local edit' }, workflowId: 'default' })
+    call('lane:update', { projectPath: sourcePath, laneId: 'review', patch: { agentPrompt: 'store edit' } })
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    call('lane-store:publish', { projectPath: sourcePath, laneId: 'review' })
+
+    expect(promptOf(await activate('default'), targetPath)).toBe('local edit')
+  })
+})
